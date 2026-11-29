@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "wrangler deploy",
     "test": "node --test tests/*.test.ts",
     "gen:icons": "node scripts/generate-placeholder-icons.mjs"
   },
