@@ -10,7 +10,7 @@ export const SCHEMA_VERSION = 3;
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
   credits: 900,
-  debt: 1500,
+  debt: 10000,
   phase: 1 as PhaseNumber,
   baseShelfSlots: 2,
   baseStorageSlots: 3,
@@ -76,7 +76,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: 正規ショップ認可・設備解放',
     baseCustomers: 16,
     maxPurchaseQty: 1,
-    debtTotal: 1500,
+    debtTotal: 20000,
     partialRepayStep: 500,
   }),
   2: Object.freeze({
@@ -86,9 +86,9 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: ランク2仕入・購入上限3個',
     baseCustomers: 36,
     maxPurchaseQty: 2,
-    requiredTotalSales: 20000,
+    requiredTotalSales: 50000,
     requiredDiscovered: 10,
-    examFee: 7000,
+    examFee: 10000,
   }),
   3: Object.freeze({
     id: 3,
