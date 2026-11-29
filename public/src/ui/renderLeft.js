@@ -1,0 +1,142 @@
+/**
+ * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
+ */
+import { REBUILD_CONFIG } from '../config/balance.js';
+import { ITEMS } from '../data/registry.js';
+import {
+  canBuyFromMarket,
+  getInventoryCount,
+  getMutationProbability,
+  getRebuildCost,
+  getRebuildEfficiency,
+  getRebuildRemainingToImprove,
+  getSoldCount,
+  getStorageCapacity,
+  getStorageUsed,
+  isRebuildUnlocked,
+} from '../engine/selectors.js';
+import {
+  renderGauge,
+  renderGenreBadge,
+  renderItemLabel,
+  renderSection,
+} from './components.js';
+import { escapeHtml, formatNumber } from './format.js';
+
+function buildRebuildInfoText(state, item) {
+  const k = getRebuildCost(state, item.id);
+  const eff = getRebuildEfficiency(state, item.id);
+  const remaining = getRebuildRemainingToImprove(state, item.id);
+  const effPart =
+    k > 1
+      ? ` あと${remaining}個販売で${k - 1}個消費に`
+      : ' 最大効率';
+
+  let mutPart = '';
+  if (item.rebuild?.mutation) {
+    const pct = (getMutationProbability(state, item.id) * 100).toFixed(1);
+    const status = state.mutOff ? '（OFF）' : state.lv.scan > 0 ? '' : '（スキャナ未導入）';
+    mutPart = ` ／ 変異率${pct}%${status}`;
+  }
+
+  return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）${effPart}${mutPart}`;
+}
+
+export function renderLeftPane(container, state, uiState) {
+  const buyableItems = ITEMS.filter((item) => canBuyFromMarket(state, item));
+  let marketBody = buyableItems
+    .map(
+      (item) => `<div class="row">
+        <div class="row-main">
+          <div>${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}</div>
+          <small>仕入値 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+        </div>
+        <span class="lock-run row-actions">
+          <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
+          <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
+        </span>
+      </div>`
+    )
+    .join('');
+
+  if (state.phase < 2) {
+    marketBody += '<small class="hint">特殊規格ジャンクは借金完済で解禁</small>';
+  }
+  if (state.phase < 3) {
+    marketBody += '<small class="hint">ランク2素材はランクA昇格で解禁</small>';
+  }
+
+  const used = getStorageUsed(state);
+  const cap = getStorageCapacity(state);
+
+  let invBody =
+    renderGauge(
+      used,
+      cap,
+      used > cap ? '#ff5c6c' : '#4de2c5',
+      `倉庫枠 ${used} / ${cap} 種類`
+    ) +
+    '<small class="hint" style="margin-bottom:8px">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>';
+
+  let hasInventory = false;
+  for (const item of ITEMS) {
+    const qty = getInventoryCount(state, item.id);
+    if (qty < 1) continue;
+    hasInventory = true;
+
+    let rebuildHtml = '';
+    if (item.rebuild) {
+      if (!isRebuildUnlocked(state, item.id)) {
+        const sold = getSoldCount(state, item.id);
+        rebuildHtml = renderGauge(
+          sold,
+          item.rebuild.unlockSold,
+          '#f5c542',
+          `解析中: ${sold} / ${item.rebuild.unlockSold}個販売で解放`
+        );
+      } else {
+        const hasUnknown =
+          !state.disc[item.rebuild.to] ||
+          (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+        const k = getRebuildCost(state, item.id);
+        const bulkBtns =
+          state.lv.print > 0
+            ? `<button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="${REBUILD_CONFIG.bulkBatchSize}">×${REBUILD_CONFIG.bulkBatchSize}</button>
+               <button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all">全</button>`
+            : '';
+
+        rebuildHtml = `<div class="rebuild-controls">
+          <span class="lock-run row-actions">
+            <button type="button" class="btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1">リビルド（${k}→1）</button>
+            ${bulkBtns}
+          </span>
+          ${hasUnknown ? '<span class="tag-unknown">未知の変換あり</span>' : ''}
+        </div>
+        <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>`;
+      }
+    }
+
+    const armed = uiState.discardArmedId === item.id;
+    invBody += `<div class="card-item">
+      <div class="card-top">
+        <div class="card-title-group">
+          ${renderItemLabel(item.id)}
+          <span class="mono qty-accent">×${qty}</span>
+          ${renderGenreBadge(item.genre)}
+        </div>
+        <button type="button" class="lock-run btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
+          ${armed ? '本当に廃棄？' : '廃棄'}
+        </button>
+      </div>
+      ${rebuildHtml}
+    </div>`;
+  }
+
+  if (!hasInventory) {
+    invBody += '<small class="hint">倉庫は空です。仕入れ市場から調達しましょう。</small>';
+  }
+
+  container.innerHTML =
+    renderSection('mkt', '仕入れ市場', marketBody, uiState.closedSections) +
+    renderSection('inv', `保有倉庫＆リビルド（${used}/${cap}）`, invBody, uiState.closedSections);
+}

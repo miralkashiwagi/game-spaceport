@@ -1,0 +1,70 @@
+/**
+ * 設備投資定義。
+ * 新規設備を追加する場合はこの配列に定義を追加するだけでUIと購入判定に反映される。
+ */
+import { INITIAL_STATE_CONFIG, MARKET_CONFIG, REBUILD_CONFIG } from '../config/balance.js';
+
+const maxShelfSlots = INITIAL_STATE_CONFIG.baseShelfSlots + 4;
+const maxStorageSlots = INITIAL_STATE_CONFIG.baseStorageSlots + 13;
+const mktCustPct = Math.round(MARKET_CONFIG.marketingCustomerBonusPerLv * 100);
+const mktBuyPt = Math.round(MARKET_CONFIG.marketingBuyProbBonusPerLv * 100);
+
+export const FACILITIES = Object.freeze([
+  Object.freeze({
+    id: 'shelf',
+    name: '陳列棚拡張',
+    costs: Object.freeze([800, 2500, 8000, 20000]),
+    description: `棚の枠を+1（最大${maxShelfSlots}枠）`,
+    allowPhase1FirstLevel: true,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'store',
+    name: '倉庫拡張',
+    costs: Object.freeze([
+      500, 1200, 3000, 6000, 12000, 25000, 45000,
+      80000, 130000, 200000, 300000, 420000, 560000,
+    ]),
+    description: `倉庫の枠を+1（最大${maxStorageSlots}枠）`,
+    allowPhase1FirstLevel: true,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'print',
+    name: '量子3Dプリンタ',
+    costs: Object.freeze([3000]),
+    description: `${REBUILD_CONFIG.bulkBatchSize}個まとめ加工・全加工を解放`,
+    allowPhase1FirstLevel: false,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'scan',
+    name: '高精度スキャナ',
+    costs: Object.freeze([2000, 6000, 20000]),
+    description: '変異率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本5%に戻せる',
+    allowPhase1FirstLevel: false,
+    toggle: Object.freeze({
+      stateKey: 'mutOff',
+      label: 'スキャナ',
+    }),
+  }),
+  Object.freeze({
+    id: 'drone',
+    name: '自動陳列ドローン',
+    costs: Object.freeze([4000]),
+    description: '営業中、棚が売り切れたら同ジャンルの倉庫内最高額品を自動陳列（ON/OFF可）',
+    allowPhase1FirstLevel: false,
+    toggle: Object.freeze({
+      stateKey: 'droneOff',
+      label: 'ドローン',
+    }),
+  }),
+  Object.freeze({
+    id: 'mkt',
+    name: '亜空間マーケティング',
+    costs: Object.freeze([2500, 8000, 25000]),
+    description: `来客+${mktCustPct}%・購入確率+${mktBuyPt}pt／Lv`,
+    allowPhase1FirstLevel: false,
+    toggle: null,
+  }),
+]);

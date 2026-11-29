@@ -1,0 +1,97 @@
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    margin: 0;
+    min-height: 100dvh;
+  }
+
+  body {
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(77, 226, 197, 0.06), transparent 60%),
+      linear-gradient(rgba(28, 43, 66, 0.22) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(28, 43, 66, 0.22) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px, 24px 24px;
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.48;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .mono,
+  .gauge-text,
+  .stat-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  small,
+  .hint {
+    color: var(--text-dim);
+    display: block;
+    font-size: 11.5px;
+    margin-top: 2px;
+  }
+
+  button {
+    min-height: 34px;
+    background: #14233c;
+    color: var(--text);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    padding: 5px 10px;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s, transform 0.05s;
+  }
+
+  button:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: #192c4b;
+  }
+
+  button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* 営業中・停止中の操作ロック */
+  body.is-running .lock-run,
+  body.is-running:not(.is-paused) .lock-shelf {
+    opacity: 0.38;
+    pointer-events: none;
+  }
+}

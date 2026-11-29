@@ -1,0 +1,131 @@
+@layer layout {
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line-strong);
+    background: rgba(10, 16, 26, 0.94);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  }
+
+  .header-top {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    gap: 8px 14px;
+    align-items: center;
+  }
+
+  .header-goal {
+    min-width: 0;
+  }
+
+  .app-main {
+    flex: 1;
+    min-height: 0;
+    height: calc(100dvh - 108px);
+    display: grid;
+    grid-template-columns: minmax(300px, 340px) minmax(0, 1fr) minmax(310px, 360px);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .pane {
+    position: relative;
+    container-type: inline-size;
+    background: linear-gradient(180deg, var(--surface), var(--surface-deep));
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 10px;
+    overflow: auto;
+    min-height: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  /* 標準SF計器盤: 四隅コーナーブラケット装飾 */
+  .pane::before,
+  .pane::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    pointer-events: none;
+    border-color: var(--accent);
+    opacity: 0.55;
+  }
+
+  .pane::before {
+    top: 3px;
+    left: 3px;
+    border-top: 1.5px solid;
+    border-left: 1.5px solid;
+  }
+
+  .pane::after {
+    bottom: 3px;
+    right: 3px;
+    border-bottom: 1.5px solid;
+    border-right: 1.5px solid;
+  }
+
+  @media (max-width: 1000px) {
+    html,
+    body {
+      height: auto;
+    }
+
+    body {
+      padding-bottom: calc(var(--dock-height) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .app-header {
+      padding: 7px 10px;
+    }
+
+    .header-top {
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+    }
+
+    .header-goal {
+      grid-column: 1 / -1;
+      order: 3;
+    }
+
+    .header-actions {
+      justify-self: end;
+      order: 2;
+    }
+
+    .app-main {
+      height: auto;
+      display: block;
+      padding: 8px;
+    }
+
+    .pane {
+      margin-bottom: 10px;
+      overflow: visible;
+      padding: 9px;
+    }
+
+    .ops-box {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 15;
+      margin: 0;
+      background: rgba(10, 16, 26, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--accent);
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.65);
+    }
+
+    .ops-box .hint {
+      display: none;
+    }
+  }
+}

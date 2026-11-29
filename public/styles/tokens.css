@@ -1,0 +1,37 @@
+@layer tokens {
+  :root {
+    /* Colors: Standard SF Instrument Panel */
+    --bg: #060a10;
+    --surface: #0c131f;
+    --surface-deep: #090f19;
+    --surface-elevated: #111d33;
+    --line: #1c2b42;
+    --line-strong: #2b4266;
+    --text: #dce8f5;
+    --text-dim: #7b93ad;
+    --accent: #4de2c5;
+    --accent-soft: rgba(77, 226, 197, 0.16);
+    --warn: #f5c542;
+    --warn-soft: rgba(245, 197, 66, 0.14);
+    --mut: #ff5ccf;
+    --err: #ff5c6c;
+    --err-soft: rgba(255, 92, 108, 0.12);
+
+    /* Elevation & Glow */
+    --glow-accent: 0 0 12px rgba(77, 226, 197, 0.18);
+    --glow-warn: 0 0 10px rgba(245, 197, 66, 0.25);
+
+    /* Typography */
+    --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Layout & Spacing */
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --icon-size: 24px;
+    --dock-height: 82px;
+
+    color-scheme: dark;
+  }
+}

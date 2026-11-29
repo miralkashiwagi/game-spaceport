@@ -1,0 +1,208 @@
+/**
+ * 1日の営業シミュレーション（DOM非依存・乱数DI対応）。
+ */
+import {
+  BUSINESS_DAY_CONFIG,
+  MARKET_CONFIG,
+  SUPPLY_CONFIG,
+} from '../config/balance.js';
+import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.js';
+import {
+  canOrderItem,
+  getCurrentPrice,
+  getPhaseConfig,
+  getSoldCount,
+  getTurnover,
+} from './selectors.js';
+import { tryAutoOrderSlot, tryDroneRestockSlot } from './actions.js';
+import { appendLog } from './state.js';
+
+function formatCr(n) {
+  return Math.round(n).toLocaleString();
+}
+
+export function createRuntimeState() {
+  return {
+    running: false,
+    paused: false,
+    tick: 0,
+    speed: 1,
+    dayFactor: 1,
+  };
+}
+
+export function startBusinessDay(state, runtime, rng = Math.random) {
+  if (runtime.running) return false;
+  runtime.running = true;
+  runtime.paused = false;
+  runtime.tick = 0;
+  runtime.dayFactor =
+    BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
+
+  for (const slot of state.shelf) {
+    tryAutoOrderSlot(state, slot);
+  }
+  appendLog(state, `▶ Day ${state.day} 営業開始`, 'sys');
+  return true;
+}
+
+export function processCustomer(state, rng = Math.random) {
+  const activeSlots = state.shelf.filter((slot) => slot.id && slot.q > 0);
+  if (activeSlots.length === 0) return false;
+
+  const weights = activeSlots.map((slot) => {
+    const item = getItem(slot.id);
+    return getTurnover(state, item.genre);
+  });
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+
+  let roll = rng() * totalWeight;
+  let chosenSlot = activeSlots[0];
+  for (let i = 0; i < activeSlots.length; i += 1) {
+    roll -= weights[i];
+    if (roll <= 0) {
+      chosenSlot = activeSlots[i];
+      break;
+    }
+  }
+
+  const item = getItem(chosenSlot.id);
+  const turnover = getTurnover(state, item.genre);
+  const buyProb = Math.min(
+    1,
+    (MARKET_CONFIG.baseBuyProbability +
+      MARKET_CONFIG.marketingBuyProbBonusPerLv * (state.lv.mkt || 0)) *
+      turnover
+  );
+  if (rng() > buyProb) return false;
+
+  const phaseCfg = getPhaseConfig(state.phase);
+  const qty = Math.min(chosenSlot.q, 1 + Math.floor(rng() * phaseCfg.maxPurchaseQty));
+  const revenue = getCurrentPrice(state, item.id) * qty;
+
+  const prevSold = getSoldCount(state, item.id);
+  const nextSold = prevSold + qty;
+
+  chosenSlot.q -= qty;
+  state.cr += revenue;
+  state.total += revenue;
+  state.dayRev += revenue;
+  state.sold[item.id] = nextSold;
+
+  for (const genre of GENRES) {
+    if (genre.id === item.genre) {
+      state.sat[genre.id] = Math.min(
+        MARKET_CONFIG.saturationMax,
+        (state.sat[genre.id] || 0) + MARKET_CONFIG.saturationGainPerSold * qty
+      );
+    } else {
+      state.sat[genre.id] = Math.max(
+        MARKET_CONFIG.saturationMin,
+        (state.sat[genre.id] || 0) - MARKET_CONFIG.saturationRecoverOtherPerSold * qty
+      );
+    }
+  }
+
+  appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
+
+  if (item.rebuild && prevSold < item.rebuild.unlockSold && nextSold >= item.rebuild.unlockSold) {
+    appendLog(state, `市場データ解析完了: ${item.name} のリビルドが解放`, 'unl');
+  }
+
+  if (
+    item.wholesaleEligible &&
+    state.phase >= SUPPLY_CONFIG.wholesaleUnlockPhase &&
+    prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
+  ) {
+    appendLog(state, `卸契約成立: ${item.name} を図鑑から発注できます`, 'unl');
+  }
+
+  if (
+    prevSold < SUPPLY_CONFIG.autoOrderUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.autoOrderUnlockSold &&
+    canOrderItem(state, item.id)
+  ) {
+    appendLog(state, `自動仕入れ解放: ${item.name}（棚の行・図鑑で切替）`, 'unl');
+  }
+
+  tryAutoOrderSlot(state, chosenSlot);
+  if (chosenSlot.q === 0) {
+    tryDroneRestockSlot(state, chosenSlot);
+  }
+
+  return true;
+}
+
+export function finishBusinessDay(state, runtime, rng = Math.random) {
+  runtime.running = false;
+  runtime.paused = false;
+
+  for (const genre of GENRES) {
+    state.sat[genre.id] = Math.max(
+      MARKET_CONFIG.saturationMin,
+      (state.sat[genre.id] || 0) - MARKET_CONFIG.saturationDailyRecovery
+    );
+  }
+
+  const finishedDay = state.day;
+  const revenue = state.dayRev;
+  const expense = state.dayExp;
+  const profit = revenue - expense;
+
+  state.day += 1;
+  state.dayRev = 0;
+  state.dayExp = 0;
+
+  appendLog(state, `■ Day ${finishedDay} 終了 売上 ${formatCr(revenue)} CR`, 'sys');
+
+  if ((state.day - 1) % MARKET_CONFIG.newsIntervalDays === 0 && NEWS_EVENTS.length > 1) {
+    const candidates = NEWS_EVENTS.filter((n) => n.id !== state.news);
+    const nextNews = candidates[Math.floor(rng() * candidates.length)];
+    state.news = nextNews.id;
+    appendLog(state, `銀河ニュース: ${nextNews.text}`, 'news');
+  }
+
+  return {
+    finishedDay,
+    nextDay: state.day,
+    revenue,
+    expense,
+    profit,
+  };
+}
+
+export function stepBusinessTick(state, runtime, rng = Math.random) {
+  if (!runtime.running) return { ended: false };
+
+  runtime.tick += 1;
+  const phaseCfg = getPhaseConfig(state.phase);
+  const expectedDailyCustomers =
+    phaseCfg.baseCustomers *
+    (1 + MARKET_CONFIG.marketingCustomerBonusPerLv * (state.lv.mkt || 0)) *
+    runtime.dayFactor;
+
+  const ratePerTick = expectedDailyCustomers / BUSINESS_DAY_CONFIG.totalTicks;
+  const arrivals = Math.floor(ratePerTick) + (rng() < ratePerTick % 1 ? 1 : 0);
+
+  for (let i = 0; i < arrivals; i += 1) {
+    processCustomer(state, rng);
+  }
+
+  if (runtime.tick >= BUSINESS_DAY_CONFIG.totalTicks) {
+    const summary = finishBusinessDay(state, runtime, rng);
+    return { ended: true, summary };
+  }
+
+  return { ended: false };
+}
+
+export function skipBusinessDay(state, runtime, rng = Math.random) {
+  if (!runtime.running) return null;
+  runtime.paused = false;
+  let result = { ended: false };
+  while (runtime.running) {
+    result = stepBusinessTick(state, runtime, rng);
+  }
+  return result.summary ?? null;
+}

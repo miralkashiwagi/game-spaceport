@@ -1,0 +1,93 @@
+/**
+ * 右ペイン（営業操作・営業ログ・設備投資）描画。
+ */
+import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.js';
+import { FACILITIES } from '../data/registry.js';
+import { getPhaseConfig, isFacilityLocked } from '../engine/selectors.js';
+import { renderGauge, renderSection } from './components.js';
+import { escapeHtml, formatClock, formatNumber } from './format.js';
+
+export function renderOpsBox(container, state, runtime) {
+  if (runtime.running) {
+    container.innerHTML = `
+      <div class="clock-row">
+        <div class="clock-time mono" id="clock-time">${formatClock(runtime.tick)}</div>
+        <div class="clock-bar">
+          ${renderGauge(runtime.tick, BUSINESS_DAY_CONFIG.totalTicks, '#4de2c5', '営業時間 10:00 - 22:00', 'clock-bar-fill')}
+        </div>
+      </div>
+      <div class="ops-btns">
+        <button type="button" class="${runtime.paused ? 'btn-pri' : ''}" data-action="toggle-pause">
+          ${runtime.paused ? '▶ 再開' : '⏸ 停止'}
+        </button>
+        <button type="button" data-action="set-speed" data-speed="1"${runtime.speed === 1 ? ' disabled' : ''}>×1</button>
+        <button type="button" data-action="set-speed" data-speed="2"${runtime.speed === 2 ? ' disabled' : ''}>×2</button>
+        <button type="button" class="btn-warn" data-action="skip-day">⏭ スキップ</button>
+      </div>
+      <small class="hint">${runtime.paused ? '一時停止中：陳列の入れ替えができます' : '停止ボタンを押すと営業中でも陳列を入替可能'}</small>`;
+  } else {
+    const phaseCfg = getPhaseConfig(state.phase);
+    container.innerHTML = `
+      <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
+      <small class="hint">本日支出: ${formatNumber(state.dayExp)} CR ／ 客の購入上限: ${phaseCfg.maxPurchaseQty}個</small>`;
+  }
+}
+
+export function updateClockDisplay(runtime) {
+  const clockEl = document.getElementById('clock-time');
+  const fillEl = document.getElementById('clock-bar-fill');
+  if (clockEl) {
+    clockEl.textContent = formatClock(runtime.tick);
+  }
+  if (fillEl) {
+    const pct = Math.min(100, (runtime.tick / BUSINESS_DAY_CONFIG.totalTicks) * 100);
+    fillEl.style.width = `${pct}%`;
+  }
+}
+
+export function renderLogBox(container, state) {
+  const entries = state.log.slice(-UI_CONFIG.visibleLogEntries).reverse();
+  container.innerHTML = entries
+    .map(
+      (entry) =>
+        `<div class="log-entry ${escapeHtml(entry.c)}">${escapeHtml(entry.t)}</div>`
+    )
+    .join('');
+}
+
+export function renderFacilityBox(container, state, uiState) {
+  const body = FACILITIES.map((facility) => {
+    const lv = state.lv[facility.id] || 0;
+    const maxLv = facility.costs.length;
+    const locked = isFacilityLocked(state, facility);
+    const isMax = lv >= maxLv;
+
+    let toggleHtml = '';
+    if (facility.toggle && lv > 0) {
+      const isOff = Boolean(state[facility.toggle.stateKey]);
+      toggleHtml = `<button type="button" class="btn-sm ${isOff ? '' : 'btn-pri'}" style="margin-top:5px" data-action="toggle-facility" data-id="${escapeHtml(facility.id)}">
+        ${escapeHtml(facility.toggle.label)} ${isOff ? 'OFF' : 'ON'}
+      </button>`;
+    }
+
+    const actionHtml = isMax
+      ? '<span class="mono qty-accent">MAX</span>'
+      : `<span class="lock-run">
+          <button type="button" class="${locked ? '' : 'btn-pri'}" data-action="upgrade-facility" data-id="${escapeHtml(facility.id)}"${locked ? ' disabled' : ''}>
+            ${locked ? '要完済 ' : ''}${formatNumber(facility.costs[lv])} CR
+          </button>
+        </span>`;
+
+    return `<div class="row">
+      <div class="row-main">
+        <b>${escapeHtml(facility.name)}</b>
+        <span class="mono qty-accent">Lv${lv}/${maxLv}</span>
+        <small>${escapeHtml(facility.description)}</small>
+        ${toggleHtml}
+      </div>
+      ${actionHtml}
+    </div>`;
+  }).join('');
+
+  container.innerHTML = renderSection('eq', '設備投資', body, uiState.closedSections);
+}
