@@ -10,7 +10,7 @@ export const SCHEMA_VERSION = 3;
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
   credits: 900,
-  debt: 10000,
+  debt: 20000,
   phase: 1 as PhaseNumber,
   baseShelfSlots: 2,
   baseStorageSlots: 3,
