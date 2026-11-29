@@ -74,7 +74,7 @@ export const PHASE_CONFIG: {
     code: 'PHASE 1',
     title: '開店資金の返済',
     rewardSummary: '報酬: 正規ショップ認可・設備解放',
-    baseCustomers: 22,
+    baseCustomers: 16,
     maxPurchaseQty: 1,
     debtTotal: 1500,
     partialRepayStep: 500,

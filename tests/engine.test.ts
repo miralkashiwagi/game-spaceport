@@ -12,6 +12,7 @@ import {
   validateMasterData,
 } from '../src/data/registry.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
+import { PHASE_CONFIG } from '../src/config/balance.ts';
 import {
   getMutationProbability,
   getRebuildCost,
@@ -53,6 +54,28 @@ test('マスターデータの整合性と48アイテム・アイコンファイ
     const abs = path.join(publicDir, rel);
     assert.ok(fs.existsSync(abs), `Missing icon file for ${item.id}: ${abs}`);
   }
+});
+
+test('序盤の素売り粗利とフェーズ別基準来客数を検証', () => {
+  const rawItems = [
+    ['food_r1_base', 30, 36],
+    ['med_r1_base', 50, 60],
+    ['arm_r1_base', 80, 95],
+    ['gad_r1_base', 40, 48],
+  ] as const;
+  for (const [id, buyPrice, sellPrice] of rawItems) {
+    const item = getItem(id);
+    assert.ok(item);
+    assert.equal(item.buyPrice, buyPrice);
+    assert.equal(item.sellPrice, sellPrice);
+  }
+  assert.equal(getItem('food_r1_mid')?.sellPrice, 120);
+  assert.equal(getItem('med_r1_mid')?.sellPrice, 180);
+  assert.equal(getItem('arm_r1_mid')?.sellPrice, 280);
+  assert.equal(getItem('gad_r1_mid')?.sellPrice, 150);
+  assert.equal(PHASE_CONFIG[1].baseCustomers, 16);
+  assert.equal(PHASE_CONFIG[2].baseCustomers, 36);
+  assert.equal(PHASE_CONFIG[3].baseCustomers, 54);
 });
 
 test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut で正しく定義されている', () => {
@@ -102,12 +125,12 @@ test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の�
   assert.equal(state.inv.food_r1_base, 5);
   assert.equal(getStorageUsed(state), 3);
 
-  // リビルド効率: food_r1_base (50) -> food_r1_mid (120) => kmax = 2
-  assert.equal(getRebuildMaxCost('food_r1_base'), 2);
+  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3
+  assert.equal(getRebuildMaxCost('food_r1_base'), 3);
   state.sold.food_r1_base = 10;
-  assert.equal(getRebuildCost(state, 'food_r1_base'), 2);
+  assert.equal(getRebuildCost(state, 'food_r1_base'), 3);
   state.sold.food_r1_base = 110;
-  assert.equal(getRebuildCost(state, 'food_r1_base'), 1);
+  assert.equal(getRebuildCost(state, 'food_r1_base'), 2);
 
   // 変異率: スキャナ未導入でも 0.05 倍が残る + ニュース加算は設備非依存
   state.news = 'interstellar_virus'; // med +0.10
