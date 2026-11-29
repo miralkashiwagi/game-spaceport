@@ -127,9 +127,12 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
           <span class="mono qty-accent">×${qty}</span>
           ${renderGenreBadge(item.genre)}
         </div>
-        <button type="button" class="lock-run btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
-          ${armed ? '本当に廃棄？' : '廃棄'}
-        </button>
+        <span class="lock-run row-actions">
+          <button type="button" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>陳列</button>
+          <button type="button" class="btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
+            ${armed ? '本当に廃棄？' : '廃棄'}
+          </button>
+        </span>
       </div>
       ${rebuildHtml}
     </div>`;
