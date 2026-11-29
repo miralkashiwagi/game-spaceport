@@ -6,6 +6,7 @@ import {
   MARKET_CONFIG,
   PHASE_CONFIG,
   REBUILD_CONFIG,
+  REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
   type PhaseConfig,
 } from '../config/balance.ts';
@@ -108,6 +109,22 @@ export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
   if (!item?.rebuild) return false;
   return getSoldCount(state, itemId) >= item.rebuild.unlockSold;
+}
+
+export function getDailyEnergyMax(state: GameState): number {
+  return REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] + (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+}
+
+export function getMasteryLevel(state: GameState): number {
+  return Math.min(REBUILD_ENERGY_CONFIG.maxMasteryLevel, Math.floor(state.xp / REBUILD_ENERGY_CONFIG.masteryXpPerLevel));
+}
+
+export function getRebuildEnergyCost(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item?.rebuild) return 0;
+  const mastery = getMasteryLevel(state);
+  const reduction = Math.min(REBUILD_ENERGY_CONFIG.maxMasteryEnergyReduction, mastery * REBUILD_ENERGY_CONFIG.masteryEnergyReductionPerLevel);
+  return Math.max(1, Math.ceil(item.rebuild.difficulty * REBUILD_ENERGY_CONFIG.baseCostPerDifficulty * (1 - reduction)));
 }
 
 export function getRebuildMaxCost(itemId: string): number {
