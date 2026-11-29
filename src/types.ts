@@ -9,7 +9,7 @@ export type ItemRoute = 'r1' | 'r2' | 'special';
 
 export type PhaseNumber = 1 | 2 | 3;
 
-export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt';
+export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor';
 
 export type ToggleStateKey = 'mutOff' | 'droneOff';
 
@@ -39,6 +39,7 @@ export interface RebuildDef {
   readonly to: string;
   readonly unlockSold: number;
   readonly mutation: MutationDef | null;
+  readonly difficulty: number;
 }
 
 export interface ItemDef {
@@ -110,6 +111,8 @@ export interface GameState {
   droneOff: boolean;
   dayExp: number;
   dayRev: number;
+  en: number;
+  xp: number;
 }
 
 export interface RuntimeState {
@@ -149,6 +152,9 @@ export interface DaySummary {
   readonly revenue: number;
   readonly expense: number;
   readonly profit: number;
+  readonly energyRemaining: number;
+  readonly energyMax: number;
+  readonly xpGained: number;
 }
 
 export interface TickStepResult {
