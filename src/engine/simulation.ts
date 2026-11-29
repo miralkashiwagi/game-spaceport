@@ -5,6 +5,7 @@ import {
   BUSINESS_DAY_CONFIG,
   MARKET_CONFIG,
   SUPPLY_CONFIG,
+  REBUILD_ENERGY_CONFIG,
 } from '../config/balance.ts';
 import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.ts';
 import type {
@@ -158,6 +159,10 @@ export function finishBusinessDay(
 ): DaySummary {
   runtime.running = false;
   runtime.paused = false;
+  const energyMax = REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] + (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+  const energyRemaining = state.en;
+  const xpGained = 0;
+  state.en = energyMax;
 
   for (const genre of GENRES) {
     state.sat[genre.id] = Math.max(
@@ -190,6 +195,9 @@ export function finishBusinessDay(
     revenue,
     expense,
     profit,
+    energyRemaining,
+    energyMax,
+    xpGained,
   };
 }
 
