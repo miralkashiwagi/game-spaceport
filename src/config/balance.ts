@@ -5,7 +5,7 @@
 import type { GameSpeed, PhaseNumber } from '../types.ts';
 
 export const STORAGE_KEY = 'starport_rebuilder_v1';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
@@ -113,6 +113,18 @@ export const MARKET_CONFIG = Object.freeze({
   marketingCustomerBonusPerLv: 0.15,
   marketingBuyProbBonusPerLv: 0.04,
   newsIntervalDays: 3,
+});
+
+export const REBUILD_ENERGY_CONFIG = Object.freeze({
+  baseByPhase: Object.freeze({ 1: 80, 2: 120, 3: 160 }),
+  reactorBonusPerLevel: 20,
+  maxReactorLevel: 5,
+  baseCostPerDifficulty: 8,
+  xpPerDifficulty: 10,
+  masteryXpPerLevel: 100,
+  masteryEnergyReductionPerLevel: 0.02,
+  maxMasteryEnergyReduction: 0.3,
+  maxMasteryLevel: 15,
 });
 
 export const REBUILD_CONFIG = Object.freeze({
