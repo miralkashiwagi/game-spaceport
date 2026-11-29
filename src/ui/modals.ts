@@ -90,3 +90,34 @@ export function openPickDialog(
     dialogEl.showModal();
   }
 }
+
+
+export function openStockToShelfDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  itemId: string,
+  slotIndex: number
+): void {
+  const item = ITEMS.find((candidate) => candidate.id === itemId);
+  const qty = getInventoryCount(state, itemId);
+  const slot = state.shelf[slotIndex];
+  if (!item || qty < 1 || !slot || slot.id) return;
+
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="stock-to-shelf-title" class="dialog-title">陳列棚へ移動</h2>
+    <div class="dialog-lines">
+      <p>${renderItemLabel(itemId)} を陳列棚の空き枠（棚 #${slotIndex + 1}）に配置しますか？</p>
+      <p>倉庫の在庫 ${formatNumber(qty)} 個すべてが棚へ移動します。</p>
+    </div>
+    <div class="lock-run">
+      <button type="button" class="btn-pri btn-full" data-action="stock-to-shelf-confirm" data-id="${escapeHtml(itemId)}" data-slot="${slotIndex}">陳列する</button>
+      <form method="dialog" class="dialog-close-form">
+        <button type="submit" class="btn-full">キャンセル</button>
+      </form>
+    </div>
+  </div>`;
+
+  if (!dialogEl.open) {
+    dialogEl.showModal();
+  }
+}
