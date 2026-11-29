@@ -38,7 +38,7 @@ import type {
   UiState,
 } from './types.ts';
 import { formatNumber } from './ui/format.ts';
-import { openInfoDialog, openPickDialog } from './ui/modals.ts';
+import { openInfoDialog, openPickDialog, openStockToShelfDialog } from './ui/modals.ts';
 import { renderCenterPane } from './ui/renderCenter.ts';
 import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
 import { renderLeftPane } from './ui/renderLeft.ts';
@@ -263,6 +263,24 @@ document.addEventListener('click', (event) => {
         openPickDialog(dom.pickDialog, state, Number(btn.dataset.slot));
       }
       break;
+
+    case 'stock-to-shelf': {
+      const id = btn.dataset.id;
+      const slotIndex = state.shelf.findIndex((slot) => !slot.id);
+      if (canEditShelf && id && slotIndex >= 0) {
+        openStockToShelfDialog(dom.pickDialog, state, id, slotIndex);
+      }
+      break;
+    }
+
+    case 'stock-to-shelf-confirm': {
+      const id = btn.dataset.id;
+      const slotIndex = Number(btn.dataset.slot);
+      const res = id ? setShelfSlot(state, slotIndex, id, canEditShelf) : { ok: false };
+      dom.pickDialog.close();
+      handleActionResult(res);
+      break;
+    }
 
     case 'pick-slot-item': {
       const slotIndex = Number(btn.dataset.slot);
