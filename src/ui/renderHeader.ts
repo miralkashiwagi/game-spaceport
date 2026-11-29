@@ -91,7 +91,7 @@ export function renderHeaderTop(container: HTMLElement, state: GameState, uiStat
       <span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span>
       <span class="inline-unit">CR</span>
     </div>
-    <div><span class="stat-lbl">WORK EN</span><b class="mono">${state.en}/${REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] + (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel}</b><span class="inline-unit">XP ${state.xp}</span></div>
+    <div><span class="stat-lbl">WORK EN</span><b class="mono">${state.en}/${REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] + (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel}</b><span class="inline-unit">熟練Lv${Math.min(REBUILD_ENERGY_CONFIG.maxMasteryLevel, Math.floor(state.xp / REBUILD_ENERGY_CONFIG.masteryXpPerLevel))}・XP ${state.xp}</span></div>
     <div class="header-goal">${renderGoal(state)}</div>
     <div class="header-actions">
       <button type="button" class="btn-sm ${uiState.resetArmed ? 'btn-danger is-armed' : ''}" data-action="reset">
