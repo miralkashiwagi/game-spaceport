@@ -5,7 +5,31 @@
  * public/assets/icons/items/<icon>.svg (または任意の画像) に配置するだけで反映される。
  */
 
-function createItem(def) {
+import type { GenreId, ItemDef, ItemRoute, PhaseNumber } from '../types.ts';
+
+interface ItemInput {
+  id: string;
+  legacyId?: number | null;
+  genre: GenreId;
+  route: ItemRoute;
+  name: string;
+  icon?: string;
+  buyPrice?: number;
+  sellPrice: number;
+  unlockPhase?: PhaseNumber;
+  isMutation?: boolean;
+  wholesaleEligible?: boolean;
+  rebuild?: {
+    to: string;
+    unlockSold: number;
+    mutation?: {
+      itemId: string;
+      baseRate: number;
+    } | null;
+  } | null;
+}
+
+function createItem(def: ItemInput): ItemDef {
   const isBuyable = (def.buyPrice ?? 0) > 0;
   const isMutation = Boolean(def.isMutation);
   return Object.freeze({
@@ -35,7 +59,7 @@ function createItem(def) {
   });
 }
 
-export const ITEMS = Object.freeze([
+export const ITEMS: readonly ItemDef[] = Object.freeze([
   // =========================================================================
   // 宇宙食 (food)
   // =========================================================================

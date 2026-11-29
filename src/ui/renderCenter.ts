@@ -1,8 +1,8 @@
 /**
  * 中央ペイン（陳列棚・市場飽和度・図鑑/卸タブ）描画。
  */
-import { SUPPLY_CONFIG } from '../config/balance.js';
-import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.js';
+import { SUPPLY_CONFIG } from '../config/balance.ts';
+import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   canOrderItem,
   getCurrentPrice,
@@ -14,22 +14,24 @@ import {
   isAutoOrderUnlocked,
   isRebuildUnlocked,
   isWholesaleUnlocked,
-} from '../engine/selectors.js';
+} from '../engine/selectors.ts';
+import type { GameState, ItemDef, UiState } from '../types.ts';
 import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
   renderSection,
-} from './components.js';
-import { escapeHtml, formatNumber } from './format.js';
+} from './components.ts';
+import { escapeHtml, formatNumber } from './format.ts';
 
-function renderDexCard(state, item) {
+function renderDexCard(state: GameState, item: ItemDef): string {
   const genre = getGenre(item.genre);
+  const genreColor = genre?.color ?? '#8b9eb8';
   const discovered = Boolean(state.disc[item.id]);
   const sold = getSoldCount(state, item.id);
   const recipe = item.rebuild;
 
-  let html = `<article class="dex-card" style="--c:${genre.color}">`;
+  let html = `<article class="dex-card" style="--c:${genreColor}">`;
 
   if (discovered) {
     html += `<div class="dex-card-head">
@@ -57,16 +59,19 @@ function renderDexCard(state, item) {
   }
 
   if (discovered && recipe) {
-    const targetName = state.disc[recipe.to] ? escapeHtml(getItem(recipe.to).name) : '？？？';
+    const targetItem = getItem(recipe.to);
+    const targetName = state.disc[recipe.to] && targetItem ? escapeHtml(targetItem.name) : '？？？';
     const costPrefix = isRebuildUnlocked(state, item.id)
       ? `消費${getRebuildCost(state, item.id)}個 `
       : '';
     let mutLine = '';
     if (recipe.mutation) {
+      const mutItem = getItem(recipe.mutation.itemId);
       const mutDisc = Boolean(state.disc[recipe.mutation.itemId]);
-      const mutText = mutDisc
-        ? `${escapeHtml(getItem(recipe.mutation.itemId).name)} ${Math.round(recipe.mutation.baseRate * 100)}%`
-        : '？？？';
+      const mutText =
+        mutDisc && mutItem
+          ? `${escapeHtml(mutItem.name)} ${Math.round(recipe.mutation.baseRate * 100)}%`
+          : '？？？';
       mutLine = `<br>変異: ${mutText}`;
     }
     html += `<small>${costPrefix}→ ${targetName}${mutLine}</small>`;
@@ -115,7 +120,7 @@ function renderDexCard(state, item) {
   return `${html}</article>`;
 }
 
-export function renderCenterPane(container, state, uiState) {
+export function renderCenterPane(container: HTMLElement, state: GameState, uiState: UiState): void {
   const filledSlots = state.shelf.filter((s) => s.id !== null).length;
   const discoveredCount = getDiscoveredCount(state);
 

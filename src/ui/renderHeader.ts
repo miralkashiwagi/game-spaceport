@@ -1,19 +1,20 @@
 /**
  * ヘッダー（DAY・CREDITS・目標フェーズ・リセット・銀河ニュース）描画。
  */
-import { PHASE_CONFIG } from '../config/balance.js';
-import { ITEMS } from '../data/registry.js';
+import { PHASE_CONFIG } from '../config/balance.ts';
+import { ITEMS } from '../data/registry.ts';
 import {
   canBuyInterstellarRoute,
   canPromoteToRankA,
   getCurrentNews,
   getDaysUntilNewsUpdate,
   getDiscoveredCount,
-} from '../engine/selectors.js';
-import { renderGauge } from './components.js';
-import { escapeHtml, formatNumber } from './format.js';
+} from '../engine/selectors.ts';
+import type { GameState, UiState } from '../types.ts';
+import { renderGauge } from './components.ts';
+import { escapeHtml, formatNumber } from './format.ts';
 
-function renderGoal(state) {
+function renderGoal(state: GameState): string {
   let title = '';
   let reward = '';
   let gaugeHtml = '';
@@ -79,7 +80,7 @@ function renderGoal(state) {
     ${actionsHtml}`;
 }
 
-export function renderHeaderTop(container, state, uiState) {
+export function renderHeaderTop(container: HTMLElement, state: GameState, uiState: UiState): void {
   container.innerHTML = `
     <div>
       <span class="stat-lbl">DAY</span>
@@ -98,7 +99,7 @@ export function renderHeaderTop(container, state, uiState) {
     </div>`;
 }
 
-export function renderNewsTicker(container, state) {
+export function renderNewsTicker(container: HTMLElement, state: GameState): void {
   const news = getCurrentNews(state);
   const daysLeft = getDaysUntilNewsUpdate(state);
   const nextText = `${news.text}（更新まであと${daysLeft}日）`;

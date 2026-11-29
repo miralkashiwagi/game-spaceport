@@ -1,0 +1,172 @@
+/**
+ * ゲーム全体で共有するドメイン型定義。
+ * マスターデータ・エンジン・UI・テストで共通利用する。
+ */
+
+export type GenreId = 'food' | 'med' | 'arm' | 'gad';
+
+export type ItemRoute = 'r1' | 'r2' | 'special';
+
+export type PhaseNumber = 1 | 2 | 3;
+
+export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt';
+
+export type ToggleStateKey = 'mutOff' | 'droneOff';
+
+export type LogTone = '' | 'sys' | 'unl' | 'mut' | 'news';
+
+export type GameSpeed = 1 | 2;
+
+export type CenterTab = 'shelf' | 'dex';
+
+export type DexFilter = 'all' | GenreId;
+
+export type RngFn = () => number;
+
+export interface GenreDef {
+  readonly id: GenreId;
+  readonly name: string;
+  readonly color: string;
+  readonly shortLabel: string;
+}
+
+export interface MutationDef {
+  readonly itemId: string;
+  readonly baseRate: number;
+}
+
+export interface RebuildDef {
+  readonly to: string;
+  readonly unlockSold: number;
+  readonly mutation: MutationDef | null;
+}
+
+export interface ItemDef {
+  readonly id: string;
+  readonly legacyId: number | null;
+  readonly genre: GenreId;
+  readonly route: ItemRoute;
+  readonly name: string;
+  readonly icon: string;
+  readonly buyPrice: number;
+  readonly sellPrice: number;
+  readonly unlockPhase: PhaseNumber;
+  readonly isMutation: boolean;
+  readonly wholesaleEligible: boolean;
+  readonly rebuild: RebuildDef | null;
+}
+
+export interface FacilityToggleDef {
+  readonly stateKey: ToggleStateKey;
+  readonly label: string;
+}
+
+export interface FacilityDef {
+  readonly id: FacilityId;
+  readonly name: string;
+  readonly costs: readonly number[];
+  readonly description: string;
+  readonly allowPhase1FirstLevel: boolean;
+  readonly toggle: FacilityToggleDef | null;
+}
+
+export interface NewsEventDef {
+  readonly id: string;
+  readonly legacyIndex?: number;
+  readonly text: string;
+  readonly priceMultipliers: Readonly<Partial<Record<GenreId, number>>>;
+  readonly turnoverMultipliers: Readonly<Partial<Record<GenreId, number>>>;
+  readonly mutationBonus: Readonly<Partial<Record<GenreId, number>>>;
+}
+
+export interface ShelfSlot {
+  id: string | null;
+  q: number;
+}
+
+export interface LogEntry {
+  t: string;
+  c: LogTone;
+}
+
+export interface GameState {
+  version: number;
+  day: number;
+  cr: number;
+  debt: number;
+  phase: PhaseNumber;
+  end: boolean;
+  total: number;
+  inv: Record<string, number>;
+  disc: Record<string, 1>;
+  sold: Record<string, number>;
+  shelf: ShelfSlot[];
+  lv: Record<FacilityId, number>;
+  sat: Record<GenreId, number>;
+  news: string;
+  log: LogEntry[];
+  auto: Record<string, boolean>;
+  mutOff: boolean;
+  droneOff: boolean;
+  dayExp: number;
+  dayRev: number;
+}
+
+export interface RuntimeState {
+  running: boolean;
+  paused: boolean;
+  tick: number;
+  speed: GameSpeed;
+  dayFactor: number;
+}
+
+export interface ModalStatRow {
+  readonly label: string;
+  readonly value: string;
+  readonly color?: string;
+}
+
+export interface InfoModalPayload {
+  readonly title: string;
+  readonly stats?: readonly ModalStatRow[];
+  readonly lines?: readonly string[];
+}
+
+export interface ActionResult {
+  readonly ok: boolean;
+  readonly toast?: string;
+  readonly modal?: InfoModalPayload;
+}
+
+export interface RebuildActionResult extends ActionResult {
+  readonly normalCount?: number;
+  readonly mutationCount?: number;
+}
+
+export interface DaySummary {
+  readonly finishedDay: number;
+  readonly nextDay: number;
+  readonly revenue: number;
+  readonly expense: number;
+  readonly profit: number;
+}
+
+export interface TickStepResult {
+  readonly ended: boolean;
+  readonly summary?: DaySummary;
+}
+
+export interface UiState {
+  tab: CenterTab;
+  dexFilter: DexFilter;
+  resetArmed: boolean;
+  discardArmedId: string | null;
+  displayCredits: number;
+  closedSections: Record<string, boolean>;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}

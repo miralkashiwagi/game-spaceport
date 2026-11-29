@@ -1,8 +1,8 @@
 /**
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
-import { REBUILD_CONFIG } from '../config/balance.js';
-import { ITEMS } from '../data/registry.js';
+import { REBUILD_CONFIG } from '../config/balance.ts';
+import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
@@ -14,16 +14,17 @@ import {
   getStorageCapacity,
   getStorageUsed,
   isRebuildUnlocked,
-} from '../engine/selectors.js';
+} from '../engine/selectors.ts';
+import type { GameState, ItemDef, UiState } from '../types.ts';
 import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
   renderSection,
-} from './components.js';
-import { escapeHtml, formatNumber } from './format.js';
+} from './components.ts';
+import { escapeHtml, formatNumber } from './format.ts';
 
-function buildRebuildInfoText(state, item) {
+function buildRebuildInfoText(state: GameState, item: ItemDef): string {
   const k = getRebuildCost(state, item.id);
   const eff = getRebuildEfficiency(state, item.id);
   const remaining = getRebuildRemainingToImprove(state, item.id);
@@ -42,7 +43,7 @@ function buildRebuildInfoText(state, item) {
   return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）${effPart}${mutPart}`;
 }
 
-export function renderLeftPane(container, state, uiState) {
+export function renderLeftPane(container: HTMLElement, state: GameState, uiState: UiState): void {
   const buyableItems = ITEMS.filter((item) => canBuyFromMarket(state, item));
   let marketBody = buyableItems
     .map(

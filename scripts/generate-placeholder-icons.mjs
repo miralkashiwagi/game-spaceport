@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GENRES, ITEMS } from '../public/src/data/registry.js';
+import { GENRES, ITEMS } from '../src/data/registry.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(__dirname, '../public/assets/icons/items');

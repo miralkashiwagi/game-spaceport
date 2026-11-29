@@ -10,8 +10,8 @@ import {
   getItem,
   getItemIconUrl,
   validateMasterData,
-} from '../public/src/data/registry.js';
-import { createDefaultState, normalizeState } from '../public/src/engine/state.js';
+} from '../src/data/registry.ts';
+import { createDefaultState, normalizeState } from '../src/engine/state.ts';
 import {
   getMutationProbability,
   getRebuildCost,
@@ -20,7 +20,7 @@ import {
   getTurnover,
   isAutoOrderUnlocked,
   isWholesaleUnlocked,
-} from '../public/src/engine/selectors.js';
+} from '../src/engine/selectors.ts';
 import {
   buyItem,
   promoteToRankA,
@@ -30,12 +30,12 @@ import {
   repayDebt,
   setShelfSlot,
   upgradeFacility,
-} from '../public/src/engine/actions.js';
+} from '../src/engine/actions.ts';
 import {
   createRuntimeState,
   skipBusinessDay,
   startBusinessDay,
-} from '../public/src/engine/simulation.js';
+} from '../src/engine/simulation.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,17 +53,18 @@ test('マスターデータの整合性と48アイテム・アイコンファイ
 });
 
 test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut で正しく定義されている', () => {
-  for (const g of ['food', 'med', 'arm', 'gad']) {
+  for (const g of ['food', 'med', 'arm', 'gad'] as const) {
     const base = getItem(`${g}_sp_base`);
     const s1 = getItem(`${g}_sp_step1`);
     const s2 = getItem(`${g}_sp_step2`);
     const fin = getItem(`${g}_sp_final`);
     const mut = getItem(`${g}_sp_mut`);
 
-    assert.equal(base.rebuild.to, s1.id);
-    assert.equal(s1.rebuild.to, s2.id);
-    assert.equal(s2.rebuild.to, fin.id);
-    assert.equal(s2.rebuild.mutation.itemId, mut.id);
+    assert.ok(base && s1 && s2 && fin && mut);
+    assert.equal(base.rebuild?.to, s1.id);
+    assert.equal(s1.rebuild?.to, s2.id);
+    assert.equal(s2.rebuild?.to, fin.id);
+    assert.equal(s2.rebuild?.mutation?.itemId, mut.id);
     assert.equal(fin.rebuild, null);
     assert.equal(mut.isMutation, true);
     assert.equal(mut.wholesaleEligible, false);
@@ -86,7 +87,7 @@ test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の�
   // 4種類目は倉庫枠不足で失敗
   const overflow = buyItem(state, 'gad_r1_base', 1);
   assert.equal(overflow.ok, false);
-  assert.match(overflow.toast, /倉庫の枠/);
+  assert.match(overflow.toast ?? '', /倉庫の枠/);
 
   // 棚にセットすると倉庫枠が1つ空く
   assert.equal(setShelfSlot(state, 0, 'food_r1_base').ok, true);
@@ -170,11 +171,12 @@ test('1日の営業シミュレーション（スキップ完走・飽和度回�
   assert.equal(startBusinessDay(state, runtime, deterministicRng), true);
   const summary = skipBusinessDay(state, runtime, deterministicRng);
 
+  assert.ok(summary);
   assert.equal(runtime.running, false);
   assert.equal(summary.finishedDay, 1);
   assert.equal(summary.nextDay, 2);
   assert.ok(summary.revenue > 0);
-  assert.ok(state.sold.food_r1_base > 0);
+  assert.ok((state.sold.food_r1_base ?? 0) > 0);
   assert.ok(getTurnover(state, 'food') >= 0.3);
 
   // Day 3 終了 -> Day 4 でニュース更新 ((4 - 1) % 3 === 0)

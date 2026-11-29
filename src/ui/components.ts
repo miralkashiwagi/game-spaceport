@@ -1,11 +1,18 @@
 /**
  * 再利用可能なUIパーツ生成関数群。
  */
-import { UI_CONFIG } from '../config/balance.js';
-import { getGenre, getItem, getItemIconUrl } from '../data/registry.js';
-import { escapeHtml } from './format.js';
+import { UI_CONFIG } from '../config/balance.ts';
+import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
+import type { GenreId } from '../types.ts';
+import { escapeHtml } from './format.ts';
 
-export function renderGauge(value, max, color, text, fillId = '') {
+export function renderGauge(
+  value: number,
+  max: number,
+  color: string,
+  text: string,
+  fillId = ''
+): string {
   const ratio = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   const idAttr = fillId ? ` id="${escapeHtml(fillId)}"` : '';
   return `<div class="gauge">
@@ -14,13 +21,13 @@ export function renderGauge(value, max, color, text, fillId = '') {
   </div>`;
 }
 
-export function renderGenreBadge(genreId) {
+export function renderGenreBadge(genreId: GenreId): string {
   const genre = getGenre(genreId);
   if (!genre) return '';
   return `<span class="badge" style="--c:${genre.color}">${escapeHtml(genre.name)}</span>`;
 }
 
-export function renderItemLabel(itemId, { small = false } = {}) {
+export function renderItemLabel(itemId: string, { small = false }: { small?: boolean } = {}): string {
   const item = getItem(itemId);
   if (!item) return '';
   const iconUrl = getItemIconUrl(item);
@@ -32,7 +39,12 @@ export function renderItemLabel(itemId, { small = false } = {}) {
   </span>`;
 }
 
-export function renderSection(sectionKey, title, bodyHtml, closedSections) {
+export function renderSection(
+  sectionKey: string,
+  title: string,
+  bodyHtml: string,
+  closedSections: Record<string, boolean>
+): string {
   const openAttr = closedSections[sectionKey] ? '' : ' open';
   return `<details class="sec" id="sec-${escapeHtml(sectionKey)}" data-sec="${escapeHtml(sectionKey)}"${openAttr}>
     <summary class="sec-hd">

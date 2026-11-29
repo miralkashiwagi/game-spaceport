@@ -1,13 +1,18 @@
 /**
  * 右ペイン（営業操作・営業ログ・設備投資）描画。
  */
-import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.js';
-import { FACILITIES } from '../data/registry.js';
-import { getPhaseConfig, isFacilityLocked } from '../engine/selectors.js';
-import { renderGauge, renderSection } from './components.js';
-import { escapeHtml, formatClock, formatNumber } from './format.js';
+import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
+import { FACILITIES } from '../data/registry.ts';
+import { getPhaseConfig, isFacilityLocked } from '../engine/selectors.ts';
+import type { GameState, RuntimeState, UiState } from '../types.ts';
+import { renderGauge, renderSection } from './components.ts';
+import { escapeHtml, formatClock, formatNumber } from './format.ts';
 
-export function renderOpsBox(container, state, runtime) {
+export function renderOpsBox(
+  container: HTMLElement,
+  state: GameState,
+  runtime: RuntimeState
+): void {
   if (runtime.running) {
     container.innerHTML = `
       <div class="clock-row">
@@ -33,7 +38,7 @@ export function renderOpsBox(container, state, runtime) {
   }
 }
 
-export function updateClockDisplay(runtime) {
+export function updateClockDisplay(runtime: RuntimeState): void {
   const clockEl = document.getElementById('clock-time');
   const fillEl = document.getElementById('clock-bar-fill');
   if (clockEl) {
@@ -45,7 +50,7 @@ export function updateClockDisplay(runtime) {
   }
 }
 
-export function renderLogBox(container, state) {
+export function renderLogBox(container: HTMLElement, state: GameState): void {
   const entries = state.log.slice(-UI_CONFIG.visibleLogEntries).reverse();
   container.innerHTML = entries
     .map(
@@ -55,7 +60,11 @@ export function renderLogBox(container, state) {
     .join('');
 }
 
-export function renderFacilityBox(container, state, uiState) {
+export function renderFacilityBox(
+  container: HTMLElement,
+  state: GameState,
+  uiState: UiState
+): void {
   const body = FACILITIES.map((facility) => {
     const lv = state.lv[facility.id] || 0;
     const maxLv = facility.costs.length;

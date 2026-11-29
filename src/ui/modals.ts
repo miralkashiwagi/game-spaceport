@@ -2,12 +2,13 @@
  * ネイティブ <dialog> を用いたモーダル管理。
  * showModal() + closedby="any" + <form method="dialog"> でアクセシビリティと背面スクロール防止を保証する。
  */
-import { ITEMS } from '../data/registry.js';
-import { getCurrentPrice, getInventoryCount, isOnShelf } from '../engine/selectors.js';
-import { renderGenreBadge, renderItemLabel } from './components.js';
-import { escapeHtml, formatNumber } from './format.js';
+import { ITEMS } from '../data/registry.ts';
+import { getCurrentPrice, getInventoryCount, isOnShelf } from '../engine/selectors.ts';
+import type { GameState, InfoModalPayload } from '../types.ts';
+import { renderGenreBadge, renderItemLabel } from './components.ts';
+import { escapeHtml, formatNumber } from './format.ts';
 
-export function openInfoDialog(dialogEl, payload) {
+export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
   const statsHtml = payload.stats?.length
     ? `<div class="dialog-stats">
         ${payload.stats
@@ -39,7 +40,11 @@ export function openInfoDialog(dialogEl, payload) {
   }
 }
 
-export function openPickDialog(dialogEl, state, slotIndex) {
+export function openPickDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  slotIndex: number
+): void {
   const slot = state.shelf[slotIndex];
   if (!slot) return;
 

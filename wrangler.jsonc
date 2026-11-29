@@ -3,7 +3,7 @@
   "name": "starport-rebuilder",
   "compatibility_date": "2026-11-01",
   "assets": {
-    "directory": "./public",
+    "directory": "./dist",
     "not_found_handling": "single-page-application"
   }
 }

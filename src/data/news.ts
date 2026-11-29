@@ -2,7 +2,9 @@
  * 銀河ニュース定義。
  * 新しいニュースイベントを追加する場合はこの配列にオブジェクトを追加するだけで反映される。
  */
-export const NEWS_EVENTS = Object.freeze([
+import type { NewsEventDef } from '../types.ts';
+
+export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'pirate_fleet',
     legacyIndex: 0,

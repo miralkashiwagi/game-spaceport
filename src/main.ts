@@ -2,7 +2,7 @@
  * アプリケーションのエントリポイント。
  * イベント委譲・タイマー制御・描画同期・ストレージ永続化を束ねる。
  */
-import { BUSINESS_DAY_CONFIG, UI_CONFIG } from './config/balance.js';
+import { BUSINESS_DAY_CONFIG, UI_CONFIG } from './config/balance.ts';
 import {
   buyItem,
   discardInventoryItem,
@@ -15,48 +15,64 @@ import {
   toggleAutoOrder,
   toggleFacilitySwitch,
   upgradeFacility,
-} from './engine/actions.js';
+} from './engine/actions.ts';
 import {
   createRuntimeState,
   skipBusinessDay,
   startBusinessDay,
   stepBusinessTick,
-} from './engine/simulation.js';
+} from './engine/simulation.ts';
 import {
   clearState,
   createDefaultState,
   ensureInitialLogs,
   loadState,
   saveState,
-} from './engine/state.js';
-import { formatNumber } from './ui/format.js';
-import { openInfoDialog, openPickDialog } from './ui/modals.js';
-import { renderCenterPane } from './ui/renderCenter.js';
-import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.js';
-import { renderLeftPane } from './ui/renderLeft.js';
+} from './engine/state.ts';
+import type {
+  ActionResult,
+  CenterTab,
+  DaySummary,
+  DexFilter,
+  FacilityId,
+  UiState,
+} from './types.ts';
+import { formatNumber } from './ui/format.ts';
+import { openInfoDialog, openPickDialog } from './ui/modals.ts';
+import { renderCenterPane } from './ui/renderCenter.ts';
+import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
+import { renderLeftPane } from './ui/renderLeft.ts';
 import {
   renderFacilityBox,
   renderLogBox,
   renderOpsBox,
   updateClockDisplay,
-} from './ui/renderRight.js';
+} from './ui/renderRight.ts';
+
+function requireElement<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) {
+    throw new Error(`Required DOM element "#${id}" not found`);
+  }
+  return el as T;
+}
 
 const dom = {
-  headerTop: document.getElementById('header-top'),
-  newsTicker: document.getElementById('news-ticker'),
-  paneLeft: document.getElementById('pane-left'),
-  paneCenter: document.getElementById('pane-center'),
-  opsBox: document.getElementById('ops-box'),
-  logBox: document.getElementById('log-box'),
-  facilityBox: document.getElementById('facility-box'),
-  infoDialog: document.getElementById('info-dialog'),
-  pickDialog: document.getElementById('pick-dialog'),
-  toast: document.getElementById('toast'),
+  headerTop: requireElement<HTMLElement>('header-top'),
+  newsTicker: requireElement<HTMLElement>('news-ticker'),
+  paneLeft: requireElement<HTMLElement>('pane-left'),
+  paneCenter: requireElement<HTMLElement>('pane-center'),
+  opsBox: requireElement<HTMLElement>('ops-box'),
+  logBox: requireElement<HTMLElement>('log-box'),
+  facilityBox: requireElement<HTMLElement>('facility-box'),
+  infoDialog: requireElement<HTMLDialogElement>('info-dialog'),
+  pickDialog: requireElement<HTMLDialogElement>('pick-dialog'),
+  toast: requireElement<HTMLElement>('toast'),
 };
 
 let state = loadState();
 const runtime = createRuntimeState();
-const uiState = {
+const uiState: UiState = {
   tab: 'shelf',
   dexFilter: 'all',
   resetArmed: false,
@@ -65,26 +81,26 @@ const uiState = {
   closedSections: {},
 };
 
-let tickTimer = null;
-let toastTimer = null;
-let discardTimer = null;
-let resetTimer = null;
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let discardTimer: ReturnType<typeof setTimeout> | null = null;
+let resetTimer: ReturnType<typeof setTimeout> | null = null;
 
-function showToast(message) {
+function showToast(message: string): void {
   if (!message) return;
   dom.toast.textContent = message;
-  clearTimeout(toastTimer);
+  if (toastTimer !== null) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     dom.toast.textContent = '';
   }, UI_CONFIG.toastDurationMs);
 }
 
-function syncBodyClasses() {
+function syncBodyClasses(): void {
   document.body.classList.toggle('is-running', runtime.running);
   document.body.classList.toggle('is-paused', runtime.paused);
 }
 
-function renderAll() {
+function renderAll(): void {
   syncBodyClasses();
   renderHeaderTop(dom.headerTop, state, uiState);
   renderNewsTicker(dom.newsTicker, state);
@@ -95,14 +111,14 @@ function renderAll() {
   renderFacilityBox(dom.facilityBox, state, uiState);
 }
 
-function renderTickFrame() {
+function renderTickFrame(): void {
   updateClockDisplay(runtime);
   renderHeaderTop(dom.headerTop, state, uiState);
   renderCenterPane(dom.paneCenter, state, uiState);
   renderLogBox(dom.logBox, state);
 }
 
-function handleActionResult(result) {
+function handleActionResult(result: ActionResult | null | undefined): void {
   if (result?.toast) {
     showToast(result.toast);
   }
@@ -115,14 +131,14 @@ function handleActionResult(result) {
   }
 }
 
-function stopTickTimer() {
+function stopTickTimer(): void {
   if (tickTimer !== null) {
     clearInterval(tickTimer);
     tickTimer = null;
   }
 }
 
-function showDaySummary(summary) {
+function showDaySummary(summary: DaySummary | null | undefined): void {
   if (!summary) return;
   openInfoDialog(dom.infoDialog, {
     title: `Day ${summary.finishedDay} 営業終了`,
@@ -139,7 +155,7 @@ function showDaySummary(summary) {
   });
 }
 
-function startTickTimer() {
+function startTickTimer(): void {
   stopTickTimer();
   const intervalMs = BUSINESS_DAY_CONFIG.tickMsBySpeed[runtime.speed] ?? 85;
   tickTimer = setInterval(() => {
@@ -155,11 +171,11 @@ function startTickTimer() {
   }, intervalMs);
 }
 
-function handleReset() {
+function handleReset(): void {
   if (!uiState.resetArmed) {
     uiState.resetArmed = true;
     renderHeaderTop(dom.headerTop, state, uiState);
-    clearTimeout(resetTimer);
+    if (resetTimer !== null) clearTimeout(resetTimer);
     resetTimer = setTimeout(() => {
       if (uiState.resetArmed) {
         uiState.resetArmed = false;
@@ -169,7 +185,7 @@ function handleReset() {
     return;
   }
 
-  clearTimeout(resetTimer);
+  if (resetTimer !== null) clearTimeout(resetTimer);
   stopTickTimer();
   clearState();
   runtime.running = false;
@@ -185,12 +201,12 @@ function handleReset() {
   showToast('セーブデータを初期化しました');
 }
 
-function handleDiscard(itemId) {
+function handleDiscard(itemId: string): void {
   if (runtime.running) return;
   if (uiState.discardArmedId !== itemId) {
     uiState.discardArmedId = itemId;
     renderLeftPane(dom.paneLeft, state, uiState);
-    clearTimeout(discardTimer);
+    if (discardTimer !== null) clearTimeout(discardTimer);
     discardTimer = setTimeout(() => {
       if (uiState.discardArmedId === itemId) {
         uiState.discardArmedId = null;
@@ -200,33 +216,46 @@ function handleDiscard(itemId) {
     return;
   }
 
-  clearTimeout(discardTimer);
+  if (discardTimer !== null) clearTimeout(discardTimer);
   uiState.discardArmedId = null;
   handleActionResult(discardInventoryItem(state, itemId, runtime.running));
 }
 
 // イベント委譲：全アクションを data-action で集約
 document.addEventListener('click', (event) => {
-  const btn = event.target.closest('[data-action]');
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const btn = target.closest<HTMLButtonElement>('[data-action]');
   if (!btn || btn.disabled) return;
 
   const { action } = btn.dataset;
   const canEditShelf = !runtime.running || runtime.paused;
 
   switch (action) {
-    case 'buy':
-      handleActionResult(buyItem(state, btn.dataset.id, Number(btn.dataset.qty), runtime.running));
-      break;
-
-    case 'rebuild': {
-      const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
-      handleActionResult(rebuildItem(state, btn.dataset.id, count, runtime.running));
+    case 'buy': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleActionResult(buyItem(state, id, Number(btn.dataset.qty), runtime.running));
+      }
       break;
     }
 
-    case 'discard':
-      handleDiscard(btn.dataset.id);
+    case 'rebuild': {
+      const id = btn.dataset.id;
+      if (id) {
+        const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
+        handleActionResult(rebuildItem(state, id, count, runtime.running));
+      }
       break;
+    }
+
+    case 'discard': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleDiscard(id);
+      }
+      break;
+    }
 
     case 'open-pick':
       if (canEditShelf) {
@@ -247,27 +276,39 @@ document.addEventListener('click', (event) => {
       handleActionResult(removeShelfSlot(state, Number(btn.dataset.slot), canEditShelf));
       break;
 
-    case 'toggle-auto':
-      handleActionResult(toggleAutoOrder(state, btn.dataset.id));
+    case 'toggle-auto': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleActionResult(toggleAutoOrder(state, id));
+      }
       break;
+    }
 
     case 'switch-tab':
-      uiState.tab = btn.dataset.tab;
+      uiState.tab = btn.dataset.tab === 'dex' ? 'dex' : ('shelf' as CenterTab);
       renderCenterPane(dom.paneCenter, state, uiState);
       break;
 
     case 'set-dex-filter':
-      uiState.dexFilter = btn.dataset.filter;
+      uiState.dexFilter = (btn.dataset.filter ?? 'all') as DexFilter;
       renderCenterPane(dom.paneCenter, state, uiState);
       break;
 
-    case 'upgrade-facility':
-      handleActionResult(upgradeFacility(state, btn.dataset.id, runtime.running));
+    case 'upgrade-facility': {
+      const id = btn.dataset.id as FacilityId | undefined;
+      if (id) {
+        handleActionResult(upgradeFacility(state, id, runtime.running));
+      }
       break;
+    }
 
-    case 'toggle-facility':
-      handleActionResult(toggleFacilitySwitch(state, btn.dataset.id));
+    case 'toggle-facility': {
+      const id = btn.dataset.id as FacilityId | undefined;
+      if (id) {
+        handleActionResult(toggleFacilitySwitch(state, id));
+      }
       break;
+    }
 
     case 'repay':
       handleActionResult(repayDebt(state, btn.dataset.all === '1', runtime.running));
@@ -341,7 +382,7 @@ document.addEventListener(
 );
 
 // クレジット数値の滑らかなカウントアップアニメーション
-function animateCredits() {
+function animateCredits(): void {
   const el = document.getElementById('credits-val');
   if (el) {
     const diff = state.cr - uiState.displayCredits;

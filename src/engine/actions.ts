@@ -2,8 +2,16 @@
  * プレイヤー操作および自動化アクション（DOM非依存）。
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
-import { PHASE_CONFIG, SUPPLY_CONFIG } from '../config/balance.js';
-import { ITEMS, getFacility, getItem } from '../data/registry.js';
+import { PHASE_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { ITEMS, getFacility, getItem } from '../data/registry.ts';
+import type {
+  ActionResult,
+  FacilityId,
+  GameState,
+  RebuildActionResult,
+  RngFn,
+  ShelfSlot,
+} from '../types.ts';
 import {
   canBuyFromMarket,
   canBuyInterstellarRoute,
@@ -19,14 +27,14 @@ import {
   isOnShelf,
   isRebuildUnlocked,
   isWholesaleUnlocked,
-} from './selectors.js';
-import { appendLog } from './state.js';
+} from './selectors.ts';
+import { appendLog } from './state.ts';
 
-function formatCr(n) {
+function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
 }
 
-export function grantItem(state, itemId, qty) {
+export function grantItem(state: GameState, itemId: string, qty: number): void {
   if (qty <= 0) return;
   const item = getItem(itemId);
   if (!item) return;
@@ -44,7 +52,12 @@ export function grantItem(state, itemId, qty) {
   }
 }
 
-export function buyItem(state, itemId, qty, isRunning = false) {
+export function buyItem(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  isRunning = false
+): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
   if (!item || qty <= 0) return { ok: false };
@@ -58,7 +71,7 @@ export function buyItem(state, itemId, qty, isRunning = false) {
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !(state.inv[itemId] > 0);
+  const needsNewStorageSlot = !isOnShelf(state, itemId) && !((state.inv[itemId] || 0) > 0);
   if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
   }
@@ -69,7 +82,13 @@ export function buyItem(state, itemId, qty, isRunning = false) {
   return { ok: true };
 }
 
-export function rebuildItem(state, itemId, count, isRunning = false, rng = Math.random) {
+export function rebuildItem(
+  state: GameState,
+  itemId: string,
+  count: number | 'all',
+  isRunning = false,
+  rng: RngFn = Math.random
+): RebuildActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
   if (!item?.rebuild || !isRebuildUnlocked(state, itemId)) {
@@ -95,7 +114,7 @@ export function rebuildItem(state, itemId, count, isRunning = false, rng = Math.
     }
 
     const neededSlots = candidateOutputs.filter(
-      (outId) => !isOnShelf(state, outId) && !(state.inv[outId] > 0)
+      (outId) => !isOnShelf(state, outId) && !((state.inv[outId] || 0) > 0)
     ).length;
 
     if (neededSlots > freeSlots) {
@@ -131,7 +150,9 @@ export function rebuildItem(state, itemId, count, isRunning = false, rng = Math.
   const targetItem = getItem(recipe.to);
   if (mutationCount > 0 && recipe.mutation) {
     const mutItem = getItem(recipe.mutation.itemId);
-    appendLog(state, `変異発生！ ${mutItem.name} ×${mutationCount} を入手`, 'mut');
+    if (mutItem) {
+      appendLog(state, `変異発生！ ${mutItem.name} ×${mutationCount} を入手`, 'mut');
+    }
   }
   if (normalCount > 0 && targetItem) {
     appendLog(
@@ -149,7 +170,12 @@ export function rebuildItem(state, itemId, count, isRunning = false, rng = Math.
   };
 }
 
-export function setShelfSlot(state, slotIndex, nextItemId, canEditShelf = true) {
+export function setShelfSlot(
+  state: GameState,
+  slotIndex: number,
+  nextItemId: string | null,
+  canEditShelf = true
+): ActionResult {
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
   if (!slot) return { ok: false };
@@ -183,12 +209,16 @@ export function setShelfSlot(state, slotIndex, nextItemId, canEditShelf = true) 
   return { ok: true };
 }
 
-export function removeShelfSlot(state, slotIndex, canEditShelf = true) {
+export function removeShelfSlot(
+  state: GameState,
+  slotIndex: number,
+  canEditShelf = true
+): ActionResult {
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
   if (!slot || !slot.id) return { ok: false };
 
-  const needsSlot = slot.q > 0 && !(state.inv[slot.id] > 0);
+  const needsSlot = slot.q > 0 && !((state.inv[slot.id] || 0) > 0);
   if (needsSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠が足りません' };
   }
@@ -201,22 +231,26 @@ export function removeShelfSlot(state, slotIndex, canEditShelf = true) {
   return { ok: true };
 }
 
-export function discardInventoryItem(state, itemId, isRunning = false) {
+export function discardInventoryItem(
+  state: GameState,
+  itemId: string,
+  isRunning = false
+): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
-  if (!item || !(state.inv[itemId] > 0)) return { ok: false };
+  if (!item || !((state.inv[itemId] || 0) > 0)) return { ok: false };
   delete state.inv[itemId];
   appendLog(state, `廃棄: ${item.name}`, 'sys');
   return { ok: true };
 }
 
-export function toggleAutoOrder(state, itemId) {
+export function toggleAutoOrder(state: GameState, itemId: string): ActionResult {
   if (!isAutoOrderUnlocked(state, itemId)) return { ok: false };
   state.auto[itemId] = !state.auto[itemId];
   return { ok: true };
 }
 
-export function toggleFacilitySwitch(state, facilityId) {
+export function toggleFacilitySwitch(state: GameState, facilityId: FacilityId): ActionResult {
   const facility = getFacility(facilityId);
   if (!facility?.toggle) return { ok: false };
   if (!(state.lv[facilityId] > 0)) return { ok: false };
@@ -225,7 +259,11 @@ export function toggleFacilitySwitch(state, facilityId) {
   return { ok: true };
 }
 
-export function upgradeFacility(state, facilityId, isRunning = false) {
+export function upgradeFacility(
+  state: GameState,
+  facilityId: FacilityId,
+  isRunning = false
+): ActionResult {
   if (isRunning) return { ok: false };
   const facility = getFacility(facilityId);
   if (!facility) return { ok: false };
@@ -251,7 +289,11 @@ export function upgradeFacility(state, facilityId, isRunning = false) {
   return { ok: true };
 }
 
-export function repayDebt(state, payAll, isRunning = false) {
+export function repayDebt(
+  state: GameState,
+  payAll: boolean,
+  isRunning = false
+): ActionResult {
   if (isRunning || state.phase !== 1) return { ok: false };
   const p1 = PHASE_CONFIG[1];
   const amount = payAll ? state.debt : Math.min(p1.partialRepayStep, state.debt);
@@ -283,7 +325,7 @@ export function repayDebt(state, payAll, isRunning = false) {
   return { ok: true };
 }
 
-export function promoteToRankA(state, isRunning = false) {
+export function promoteToRankA(state: GameState, isRunning = false): ActionResult {
   if (isRunning || !canPromoteToRankA(state)) return { ok: false };
   const p2 = PHASE_CONFIG[2];
   state.cr -= p2.examFee;
@@ -302,7 +344,7 @@ export function promoteToRankA(state, isRunning = false) {
   };
 }
 
-export function purchaseInterstellarRoute(state, isRunning = false) {
+export function purchaseInterstellarRoute(state: GameState, isRunning = false): ActionResult {
   if (isRunning || !canBuyInterstellarRoute(state)) return { ok: false };
   const p3 = PHASE_CONFIG[3];
   state.cr -= p3.routePrice;
@@ -322,8 +364,8 @@ export function purchaseInterstellarRoute(state, isRunning = false) {
   };
 }
 
-export function tryAutoOrderSlot(state, slot) {
-  if (!slot?.id) return false;
+export function tryAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
+  if (!slot.id) return false;
   if (!state.auto[slot.id] || !isAutoOrderUnlocked(state, slot.id)) return false;
   if (slot.q >= SUPPLY_CONFIG.autoOrderTriggerBelow) return false;
 
@@ -334,6 +376,8 @@ export function tryAutoOrderSlot(state, slot) {
   if (qty < 1) return false;
 
   const item = getItem(slot.id);
+  if (!item) return false;
+
   const spend = qty * unitCost;
   state.cr -= spend;
   state.dayExp += spend;
@@ -342,8 +386,8 @@ export function tryAutoOrderSlot(state, slot) {
   return true;
 }
 
-export function tryDroneRestockSlot(state, slot) {
-  if (!(state.lv.drone > 0) || state.droneOff || !slot?.id) return false;
+export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean {
+  if (!(state.lv.drone > 0) || state.droneOff || !slot.id) return false;
   const currentItem = getItem(slot.id);
   if (!currentItem) return false;
 

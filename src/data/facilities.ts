@@ -2,14 +2,15 @@
  * 設備投資定義。
  * 新規設備を追加する場合はこの配列に定義を追加するだけでUIと購入判定に反映される。
  */
-import { INITIAL_STATE_CONFIG, MARKET_CONFIG, REBUILD_CONFIG } from '../config/balance.js';
+import { INITIAL_STATE_CONFIG, MARKET_CONFIG, REBUILD_CONFIG } from '../config/balance.ts';
+import type { FacilityDef } from '../types.ts';
 
 const maxShelfSlots = INITIAL_STATE_CONFIG.baseShelfSlots + 4;
 const maxStorageSlots = INITIAL_STATE_CONFIG.baseStorageSlots + 13;
 const mktCustPct = Math.round(MARKET_CONFIG.marketingCustomerBonusPerLv * 100);
 const mktBuyPt = Math.round(MARKET_CONFIG.marketingBuyProbBonusPerLv * 100);
 
-export const FACILITIES = Object.freeze([
+export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
     id: 'shelf',
     name: '陳列棚拡張',

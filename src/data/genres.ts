@@ -2,7 +2,9 @@
  * 商品ジャンル定義。
  * 新しいジャンルを追加する場合はこの配列にエントリを追加する。
  */
-export const GENRES = Object.freeze([
+import type { GenreDef } from '../types.ts';
+
+export const GENRES: readonly GenreDef[] = Object.freeze([
   Object.freeze({
     id: 'food',
     name: '宇宙食',

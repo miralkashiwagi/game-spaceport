@@ -2,40 +2,45 @@
  * マスターデータのレジストリ（高速ルックアップ＆整合性保証）。
  * すべての参照はこのレジストリ経由で行い、データの追加・変更に強い構成にする。
  */
-import { GENRES } from './genres.js';
-import { ITEMS } from './items.js';
-import { FACILITIES } from './facilities.js';
-import { NEWS_EVENTS } from './news.js';
-import { UI_CONFIG } from '../config/balance.js';
+import { UI_CONFIG } from '../config/balance.ts';
+import type { FacilityDef, FacilityId, GenreDef, GenreId, ItemDef, NewsEventDef } from '../types.ts';
+import { FACILITIES } from './facilities.ts';
+import { GENRES } from './genres.ts';
+import { ITEMS } from './items.ts';
+import { NEWS_EVENTS } from './news.ts';
 
-export const genreMap = new Map(GENRES.map((g) => [g.id, g]));
-export const itemMap = new Map(ITEMS.map((item) => [item.id, item]));
-export const legacyItemMap = new Map(
-  ITEMS.filter((item) => item.legacyId !== null).map((item) => [item.legacyId, item])
+export const genreMap = new Map<GenreId, GenreDef>(GENRES.map((g) => [g.id, g]));
+export const itemMap = new Map<string, ItemDef>(ITEMS.map((item) => [item.id, item]));
+export const legacyItemMap = new Map<number, ItemDef>(
+  ITEMS.filter((item): item is ItemDef & { legacyId: number } => item.legacyId !== null).map(
+    (item) => [item.legacyId, item]
+  )
 );
-export const facilityMap = new Map(FACILITIES.map((f) => [f.id, f]));
-export const newsMap = new Map(NEWS_EVENTS.map((n) => [n.id, n]));
-export const legacyNewsMap = new Map(
-  NEWS_EVENTS.filter((n) => n.legacyIndex !== undefined).map((n) => [n.legacyIndex, n])
+export const facilityMap = new Map<FacilityId, FacilityDef>(FACILITIES.map((f) => [f.id, f]));
+export const newsMap = new Map<string, NewsEventDef>(NEWS_EVENTS.map((n) => [n.id, n]));
+export const legacyNewsMap = new Map<number, NewsEventDef>(
+  NEWS_EVENTS.filter(
+    (n): n is NewsEventDef & { legacyIndex: number } => n.legacyIndex !== undefined
+  ).map((n) => [n.legacyIndex, n])
 );
 
-export function getGenre(genreId) {
+export function getGenre(genreId: GenreId): GenreDef | null {
   return genreMap.get(genreId) ?? null;
 }
 
-export function getItem(itemId) {
+export function getItem(itemId: string): ItemDef | null {
   return itemMap.get(itemId) ?? null;
 }
 
-export function getFacility(facilityId) {
+export function getFacility(facilityId: FacilityId): FacilityDef | null {
   return facilityMap.get(facilityId) ?? null;
 }
 
-export function getNews(newsId) {
+export function getNews(newsId: string): NewsEventDef {
   return newsMap.get(newsId) ?? NEWS_EVENTS[0];
 }
 
-export function getItemIconUrl(itemOrId) {
+export function getItemIconUrl(itemOrId: ItemDef | string): string {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
   if (!item) return '';
   if (item.icon.includes('/') || item.icon.includes('.')) {
@@ -48,8 +53,8 @@ export function getItemIconUrl(itemOrId) {
  * マスターデータの整合性検証（テストや開発時チェック用）。
  * 問題があればエラー文字列配列を返す。
  */
-export function validateMasterData() {
-  const errors = [];
+export function validateMasterData(): string[] {
+  const errors: string[] = [];
 
   for (const item of ITEMS) {
     if (!genreMap.has(item.genre)) {
@@ -73,7 +78,7 @@ export function validateMasterData() {
       ...Object.keys(news.turnoverMultipliers),
       ...Object.keys(news.mutationBonus),
     ]) {
-      if (!genreMap.has(key)) {
+      if (!genreMap.has(key as GenreId)) {
         errors.push(`News "${news.id}" references unknown genre "${key}"`);
       }
     }

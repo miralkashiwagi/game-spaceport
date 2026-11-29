@@ -1,0 +1,259 @@
+/**
+ * ゲーム状態の初期化・正規化・永続化（localStorage）。
+ * 旧プロトタイプ（数値ID形式）のセーブデータも読み込み時に自動マイグレーションする。
+ */
+import {
+  INITIAL_STATE_CONFIG,
+  SCHEMA_VERSION,
+  STORAGE_KEY,
+  UI_CONFIG,
+} from '../config/balance.ts';
+import {
+  FACILITIES,
+  GENRES,
+  getItem,
+  getNews,
+  legacyItemMap,
+  legacyNewsMap,
+} from '../data/registry.ts';
+import type {
+  FacilityId,
+  GameState,
+  GenreId,
+  LogTone,
+  PhaseNumber,
+  ShelfSlot,
+  StorageLike,
+} from '../types.ts';
+
+const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
+
+export function createDefaultState(): GameState {
+  const lv = {} as Record<FacilityId, number>;
+  for (const fac of FACILITIES) {
+    lv[fac.id] = 0;
+  }
+
+  const sat = {} as Record<GenreId, number>;
+  for (const genre of GENRES) {
+    sat[genre.id] = 0;
+  }
+
+  const shelf: ShelfSlot[] = Array.from(
+    { length: INITIAL_STATE_CONFIG.baseShelfSlots },
+    () => ({ id: null, q: 0 })
+  );
+
+  return {
+    version: SCHEMA_VERSION,
+    day: INITIAL_STATE_CONFIG.day,
+    cr: INITIAL_STATE_CONFIG.credits,
+    debt: INITIAL_STATE_CONFIG.debt,
+    phase: INITIAL_STATE_CONFIG.phase,
+    end: false,
+    total: 0,
+    inv: {},
+    disc: {},
+    sold: {},
+    shelf,
+    lv,
+    sat,
+    news: INITIAL_STATE_CONFIG.initialNewsId,
+    log: [],
+    auto: {},
+    mutOff: false,
+    droneOff: false,
+    dayExp: 0,
+    dayRev: 0,
+  };
+}
+
+function resolveItemId(rawKey: unknown): string | null {
+  if (rawKey === null || rawKey === undefined) return null;
+  if (typeof rawKey === 'string' && getItem(rawKey)) return rawKey;
+  const num = Number(rawKey);
+  if (Number.isInteger(num)) {
+    const legacy = legacyItemMap.get(num);
+    if (legacy) return legacy.id;
+  }
+  return null;
+}
+
+function migrateItemRecord<T>(
+  rawRecord: unknown,
+  transformValue: (val: unknown, prev: T | undefined) => T | undefined
+): Record<string, T> {
+  const result: Record<string, T> = {};
+  if (!rawRecord || typeof rawRecord !== 'object') return result;
+  for (const [key, val] of Object.entries(rawRecord as Record<string, unknown>)) {
+    const id = resolveItemId(key);
+    if (!id) continue;
+    const nextVal = transformValue(val, result[id]);
+    if (nextVal !== undefined) {
+      result[id] = nextVal;
+    }
+  }
+  return result;
+}
+
+function isPhaseNumber(v: unknown): v is PhaseNumber {
+  return v === 1 || v === 2 || v === 3;
+}
+
+/**
+ * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する。
+ */
+export function normalizeState(raw: unknown): GameState {
+  const base = createDefaultState();
+  if (!raw || typeof raw !== 'object') return base;
+
+  const r = raw as Record<string, unknown>;
+
+  const state: GameState = {
+    ...base,
+    version: SCHEMA_VERSION,
+    day: typeof r.day === 'number' && Number.isFinite(r.day) && r.day >= 1 ? Math.floor(r.day) : base.day,
+    cr: typeof r.cr === 'number' && Number.isFinite(r.cr) ? Math.max(0, Math.round(r.cr)) : base.cr,
+    debt: typeof r.debt === 'number' && Number.isFinite(r.debt) ? Math.max(0, Math.round(r.debt)) : base.debt,
+    phase: isPhaseNumber(r.phase) ? r.phase : base.phase,
+    end: Boolean(r.end),
+    total: typeof r.total === 'number' && Number.isFinite(r.total) ? Math.max(0, Math.round(r.total)) : base.total,
+    mutOff: Boolean(r.mutOff),
+    droneOff: Boolean(r.droneOff),
+    dayExp: typeof r.dayExp === 'number' && Number.isFinite(r.dayExp) ? Math.max(0, Math.round(r.dayExp)) : 0,
+    dayRev: typeof r.dayRev === 'number' && Number.isFinite(r.dayRev) ? Math.max(0, Math.round(r.dayRev)) : 0,
+  };
+
+  // 設備レベル
+  const rawLv = r.lv && typeof r.lv === 'object' ? (r.lv as Record<string, unknown>) : null;
+  for (const fac of FACILITIES) {
+    const v = rawLv?.[fac.id];
+    state.lv[fac.id] =
+      typeof v === 'number' && Number.isInteger(v)
+        ? Math.max(0, Math.min(fac.costs.length, v))
+        : 0;
+  }
+
+  // ジャンル飽和度
+  const rawSat = r.sat && typeof r.sat === 'object' ? (r.sat as Record<string, unknown>) : null;
+  for (const genre of GENRES) {
+    const v = rawSat?.[genre.id];
+    state.sat[genre.id] =
+      typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+  }
+
+  // ニュースID（旧数値インデックス対応）
+  if (typeof r.news === 'string') {
+    state.news = getNews(r.news).id;
+  } else if (typeof r.news === 'number' && Number.isInteger(r.news)) {
+    const legacyNews = legacyNewsMap.get(r.news);
+    if (legacyNews) {
+      state.news = legacyNews.id;
+    }
+  }
+
+  // アイテム関連マップ
+  state.inv = migrateItemRecord<number>(r.inv, (v, prev = 0) => {
+    const n = Math.max(0, Math.floor(Number(v) || 0));
+    return n > 0 ? prev + n : undefined;
+  });
+  state.disc = migrateItemRecord<1>(r.disc, (v) => (v ? 1 : undefined));
+  state.sold = migrateItemRecord<number>(r.sold, (v, prev = 0) => {
+    const n = Math.max(0, Math.floor(Number(v) || 0));
+    return n > 0 ? prev + n : undefined;
+  });
+  state.auto = migrateItemRecord<boolean>(r.auto, (v) => (v ? true : undefined));
+
+  // 棚スロット
+  const targetShelfLen = INITIAL_STATE_CONFIG.baseShelfSlots + (state.lv.shelf || 0);
+  const rawShelf = Array.isArray(r.shelf) ? r.shelf : [];
+  state.shelf = rawShelf.map((slot) => {
+    const s = slot && typeof slot === 'object' ? (slot as Record<string, unknown>) : null;
+    const id = resolveItemId(s?.id);
+    const q = id ? Math.max(0, Math.floor(Number(s?.q) || 0)) : 0;
+    return { id, q };
+  });
+
+  while (state.shelf.length > targetShelfLen) {
+    const removed = state.shelf.pop();
+    if (removed?.id && removed.q > 0) {
+      state.inv[removed.id] = (state.inv[removed.id] || 0) + removed.q;
+    }
+  }
+  while (state.shelf.length < targetShelfLen) {
+    state.shelf.push({ id: null, q: 0 });
+  }
+
+  // 棚に並んでいる商品が倉庫にも残っていれば棚へ統合
+  for (const slot of state.shelf) {
+    if (slot.id && (state.inv[slot.id] || 0) > 0) {
+      slot.q += state.inv[slot.id];
+      delete state.inv[slot.id];
+    }
+  }
+
+  // ログ
+  if (Array.isArray(r.log)) {
+    state.log = r.log
+      .filter(
+        (entry): entry is { t: string; c?: unknown } =>
+          Boolean(entry) && typeof entry === 'object' && typeof (entry as { t?: unknown }).t === 'string'
+      )
+      .slice(-UI_CONFIG.maxLogEntries)
+      .map((entry) => ({
+        t: entry.t,
+        c: typeof entry.c === 'string' && VALID_LOG_TONES.has(entry.c) ? (entry.c as LogTone) : '',
+      }));
+  }
+
+  return state;
+}
+
+export function appendLog(state: GameState, text: string, tone: LogTone = ''): void {
+  state.log.push({ t: text, c: tone });
+  if (state.log.length > UI_CONFIG.maxLogEntries) {
+    state.log.splice(0, state.log.length - UI_CONFIG.maxLogEntries);
+  }
+}
+
+export function ensureInitialLogs(state: GameState): void {
+  if (state.log.length > 0) return;
+  const news = getNews(state.news);
+  appendLog(state, `銀河ニュース: ${news.text}`, 'news');
+  appendLog(state, 'スターポート・リビルダー開店準備。まずは仕入れて棚に並べよう。', 'sys');
+}
+
+export function loadState(storage: StorageLike | undefined = globalThis.localStorage): GameState {
+  try {
+    const raw = storage?.getItem(STORAGE_KEY);
+    if (raw) {
+      const state = normalizeState(JSON.parse(raw));
+      ensureInitialLogs(state);
+      return state;
+    }
+  } catch {
+    // 破損データやストレージ利用不可時は初期状態へフォールバック
+  }
+  const fresh = createDefaultState();
+  ensureInitialLogs(fresh);
+  return fresh;
+}
+
+export function saveState(
+  state: GameState,
+  storage: StorageLike | undefined = globalThis.localStorage
+): void {
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // プライベートモード等で保存失敗してもゲーム継続を優先
+  }
+}
+
+export function clearState(storage: StorageLike | undefined = globalThis.localStorage): void {
+  try {
+    storage?.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}

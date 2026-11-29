@@ -2,6 +2,7 @@
  * ゲーム全体のバランス定数・ルール設定。
  * 数値を調整したい場合はこのファイルを変更するだけで全体に反映される。
  */
+import type { GameSpeed, PhaseNumber } from '../types.ts';
 
 export const STORAGE_KEY = 'starport_rebuilder_v1';
 export const SCHEMA_VERSION = 2;
@@ -10,7 +11,7 @@ export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
   credits: 900,
   debt: 1500,
-  phase: 1,
+  phase: 1 as PhaseNumber,
   baseShelfSlots: 2,
   baseStorageSlots: 3,
   initialNewsId: 'cargo_convoy',
@@ -20,7 +21,7 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
   startMinute: 10 * 60, // 10:00
   totalTicks: 120,
   minutesPerTick: 6, // 120 * 6 = 720分 (10:00 - 22:00)
-  tickMsBySpeed: Object.freeze({
+  tickMsBySpeed: Object.freeze<Record<GameSpeed, number>>({
     1: 85,
     2: 42,
   }),
@@ -28,7 +29,46 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
   customerVarianceRange: 0.4, // 0.8 .. 1.2
 });
 
-export const PHASE_CONFIG = Object.freeze({
+export interface Phase1Config {
+  readonly id: 1;
+  readonly code: string;
+  readonly title: string;
+  readonly rewardSummary: string;
+  readonly baseCustomers: number;
+  readonly maxPurchaseQty: number;
+  readonly debtTotal: number;
+  readonly partialRepayStep: number;
+}
+
+export interface Phase2Config {
+  readonly id: 2;
+  readonly code: string;
+  readonly title: string;
+  readonly rewardSummary: string;
+  readonly baseCustomers: number;
+  readonly maxPurchaseQty: number;
+  readonly requiredTotalSales: number;
+  readonly requiredDiscovered: number;
+  readonly examFee: number;
+}
+
+export interface Phase3Config {
+  readonly id: 3;
+  readonly code: string;
+  readonly title: string;
+  readonly rewardSummary: string;
+  readonly baseCustomers: number;
+  readonly maxPurchaseQty: number;
+  readonly routePrice: number;
+}
+
+export type PhaseConfig = Phase1Config | Phase2Config | Phase3Config;
+
+export const PHASE_CONFIG: {
+  readonly 1: Phase1Config;
+  readonly 2: Phase2Config;
+  readonly 3: Phase3Config;
+} = Object.freeze({
   1: Object.freeze({
     id: 1,
     code: 'PHASE 1',
@@ -78,11 +118,11 @@ export const MARKET_CONFIG = Object.freeze({
 export const REBUILD_CONFIG = Object.freeze({
   efficiencyStepSold: 100,
   bulkBatchSize: 5,
-  scannerMultipliers: Object.freeze([0.05, 0.5, 0.8, 1.0]),
+  scannerMultipliers: Object.freeze([0.05, 0.5, 0.8, 1.0] as const),
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  wholesaleUnlockPhase: 2,
+  wholesaleUnlockPhase: 2 as PhaseNumber,
   wholesaleUnlockSold: 100,
   wholesalePriceRate: 0.6,
   autoOrderUnlockSold: 999,

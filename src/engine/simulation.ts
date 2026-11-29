@@ -5,23 +5,31 @@ import {
   BUSINESS_DAY_CONFIG,
   MARKET_CONFIG,
   SUPPLY_CONFIG,
-} from '../config/balance.js';
-import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.js';
+} from '../config/balance.ts';
+import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.ts';
+import type {
+  DaySummary,
+  GameState,
+  RngFn,
+  RuntimeState,
+  ShelfSlot,
+  TickStepResult,
+} from '../types.ts';
+import { tryAutoOrderSlot, tryDroneRestockSlot } from './actions.ts';
 import {
   canOrderItem,
   getCurrentPrice,
   getPhaseConfig,
   getSoldCount,
   getTurnover,
-} from './selectors.js';
-import { tryAutoOrderSlot, tryDroneRestockSlot } from './actions.js';
-import { appendLog } from './state.js';
+} from './selectors.ts';
+import { appendLog } from './state.ts';
 
-function formatCr(n) {
+function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
 }
 
-export function createRuntimeState() {
+export function createRuntimeState(): RuntimeState {
   return {
     running: false,
     paused: false,
@@ -31,7 +39,11 @@ export function createRuntimeState() {
   };
 }
 
-export function startBusinessDay(state, runtime, rng = Math.random) {
+export function startBusinessDay(
+  state: GameState,
+  runtime: RuntimeState,
+  rng: RngFn = Math.random
+): boolean {
   if (runtime.running) return false;
   runtime.running = true;
   runtime.paused = false;
@@ -46,15 +58,18 @@ export function startBusinessDay(state, runtime, rng = Math.random) {
   return true;
 }
 
-export function processCustomer(state, rng = Math.random) {
-  const activeSlots = state.shelf.filter((slot) => slot.id && slot.q > 0);
+export function processCustomer(state: GameState, rng: RngFn = Math.random): boolean {
+  const activeSlots = state.shelf.filter(
+    (slot): slot is ShelfSlot & { id: string } => slot.id !== null && slot.q > 0
+  );
   if (activeSlots.length === 0) return false;
 
   const weights = activeSlots.map((slot) => {
     const item = getItem(slot.id);
-    return getTurnover(state, item.genre);
+    return item ? getTurnover(state, item.genre) : 0;
   });
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  if (totalWeight <= 0) return false;
 
   let roll = rng() * totalWeight;
   let chosenSlot = activeSlots[0];
@@ -67,6 +82,8 @@ export function processCustomer(state, rng = Math.random) {
   }
 
   const item = getItem(chosenSlot.id);
+  if (!item) return false;
+
   const turnover = getTurnover(state, item.genre);
   const buyProb = Math.min(
     1,
@@ -134,7 +151,11 @@ export function processCustomer(state, rng = Math.random) {
   return true;
 }
 
-export function finishBusinessDay(state, runtime, rng = Math.random) {
+export function finishBusinessDay(
+  state: GameState,
+  runtime: RuntimeState,
+  rng: RngFn = Math.random
+): DaySummary {
   runtime.running = false;
   runtime.paused = false;
 
@@ -172,7 +193,11 @@ export function finishBusinessDay(state, runtime, rng = Math.random) {
   };
 }
 
-export function stepBusinessTick(state, runtime, rng = Math.random) {
+export function stepBusinessTick(
+  state: GameState,
+  runtime: RuntimeState,
+  rng: RngFn = Math.random
+): TickStepResult {
   if (!runtime.running) return { ended: false };
 
   runtime.tick += 1;
@@ -197,10 +222,14 @@ export function stepBusinessTick(state, runtime, rng = Math.random) {
   return { ended: false };
 }
 
-export function skipBusinessDay(state, runtime, rng = Math.random) {
+export function skipBusinessDay(
+  state: GameState,
+  runtime: RuntimeState,
+  rng: RngFn = Math.random
+): DaySummary | null {
   if (!runtime.running) return null;
   runtime.paused = false;
-  let result = { ended: false };
+  let result: TickStepResult = { ended: false };
   while (runtime.running) {
     result = stepBusinessTick(state, runtime, rng);
   }
