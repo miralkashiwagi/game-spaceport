@@ -125,12 +125,12 @@ test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の�
   assert.equal(state.inv.food_r1_base, 5);
   assert.equal(getStorageUsed(state), 3);
 
-  // リビルド効率: food_r1_base (50) -> food_r1_mid (120) => kmax = 2
-  assert.equal(getRebuildMaxCost('food_r1_base'), 2);
+  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3
+  assert.equal(getRebuildMaxCost('food_r1_base'), 3);
   state.sold.food_r1_base = 10;
-  assert.equal(getRebuildCost(state, 'food_r1_base'), 2);
+  assert.equal(getRebuildCost(state, 'food_r1_base'), 3);
   state.sold.food_r1_base = 110;
-  assert.equal(getRebuildCost(state, 'food_r1_base'), 1);
+  assert.equal(getRebuildCost(state, 'food_r1_base'), 2);
 
   // 変異率: スキャナ未導入でも 0.05 倍が残る + ニュース加算は設備非依存
   state.news = 'interstellar_virus'; // med +0.10
