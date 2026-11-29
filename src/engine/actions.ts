@@ -2,7 +2,7 @@
  * プレイヤー操作および自動化アクション（DOM非依存）。
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
-import { PHASE_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { PHASE_CONFIG, SUPPLY_CONFIG, REBUILD_ENERGY_CONFIG } from '../config/balance.ts';
 import { ITEMS, getFacility, getItem } from '../data/registry.ts';
 import type {
   ActionResult,
@@ -128,7 +128,7 @@ export function rebuildItem(
 
     state.en -= energyCost;
     energySpent += energyCost;
-    xpGained += recipe.difficulty * 10;
+    xpGained += recipe.difficulty * REBUILD_ENERGY_CONFIG.xpPerDifficulty;
     state.inv[itemId] -= k;
     if (state.inv[itemId] <= 0) {
       delete state.inv[itemId];
