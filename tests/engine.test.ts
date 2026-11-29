@@ -125,9 +125,9 @@ test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の�
   assert.equal(state.xp, 20);
   assert.equal(getMasteryLevel(state), 0);
   assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 16);
-  state.xp = 100;
-  assert.equal(getMasteryLevel(state), 1);
-  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 16);
+  state.xp = 500;
+  assert.equal(getMasteryLevel(state), 5);
+  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 15);
 });
 
 test('フェーズ進行（借金完済→ランクA昇格→星間交易ルート買収）と設備ロック解除', () => {
