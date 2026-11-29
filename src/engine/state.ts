@@ -65,6 +65,8 @@ export function createDefaultState(): GameState {
     droneOff: false,
     dayExp: 0,
     dayRev: 0,
+    en: 80,
+    xp: 0,
   };
 }
 
@@ -122,7 +124,11 @@ export function normalizeState(raw: unknown): GameState {
     droneOff: Boolean(r.droneOff),
     dayExp: typeof r.dayExp === 'number' && Number.isFinite(r.dayExp) ? Math.max(0, Math.round(r.dayExp)) : 0,
     dayRev: typeof r.dayRev === 'number' && Number.isFinite(r.dayRev) ? Math.max(0, Math.round(r.dayRev)) : 0,
+    en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : 0,
+    xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : 0,
   };
+
+  state.en = Math.min(state.en, 80 + (state.lv?.reactor || 0) * 20);
 
   // 設備レベル
   const rawLv = r.lv && typeof r.lv === 'object' ? (r.lv as Record<string, unknown>) : null;
