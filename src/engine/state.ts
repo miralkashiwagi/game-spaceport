@@ -65,6 +65,8 @@ export function createDefaultState(): GameState {
     droneOff: false,
     dayExp: 0,
     dayRev: 0,
+    en: 80,
+    xp: 0,
   };
 }
 
@@ -122,6 +124,8 @@ export function normalizeState(raw: unknown): GameState {
     droneOff: Boolean(r.droneOff),
     dayExp: typeof r.dayExp === 'number' && Number.isFinite(r.dayExp) ? Math.max(0, Math.round(r.dayExp)) : 0,
     dayRev: typeof r.dayRev === 'number' && Number.isFinite(r.dayRev) ? Math.max(0, Math.round(r.dayRev)) : 0,
+    en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : ({ 1: 80, 2: 120, 3: 160 }[isPhaseNumber(r.phase) ? r.phase : base.phase]),
+    xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : 0,
   };
 
   // 設備レベル
@@ -133,6 +137,8 @@ export function normalizeState(raw: unknown): GameState {
         ? Math.max(0, Math.min(fac.costs.length, v))
         : 0;
   }
+
+  state.en = Math.min(state.en, ({ 1: 80, 2: 120, 3: 160 }[state.phase]) + (state.lv.reactor || 0) * 20);
 
   // ジャンル飽和度
   const rawSat = r.sat && typeof r.sat === 'object' ? (r.sat as Record<string, unknown>) : null;

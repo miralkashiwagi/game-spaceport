@@ -2,7 +2,7 @@
  * プレイヤー操作および自動化アクション（DOM非依存）。
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
-import { PHASE_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { PHASE_CONFIG, SUPPLY_CONFIG, REBUILD_ENERGY_CONFIG } from '../config/balance.ts';
 import { ITEMS, getFacility, getItem } from '../data/registry.ts';
 import type {
   ActionResult,
@@ -20,6 +20,7 @@ import {
   getMutationProbability,
   getOrderUnitCost,
   getRebuildCost,
+  getRebuildEnergyCost,
   getStorageCapacity,
   getStorageUsed,
   isAutoOrderUnlocked,
@@ -103,8 +104,11 @@ export function rebuildItem(
   let mutationCount = 0;
   let iterations = 0;
   let stoppedByStorage = false;
+  const energyCost = getRebuildEnergyCost(state, itemId);
+  let energySpent = 0;
+  let xpGained = 0;
 
-  while (iterations < maxIterations && (state.inv[itemId] || 0) >= k) {
+  while (iterations < maxIterations && (state.inv[itemId] || 0) >= k && state.en >= energyCost) {
     const willEmptySource = state.inv[itemId] === k;
     const freeSlots = getStorageCapacity(state) - getStorageUsed(state) + (willEmptySource ? 1 : 0);
 
@@ -122,6 +126,9 @@ export function rebuildItem(
       break;
     }
 
+    state.en -= energyCost;
+    energySpent += energyCost;
+    xpGained += recipe.difficulty * REBUILD_ENERGY_CONFIG.xpPerDifficulty;
     state.inv[itemId] -= k;
     if (state.inv[itemId] <= 0) {
       delete state.inv[itemId];
@@ -143,10 +150,11 @@ export function rebuildItem(
       ok: false,
       toast: stoppedByStorage
         ? '倉庫の枠が足りません（成果物の保管先が必要）'
-        : `素材が不足しています（必要: ${k}個）`,
+        : state.en < energyCost ? `ENが不足しています（必要: ${energyCost} EN）` : `素材が不足しています（必要: ${k}個）`,
     };
   }
 
+  state.xp += xpGained;
   const targetItem = getItem(recipe.to);
   if (mutationCount > 0 && recipe.mutation) {
     const mutItem = getItem(recipe.mutation.itemId);
@@ -166,7 +174,7 @@ export function rebuildItem(
     ok: true,
     normalCount,
     mutationCount,
-    toast: stoppedByStorage ? '倉庫の枠が足りず途中で停止しました' : undefined,
+    toast: stoppedByStorage ? '倉庫の枠が足りず途中で停止しました' : state.en < energyCost ? 'ENが不足したため途中で停止しました' : `EN −${energySpent} / XP +${xpGained}`,
   };
 }
 

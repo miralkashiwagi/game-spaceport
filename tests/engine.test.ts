@@ -15,6 +15,9 @@ import { createDefaultState, normalizeState } from '../src/engine/state.ts';
 import {
   getMutationProbability,
   getRebuildCost,
+  getRebuildEnergyCost,
+  getDailyEnergyMax,
+  getMasteryLevel,
   getRebuildMaxCost,
   getStorageUsed,
   getTurnover,
@@ -118,6 +121,13 @@ test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の�
   assert.equal(rbRes.ok, true);
   assert.equal(rbRes.mutationCount, 1);
   assert.equal(state.inv.med_r1_mut, 1);
+  assert.equal(state.en, 64);
+  assert.equal(state.xp, 20);
+  assert.equal(getMasteryLevel(state), 0);
+  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 16);
+  state.xp = 500;
+  assert.equal(getMasteryLevel(state), 5);
+  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 15);
 });
 
 test('フェーズ進行（借金完済→ランクA昇格→星間交易ルート買収）と設備ロック解除', () => {
@@ -134,6 +144,9 @@ test('フェーズ進行（借金完済→ランクA昇格→星間交易ルー�
   const repayRes = repayDebt(state, true);
   assert.equal(repayRes.ok, true);
   assert.equal(state.phase, 2);
+  assert.equal(getDailyEnergyMax(state), 120);
+  assert.equal(upgradeFacility(state, 'reactor').ok, true);
+  assert.equal(getDailyEnergyMax(state), 140);
   assert.equal(upgradeFacility(state, 'print').ok, true);
 
   // 卸契約・自動仕入れの解放判定

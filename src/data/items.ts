@@ -22,6 +22,7 @@ interface ItemInput {
   rebuild?: {
     to: string;
     unlockSold: number;
+    difficulty?: number;
     mutation?: {
       itemId: string;
       baseRate: number;
@@ -48,6 +49,7 @@ function createItem(def: ItemInput): ItemDef {
       ? Object.freeze({
           to: def.rebuild.to,
           unlockSold: def.rebuild.unlockSold,
+          difficulty: def.rebuild.difficulty ?? (def.route === 'special' ? 3 : def.route === 'r2' ? 4 : 2),
           mutation: def.rebuild.mutation
             ? Object.freeze({
                 itemId: def.rebuild.mutation.itemId,

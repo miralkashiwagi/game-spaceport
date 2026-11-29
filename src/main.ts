@@ -145,6 +145,7 @@ function showDaySummary(summary: DaySummary | null | undefined): void {
     stats: [
       { label: '売上', value: `${formatNumber(summary.revenue)} CR` },
       { label: '仕入れ・発注支出', value: `${formatNumber(summary.expense)} CR` },
+      { label: '営業終了時の残EN', value: `${summary.energyRemaining} / ${summary.energyMax} EN` },
       {
         label: '純利益',
         value: `${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR`,

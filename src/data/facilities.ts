@@ -61,6 +61,14 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     }),
   }),
   Object.freeze({
+    id: 'reactor',
+    name: '工房リアクター',
+    costs: Object.freeze([2500, 7000, 18000, 45000, 100000]),
+    description: '1日の割り当てEN上限をLvごとに+20',
+    allowPhase1FirstLevel: false,
+    toggle: null,
+  }),
+  Object.freeze({
     id: 'mkt',
     name: '亜空間マーケティング',
     costs: Object.freeze([2500, 8000, 25000]),
