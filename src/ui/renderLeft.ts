@@ -9,6 +9,7 @@ import {
   getMutationProbability,
   getRebuildCost,
   getRebuildEfficiency,
+  getRebuildEnergyCost,
   getRebuildRemainingToImprove,
   getSoldCount,
   getStorageCapacity,
@@ -27,6 +28,7 @@ import { escapeHtml, formatNumber } from './format.ts';
 function buildRebuildInfoText(state: GameState, item: ItemDef): string {
   const k = getRebuildCost(state, item.id);
   const eff = getRebuildEfficiency(state, item.id);
+  const en = getRebuildEnergyCost(state, item.id);
   const remaining = getRebuildRemainingToImprove(state, item.id);
   const effPart =
     k > 1
@@ -40,7 +42,7 @@ function buildRebuildInfoText(state: GameState, item: ItemDef): string {
     mutPart = ` ／ 変異率${pct}%${status}`;
   }
 
-  return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）${effPart}${mutPart}`;
+  return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）／難度${item.rebuild?.difficulty ?? 1}・EN ${en}／回${effPart}${mutPart}`;
 }
 
 export function renderLeftPane(container: HTMLElement, state: GameState, uiState: UiState): void {
