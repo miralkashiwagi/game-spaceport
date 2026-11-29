@@ -124,7 +124,7 @@ export function normalizeState(raw: unknown): GameState {
     droneOff: Boolean(r.droneOff),
     dayExp: typeof r.dayExp === 'number' && Number.isFinite(r.dayExp) ? Math.max(0, Math.round(r.dayExp)) : 0,
     dayRev: typeof r.dayRev === 'number' && Number.isFinite(r.dayRev) ? Math.max(0, Math.round(r.dayRev)) : 0,
-    en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : 0,
+    en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : ({ 1: 80, 2: 120, 3: 160 }[isPhaseNumber(r.phase) ? r.phase : base.phase]),
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : 0,
   };
 
