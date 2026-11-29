@@ -128,8 +128,6 @@ export function normalizeState(raw: unknown): GameState {
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : 0,
   };
 
-  state.en = Math.min(state.en, 80 + (state.lv?.reactor || 0) * 20);
-
   // 設備レベル
   const rawLv = r.lv && typeof r.lv === 'object' ? (r.lv as Record<string, unknown>) : null;
   for (const fac of FACILITIES) {
@@ -139,6 +137,8 @@ export function normalizeState(raw: unknown): GameState {
         ? Math.max(0, Math.min(fac.costs.length, v))
         : 0;
   }
+
+  state.en = Math.min(state.en, ({ 1: 80, 2: 120, 3: 160 }[state.phase]) + (state.lv.reactor || 0) * 20);
 
   // ジャンル飽和度
   const rawSat = r.sat && typeof r.sat === 'object' ? (r.sat as Record<string, unknown>) : null;
