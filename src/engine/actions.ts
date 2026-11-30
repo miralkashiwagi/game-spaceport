@@ -416,7 +416,7 @@ export function repayDebt(
       modal: {
         title: '借金完済 ― 正規ショップ認可（ランクG）',
         lines: [
-          '来客数と購入上限（最大2個）が増加し、すべての設備投資が解放されました。',
+          '来客数と購入上限（最大2個）が増加しました。設備投資はランクに応じて順次解禁されます。',
           '特殊規格ジャンク（4段階ルート）の市場仕入れが開通しました。',
           '次の目標：ランクF 昇格審査。',
         ],
@@ -449,6 +449,7 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     lines.push('星間バイオ・メディカル商会が開店しました。');
   } else if (nextPhase === 4) {
     lines.push('軌道軍需払い下げデポが開店しました。');
+    lines.push('サルベージ管制卓が解禁されました。');
   } else if (nextPhase === 5) {
     lines.push('定期行商にE2路線が加わりました。');
   } else if (nextPhase === 6) {
