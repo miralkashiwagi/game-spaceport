@@ -370,7 +370,17 @@ export function isFacilityLocked(state: GameState, facility: FacilityDef): boole
   if (state.phase === 1) {
     return !(facility.allowPhase1FirstLevel && lv === 0);
   }
-  return false;
+
+  // 設備を段階解禁し、借金完済直後に全機能が一度に開かないようにする。
+  const unlockPhase: Partial<Record<FacilityDef['id'], PhaseNumber>> = {
+    print: 2,
+    reactor: 2,
+    scan: 3,
+    drone: 3,
+    mkt: 3,
+    salvage: 4,
+  };
+  return state.phase < (unlockPhase[facility.id] ?? 2);
 }
 
 export function getDaysUntilNewsUpdate(state: GameState): number {

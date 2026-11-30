@@ -430,7 +430,8 @@ document.addEventListener('click', (event) => {
     case 'repay': {
       const res = repayDebt(state, btn.dataset.all === '1', runtime.running);
       handleActionResult(res);
-      if (res.ok && !res.modal && dom.infoDialog.open) {
+      if (res.ok && dom.infoDialog.open) {
+        // 全額返済時も返済メーターを即時更新。完済通知はキューに残して閉じた後に表示する。
         openRankDialog(dom.infoDialog, state, runtime.running);
       }
       break;
