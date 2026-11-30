@@ -109,28 +109,31 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
 }
 
 export function renderLeftPane(container: HTMLElement, state: GameState, uiState: UiState): void {
+  const activeShopFilter = SHOP_CONFIG.some(
+    (shop) => shop.id === uiState.shopFilter && state.phase < shop.unlockPhase
+  )
+    ? 'all'
+    : uiState.shopFilter;
   const shopChips: { id: ShopFilter; label: string; locked: boolean }[] = [
     { id: 'all', label: 'すべて', locked: false },
-    ...SHOP_CONFIG.map((shop) => ({
-      id: shop.id,
+    ...SHOP_CONFIG.filter((shop) => state.phase >= shop.unlockPhase).map((shop) => ({
+      id: shop.id as ShopFilter,
       label: renderShopChipLabel(shop.id),
-      locked: state.phase < shop.unlockPhase,
+      locked: false,
     })),
-    {
-      id: 'trader',
+    ...(state.phase >= TRADER_CONFIG.e1UnlockPhase ? [{
+      id: 'trader' as ShopFilter,
       label:
-        state.phase < TRADER_CONFIG.e1UnlockPhase
-          ? '行商（P2）'
-          : state.trader.route
-            ? `行商 ${state.trader.route.toUpperCase()} 入港中`
-            : `行商（あと${Math.max(0, state.trader.nextArrivalDay - state.day)}日）`,
-      locked: state.phase < TRADER_CONFIG.e1UnlockPhase,
-    },
+        state.trader.route
+          ? `行商 ${state.trader.route.toUpperCase()} 入港中`
+          : `行商（あと${Math.max(0, state.trader.nextArrivalDay - state.day)}日）`,
+      locked: false,
+    }] : []),
   ];
   let marketBody = `<div class="supplier-chips" role="group" aria-label="仕入先">
     ${shopChips
       .map(
-        (chip) => `<button type="button" class="btn-sm ${uiState.shopFilter === chip.id ? 'is-active' : ''}" data-action="set-shop-filter" data-shop="${chip.id}"${chip.locked ? ' disabled' : ''}>${escapeHtml(chip.label)}</button>`
+        (chip) => `<button type="button" class="btn-sm ${activeShopFilter === chip.id ? 'is-active' : ''}" data-action="set-shop-filter" data-shop="${chip.id}"${chip.locked ? ' disabled' : ''}>${escapeHtml(chip.label)}</button>`
       )
       .join('')}
   </div>`;
@@ -138,11 +141,11 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
   const permanentItems = ITEMS.filter(
     (item) =>
       canBuyFromMarket(state, item) &&
-      uiState.shopFilter !== 'trader' &&
-      (uiState.shopFilter === 'all' || item.shopId === uiState.shopFilter)
+      activeShopFilter !== 'trader' &&
+      (activeShopFilter === 'all' || item.shopId === activeShopFilter)
   );
   const traderItems =
-    (uiState.shopFilter === 'all' || uiState.shopFilter === 'trader') && state.trader.route
+    (activeShopFilter === 'all' || activeShopFilter === 'trader') && state.trader.route
       ? ITEMS.filter(
           (item) =>
             item.source === 'trader' &&
@@ -155,7 +158,7 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
 
   if (permanentItems.length === 0 && traderItems.length === 0) {
     const hint =
-      uiState.shopFilter === 'trader'
+      activeShopFilter === 'trader'
         ? state.phase < TRADER_CONFIG.e1UnlockPhase
           ? '定期行商はランクGで解禁されます。'
           : `次回入港まであと${Math.max(0, state.trader.nextArrivalDay - state.day)}日です。`

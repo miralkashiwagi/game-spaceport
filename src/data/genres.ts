@@ -7,13 +7,13 @@ import type { GenreDef } from '../types.ts';
 export const GENRES: readonly GenreDef[] = Object.freeze([
   Object.freeze({
     id: 'food',
-    name: '宇宙食',
+    name: '食品',
     color: '#f59e0b',
     shortLabel: 'FOOD',
   }),
   Object.freeze({
     id: 'med',
-    name: 'メディカル',
+    name: '薬品',
     color: '#10b981',
     shortLabel: 'MED',
   }),
@@ -25,7 +25,7 @@ export const GENRES: readonly GenreDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gad',
-    name: 'ガジェット',
+    name: '機械類',
     color: '#06b6d4',
     shortLabel: 'GAD',
   }),

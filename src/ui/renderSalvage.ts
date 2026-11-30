@@ -17,6 +17,8 @@ export function renderSalvagePanel(
   state: GameState,
   closedSections: Record<string, boolean>
 ): string {
+  if (state.phase < 2) return '';
+
   const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
   const openSlots = Math.max(0, maxSlots - state.salvageMissions.length);
   let body = `<small class="hint">派遣枠 ${state.salvageMissions.length} / ${maxSlots} ・ 回収は翌朝到着。倉庫満杯時は最大${SALVAGE_CONFIG.dockCapacity}種類のドックへ保管します。</small>`;
