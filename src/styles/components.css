@@ -374,6 +374,19 @@
     min-width: 0;
   }
 
+  .card-title-group.stock-to-shelf {
+    min-height: 34px;
+    padding: 0 4px;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+  }
+
+  .card-title-group.stock-to-shelf:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: rgba(77, 226, 197, 0.08);
+  }
+
   .qty-accent {
     color: var(--accent);
     font-weight: 700;

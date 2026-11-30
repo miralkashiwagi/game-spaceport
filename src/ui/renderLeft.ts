@@ -223,13 +223,12 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
     const armed = uiState.discardArmedId === item.id;
     invBody += `<div class="card-item">
       <div class="card-top">
-        <div class="card-title-group">
+        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
           ${renderItemLabel(item.id)}
           <span class="mono qty-accent">×${qty}</span>
           ${renderGenreBadge(item.genre)}
-        </div>
+        </button>
         <span class="lock-run row-actions">
-          <button type="button" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>陳列</button>
           <button type="button" class="btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
             ${armed ? '本当に廃棄？' : '廃棄'}
           </button>
