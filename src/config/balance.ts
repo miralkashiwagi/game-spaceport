@@ -9,8 +9,8 @@ export const SCHEMA_VERSION = 5;
 
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
-  credits: 500,
-  debt: 3500,
+  credits: 2000,
+  debt: 10000,
   phase: 1 as PhaseNumber,
   baseShelfSlots: 2,
   baseStorageSlots: 3,
@@ -20,9 +20,9 @@ export const INITIAL_STATE_CONFIG = Object.freeze({
 export const WAREHOUSE_CONFIG = Object.freeze({
   maxSlots: 28,
   upgradeCosts: Object.freeze([
-    500, 1200, 3000, 6000, 12000, 25000, 45000, 80000, 130000, 200000, 300000, 420000, 560000,
-    700000, 900000, 1150000, 1450000, 1800000, 2200000, 2700000, 3300000, 4000000, 4800000,
-    5700000, 6700000,
+    800, 1800, 3800, 7500, 15000, 30000, 55000, 95000, 150000, 230000, 340000, 470000, 620000,
+    780000, 980000, 1250000, 1550000, 1900000, 2350000, 2850000, 3450000, 4150000, 4950000,
+    5850000, 6850000,
   ]),
 });
 
@@ -176,8 +176,8 @@ export const PHASE_CONFIG: {
     baseCustomers: 14,
     maxPurchaseQty: 1,
     marketCaps: Object.freeze({ r1: 12, special: 0, r2: 0 }),
-    debtTotal: 3500,
-    partialRepayStep: 500,
+    debtTotal: 10000,
+    partialRepayStep: 1000,
   }),
   2: Object.freeze({
     id: 2,
@@ -190,9 +190,9 @@ export const PHASE_CONFIG: {
     baseCustomers: 20,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 16, special: 6, r2: 0 }),
-    requiredTotalSales: 8000,
+    requiredTotalSales: 18000,
     requiredDiscovered: 8,
-    examFee: 1500,
+    examFee: 3000,
   }),
   3: Object.freeze({
     id: 3,
@@ -205,9 +205,9 @@ export const PHASE_CONFIG: {
     baseCustomers: 25,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 20, special: 8, r2: 0 }),
-    requiredTotalSales: 20000,
+    requiredTotalSales: 45000,
     requiredDiscovered: 12,
-    examFee: 4000,
+    examFee: 7000,
   }),
   4: Object.freeze({
     id: 4,
@@ -220,9 +220,9 @@ export const PHASE_CONFIG: {
     baseCustomers: 30,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 25, special: 10, r2: 0 }),
-    requiredTotalSales: 50000,
+    requiredTotalSales: 100000,
     requiredDiscovered: 18,
-    examFee: 10000,
+    examFee: 16000,
   }),
   5: Object.freeze({
     id: 5,
@@ -235,9 +235,9 @@ export const PHASE_CONFIG: {
     baseCustomers: 36,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 30, special: 13, r2: 0 }),
-    requiredTotalSales: 120000,
+    requiredTotalSales: 220000,
     requiredDiscovered: 24,
-    examFee: 25000,
+    examFee: 38000,
   }),
   6: Object.freeze({
     id: 6,
@@ -250,9 +250,9 @@ export const PHASE_CONFIG: {
     baseCustomers: 42,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 36, special: 16, r2: 4 }),
-    requiredTotalSales: 300000,
+    requiredTotalSales: 480000,
     requiredDiscovered: 30,
-    examFee: 60000,
+    examFee: 90000,
   }),
   7: Object.freeze({
     id: 7,
@@ -265,9 +265,9 @@ export const PHASE_CONFIG: {
     baseCustomers: 48,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 42, special: 20, r2: 7 }),
-    requiredTotalSales: 700000,
+    requiredTotalSales: 1000000,
     requiredDiscovered: 36,
-    examFee: 150000,
+    examFee: 220000,
   }),
   8: Object.freeze({
     id: 8,
@@ -280,7 +280,7 @@ export const PHASE_CONFIG: {
     baseCustomers: 55,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 50, special: 25, r2: 10 }),
-    routePrice: 1000000,
+    routePrice: 1500000,
   }),
 });
 
