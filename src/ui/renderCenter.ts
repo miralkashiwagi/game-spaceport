@@ -125,6 +125,21 @@ function renderDexCard(state: GameState, item: ItemDef): string {
     html += `<small>${costPrefix}→ ${targetName}${mutLine}</small>`;
   }
 
+  if (discovered && !item.isMutation) {
+    const autoPair = renderAutoTogglePair(state, item.id);
+    if (autoPair) {
+      html += autoPair;
+    }
+    // if (isAutoEligibleItem(state, item.id) && !isMorningAutoUnlocked(state, item.id)) {
+    //   html += renderGauge(
+    //       sold,
+    //       SUPPLY_CONFIG.morningAutoUnlockSold,
+    //       '#c39bff',
+    //       `朝補充 ${Math.min(SUPPLY_CONFIG.morningAutoUnlockSold, sold)} / ${SUPPLY_CONFIG.morningAutoUnlockSold}`
+    //   );
+    // }
+  }
+
   if (discovered && item.wholesaleEligible) {
     if (isWholesaleUnlocked(state, item.id)) {
       html += `<div class="lock-run dex-wholesale">
@@ -135,27 +150,12 @@ function renderDexCard(state: GameState, item: ItemDef): string {
         </span>
       </div>`;
     } else {
-      html += renderGauge(
-        sold,
-        SUPPLY_CONFIG.wholesaleUnlockSold,
-        '#8fa8ff',
-        `卸契約・随時補充 ${Math.min(SUPPLY_CONFIG.wholesaleUnlockSold, sold)} / ${SUPPLY_CONFIG.wholesaleUnlockSold}`
-      );
-    }
-  }
-
-  if (discovered && !item.isMutation) {
-    const autoPair = renderAutoTogglePair(state, item.id);
-    if (autoPair) {
-      html += autoPair;
-    }
-    if (isAutoEligibleItem(state, item.id) && !isMorningAutoUnlocked(state, item.id)) {
-      html += renderGauge(
-        sold,
-        SUPPLY_CONFIG.morningAutoUnlockSold,
-        '#c39bff',
-        `朝補充 ${Math.min(SUPPLY_CONFIG.morningAutoUnlockSold, sold)} / ${SUPPLY_CONFIG.morningAutoUnlockSold}`
-      );
+      // html += renderGauge(
+      //   sold,
+      //   SUPPLY_CONFIG.wholesaleUnlockSold,
+      //   '#8fa8ff',
+      //   `卸契約・随時補充 ${Math.min(SUPPLY_CONFIG.wholesaleUnlockSold, sold)} / ${SUPPLY_CONFIG.wholesaleUnlockSold}`
+      // );
     }
   }
 
