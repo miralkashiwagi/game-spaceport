@@ -13,6 +13,8 @@
   }
 
   body {
+    max-width: 100rem;
+    margin-inline: auto;
     background-color: var(--bg);
     background-image:
       radial-gradient(circle at 50% 0%, rgba(77, 226, 197, 0.06), transparent 60%),
@@ -21,7 +23,7 @@
     background-size: 100% 100%, 24px 24px, 24px 24px;
     color: var(--text);
     font-family: var(--font-sans);
-    font-size: 13.5px;
+    font-size: 0.95rem;
     line-height: 1.48;
     display: flex;
     flex-direction: column;
