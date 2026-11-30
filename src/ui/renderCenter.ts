@@ -1,7 +1,7 @@
 /**
  * 中央ペイン（陳列棚・市場飽和度・図鑑/卸タブ）描画。
  */
-import { SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { SHOP_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   getCurrentPrice,
@@ -130,16 +130,15 @@ function renderDexCard(state: GameState, item: ItemDef): string {
     if (autoPair) {
       html += autoPair;
     }
-    // if (isAutoEligibleItem(state, item.id) && !isMorningAutoUnlocked(state, item.id)) {
-    //   html += renderGauge(
-    //       sold,
-    //       SUPPLY_CONFIG.morningAutoUnlockSold,
-    //       '#c39bff',
-    //       `朝補充 ${Math.min(SUPPLY_CONFIG.morningAutoUnlockSold, sold)} / ${SUPPLY_CONFIG.morningAutoUnlockSold}`
-    //   );
-    // }
+    if (isAutoEligibleItem(state, item.id) && !isMorningAutoUnlocked(state, item.id)) {
+      // html += renderGauge(
+      //     sold,
+      //     SUPPLY_CONFIG.morningAutoUnlockSold,
+      //     '#c39bff',
+      //     `朝補充 ${Math.min(SUPPLY_CONFIG.morningAutoUnlockSold, sold)} / ${SUPPLY_CONFIG.morningAutoUnlockSold}`
+      // );
+    }
   }
-
   if (discovered && item.wholesaleEligible) {
     if (isWholesaleUnlocked(state, item.id)) {
       html += `<div class="lock-run dex-wholesale">
@@ -158,6 +157,7 @@ function renderDexCard(state: GameState, item: ItemDef): string {
       // );
     }
   }
+
 
   return `${html}</article>`;
 }
