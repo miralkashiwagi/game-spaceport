@@ -307,8 +307,8 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
   for (const item of ITEMS) {
     state.disc[item.id] = 1;
   }
-  state.total = 2000000;
-  state.cr = 2000000;
+  state.total = 2400000;
+  state.cr = 5000000;
 
   for (let expectedPhase = 3; expectedPhase <= 8; expectedPhase += 1) {
     const res = promoteRank(state);
@@ -321,11 +321,18 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
     }
   }
 
+  assert.equal(PHASE_CONFIG[2].requiredTotalSales, 40000);
+  assert.equal(PHASE_CONFIG[2].requiredDiscovered, 14);
+  assert.equal(PHASE_CONFIG[2].examFee, 5000);
+  assert.equal(PHASE_CONFIG[7].requiredTotalSales, 2400000);
+  assert.equal(PHASE_CONFIG[7].requiredDiscovered, 72);
+  assert.equal(PHASE_CONFIG[7].examFee, 350000);
+  assert.equal(PHASE_CONFIG[8].routePrice, 3500000);
   assert.equal(PHASE_CONFIG[5].maxPurchaseQty, 3);
   assert.equal(PHASE_CONFIG[8].baseCustomers, 55);
 
   // Phase 8 -> Clear (星間交易オーナー・来客60人)
-  state.cr = 1000000;
+  state.cr = 3500000;
   assert.equal(purchaseInterstellarRoute(state).ok, true);
   assert.equal(state.end, true);
   assert.equal(getEffectivePhaseConfig(state).baseCustomers, CLEAR_PHASE_CONFIG.baseCustomers);
