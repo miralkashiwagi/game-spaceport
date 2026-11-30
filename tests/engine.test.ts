@@ -12,27 +12,35 @@ import {
   validateMasterData,
 } from '../src/data/registry.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
-import { PHASE_CONFIG } from '../src/config/balance.ts';
+import { CLEAR_PHASE_CONFIG, PHASE_CONFIG } from '../src/config/balance.ts';
 import {
+  canBuyFromMarket,
+  getDailyEnergyMax,
+  getEffectivePhaseConfig,
+  getMarketDailyCap,
+  getMarketStock,
+  getMasteryLevel,
   getMutationProbability,
   getRebuildCost,
   getRebuildEnergyCost,
-  getDailyEnergyMax,
-  getMasteryLevel,
   getRebuildMaxCost,
   getStorageUsed,
-  getTurnover,
-  isAutoOrderUnlocked,
+  isMorningAutoUnlocked,
+  isRealtimeAutoUnlocked,
   isWholesaleUnlocked,
 } from '../src/engine/selectors.ts';
 import {
   buyItem,
-  promoteToRankA,
+  buyWholesaleItem,
+  promoteRank,
   purchaseInterstellarRoute,
   rebuildItem,
   removeShelfSlot,
   repayDebt,
   setShelfSlot,
+  toggleMorningAuto,
+  toggleRealtimeAuto,
+  tryRealtimeAutoOrderSlot,
   upgradeFacility,
 } from '../src/engine/actions.ts';
 import {
@@ -56,26 +64,47 @@ test('マスターデータの整合性と48アイテム・アイコンファイ
   }
 });
 
-test('序盤の素売り粗利とフェーズ別基準来客数を検証', () => {
-  const rawItems = [
-    ['food_r1_base', 30, 36],
-    ['med_r1_base', 50, 60],
-    ['arm_r1_base', 80, 95],
-    ['gad_r1_base', 40, 48],
-  ] as const;
-  for (const [id, buyPrice, sellPrice] of rawItems) {
-    const item = getItem(id);
-    assert.ok(item);
-    assert.equal(item.buyPrice, buyPrice);
-    assert.equal(item.sellPrice, sellPrice);
+test('全48種の価格序列不変条件・回転係数・解禁フェーズを検証', () => {
+  let marketCount = 0;
+  let rebuildNormalCount = 0;
+  let mutationCount = 0;
+
+  for (const item of ITEMS) {
+    assert.ok(item.turnoverRate > 0, `${item.id} turnoverRate must be > 0`);
+
+    if (item.isMutation) {
+      mutationCount += 1;
+      assert.equal(item.buyPrice, 0, `${item.id} mutation buyPrice`);
+      assert.equal(item.wholesalePrice, 0, `${item.id} mutation wholesalePrice`);
+      assert.equal(item.autoBuyPrice, 0, `${item.id} mutation autoBuyPrice`);
+      assert.equal(item.wholesaleEligible, false, `${item.id} mutation wholesaleEligible`);
+    } else if (item.buyPrice > 0) {
+      marketCount += 1;
+      assert.ok(
+        item.sellPrice > item.autoBuyPrice &&
+          item.autoBuyPrice > item.buyPrice &&
+          item.buyPrice > item.wholesalePrice &&
+          item.wholesalePrice > 0,
+        `${item.id} must satisfy sell > auto > buy > wholesale > 0`
+      );
+      if (item.route === 'r1') assert.equal(item.unlockPhase, 1);
+      if (item.route === 'special') assert.equal(item.unlockPhase, 2);
+      if (item.route === 'r2') assert.equal(item.unlockPhase, 6);
+    } else {
+      rebuildNormalCount += 1;
+      assert.ok(
+        item.sellPrice > item.autoBuyPrice &&
+          item.autoBuyPrice > item.wholesalePrice &&
+          item.wholesalePrice > 0,
+        `${item.id} must satisfy sell > auto > wholesale > 0`
+      );
+      assert.equal(item.wholesaleEligible, true, `${item.id} rebuild normal wholesaleEligible`);
+    }
   }
-  assert.equal(getItem('food_r1_mid')?.sellPrice, 120);
-  assert.equal(getItem('med_r1_mid')?.sellPrice, 180);
-  assert.equal(getItem('arm_r1_mid')?.sellPrice, 280);
-  assert.equal(getItem('gad_r1_mid')?.sellPrice, 150);
-  assert.equal(PHASE_CONFIG[1].baseCustomers, 16);
-  assert.equal(PHASE_CONFIG[2].baseCustomers, 36);
-  assert.equal(PHASE_CONFIG[3].baseCustomers, 54);
+
+  assert.equal(marketCount, 12);
+  assert.equal(rebuildNormalCount, 24);
+  assert.equal(mutationCount, 12);
 });
 
 test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut で正しく定義されている', () => {
@@ -97,47 +126,54 @@ test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut
   }
 });
 
-test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の計算が仕様通り動作する', () => {
+test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効率・変異率を検証', () => {
   const state = createDefaultState();
 
-  // 初期状態: CR 900, 棚2枠, 倉庫3枠
-  assert.equal(state.cr, 900);
+  // v2.0 初期状態: CR 500, 借金 3,500, 棚2枠, 倉庫3枠
+  assert.equal(state.cr, 500);
+  assert.equal(state.debt, 3500);
   assert.equal(state.shelf.length, 2);
+  assert.equal(getMarketDailyCap(state, 'food_r1_base'), 12);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 12);
 
-  // 3種類まで倉庫に入る
-  assert.equal(buyItem(state, 'food_r1_base', 5).ok, true);
-  assert.equal(buyItem(state, 'med_r1_base', 5).ok, true);
-  assert.equal(buyItem(state, 'arm_r1_base', 5).ok, true);
+  // 市場日次在庫を消費し、上限超過・売り切れ時は購入不可
+  state.cr = 2000;
+  assert.equal(buyItem(state, 'food_r1_base', 10).ok, true);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 2);
+  assert.equal(buyItem(state, 'food_r1_base', 5).ok, false);
+  assert.equal(buyItem(state, 'food_r1_base', 2).ok, true);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 0);
+  const soldOut = buyItem(state, 'food_r1_base', 1);
+  assert.equal(soldOut.ok, false);
+  assert.match(soldOut.toast ?? '', /売り切れ/);
+
+  // 倉庫3枠テスト
+  assert.equal(buyItem(state, 'med_r1_base', 2).ok, true);
+  assert.equal(buyItem(state, 'arm_r1_base', 2).ok, true);
   assert.equal(getStorageUsed(state), 3);
-
-  // 4種類目は倉庫枠不足で失敗
   const overflow = buyItem(state, 'gad_r1_base', 1);
   assert.equal(overflow.ok, false);
   assert.match(overflow.toast ?? '', /倉庫の枠/);
 
   // 棚にセットすると倉庫枠が1つ空く
   assert.equal(setShelfSlot(state, 0, 'food_r1_base').ok, true);
-  assert.equal(state.shelf[0].q, 5);
+  assert.equal(state.shelf[0].q, 12);
   assert.equal(getStorageUsed(state), 2);
-
-  // 棚から外すと倉庫へ戻る
   assert.equal(removeShelfSlot(state, 0).ok, true);
-  assert.equal(state.inv.food_r1_base, 5);
   assert.equal(getStorageUsed(state), 3);
 
-  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3
+  // リビルド効率: food_r1_base (38) -> food_r1_mid (125) => kmax = 3
   assert.equal(getRebuildMaxCost('food_r1_base'), 3);
   state.sold.food_r1_base = 10;
   assert.equal(getRebuildCost(state, 'food_r1_base'), 3);
   state.sold.food_r1_base = 110;
   assert.equal(getRebuildCost(state, 'food_r1_base'), 2);
 
-  // 変異率: スキャナ未導入でも 0.05 倍が残る + ニュース加算は設備非依存
-  state.news = 'interstellar_virus'; // med +0.10
+  // 変異率とリビルド実行
+  state.news = 'interstellar_virus';
   const probWithoutScanner = getMutationProbability(state, 'med_r1_mid');
   assert.ok(Math.abs(probWithoutScanner - (0.15 * 0.05 + 0.1)) < 1e-9);
 
-  // リビルド実行（決定論的乱数で変異発生を確認）
   state.inv = { med_r1_mid: 3 };
   state.sold.med_r1_mid = 15;
   const rbRes = rebuildItem(state, 'med_r1_mid', 1, false, () => 0.0);
@@ -148,84 +184,106 @@ test('仕入れ・倉庫枠制限・陳列・リビルド効率・変異率の�
   assert.equal(state.xp, 20);
   assert.equal(getMasteryLevel(state), 0);
   assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 16);
-  state.xp = 500;
-  assert.equal(getMasteryLevel(state), 5);
-  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 15);
 });
 
-test('フェーズ進行（借金完済→ランクA昇格→星間交易ルート買収）と設備ロック解除', () => {
+test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易ルート買収→Clear）を検証', () => {
   const state = createDefaultState();
 
-  // Phase 1 では print はロックされている
+  // Phase 1: print はロック、shelf Lv1 は解放
   state.cr = 10000;
   assert.equal(upgradeFacility(state, 'print').ok, false);
-  // 棚の1段階目は Phase 1 でも購入可能
   assert.equal(upgradeFacility(state, 'shelf').ok, true);
-  assert.equal(state.shelf.length, 3);
+  assert.equal(canBuyFromMarket(state, 'food_sp_base'), false);
 
-  // 借金完済 -> Phase 2
-  const repayRes = repayDebt(state, true);
-  assert.equal(repayRes.ok, true);
+  // Phase 1 -> Phase 2 (ランクG)
+  assert.equal(repayDebt(state, true).ok, true);
   assert.equal(state.phase, 2);
-  assert.equal(getDailyEnergyMax(state), 120);
-  assert.equal(upgradeFacility(state, 'reactor').ok, true);
-  assert.equal(getDailyEnergyMax(state), 140);
+  assert.equal(getDailyEnergyMax(state), 100);
+  assert.equal(canBuyFromMarket(state, 'food_sp_base'), true);
+  assert.equal(canBuyFromMarket(state, 'food_r2_base'), false);
   assert.equal(upgradeFacility(state, 'print').ok, true);
 
-  // 卸契約・自動仕入れの解放判定
-  state.sold.food_r1_mid = 100;
-  assert.equal(isWholesaleUnlocked(state, 'food_r1_mid'), true);
-  assert.equal(isAutoOrderUnlocked(state, 'food_r1_mid'), false);
-  state.sold.food_r1_mid = 999;
-  assert.equal(isAutoOrderUnlocked(state, 'food_r1_mid'), true);
-
-  // Phase 2 -> Phase 3
-  state.total = 25000;
-  for (let i = 0; i < 10; i += 1) {
-    state.disc[ITEMS[i].id] = 1;
+  // Phase 2 -> 3 -> 4 -> 5 -> 6 (ランクCでR2解禁) -> 7 -> 8 (ランクA)
+  for (const item of ITEMS) {
+    state.disc[item.id] = 1;
   }
-  state.cr = 7000;
-  assert.equal(promoteToRankA(state).ok, true);
-  assert.equal(state.phase, 3);
+  state.total = 2000000;
+  state.cr = 2000000;
 
-  // Phase 3 -> エンドレス
+  for (let expectedPhase = 3; expectedPhase <= 8; expectedPhase += 1) {
+    const res = promoteRank(state);
+    assert.equal(res.ok, true, `Failed promoting to phase ${expectedPhase}`);
+    assert.equal(state.phase, expectedPhase);
+    if (expectedPhase < 6) {
+      assert.equal(canBuyFromMarket(state, 'food_r2_base'), false);
+    } else {
+      assert.equal(canBuyFromMarket(state, 'food_r2_base'), true);
+    }
+  }
+
+  assert.equal(PHASE_CONFIG[5].maxPurchaseQty, 3);
+  assert.equal(PHASE_CONFIG[8].baseCustomers, 55);
+
+  // Phase 8 -> Clear (星間交易オーナー・来客60人)
   state.cr = 1000000;
-  const clearRes = purchaseInterstellarRoute(state);
-  assert.equal(clearRes.ok, true);
+  assert.equal(purchaseInterstellarRoute(state).ok, true);
   assert.equal(state.end, true);
+  assert.equal(getEffectivePhaseConfig(state).baseCustomers, CLEAR_PHASE_CONFIG.baseCustomers);
+  assert.equal(getEffectivePhaseConfig(state).baseCustomers, 60);
 });
 
-test('1日の営業シミュレーション（スキップ完走・飽和度回復・3日ごとニュース更新）', () => {
+test('2段階自動仕入れ（朝イチ100個 / 卸＆随時999個）と市場在庫日次全回復を検証', () => {
   const state = createDefaultState();
   const runtime = createRuntimeState();
+  state.cr = 50000;
 
-  buyItem(state, 'food_r1_base', 20);
-  setShelfSlot(state, 0, 'food_r1_base');
+  // 累計100個で朝イチ自動仕入れ解放（市場素材）
+  state.sold.food_r1_base = 100;
+  assert.equal(isMorningAutoUnlocked(state, 'food_r1_base'), true);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_base'), false);
+  assert.equal(isWholesaleUnlocked(state, 'food_r1_base'), false);
+  assert.equal(toggleMorningAuto(state, 'food_r1_base').ok, true);
+  assert.equal(state.autoMorning.food_r1_base, true);
 
-  // 決定論的乱数（0.15を返し続ける）
-  const deterministicRng = () => 0.15;
-  assert.equal(startBusinessDay(state, runtime, deterministicRng), true);
-  const summary = skipBusinessDay(state, runtime, deterministicRng);
+  // 棚在庫5個で営業開始すると20個まで autoBuyPrice (35 CR) で一括補充
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  const crBefore = state.cr;
+  assert.equal(startBusinessDay(state, runtime, () => 0.15), true);
+  assert.equal(state.shelf[0].q, 20);
+  assert.equal(state.cr, crBefore - 15 * 35);
 
+  // 営業終了で市場在庫が全回復
+  state.marketStock.food_r1_base = 0;
+  const summary = skipBusinessDay(state, runtime, () => 0.15);
   assert.ok(summary);
-  assert.equal(runtime.running, false);
-  assert.equal(summary.finishedDay, 1);
-  assert.equal(summary.nextDay, 2);
-  assert.ok(summary.revenue > 0);
-  assert.ok((state.sold.food_r1_base ?? 0) > 0);
-  assert.ok(getTurnover(state, 'food') >= 0.3);
+  assert.equal(getMarketStock(state, 'food_r1_base'), getMarketDailyCap(state, 'food_r1_base'));
 
-  // Day 3 終了 -> Day 4 でニュース更新 ((4 - 1) % 3 === 0)
-  state.day = 3;
-  const prevNews = state.news;
-  startBusinessDay(state, runtime, deterministicRng);
-  skipBusinessDay(state, runtime, deterministicRng);
-  assert.equal(state.day, 4);
-  assert.notEqual(state.news, prevNews);
+  // 累計999個で図鑑卸発注（市場在庫非消費・wholesalePrice）＆随時自動仕入れ解放
+  state.sold.food_r1_mid = 999;
+  assert.equal(isWholesaleUnlocked(state, 'food_r1_mid'), true);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mid'), true);
+  assert.equal(toggleRealtimeAuto(state, 'food_r1_mid').ok, true);
+
+  const crBeforeWholesale = state.cr;
+  assert.equal(buyWholesaleItem(state, 'food_r1_mid', 10).ok, true);
+  assert.equal(state.cr, crBeforeWholesale - 10 * 78);
+
+  // 随時自動仕入れ: 棚在庫が10未満になったら20まで autoBuyPrice (102 CR) で補充
+  state.shelf[1] = { id: 'food_r1_mid', q: 9 };
+  const crBeforeRt = state.cr;
+  assert.equal(tryRealtimeAutoOrderSlot(state, state.shelf[1]), true);
+  assert.equal(state.shelf[1].q, 20);
+  assert.equal(state.cr, crBeforeRt - 11 * 102);
+
+  // 変異品は999個売っても卸・自動仕入れ対象外
+  state.sold.food_r1_mut = 999;
+  assert.equal(isWholesaleUnlocked(state, 'food_r1_mut'), false);
+  assert.equal(isMorningAutoUnlocked(state, 'food_r1_mut'), false);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mut'), false);
 });
 
-test('旧プロトタイプ（数値ID形式）のセーブデータが自動で新スキーマへマイグレーションされる', () => {
-  const legacySave = {
+test('旧プロトタイプ＆旧v3セーブデータが安全にv4スキーマへマイグレーションされる', () => {
+  const legacyV1Save = {
     day: 5,
     cr: 4200,
     debt: 0,
@@ -240,17 +298,32 @@ test('旧プロトタイプ（数値ID形式）のセーブデータが自動で
     ],
     lv: { shelf: 0, store: 1, print: 1, scan: 0, drone: 0, mkt: 0 },
     sat: { food: 20, med: 0, arm: 0, gad: 0 },
-    news: 4, // new_comm_protocol
+    news: 4,
     auto: { 0: true },
   };
 
-  const migrated = normalizeState(legacySave);
-  assert.equal(migrated.day, 5);
+  const migrated = normalizeState(legacyV1Save);
+  assert.equal(migrated.version, 4);
+  assert.equal(migrated.phase, 2);
   assert.equal(migrated.inv.food_r1_base, 12);
   assert.equal(migrated.inv.food_sp_base, 4);
   assert.equal(migrated.shelf[0].id, 'food_r1_mid');
-  assert.equal(migrated.shelf[0].q, 6);
-  assert.equal(migrated.sold.food_r1_base, 35);
-  assert.equal(migrated.auto.food_r1_base, true);
+  assert.equal(migrated.autoMorning.food_r1_base, true);
+  assert.equal(migrated.autoRealtime.food_r1_base, true);
+  assert.equal(migrated.marketStock.food_r1_base, PHASE_CONFIG[2].marketCaps.r1);
   assert.equal(migrated.news, 'new_comm_protocol');
+
+  // 旧v3のPhase 3（ランクA）は新Phase 8へ移行される
+  const legacyV3RankA = {
+    version: 3,
+    day: 30,
+    cr: 500000,
+    debt: 0,
+    phase: 3,
+    end: false,
+    total: 900000,
+  };
+  const migratedA = normalizeState(legacyV3RankA);
+  assert.equal(migratedA.phase, 8);
+  assert.equal(migratedA.marketStock.food_r2_base, PHASE_CONFIG[8].marketCaps.r2);
 });

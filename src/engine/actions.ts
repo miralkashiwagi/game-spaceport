@@ -2,12 +2,13 @@
  * プレイヤー操作および自動化アクション（DOM非依存）。
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
-import { PHASE_CONFIG, SUPPLY_CONFIG, REBUILD_ENERGY_CONFIG } from '../config/balance.ts';
+import { PHASE_CONFIG, REBUILD_ENERGY_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { ITEMS, getFacility, getItem } from '../data/registry.ts';
 import type {
   ActionResult,
   FacilityId,
   GameState,
+  PhaseNumber,
   RebuildActionResult,
   RngFn,
   ShelfSlot,
@@ -15,24 +16,38 @@ import type {
 import {
   canBuyFromMarket,
   canBuyInterstellarRoute,
-  canPromoteToRankA,
+  canPromoteToNextRank,
   getCurrentPrice,
+  getMarketDailyCap,
+  getMarketStock,
   getMutationProbability,
-  getOrderUnitCost,
+  getPhaseConfig,
   getRebuildCost,
   getRebuildEnergyCost,
   getStorageCapacity,
   getStorageUsed,
-  isAutoOrderUnlocked,
   isFacilityLocked,
+  isMorningAutoUnlocked,
   isOnShelf,
+  isRealtimeAutoUnlocked,
   isRebuildUnlocked,
   isWholesaleUnlocked,
 } from './selectors.ts';
-import { appendLog } from './state.ts';
+import { appendLog, createFullMarketStock } from './state.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
+}
+
+function syncMarketStockAfterRankUp(state: GameState): void {
+  const nextFull = createFullMarketStock(state.phase, state.end);
+  for (const [id, cap] of Object.entries(nextFull)) {
+    if (!(id in state.marketStock)) {
+      state.marketStock[id] = cap;
+    } else {
+      state.marketStock[id] = Math.min(cap, state.marketStock[id]);
+    }
+  }
 }
 
 export function grantItem(state: GameState, itemId: string, qty: number): void {
@@ -63,11 +78,50 @@ export function buyItem(
   const item = getItem(itemId);
   if (!item || qty <= 0) return { ok: false };
 
-  if (!canBuyFromMarket(state, item) && !isWholesaleUnlocked(state, itemId)) {
-    return { ok: false, toast: '現在この商品は仕入れできません' };
+  if (!canBuyFromMarket(state, item)) {
+    return { ok: false, toast: '現在この商品は市場から仕入れできません' };
   }
 
-  const totalCost = getOrderUnitCost(itemId) * qty;
+  const stock = getMarketStock(state, item);
+  if (stock <= 0) {
+    return { ok: false, toast: '本日の市場在庫は売り切れです' };
+  }
+  if (qty > stock) {
+    return { ok: false, toast: `本日の市場在庫が不足しています（残り ${stock}個）` };
+  }
+
+  const totalCost = item.buyPrice * qty;
+  if (state.cr < totalCost) {
+    return { ok: false, toast: 'CRが不足しています' };
+  }
+
+  const needsNewStorageSlot = !isOnShelf(state, itemId) && !((state.inv[itemId] || 0) > 0);
+  if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
+    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+  }
+
+  state.cr -= totalCost;
+  state.dayExp += totalCost;
+  state.marketStock[item.id] = stock - qty;
+  grantItem(state, itemId, qty);
+  return { ok: true };
+}
+
+export function buyWholesaleItem(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  if (!item || qty <= 0) return { ok: false };
+
+  if (!isWholesaleUnlocked(state, itemId)) {
+    return { ok: false, toast: '卸発注は累計999個販売で解放されます' };
+  }
+
+  const totalCost = item.wholesalePrice * qty;
   if (state.cr < totalCost) {
     return { ok: false, toast: 'CRが不足しています' };
   }
@@ -150,7 +204,9 @@ export function rebuildItem(
       ok: false,
       toast: stoppedByStorage
         ? '倉庫の枠が足りません（成果物の保管先が必要）'
-        : state.en < energyCost ? `ENが不足しています（必要: ${energyCost} EN）` : `素材が不足しています（必要: ${k}個）`,
+        : state.en < energyCost
+          ? `ENが不足しています（必要: ${energyCost} EN）`
+          : `素材が不足しています（必要: ${k}個）`,
     };
   }
 
@@ -174,7 +230,11 @@ export function rebuildItem(
     ok: true,
     normalCount,
     mutationCount,
-    toast: stoppedByStorage ? '倉庫の枠が足りず途中で停止しました' : state.en < energyCost ? 'ENが不足したため途中で停止しました' : `EN −${energySpent} / XP +${xpGained}`,
+    toast: stoppedByStorage
+      ? '倉庫の枠が足りず途中で停止しました'
+      : state.en < energyCost
+        ? 'ENが不足したため途中で停止しました'
+        : `EN −${energySpent} / XP +${xpGained}`,
   };
 }
 
@@ -252,9 +312,15 @@ export function discardInventoryItem(
   return { ok: true };
 }
 
-export function toggleAutoOrder(state: GameState, itemId: string): ActionResult {
-  if (!isAutoOrderUnlocked(state, itemId)) return { ok: false };
-  state.auto[itemId] = !state.auto[itemId];
+export function toggleMorningAuto(state: GameState, itemId: string): ActionResult {
+  if (!isMorningAutoUnlocked(state, itemId)) return { ok: false };
+  state.autoMorning[itemId] = !state.autoMorning[itemId];
+  return { ok: true };
+}
+
+export function toggleRealtimeAuto(state: GameState, itemId: string): ActionResult {
+  if (!isRealtimeAutoUnlocked(state, itemId)) return { ok: false };
+  state.autoRealtime[itemId] = !state.autoRealtime[itemId];
   return { ok: true };
 }
 
@@ -316,15 +382,16 @@ export function repayDebt(
 
   if (state.debt === 0) {
     state.phase = 2;
-    appendLog(state, '借金完済！正規ショップ認可＆特殊規格ジャンク解禁', 'unl');
+    syncMarketStockAfterRankUp(state);
+    appendLog(state, '借金完済！正規ショップ認可（ランクG）＆特殊規格素材解禁', 'unl');
     return {
       ok: true,
       modal: {
-        title: '借金完済 ― 正規ショップ認可',
+        title: '借金完済 ― 正規ショップ認可（ランクG）',
         lines: [
           '来客数と購入上限（最大2個）が増加し、すべての設備投資が解放されました。',
-          '正規卸ルートと「特殊規格ジャンク（4段階ルート）」の仕入れが開通しました。',
-          '次の目標：ランクA昇格。',
+          '特殊規格ジャンク（4段階ルート）の市場仕入れが開通しました。',
+          '次の目標：ランクF 昇格審査。',
         ],
       },
     };
@@ -333,64 +400,101 @@ export function repayDebt(
   return { ok: true };
 }
 
-export function promoteToRankA(state: GameState, isRunning = false): ActionResult {
-  if (isRunning || !canPromoteToRankA(state)) return { ok: false };
-  const p2 = PHASE_CONFIG[2];
-  state.cr -= p2.examFee;
-  state.phase = 3;
-  appendLog(state, 'ランクA昇格！ランク2仕入ルート解禁', 'unl');
+export function promoteRank(state: GameState, isRunning = false): ActionResult {
+  if (isRunning || !canPromoteToNextRank(state)) return { ok: false };
+  const currCfg = getPhaseConfig(state.phase);
+  if (currCfg.kind !== 'exam') return { ok: false };
+
+  state.cr -= currCfg.examFee;
+  const nextPhase = (state.phase + 1) as PhaseNumber;
+  state.phase = nextPhase;
+  syncMarketStockAfterRankUp(state);
+
+  const nextCfg = getPhaseConfig(nextPhase);
+  appendLog(state, `${nextCfg.rankLabel} 昇格！${currCfg.rewardSummary.replace('報酬: ', '')}`, 'unl');
+
+  const lines: string[] = [
+    `${nextCfg.rankLabel} に昇格しました！`,
+    `基準来客数: ${nextCfg.baseCustomers}人 / 1回購入上限: ${nextCfg.maxPurchaseQty}個`,
+    `市場日次入荷上限: 基本 ${nextCfg.marketCaps.r1} / 特殊 ${nextCfg.marketCaps.special} / R2 ${nextCfg.marketCaps.r2 || '—'}`,
+  ];
+  if (nextPhase === 6) {
+    lines.push('高純度・古代ジャンク（ランク2素材）の市場仕入れが解禁されました！');
+  } else if (nextPhase === 8) {
+    lines.push(`最終目標：星間交易ルート買収（${formatCr(PHASE_CONFIG[8].routePrice)} CR）が解禁されました！`);
+  }
+
   return {
     ok: true,
     modal: {
-      title: 'ランクA昇格',
-      lines: [
-        '「高純度・古代ジャンク仕入れルート」が解禁されました。',
-        '客の購入上限は最大3個、来客数もさらに増加します。',
-        `次の目標：星間交易ルート買収（${formatCr(PHASE_CONFIG[3].routePrice)} CR）。`,
-      ],
+      title: `${nextCfg.rankLabel} 昇格！`,
+      lines,
     },
   };
 }
 
 export function purchaseInterstellarRoute(state: GameState, isRunning = false): ActionResult {
   if (isRunning || !canBuyInterstellarRoute(state)) return { ok: false };
-  const p3 = PHASE_CONFIG[3];
-  state.cr -= p3.routePrice;
+  const p8 = PHASE_CONFIG[8];
+  state.cr -= p8.routePrice;
   state.end = true;
-  appendLog(state, '星間交易ルートを買収！エンドレス営業へ', 'unl');
+  appendLog(state, '星間交易ルートを買収！星間交易オーナーへ（エンドレス営業）', 'unl');
   return {
     ok: true,
     modal: {
-      title: 'ゲームクリア！',
+      title: 'ゲームクリア！ ― 星間交易オーナー',
       stats: [
         { label: 'クリア日数', value: `${state.day} 日` },
         { label: '総売上', value: `${formatCr(state.total)} CR` },
         { label: '図鑑達成率', value: `${Object.keys(state.disc).length} / ${ITEMS.length}` },
       ],
-      lines: ['エンドレス営業モードが解放されました。図鑑コンプリートを目指しましょう！'],
+      lines: [
+        '基準来客数が60人に増加し、エンドレス営業モードが解放されました。',
+        '図鑑コンプリート（全48種）を目指しましょう！',
+      ],
     },
   };
 }
 
-export function tryAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
+export function tryMorningAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
   if (!slot.id) return false;
-  if (!state.auto[slot.id] || !isAutoOrderUnlocked(state, slot.id)) return false;
-  if (slot.q >= SUPPLY_CONFIG.autoOrderTriggerBelow) return false;
-
-  const unitCost = getOrderUnitCost(slot.id);
-  if (unitCost <= 0) return false;
-
-  const qty = Math.min(SUPPLY_CONFIG.autoOrderBatchQty, Math.floor(state.cr / unitCost));
-  if (qty < 1) return false;
+  if (!state.autoMorning[slot.id] || !isMorningAutoUnlocked(state, slot.id)) return false;
+  if (slot.q >= SUPPLY_CONFIG.morningTargetQty) return false;
 
   const item = getItem(slot.id);
-  if (!item) return false;
+  if (!item || item.autoBuyPrice <= 0) return false;
 
-  const spend = qty * unitCost;
+  const needed = SUPPLY_CONFIG.morningTargetQty - slot.q;
+  const affordable = Math.floor(state.cr / item.autoBuyPrice);
+  const qty = Math.min(needed, affordable);
+  if (qty < 1) return false;
+
+  const spend = qty * item.autoBuyPrice;
   state.cr -= spend;
   state.dayExp += spend;
   slot.q += qty;
-  appendLog(state, `自動発注: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
+  appendLog(state, `朝補充: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
+  return true;
+}
+
+export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
+  if (!slot.id) return false;
+  if (!state.autoRealtime[slot.id] || !isRealtimeAutoUnlocked(state, slot.id)) return false;
+  if (slot.q >= SUPPLY_CONFIG.realtimeTriggerBelow) return false;
+
+  const item = getItem(slot.id);
+  if (!item || item.autoBuyPrice <= 0) return false;
+
+  const needed = SUPPLY_CONFIG.realtimeTargetQty - slot.q;
+  const affordable = Math.floor(state.cr / item.autoBuyPrice);
+  const qty = Math.min(needed, affordable);
+  if (qty < 1) return false;
+
+  const spend = qty * item.autoBuyPrice;
+  state.cr -= spend;
+  state.dayExp += spend;
+  slot.q += qty;
+  appendLog(state, `随時補充: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
   return true;
 }
 
@@ -416,3 +520,5 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   appendLog(state, `ドローン入替: ${currentItem.name} → ${next.name}`, 'sys');
   return true;
 }
+
+export { getMarketDailyCap };

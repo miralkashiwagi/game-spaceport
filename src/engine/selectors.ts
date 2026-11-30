@@ -2,16 +2,38 @@
  * 状態から派生値を計算する純粋関数群（DOM非依存）。
  */
 import {
+  CLEAR_PHASE_CONFIG,
   INITIAL_STATE_CONFIG,
   MARKET_CONFIG,
   PHASE_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
+  type EffectivePhaseConfig,
   type PhaseConfig,
 } from '../config/balance.ts';
-import { getItem, getNews } from '../data/registry.ts';
+import { ITEMS, getItem, getNews } from '../data/registry.ts';
 import type { FacilityDef, GameState, GenreId, ItemDef, NewsEventDef, PhaseNumber } from '../types.ts';
+
+export interface ItemProfitTag {
+  readonly label: string;
+  readonly tone: 'fast' | 'high' | 'low' | 'mut';
+}
+
+export interface ItemProfitInfo {
+  readonly sellPrice: number;
+  readonly baseCost: number;
+  readonly grossProfit: number;
+  readonly marginPct: number;
+  readonly tags: readonly ItemProfitTag[];
+}
+
+export interface RankProgressInfo {
+  readonly pct: number;
+  readonly ready: boolean;
+  readonly badge: string;
+  readonly summary: string;
+}
 
 export function getSoldCount(state: GameState, itemId: string): number {
   return state.sold[itemId] || 0;
@@ -68,41 +90,95 @@ export function isOnShelf(state: GameState, itemId: string): boolean {
   return state.shelf.some((slot) => slot.id === itemId);
 }
 
+export function getPhaseConfig(phase: PhaseNumber): PhaseConfig {
+  return PHASE_CONFIG[phase] ?? PHASE_CONFIG[8];
+}
+
+export function getEffectivePhaseConfig(state: GameState): EffectivePhaseConfig {
+  return state.end ? CLEAR_PHASE_CONFIG : getPhaseConfig(state.phase);
+}
+
+export function getNextPhaseConfig(state: GameState): EffectivePhaseConfig | null {
+  if (state.end) return null;
+  if (state.phase === 8) return CLEAR_PHASE_CONFIG;
+  return PHASE_CONFIG[(state.phase + 1) as PhaseNumber];
+}
+
 export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): boolean {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
   if (!item) return false;
   return item.buyPrice > 0 && state.phase >= item.unlockPhase;
 }
 
+export function getMarketDailyCap(state: GameState, itemOrId: ItemDef | string): number {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || !canBuyFromMarket(state, item)) return 0;
+  return getEffectivePhaseConfig(state).marketCaps[item.route];
+}
+
+export function getMarketStock(state: GameState, itemOrId: ItemDef | string): number {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item) return 0;
+  const cap = getMarketDailyCap(state, item);
+  if (cap <= 0) return 0;
+  const raw = state.marketStock[item.id];
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return cap;
+  return Math.max(0, Math.min(cap, Math.floor(raw)));
+}
+
 export function isWholesaleUnlocked(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
-  if (!item || !item.wholesaleEligible) return false;
+  if (!item || !item.wholesaleEligible || item.wholesalePrice <= 0) return false;
+  return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
+}
+
+export function isAutoEligibleItem(state: GameState, itemId: string): boolean {
+  const item = getItem(itemId);
+  if (!item || item.isMutation || item.autoBuyPrice <= 0) return false;
+  return canBuyFromMarket(state, item) || isWholesaleUnlocked(state, itemId);
+}
+
+export function isMorningAutoUnlocked(state: GameState, itemId: string): boolean {
   return (
-    state.phase >= SUPPLY_CONFIG.wholesaleUnlockPhase &&
-    getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold
+    getSoldCount(state, itemId) >= SUPPLY_CONFIG.morningAutoUnlockSold &&
+    isAutoEligibleItem(state, itemId)
   );
 }
 
-export function getOrderUnitCost(itemId: string): number {
-  const item = getItem(itemId);
-  if (!item) return 0;
-  return item.buyPrice > 0
-    ? item.buyPrice
-    : Math.round(item.sellPrice * SUPPLY_CONFIG.wholesalePriceRate);
-}
-
-export function canOrderItem(state: GameState, itemId: string): boolean {
-  const item = getItem(itemId);
-  if (!item) return false;
-  if (item.buyPrice > 0) return canBuyFromMarket(state, item);
-  return state.phase >= SUPPLY_CONFIG.wholesaleUnlockPhase && item.wholesaleEligible;
-}
-
-export function isAutoOrderUnlocked(state: GameState, itemId: string): boolean {
+export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolean {
   return (
-    getSoldCount(state, itemId) >= SUPPLY_CONFIG.autoOrderUnlockSold &&
-    canOrderItem(state, itemId)
+    getSoldCount(state, itemId) >= SUPPLY_CONFIG.realtimeAutoUnlockSold &&
+    isAutoEligibleItem(state, itemId)
   );
+}
+
+export function getItemProfitInfo(state: GameState, itemId: string): ItemProfitInfo {
+  const item = getItem(itemId);
+  if (!item) {
+    return { sellPrice: 0, baseCost: 0, grossProfit: 0, marginPct: 0, tags: [] };
+  }
+  const sellPrice = getCurrentPrice(state, itemId);
+  const baseCost = item.buyPrice > 0 ? item.buyPrice : item.wholesalePrice;
+  const grossProfit = baseCost > 0 ? sellPrice - baseCost : sellPrice;
+  const marginPct = sellPrice > 0 && baseCost > 0 ? Math.round((grossProfit / sellPrice) * 100) : 0;
+
+  const tags: ItemProfitTag[] = [];
+  if (item.isMutation) {
+    tags.push({ label: '変異', tone: 'mut' });
+  }
+  if (item.turnoverRate >= 1.15) {
+    tags.push({ label: '高回転', tone: 'fast' });
+  } else if (item.turnoverRate <= 0.8) {
+    tags.push({ label: '低回転', tone: 'low' });
+  }
+  if (!item.isMutation && baseCost > 0) {
+    if (marginPct >= 42) {
+      tags.push({ label: '高利益', tone: 'high' });
+    } else if (marginPct <= 22) {
+      tags.push({ label: '薄利', tone: 'low' });
+    }
+  }
+  return { sellPrice, baseCost, grossProfit, marginPct, tags };
 }
 
 export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
@@ -112,19 +188,31 @@ export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
 }
 
 export function getDailyEnergyMax(state: GameState): number {
-  return REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] + (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+  return (
+    REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
+    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel
+  );
 }
 
 export function getMasteryLevel(state: GameState): number {
-  return Math.min(REBUILD_ENERGY_CONFIG.maxMasteryLevel, Math.floor(state.xp / REBUILD_ENERGY_CONFIG.masteryXpPerLevel));
+  return Math.min(
+    REBUILD_ENERGY_CONFIG.maxMasteryLevel,
+    Math.floor(state.xp / REBUILD_ENERGY_CONFIG.masteryXpPerLevel)
+  );
 }
 
 export function getRebuildEnergyCost(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item?.rebuild) return 0;
   const mastery = getMasteryLevel(state);
-  const reduction = Math.min(REBUILD_ENERGY_CONFIG.maxMasteryEnergyReduction, mastery * REBUILD_ENERGY_CONFIG.masteryEnergyReductionPerLevel);
-  return Math.max(1, Math.ceil(item.rebuild.difficulty * REBUILD_ENERGY_CONFIG.baseCostPerDifficulty * (1 - reduction)));
+  const reduction = Math.min(
+    REBUILD_ENERGY_CONFIG.maxMasteryEnergyReduction,
+    mastery * REBUILD_ENERGY_CONFIG.masteryEnergyReductionPerLevel
+  );
+  return Math.max(
+    1,
+    Math.ceil(item.rebuild.difficulty * REBUILD_ENERGY_CONFIG.baseCostPerDifficulty * (1 - reduction))
+  );
 }
 
 export function getRebuildMaxCost(itemId: string): number {
@@ -176,23 +264,67 @@ export function getMutationProbability(state: GameState, itemId: string): number
   return Math.min(1, item.rebuild.mutation.baseRate * scannerMult + newsBonus);
 }
 
-export function getPhaseConfig(phase: PhaseNumber): PhaseConfig {
-  return PHASE_CONFIG[phase] ?? PHASE_CONFIG[3];
-}
-
-export function canPromoteToRankA(state: GameState): boolean {
-  const p2 = PHASE_CONFIG[2];
+export function canPromoteToNextRank(state: GameState): boolean {
+  if (state.end) return false;
+  const cfg = getPhaseConfig(state.phase);
+  if (cfg.kind !== 'exam') return false;
   return (
-    state.phase === 2 &&
-    state.total >= p2.requiredTotalSales &&
-    getDiscoveredCount(state) >= p2.requiredDiscovered &&
-    state.cr >= p2.examFee
+    state.total >= cfg.requiredTotalSales &&
+    getDiscoveredCount(state) >= cfg.requiredDiscovered &&
+    state.cr >= cfg.examFee
   );
 }
 
 export function canBuyInterstellarRoute(state: GameState): boolean {
-  const p3 = PHASE_CONFIG[3];
-  return state.phase === 3 && !state.end && state.cr >= p3.routePrice;
+  const cfg = PHASE_CONFIG[8];
+  return state.phase === 8 && !state.end && state.cr >= cfg.routePrice;
+}
+
+export function getRankProgress(state: GameState): RankProgressInfo {
+  const cfg = getEffectivePhaseConfig(state);
+  if (cfg.kind === 'clear') {
+    const disc = getDiscoveredCount(state);
+    const pct = Math.min(100, Math.round((disc / ITEMS.length) * 100));
+    return {
+      pct,
+      ready: false,
+      badge: cfg.code,
+      summary: `図鑑 ${disc}/${ITEMS.length}`,
+    };
+  }
+  if (cfg.kind === 'debt') {
+    const pct = Math.min(100, Math.max(0, Math.round(((cfg.debtTotal - state.debt) / cfg.debtTotal) * 100)));
+    const ready = state.cr >= Math.min(cfg.partialRepayStep, state.debt) && state.debt > 0;
+    return {
+      pct,
+      ready,
+      badge: cfg.code,
+      summary: `借金残 ${state.debt.toLocaleString()}CR (${pct}%)`,
+    };
+  }
+  if (cfg.kind === 'exam') {
+    const salesRatio = Math.min(1, state.total / cfg.requiredTotalSales);
+    const discRatio = Math.min(1, getDiscoveredCount(state) / cfg.requiredDiscovered);
+    const feeRatio = Math.min(1, state.cr / cfg.examFee);
+    const pct = Math.round(((salesRatio + discRatio + feeRatio) / 3) * 100);
+    const ready = canPromoteToNextRank(state);
+    const nextShort = cfg.nextRankLabel?.replace('ランク', '') ?? '';
+    return {
+      pct,
+      ready,
+      badge: cfg.code,
+      summary: ready ? `次(${nextShort})へ昇格可能!` : `次(${nextShort})まで ${pct}%`,
+    };
+  }
+  // buyout (phase 8)
+  const pct = Math.min(100, Math.round((state.cr / cfg.routePrice) * 100));
+  const ready = canBuyInterstellarRoute(state);
+  return {
+    pct,
+    ready,
+    badge: cfg.code,
+    summary: ready ? 'ルート買収可能!' : `買収まで ${pct}%`,
+  };
 }
 
 export function isFacilityLocked(state: GameState, facility: FacilityDef): boolean {

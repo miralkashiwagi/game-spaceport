@@ -6,6 +6,9 @@ import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
+  getItemProfitInfo,
+  getMarketDailyCap,
+  getMarketStock,
   getMutationProbability,
   getRebuildCost,
   getRebuildEfficiency,
@@ -48,25 +51,50 @@ function buildRebuildInfoText(state: GameState, item: ItemDef): string {
 export function renderLeftPane(container: HTMLElement, state: GameState, uiState: UiState): void {
   const buyableItems = ITEMS.filter((item) => canBuyFromMarket(state, item));
   let marketBody = buyableItems
-    .map(
-      (item) => `<div class="row">
+    .map((item) => {
+      const cap = getMarketDailyCap(state, item);
+      const stock = getMarketStock(state, item);
+      const soldOut = stock <= 0;
+      const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
+      const profit = getItemProfitInfo(state, item.id);
+      const tagsHtml = profit.tags
+        .map((tag) => `<span class="item-tag tag-${tag.tone}">${escapeHtml(tag.label)}</span>`)
+        .join('');
+
+      return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
         <div class="row-main">
-          <div>${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}</div>
-          <small>仕入値 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+          <div class="market-title-line">
+            ${renderItemLabel(item.id)}
+            ${renderGenreBadge(item.genre)}
+            ${tagsHtml}
+          </div>
+          <small class="market-price-line">
+            仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span>
+            <span class="muted">／</span>
+            粗利 <span class="mono">+${formatNumber(profit.grossProfit)} CR (${profit.marginPct}%)</span>
+          </small>
+          <div class="stock-meter">
+            <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">
+              ${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}
+            </span>
+            <span class="stock-bar">
+              <span class="stock-fill" style="width:${stockPct}%"></span>
+            </span>
+          </div>
         </div>
         <span class="lock-run row-actions">
-          <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
-          <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
+          <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
+          <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 ? ' disabled' : ''}>+10</button>
         </span>
-      </div>`
-    )
+      </div>`;
+    })
     .join('');
 
   if (state.phase < 2) {
-    marketBody += '<small class="hint">特殊規格ジャンクは借金完済で解禁</small>';
+    marketBody += '<small class="hint">特殊規格ジャンクは借金完済（ランクG）で解禁</small>';
   }
-  if (state.phase < 3) {
-    marketBody += '<small class="hint">ランク2素材はランクA昇格で解禁</small>';
+  if (state.phase < 6) {
+    marketBody += '<small class="hint">ランク2素材はランクC昇格で解禁</small>';
   }
 
   const used = getStorageUsed(state);

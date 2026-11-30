@@ -1,9 +1,12 @@
 /**
  * ゲーム状態の初期化・正規化・永続化（localStorage）。
- * 旧プロトタイプ（数値ID形式）のセーブデータも読み込み時に自動マイグレーションする。
+ * 旧プロトタイプ（数値ID形式）および旧v1〜v3セーブデータも読み込み時に自動マイグレーションする。
  */
 import {
+  CLEAR_PHASE_CONFIG,
   INITIAL_STATE_CONFIG,
+  PHASE_CONFIG,
+  REBUILD_ENERGY_CONFIG,
   SCHEMA_VERSION,
   STORAGE_KEY,
   UI_CONFIG,
@@ -11,6 +14,7 @@ import {
 import {
   FACILITIES,
   GENRES,
+  ITEMS,
   getItem,
   getNews,
   legacyItemMap,
@@ -27,6 +31,17 @@ import type {
 } from '../types.ts';
 
 const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
+
+export function createFullMarketStock(phase: PhaseNumber, end: boolean): Record<string, number> {
+  const cfg = end ? CLEAR_PHASE_CONFIG : PHASE_CONFIG[phase];
+  const stock: Record<string, number> = {};
+  for (const item of ITEMS) {
+    if (item.buyPrice > 0 && phase >= item.unlockPhase) {
+      stock[item.id] = cfg.marketCaps[item.route];
+    }
+  }
+  return stock;
+}
 
 export function createDefaultState(): GameState {
   const lv = {} as Record<FacilityId, number>;
@@ -60,12 +75,14 @@ export function createDefaultState(): GameState {
     sat,
     news: INITIAL_STATE_CONFIG.initialNewsId,
     log: [],
-    auto: {},
+    marketStock: createFullMarketStock(INITIAL_STATE_CONFIG.phase, false),
+    autoMorning: {},
+    autoRealtime: {},
     mutOff: false,
     droneOff: false,
     dayExp: 0,
     dayRev: 0,
-    en: 80,
+    en: REBUILD_ENERGY_CONFIG.baseByPhase[INITIAL_STATE_CONFIG.phase],
     xp: 0,
   };
 }
@@ -99,7 +116,12 @@ function migrateItemRecord<T>(
 }
 
 function isPhaseNumber(v: unknown): v is PhaseNumber {
-  return v === 1 || v === 2 || v === 3;
+  return (
+    typeof v === 'number' &&
+    Number.isInteger(v) &&
+    v >= 1 &&
+    v <= 8
+  );
 }
 
 /**
@@ -110,6 +132,28 @@ export function normalizeState(raw: unknown): GameState {
   if (!raw || typeof raw !== 'object') return base;
 
   const r = raw as Record<string, unknown>;
+  const rawVersion = typeof r.version === 'number' && Number.isFinite(r.version) ? r.version : 1;
+  const isLegacyV3OrOlder = rawVersion < 4;
+
+  let normalizedPhase: PhaseNumber = base.phase;
+  if (isLegacyV3OrOlder) {
+    if (r.phase === 3 || r.end) {
+      normalizedPhase = 8;
+    } else if (r.phase === 2) {
+      normalizedPhase = 2;
+    } else {
+      normalizedPhase = 1;
+    }
+  } else if (isPhaseNumber(r.phase)) {
+    normalizedPhase = r.phase;
+  }
+
+  const end = Boolean(r.end);
+  if (end) {
+    normalizedPhase = 8;
+  }
+
+  const defaultEn = REBUILD_ENERGY_CONFIG.baseByPhase[normalizedPhase];
 
   const state: GameState = {
     ...base,
@@ -117,14 +161,14 @@ export function normalizeState(raw: unknown): GameState {
     day: typeof r.day === 'number' && Number.isFinite(r.day) && r.day >= 1 ? Math.floor(r.day) : base.day,
     cr: typeof r.cr === 'number' && Number.isFinite(r.cr) ? Math.max(0, Math.round(r.cr)) : base.cr,
     debt: typeof r.debt === 'number' && Number.isFinite(r.debt) ? Math.max(0, Math.round(r.debt)) : base.debt,
-    phase: isPhaseNumber(r.phase) ? r.phase : base.phase,
-    end: Boolean(r.end),
+    phase: normalizedPhase,
+    end,
     total: typeof r.total === 'number' && Number.isFinite(r.total) ? Math.max(0, Math.round(r.total)) : base.total,
     mutOff: Boolean(r.mutOff),
     droneOff: Boolean(r.droneOff),
     dayExp: typeof r.dayExp === 'number' && Number.isFinite(r.dayExp) ? Math.max(0, Math.round(r.dayExp)) : 0,
     dayRev: typeof r.dayRev === 'number' && Number.isFinite(r.dayRev) ? Math.max(0, Math.round(r.dayRev)) : 0,
-    en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : ({ 1: 80, 2: 120, 3: 160 }[isPhaseNumber(r.phase) ? r.phase : base.phase]),
+    en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : defaultEn,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : 0,
   };
 
@@ -138,7 +182,10 @@ export function normalizeState(raw: unknown): GameState {
         : 0;
   }
 
-  state.en = Math.min(state.en, ({ 1: 80, 2: 120, 3: 160 }[state.phase]) + (state.lv.reactor || 0) * 20);
+  const maxEn =
+    REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
+    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+  state.en = Math.min(state.en, maxEn);
 
   // ジャンル飽和度
   const rawSat = r.sat && typeof r.sat === 'object' ? (r.sat as Record<string, unknown>) : null;
@@ -168,7 +215,31 @@ export function normalizeState(raw: unknown): GameState {
     const n = Math.max(0, Math.floor(Number(v) || 0));
     return n > 0 ? prev + n : undefined;
   });
-  state.auto = migrateItemRecord<boolean>(r.auto, (v) => (v ? true : undefined));
+
+  // 自動仕入れ（v4以降は autoMorning / autoRealtime、旧セーブの auto は両方に引き継ぎ）
+  const legacyAuto = migrateItemRecord<boolean>(r.auto, (v) => (v ? true : undefined));
+  state.autoMorning = r.autoMorning
+    ? migrateItemRecord<boolean>(r.autoMorning, (v) => (v ? true : undefined))
+    : { ...legacyAuto };
+  state.autoRealtime = r.autoRealtime
+    ? migrateItemRecord<boolean>(r.autoRealtime, (v) => (v ? true : undefined))
+    : { ...legacyAuto };
+
+  // 市場の日次在庫（未設定なら現在ランクの上限で満タン初期化）
+  const fullStock = createFullMarketStock(state.phase, state.end);
+  if (r.marketStock && typeof r.marketStock === 'object') {
+    const migratedStock = migrateItemRecord<number>(r.marketStock, (v) => {
+      const n = Math.floor(Number(v));
+      return Number.isFinite(n) ? Math.max(0, n) : undefined;
+    });
+    const nextStock: Record<string, number> = {};
+    for (const [id, cap] of Object.entries(fullStock)) {
+      nextStock[id] = id in migratedStock ? Math.min(cap, migratedStock[id]) : cap;
+    }
+    state.marketStock = nextStock;
+  } else {
+    state.marketStock = fullStock;
+  }
 
   // 棚スロット
   const targetShelfLen = INITIAL_STATE_CONFIG.baseShelfSlots + (state.lv.shelf || 0);

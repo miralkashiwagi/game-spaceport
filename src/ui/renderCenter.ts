@@ -4,14 +4,15 @@
 import { SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
-  canOrderItem,
   getCurrentPrice,
   getDiscoveredCount,
-  getOrderUnitCost,
+  getItemProfitInfo,
   getRebuildCost,
   getSoldCount,
   getTurnover,
-  isAutoOrderUnlocked,
+  isAutoEligibleItem,
+  isMorningAutoUnlocked,
+  isRealtimeAutoUnlocked,
   isRebuildUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
@@ -24,6 +25,35 @@ import {
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
+function renderPriceCompare(item: ItemDef): string {
+  const fmt = (v: number) => (v > 0 ? `${formatNumber(v)}` : '—');
+  return `<div class="dex-prices">
+    <div class="dex-price-cell"><span>卸</span><b class="mono">${fmt(item.wholesalePrice)}</b></div>
+    <div class="dex-price-cell"><span>市場</span><b class="mono">${fmt(item.buyPrice)}</b></div>
+    <div class="dex-price-cell"><span>自動</span><b class="mono">${fmt(item.autoBuyPrice)}</b></div>
+    <div class="dex-price-cell is-sell"><span>売値</span><b class="mono">${fmt(item.sellPrice)}</b></div>
+  </div>`;
+}
+
+function renderAutoTogglePair(state: GameState, itemId: string, compact = false): string {
+  const morningUnlocked = isMorningAutoUnlocked(state, itemId);
+  const realtimeUnlocked = isRealtimeAutoUnlocked(state, itemId);
+  if (!morningUnlocked && !realtimeUnlocked) return '';
+
+  const mOn = Boolean(state.autoMorning[itemId]);
+  const rOn = Boolean(state.autoRealtime[itemId]);
+  const cls = compact ? 'auto-toggle-pair is-compact' : 'auto-toggle-pair';
+
+  const mBtn = morningUnlocked
+    ? `<button type="button" class="btn-sm ${mOn ? 'btn-pri' : ''}" data-action="toggle-auto-morning" data-id="${escapeHtml(itemId)}">朝補充 ${mOn ? 'ON' : 'OFF'}</button>`
+    : '';
+  const rBtn = realtimeUnlocked
+    ? `<button type="button" class="btn-sm ${rOn ? 'btn-pri' : ''}" data-action="toggle-auto-realtime" data-id="${escapeHtml(itemId)}">随時補充 ${rOn ? 'ON' : 'OFF'}</button>`
+    : '';
+
+  return `<div class="${cls}">${mBtn}${rBtn}</div>`;
+}
+
 function renderDexCard(state: GameState, item: ItemDef): string {
   const genre = getGenre(item.genre);
   const genreColor = genre?.color ?? '#8b9eb8';
@@ -34,11 +64,19 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   let html = `<article class="dex-card" style="--c:${genreColor}">`;
 
   if (discovered) {
+    const profit = getItemProfitInfo(state, item.id);
+    const tagsHtml = profit.tags
+      .map((tag) => `<span class="item-tag tag-${tag.tone}">${escapeHtml(tag.label)}</span>`)
+      .join('');
     html += `<div class="dex-card-head">
       ${renderItemLabel(item.id, { small: true })}
       ${renderGenreBadge(item.genre)}
     </div>
-    <small>売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span>${item.buyPrice ? ` / 仕入 <span class="mono">${formatNumber(item.buyPrice)}</span>` : ''}</small>`;
+    <div class="dex-meta-row">
+      <small>販売 <span class="mono">${formatNumber(sold)}</span>個 ／ 回転 <span class="mono">×${item.turnoverRate.toFixed(2)}</span></small>
+      <span class="dex-tags">${tagsHtml}</span>
+    </div>
+    ${renderPriceCompare(item)}`;
   } else {
     html += `<div class="dex-card-head">
       <b class="item-name">？？？</b>
@@ -79,40 +117,34 @@ function renderDexCard(state: GameState, item: ItemDef): string {
 
   if (discovered && item.wholesaleEligible) {
     if (isWholesaleUnlocked(state, item.id)) {
-      const unitCost = getOrderUnitCost(item.id);
       html += `<div class="lock-run dex-wholesale">
-        <small style="margin:0">卸 <span class="mono">${formatNumber(unitCost)}</span> CR</small>
+        <small style="margin:0">卸発注 <span class="mono">${formatNumber(item.wholesalePrice)}</span> CR</small>
         <span class="row-actions">
-          <button type="button" class="btn-sm" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
-          <button type="button" class="btn-sm btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
+          <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
+          <button type="button" class="btn-sm btn-pri" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
         </span>
       </div>`;
     } else {
-      const prefix =
-        state.phase < SUPPLY_CONFIG.wholesaleUnlockPhase ? '卸は借金完済後 ' : '卸契約 ';
       html += renderGauge(
         sold,
         SUPPLY_CONFIG.wholesaleUnlockSold,
         '#8fa8ff',
-        `${prefix}${Math.min(SUPPLY_CONFIG.wholesaleUnlockSold, sold)} / ${SUPPLY_CONFIG.wholesaleUnlockSold}`
+        `卸契約・随時補充 ${Math.min(SUPPLY_CONFIG.wholesaleUnlockSold, sold)} / ${SUPPLY_CONFIG.wholesaleUnlockSold}`
       );
     }
   }
 
-  if (discovered && canOrderItem(state, item.id)) {
-    if (isAutoOrderUnlocked(state, item.id)) {
-      const on = Boolean(state.auto[item.id]);
-      html += `<div style="margin-top:6px">
-        <button type="button" class="btn-sm btn-full ${on ? 'btn-pri' : ''}" data-action="toggle-auto" data-id="${escapeHtml(item.id)}">
-          自動仕入れ ${on ? 'ON' : 'OFF'}
-        </button>
-      </div>`;
-    } else {
+  if (discovered && !item.isMutation) {
+    const autoPair = renderAutoTogglePair(state, item.id);
+    if (autoPair) {
+      html += autoPair;
+    }
+    if (isAutoEligibleItem(state, item.id) && !isMorningAutoUnlocked(state, item.id)) {
       html += renderGauge(
         sold,
-        SUPPLY_CONFIG.autoOrderUnlockSold,
+        SUPPLY_CONFIG.morningAutoUnlockSold,
         '#c39bff',
-        `自動仕入れ ${Math.min(SUPPLY_CONFIG.autoOrderUnlockSold, sold)} / ${SUPPLY_CONFIG.autoOrderUnlockSold}`
+        `朝補充 ${Math.min(SUPPLY_CONFIG.morningAutoUnlockSold, sold)} / ${SUPPLY_CONFIG.morningAutoUnlockSold}`
       );
     }
   }
@@ -155,11 +187,7 @@ export function renderCenterPane(container: HTMLElement, state: GameState, uiSta
                     棚在庫 <span class="mono qty-accent">${slot.q}</span>
                   </div>
                   <div class="row-actions">
-                    ${
-                      isAutoOrderUnlocked(state, item.id)
-                        ? `<button type="button" class="btn-sm ${state.auto[item.id] ? 'btn-pri' : ''}" data-action="toggle-auto" data-id="${escapeHtml(item.id)}">自動 ${state.auto[item.id] ? 'ON' : 'OFF'}</button>`
-                        : ''
-                    }
+                    ${renderAutoTogglePair(state, item.id, true)}
                     <button type="button" class="lock-shelf btn-sm" data-action="remove-slot" data-slot="${index}">外す</button>
                   </div>
                 </div>`

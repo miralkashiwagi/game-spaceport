@@ -7,7 +7,7 @@ export type GenreId = 'food' | 'med' | 'arm' | 'gad';
 
 export type ItemRoute = 'r1' | 'r2' | 'special';
 
-export type PhaseNumber = 1 | 2 | 3;
+export type PhaseNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor';
 
@@ -50,7 +50,10 @@ export interface ItemDef {
   readonly name: string;
   readonly icon: string;
   readonly buyPrice: number;
+  readonly wholesalePrice: number;
+  readonly autoBuyPrice: number;
   readonly sellPrice: number;
+  readonly turnoverRate: number;
   readonly unlockPhase: PhaseNumber;
   readonly isMutation: boolean;
   readonly wholesaleEligible: boolean;
@@ -106,7 +109,9 @@ export interface GameState {
   sat: Record<GenreId, number>;
   news: string;
   log: LogEntry[];
-  auto: Record<string, boolean>;
+  marketStock: Record<string, number>;
+  autoMorning: Record<string, boolean>;
+  autoRealtime: Record<string, boolean>;
   mutOff: boolean;
   droneOff: boolean;
   dayExp: number;

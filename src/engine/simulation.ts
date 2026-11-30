@@ -4,8 +4,8 @@
 import {
   BUSINESS_DAY_CONFIG,
   MARKET_CONFIG,
-  SUPPLY_CONFIG,
   REBUILD_ENERGY_CONFIG,
+  SUPPLY_CONFIG,
 } from '../config/balance.ts';
 import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.ts';
 import type {
@@ -16,15 +16,19 @@ import type {
   ShelfSlot,
   TickStepResult,
 } from '../types.ts';
-import { tryAutoOrderSlot, tryDroneRestockSlot } from './actions.ts';
 import {
-  canOrderItem,
+  tryDroneRestockSlot,
+  tryMorningAutoOrderSlot,
+  tryRealtimeAutoOrderSlot,
+} from './actions.ts';
+import {
   getCurrentPrice,
-  getPhaseConfig,
+  getEffectivePhaseConfig,
   getSoldCount,
   getTurnover,
+  isAutoEligibleItem,
 } from './selectors.ts';
-import { appendLog } from './state.ts';
+import { appendLog, createFullMarketStock } from './state.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
@@ -53,7 +57,7 @@ export function startBusinessDay(
     BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
 
   for (const slot of state.shelf) {
-    tryAutoOrderSlot(state, slot);
+    tryMorningAutoOrderSlot(state, slot);
   }
   appendLog(state, `▶ Day ${state.day} 営業開始`, 'sys');
   return true;
@@ -67,7 +71,7 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
 
   const weights = activeSlots.map((slot) => {
     const item = getItem(slot.id);
-    return item ? getTurnover(state, item.genre) : 0;
+    return item ? getTurnover(state, item.genre) * item.turnoverRate : 0;
   });
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
   if (totalWeight <= 0) return false;
@@ -86,15 +90,17 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
   if (!item) return false;
 
   const turnover = getTurnover(state, item.genre);
+  const itemTurnFactor = Math.max(0.75, Math.min(1.2, 0.7 + 0.3 * item.turnoverRate));
   const buyProb = Math.min(
     1,
     (MARKET_CONFIG.baseBuyProbability +
       MARKET_CONFIG.marketingBuyProbBonusPerLv * (state.lv.mkt || 0)) *
-      turnover
+      turnover *
+      itemTurnFactor
   );
   if (rng() > buyProb) return false;
 
-  const phaseCfg = getPhaseConfig(state.phase);
+  const phaseCfg = getEffectivePhaseConfig(state);
   const qty = Math.min(chosenSlot.q, 1 + Math.floor(rng() * phaseCfg.maxPurchaseQty));
   const revenue = getCurrentPrice(state, item.id) * qty;
 
@@ -128,23 +134,22 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
   }
 
   if (
-    item.wholesaleEligible &&
-    state.phase >= SUPPLY_CONFIG.wholesaleUnlockPhase &&
-    prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
-    nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
+    prevSold < SUPPLY_CONFIG.morningAutoUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.morningAutoUnlockSold &&
+    isAutoEligibleItem(state, item.id)
   ) {
-    appendLog(state, `卸契約成立: ${item.name} を図鑑から発注できます`, 'unl');
+    appendLog(state, `朝イチ自動仕入れ解放: ${item.name}（棚・図鑑で切替）`, 'unl');
   }
 
   if (
-    prevSold < SUPPLY_CONFIG.autoOrderUnlockSold &&
-    nextSold >= SUPPLY_CONFIG.autoOrderUnlockSold &&
-    canOrderItem(state, item.id)
+    !item.isMutation &&
+    prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
-    appendLog(state, `自動仕入れ解放: ${item.name}（棚の行・図鑑で切替）`, 'unl');
+    appendLog(state, `卸契約＆随時自動仕入れ解放: ${item.name}`, 'unl');
   }
 
-  tryAutoOrderSlot(state, chosenSlot);
+  tryRealtimeAutoOrderSlot(state, chosenSlot);
   if (chosenSlot.q === 0) {
     tryDroneRestockSlot(state, chosenSlot);
   }
@@ -159,7 +164,9 @@ export function finishBusinessDay(
 ): DaySummary {
   runtime.running = false;
   runtime.paused = false;
-  const energyMax = REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] + (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+  const energyMax =
+    REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
+    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
   const energyRemaining = state.en;
   const xpGained = 0;
   state.en = energyMax;
@@ -179,6 +186,7 @@ export function finishBusinessDay(
   state.day += 1;
   state.dayRev = 0;
   state.dayExp = 0;
+  state.marketStock = createFullMarketStock(state.phase, state.end);
 
   appendLog(state, `■ Day ${finishedDay} 終了 売上 ${formatCr(revenue)} CR`, 'sys');
 
@@ -209,7 +217,7 @@ export function stepBusinessTick(
   if (!runtime.running) return { ended: false };
 
   runtime.tick += 1;
-  const phaseCfg = getPhaseConfig(state.phase);
+  const phaseCfg = getEffectivePhaseConfig(state);
   const expectedDailyCustomers =
     phaseCfg.baseCustomers *
     (1 + MARKET_CONFIG.marketingCustomerBonusPerLv * (state.lv.mkt || 0)) *

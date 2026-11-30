@@ -5,15 +5,17 @@
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from './config/balance.ts';
 import {
   buyItem,
+  buyWholesaleItem,
   discardInventoryItem,
-  promoteToRankA,
+  promoteRank,
   purchaseInterstellarRoute,
   rebuildItem,
   removeShelfSlot,
   repayDebt,
   setShelfSlot,
-  toggleAutoOrder,
   toggleFacilitySwitch,
+  toggleMorningAuto,
+  toggleRealtimeAuto,
   upgradeFacility,
 } from './engine/actions.ts';
 import {
@@ -38,7 +40,7 @@ import type {
   UiState,
 } from './types.ts';
 import { formatNumber } from './ui/format.ts';
-import { openInfoDialog, openPickDialog, openStockToShelfDialog } from './ui/modals.ts';
+import { openInfoDialog, openPickDialog, openRankDialog, openStockToShelfDialog } from './ui/modals.ts';
 import { renderCenterPane } from './ui/renderCenter.ts';
 import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
 import { renderLeftPane } from './ui/renderLeft.ts';
@@ -241,6 +243,18 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'buy-wholesale': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleActionResult(buyWholesaleItem(state, id, Number(btn.dataset.qty), runtime.running));
+      }
+      break;
+    }
+
+    case 'open-rank-modal':
+      openRankDialog(dom.infoDialog, state, runtime.running);
+      break;
+
     case 'rebuild': {
       const id = btn.dataset.id;
       if (id) {
@@ -295,10 +309,18 @@ document.addEventListener('click', (event) => {
       handleActionResult(removeShelfSlot(state, Number(btn.dataset.slot), canEditShelf));
       break;
 
-    case 'toggle-auto': {
+    case 'toggle-auto-morning': {
       const id = btn.dataset.id;
       if (id) {
-        handleActionResult(toggleAutoOrder(state, id));
+        handleActionResult(toggleMorningAuto(state, id));
+      }
+      break;
+    }
+
+    case 'toggle-auto-realtime': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleActionResult(toggleRealtimeAuto(state, id));
       }
       break;
     }
@@ -329,12 +351,17 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'repay':
-      handleActionResult(repayDebt(state, btn.dataset.all === '1', runtime.running));
+    case 'repay': {
+      const res = repayDebt(state, btn.dataset.all === '1', runtime.running);
+      handleActionResult(res);
+      if (res.ok && !res.modal && dom.infoDialog.open) {
+        openRankDialog(dom.infoDialog, state, runtime.running);
+      }
       break;
+    }
 
     case 'promote':
-      handleActionResult(promoteToRankA(state, runtime.running));
+      handleActionResult(promoteRank(state, runtime.running));
       break;
 
     case 'buy-route':
