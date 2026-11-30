@@ -61,7 +61,6 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
   const stock = getMarketStock(state, item);
   const soldOut = stock <= 0;
   const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
-  const supplier = SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="market-title-line">
@@ -69,7 +68,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line">${escapeHtml(supplier)}・仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
