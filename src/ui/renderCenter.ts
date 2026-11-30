@@ -1,7 +1,7 @@
 /**
  * 中央ペイン（陳列棚・市場飽和度・図鑑/卸タブ）描画。
  */
-import { SUPPLY_CONFIG } from '../config/balance.ts';
+import { SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   getCurrentPrice,
@@ -15,7 +15,7 @@ import {
   isRebuildUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, ItemDef, UiState } from '../types.ts';
+import type { GameState, ItemDef, ItemSourceFilter, UiState } from '../types.ts';
 import {
   renderGauge,
   renderGenreBadge,
@@ -32,6 +32,22 @@ function renderPriceCompare(item: ItemDef): string {
     <div class="dex-price-cell"><span>自動</span><b class="mono">${fmt(item.autoBuyPrice)}</b></div>
     <div class="dex-price-cell is-sell"><span>売値</span><b class="mono">${fmt(item.sellPrice)}</b></div>
   </div>`;
+}
+
+function renderItemSource(item: ItemDef): string {
+  if (item.source === 'shop') {
+    return SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
+  }
+  if (item.source === 'trader') {
+    return `定期行商 ${item.id.split('_')[1]?.toUpperCase() ?? ''}`;
+  }
+  if (item.source === 'salvage') return '宙域サルベージ';
+  if (item.source === 'byproduct') return 'リビルド副産物';
+  if (item.source === 'mutation') {
+    const group = item.id.split('_')[1];
+    return group === 'f' ? '宙域サルベージ（変異）' : group === 'g' ? 'G系リサイクル' : 'リビルド変異';
+  }
+  return item.id.split('_')[1] === 'g' ? 'G系リサイクル' : 'リビルド';
 }
 
 function renderAutoTogglePair(state: GameState, itemId: string, compact = false): string {
@@ -76,6 +92,8 @@ function renderDexCard(state: GameState, item: ItemDef): string {
     </div>
     <small>未発見</small>`;
   }
+
+  html += `<small class="dex-source">入手元: ${escapeHtml(renderItemSource(item))}</small>`;
 
   if (recipe) {
     html += renderGauge(
@@ -206,6 +224,15 @@ export function renderCenterPane(container: HTMLElement, state: GameState, uiSta
       renderSection('shelf', '陳列スロット', shelfBody, uiState.closedSections) +
       renderSection('sat', 'ジャンル別 市場飽和度', satBody, uiState.closedSections);
   } else {
+    const sourceOptions: readonly [ItemSourceFilter, string][] = [
+      ['all', 'すべて'],
+      ['shop', '常設店'],
+      ['trader', '行商'],
+      ['salvage', 'サルベージ'],
+      ['byproduct', '副産物'],
+      ['rebuild', 'リビルド'],
+      ['mutation', '変異'],
+    ];
     html += `<div class="filter-bar">
       <button type="button" class="btn-sm ${uiState.dexFilter === 'all' ? 'is-active' : ''}" data-action="set-dex-filter" data-filter="all">
         すべて（${ITEMS.length}）
@@ -217,10 +244,24 @@ export function renderCenterPane(container: HTMLElement, state: GameState, uiSta
       ).join('')}
     </div>`;
 
-    const filtered =
-      uiState.dexFilter === 'all'
-        ? ITEMS
-        : ITEMS.filter((item) => item.genre === uiState.dexFilter);
+    const genreItems = ITEMS.filter((item) => uiState.dexFilter === 'all' || item.genre === uiState.dexFilter);
+    html += `<div class="filter-bar source-filter-bar">
+      ${sourceOptions
+        .map(([source, label]) => {
+          const count =
+            source === 'all'
+              ? genreItems.length
+              : genreItems.filter((item) => item.source === source).length;
+          return `<button type="button" class="btn-sm ${uiState.sourceFilter === source ? 'is-active' : ''}" data-action="set-source-filter" data-source="${source}">
+            ${label}（${count}）
+          </button>`;
+        })
+        .join('')}
+    </div>`;
+
+    const filtered = genreItems.filter(
+      (item) => uiState.sourceFilter === 'all' || item.source === uiState.sourceFilter
+    );
     html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div>`;
   }
 

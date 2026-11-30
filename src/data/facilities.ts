@@ -2,13 +2,20 @@
  * 設備投資定義。
  * 新規設備を追加する場合はこの配列に定義を追加するだけでUIと購入判定に反映される。
  */
-import { INITIAL_STATE_CONFIG, MARKET_CONFIG, REBUILD_CONFIG } from '../config/balance.ts';
+import {
+  INITIAL_STATE_CONFIG,
+  MARKET_CONFIG,
+  REBUILD_CONFIG,
+  SALVAGE_CONFIG,
+  WAREHOUSE_CONFIG,
+} from '../config/balance.ts';
 import type { FacilityDef } from '../types.ts';
 
 const maxShelfSlots = INITIAL_STATE_CONFIG.baseShelfSlots + 4;
-const maxStorageSlots = INITIAL_STATE_CONFIG.baseStorageSlots + 13;
+const maxStorageSlots = WAREHOUSE_CONFIG.maxSlots;
 const mktCustPct = Math.round(MARKET_CONFIG.marketingCustomerBonusPerLv * 100);
 const mktBuyPt = Math.round(MARKET_CONFIG.marketingBuyProbBonusPerLv * 100);
+const salvageMaxSlots = SALVAGE_CONFIG.maxMissionSlots;
 
 export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
@@ -22,10 +29,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
     id: 'store',
     name: '倉庫拡張',
-    costs: Object.freeze([
-      500, 1200, 3000, 6000, 12000, 25000, 45000,
-      80000, 130000, 200000, 300000, 420000, 560000,
-    ]),
+    costs: WAREHOUSE_CONFIG.upgradeCosts,
     description: `倉庫の枠を+1（最大${maxStorageSlots}枠）`,
     allowPhase1FirstLevel: true,
     toggle: null,
@@ -73,6 +77,14 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '亜空間マーケティング',
     costs: Object.freeze([2500, 8000, 25000]),
     description: `来客+${mktCustPct}%・購入確率+${mktBuyPt}pt／Lv`,
+    allowPhase1FirstLevel: false,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'salvage',
+    name: 'サルベージ管制卓',
+    costs: Object.freeze([2000, 7000, 22000]),
+    description: `宙域サルベージの派遣枠を+1（最大${salvageMaxSlots}枠）`,
     allowPhase1FirstLevel: false,
     toggle: null,
   }),

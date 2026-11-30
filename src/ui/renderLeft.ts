@@ -1,7 +1,7 @@
 /**
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
-import { REBUILD_CONFIG } from '../config/balance.ts';
+import { REBUILD_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
@@ -16,9 +16,10 @@ import {
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
+  getTraderStock,
   isRebuildUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, ItemDef, UiState } from '../types.ts';
+import type { GameState, ItemDef, ShopFilter, UiState } from '../types.ts';
 import {
   renderGauge,
   renderGenreBadge,
@@ -26,6 +27,7 @@ import {
   renderSection,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderSalvagePanel } from './renderSalvage.ts';
 
 function buildRebuildInfoText(state: GameState, item: ItemDef): string {
   const k = getRebuildCost(state, item.id);
@@ -47,46 +49,122 @@ function buildRebuildInfoText(state: GameState, item: ItemDef): string {
   return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）／難度${item.rebuild?.difficulty ?? 1}・EN ${en}／回${effPart}${mutPart}`;
 }
 
+function renderShopChipLabel(shopId: string): string {
+  if (shopId === 'junk') return 'ジャンク屋';
+  if (shopId === 'bio') return 'バイオ商会';
+  if (shopId === 'defense') return '軍需デポ';
+  return '深宇宙ブローカー';
+}
+
+function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
+  const cap = getMarketDailyCap(state, item);
+  const stock = getMarketStock(state, item);
+  const soldOut = stock <= 0;
+  const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
+  const supplier = SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
+
+  return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
+    <div class="row-main">
+      <div class="market-title-line">
+        ${renderItemLabel(item.id)}
+        ${renderGenreBadge(item.genre)}
+      </div>
+      <small class="market-price-line">${escapeHtml(supplier)}・仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+      <div class="stock-meter">
+        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
+        <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
+      </div>
+    </div>
+    <span class="lock-run row-actions">
+      <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
+      <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 ? ' disabled' : ''}>+10</button>
+    </span>
+  </div>`;
+}
+
+function renderTraderMarketRow(state: GameState, item: ItemDef): string {
+  const route = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
+  const stock = getTraderStock(state, item);
+  const cap = TRADER_CONFIG.stockByRoute[route].max;
+  const soldOut = stock <= 0;
+  const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
+  return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
+    <div class="row-main">
+      <div class="market-title-line">
+        ${renderItemLabel(item.id)}
+        ${renderGenreBadge(item.genre)}
+        <span class="item-tag tag-high">行商 ${route.toUpperCase()}</span>
+      </div>
+      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+      <div class="stock-meter">
+        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
+        <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
+      </div>
+    </div>
+    <span class="lock-run row-actions">
+      <button type="button" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
+      <button type="button" class="btn-pri" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${Math.min(5, cap)}"${stock < Math.min(5, cap) ? ' disabled' : ''}>+${Math.min(5, cap)}</button>
+    </span>
+  </div>`;
+}
+
 export function renderLeftPane(container: HTMLElement, state: GameState, uiState: UiState): void {
-  const buyableItems = ITEMS.filter((item) => canBuyFromMarket(state, item));
-  let marketBody = buyableItems
-    .map((item) => {
-      const cap = getMarketDailyCap(state, item);
-      const stock = getMarketStock(state, item);
-      const soldOut = stock <= 0;
-      const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
+  const shopChips: { id: ShopFilter; label: string; locked: boolean }[] = [
+    { id: 'all', label: 'すべて', locked: false },
+    ...SHOP_CONFIG.map((shop) => ({
+      id: shop.id,
+      label: renderShopChipLabel(shop.id),
+      locked: state.phase < shop.unlockPhase,
+    })),
+    {
+      id: 'trader',
+      label:
+        state.phase < TRADER_CONFIG.e1UnlockPhase
+          ? '行商（P2）'
+          : state.trader.route
+            ? `行商 ${state.trader.route.toUpperCase()} 入港中`
+            : `行商（あと${Math.max(0, state.trader.nextArrivalDay - state.day)}日）`,
+      locked: state.phase < TRADER_CONFIG.e1UnlockPhase,
+    },
+  ];
+  let marketBody = `<div class="supplier-chips" role="group" aria-label="仕入先">
+    ${shopChips
+      .map(
+        (chip) => `<button type="button" class="btn-sm ${uiState.shopFilter === chip.id ? 'is-active' : ''}" data-action="set-shop-filter" data-shop="${chip.id}"${chip.locked ? ' disabled' : ''}>${escapeHtml(chip.label)}</button>`
+      )
+      .join('')}
+  </div>`;
 
-      return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
-        <div class="row-main">
-          <div class="market-title-line">
-            ${renderItemLabel(item.id)}
-            ${renderGenreBadge(item.genre)}
-          </div>
-          <small class="market-price-line">
-            仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span>
-          </small>
-          <div class="stock-meter">
-            <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">
-              ${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}
-            </span>
-            <span class="stock-bar">
-              <span class="stock-fill" style="width:${stockPct}%"></span>
-            </span>
-          </div>
-        </div>
-        <span class="lock-run row-actions">
-          <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
-          <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 ? ' disabled' : ''}>+10</button>
-        </span>
-      </div>`;
-    })
-    .join('');
+  const permanentItems = ITEMS.filter(
+    (item) =>
+      canBuyFromMarket(state, item) &&
+      uiState.shopFilter !== 'trader' &&
+      (uiState.shopFilter === 'all' || item.shopId === uiState.shopFilter)
+  );
+  const traderItems =
+    (uiState.shopFilter === 'all' || uiState.shopFilter === 'trader') && state.trader.route
+      ? ITEMS.filter(
+          (item) =>
+            item.source === 'trader' &&
+            item.id.split('_')[1] === state.trader.route &&
+            item.unlockPhase <= state.phase
+        )
+      : [];
+  marketBody += permanentItems.map((item) => renderPermanentMarketRow(state, item)).join('');
+  marketBody += traderItems.map((item) => renderTraderMarketRow(state, item)).join('');
 
-  if (state.phase < 2) {
-    marketBody += '<small class="hint">特殊規格ジャンクは借金完済（ランクG）で解禁</small>';
+  if (permanentItems.length === 0 && traderItems.length === 0) {
+    const hint =
+      uiState.shopFilter === 'trader'
+        ? state.phase < TRADER_CONFIG.e1UnlockPhase
+          ? '定期行商はランクGで解禁されます。'
+          : `次回入港まであと${Math.max(0, state.trader.nextArrivalDay - state.day)}日です。`
+        : 'この仕入先で現在購入できる商品はありません。';
+    marketBody += `<small class="hint">${escapeHtml(hint)}</small>`;
   }
-  if (state.phase < 6) {
-    marketBody += '<small class="hint">ランク2素材はランクC昇格で解禁</small>';
+  if (uiState.shopFilter === 'all' || uiState.shopFilter === 'junk') {
+    if (state.phase < 2) marketBody += '<small class="hint">特殊規格ジャンクはランクGで解禁</small>';
+    if (state.phase < 6) marketBody += '<small class="hint">ランク2素材はランクCで解禁</small>';
   }
 
   const used = getStorageUsed(state);
@@ -164,5 +242,6 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
 
   container.innerHTML =
     renderSection('mkt', '仕入れ市場', marketBody, uiState.closedSections) +
-    renderSection('inv', `保有倉庫＆リビルド（${used}/${cap}）`, invBody, uiState.closedSections);
+    renderSection('inv', `保有倉庫＆リビルド（${used}/${cap}）`, invBody, uiState.closedSections) +
+    renderSalvagePanel(state, uiState.closedSections);
 }

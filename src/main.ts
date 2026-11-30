@@ -5,7 +5,10 @@
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from './config/balance.ts';
 import {
   buyItem,
+  buyTraderItem,
   buyWholesaleItem,
+  claimSalvageDockItem,
+  dispatchSalvage,
   discardInventoryItem,
   promoteRank,
   purchaseInterstellarRoute,
@@ -37,6 +40,9 @@ import type {
   DaySummary,
   DexFilter,
   FacilityId,
+  ItemSourceFilter,
+  SalvageZoneId,
+  ShopFilter,
   UiState,
 } from './types.ts';
 import { formatNumber } from './ui/format.ts';
@@ -77,6 +83,8 @@ const runtime = createRuntimeState();
 const uiState: UiState = {
   tab: 'shelf',
   dexFilter: 'all',
+  shopFilter: 'all',
+  sourceFilter: 'all',
   resetArmed: false,
   discardArmedId: null,
   displayCredits: state.cr,
@@ -196,6 +204,11 @@ function handleReset(): void {
   runtime.tick = 0;
   uiState.resetArmed = false;
   uiState.discardArmedId = null;
+  uiState.tab = 'shelf';
+  uiState.dexFilter = 'all';
+  uiState.shopFilter = 'all';
+  uiState.sourceFilter = 'all';
+  uiState.closedSections = {};
   state = createDefaultState();
   ensureInitialLogs(state);
   uiState.displayCredits = state.cr;
@@ -247,6 +260,30 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(buyWholesaleItem(state, id, Number(btn.dataset.qty), runtime.running));
+      }
+      break;
+    }
+
+    case 'buy-trader': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleActionResult(buyTraderItem(state, id, Number(btn.dataset.qty), runtime.running));
+      }
+      break;
+    }
+
+    case 'dispatch-salvage': {
+      const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
+      if (zoneId) {
+        handleActionResult(dispatchSalvage(state, zoneId));
+      }
+      break;
+    }
+
+    case 'claim-salvage-item': {
+      const id = btn.dataset.id;
+      if (id) {
+        handleActionResult(claimSalvageDockItem(state, id, Number(btn.dataset.qty)));
       }
       break;
     }
@@ -333,6 +370,16 @@ document.addEventListener('click', (event) => {
     case 'set-dex-filter':
       uiState.dexFilter = (btn.dataset.filter ?? 'all') as DexFilter;
       renderCenterPane(dom.paneCenter, state, uiState);
+      break;
+
+    case 'set-source-filter':
+      uiState.sourceFilter = (btn.dataset.source ?? 'all') as ItemSourceFilter;
+      renderCenterPane(dom.paneCenter, state, uiState);
+      break;
+
+    case 'set-shop-filter':
+      uiState.shopFilter = (btn.dataset.shop ?? 'all') as ShopFilter;
+      renderLeftPane(dom.paneLeft, state, uiState);
       break;
 
     case 'upgrade-facility': {

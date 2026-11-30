@@ -931,4 +931,127 @@
   .dex-price-cell.is-sell b {
     color: var(--accent);
   }
+
+  .supplier-chips {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .supplier-chips > button,
+  .source-filter-bar > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .supplier-chips > button.is-active {
+    border-color: var(--accent);
+    background: rgba(77, 226, 197, 0.18);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .supplier-chips > button:disabled {
+    opacity: 0.55;
+  }
+
+  .source-filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dex-source {
+    display: block;
+    margin: 3px 0 5px;
+    color: var(--text-dim);
+    font-size: 10px;
+  }
+
+  .salvage-missions,
+  .salvage-zone-list {
+    margin-top: 6px;
+  }
+
+  .salvage-mission-row,
+  .salvage-zone-row,
+  .salvage-dock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 2px;
+    border-top: 1px solid rgba(28, 43, 66, 0.8);
+  }
+
+  .salvage-mission-row,
+  .salvage-zone-info {
+    min-width: 0;
+  }
+
+  .salvage-mission-row {
+    flex-wrap: wrap;
+  }
+
+  .salvage-mission-row small,
+  .salvage-zone-info small {
+    color: var(--text-dim);
+    font-size: 10px;
+  }
+
+  .salvage-zone-info {
+    display: grid;
+    gap: 2px;
+  }
+
+  .salvage-zone-row > button {
+    flex: 0 0 auto;
+    max-width: 52%;
+    white-space: nowrap;
+  }
+
+  .salvage-dock {
+    margin-top: 8px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: rgba(7, 13, 23, 0.55);
+  }
+
+  .salvage-dock-title {
+    margin-bottom: 3px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .salvage-dock-row > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  @media (max-width: 440px) {
+    .salvage-zone-row {
+      align-items: stretch;
+      flex-direction: column;
+    }
+
+    .salvage-zone-row > button {
+      max-width: none;
+      width: 100%;
+    }
+
+    .salvage-dock-row {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
 }

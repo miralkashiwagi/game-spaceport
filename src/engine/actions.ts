@@ -15,6 +15,7 @@ import type {
 } from '../types.ts';
 import {
   canBuyFromMarket,
+  canBuyFromTrader,
   canBuyInterstellarRoute,
   canPromoteToNextRank,
   getCurrentPrice,
@@ -26,6 +27,7 @@ import {
   getRebuildEnergyCost,
   getStorageCapacity,
   getStorageUsed,
+  getTraderStock,
   isFacilityLocked,
   isMorningAutoUnlocked,
   isOnShelf,
@@ -34,6 +36,10 @@ import {
   isWholesaleUnlocked,
 } from './selectors.ts';
 import { appendLog, createFullMarketStock } from './state.ts';
+import { grantItemToInventory } from './inventory.ts';
+import { purchaseTraderStock } from './shops.ts';
+import { dispatchSalvageMission, receiveSalvageDockItem } from './salvage.ts';
+import { tryGenerateByproduct } from './recycling.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
@@ -51,21 +57,7 @@ function syncMarketStockAfterRankUp(state: GameState): void {
 }
 
 export function grantItem(state: GameState, itemId: string, qty: number): void {
-  if (qty <= 0) return;
-  const item = getItem(itemId);
-  if (!item) return;
-
-  const slot = state.shelf.find((s) => s.id === itemId);
-  if (slot) {
-    slot.q += qty;
-  } else {
-    state.inv[itemId] = (state.inv[itemId] || 0) + qty;
-  }
-
-  if (!state.disc[itemId]) {
-    state.disc[itemId] = 1;
-    appendLog(state, `図鑑登録: ${item.name}`, 'sys');
-  }
+  grantItemToInventory(state, itemId, qty);
 }
 
 export function buyItem(
@@ -103,6 +95,40 @@ export function buyItem(
   state.cr -= totalCost;
   state.dayExp += totalCost;
   state.marketStock[item.id] = stock - qty;
+  grantItem(state, itemId, qty);
+  return { ok: true };
+}
+
+export function buyTraderItem(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  if (!item || !Number.isInteger(qty) || qty <= 0 || !canBuyFromTrader(state, item)) {
+    return { ok: false, toast: '現在この商品は行商から仕入れできません' };
+  }
+
+  const stock = getTraderStock(state, item);
+  if (qty > stock) {
+    return { ok: false, toast: `行商在庫が不足しています（残り ${stock}個）` };
+  }
+
+  const totalCost = item.buyPrice * qty;
+  if (state.cr < totalCost) {
+    return { ok: false, toast: 'CRが不足しています' };
+  }
+
+  const needsNewStorageSlot = !isOnShelf(state, itemId) && !((state.inv[itemId] || 0) > 0);
+  if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
+    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+  }
+
+  if (!purchaseTraderStock(state, itemId, qty)) {
+    return { ok: false, toast: '行商在庫が更新されました。もう一度お試しください' };
+  }
   grantItem(state, itemId, qty);
   return { ok: true };
 }
@@ -197,6 +223,7 @@ export function rebuildItem(
       grantItem(state, recipe.to, 1);
       normalCount += 1;
     }
+    tryGenerateByproduct(state, item.genre, rng);
   }
 
   if (iterations === 0) {
@@ -418,8 +445,14 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     `基準来客数: ${nextCfg.baseCustomers}人 / 1回購入上限: ${nextCfg.maxPurchaseQty}個`,
     `市場日次入荷上限: 基本 ${nextCfg.marketCaps.r1} / 特殊 ${nextCfg.marketCaps.special} / R2 ${nextCfg.marketCaps.r2 || '—'}`,
   ];
-  if (nextPhase === 6) {
-    lines.push('高純度・古代ジャンク（ランク2素材）の市場仕入れが解禁されました！');
+  if (nextPhase === 3) {
+    lines.push('星間バイオ・メディカル商会が開店しました。');
+  } else if (nextPhase === 4) {
+    lines.push('軌道軍需払い下げデポが開店しました。');
+  } else if (nextPhase === 5) {
+    lines.push('定期行商にE2路線が加わりました。');
+  } else if (nextPhase === 6) {
+    lines.push('古代遺物・深宇宙ブローカーとランク2素材の仕入れが解禁されました。');
   } else if (nextPhase === 8) {
     lines.push(`最終目標：星間交易ルート買収（${formatCr(PHASE_CONFIG[8].routePrice)} CR）が解禁されました！`);
   }
@@ -450,10 +483,22 @@ export function purchaseInterstellarRoute(state: GameState, isRunning = false): 
       ],
       lines: [
         '基準来客数が60人に増加し、エンドレス営業モードが解放されました。',
-        '図鑑コンプリート（全48種）を目指しましょう！',
+        `図鑑コンプリート（全${ITEMS.length}種）を目指しましょう！`,
       ],
     },
   };
+}
+
+export function dispatchSalvage(state: GameState, zoneId: Parameters<typeof dispatchSalvageMission>[1]): ActionResult {
+  return dispatchSalvageMission(state, zoneId);
+}
+
+export function claimSalvageDockItem(
+  state: GameState,
+  itemId: string,
+  qty: number
+): ActionResult {
+  return receiveSalvageDockItem(state, itemId, qty);
 }
 
 export function tryMorningAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {

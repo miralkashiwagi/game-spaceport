@@ -29,6 +29,8 @@ import {
   isAutoEligibleItem,
 } from './selectors.ts';
 import { appendLog, createFullMarketStock } from './state.ts';
+import { refreshTraderForDay } from './shops.ts';
+import { resolveArrivingSalvage } from './salvage.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
@@ -90,7 +92,7 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
   if (!item) return false;
 
   const turnover = getTurnover(state, item.genre);
-  const itemTurnFactor = Math.max(0.75, Math.min(1.2, 0.7 + 0.3 * item.turnoverRate));
+  const itemTurnFactor = Math.pow(item.turnoverRate, 0.4);
   const buyProb = Math.min(
     1,
     (MARKET_CONFIG.baseBuyProbability +
@@ -146,7 +148,10 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
     prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
     nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
-    appendLog(state, `卸契約＆随時自動仕入れ解放: ${item.name}`, 'unl');
+    appendLog(state, `メーカー卸契約解放: ${item.name}`, 'unl');
+    if (isAutoEligibleItem(state, item.id)) {
+      appendLog(state, `随時自動仕入れ解放: ${item.name}`, 'unl');
+    }
   }
 
   tryRealtimeAutoOrderSlot(state, chosenSlot);
@@ -196,6 +201,9 @@ export function finishBusinessDay(
     state.news = nextNews.id;
     appendLog(state, `銀河ニュース: ${nextNews.text}`, 'news');
   }
+
+  refreshTraderForDay(state, rng);
+  resolveArrivingSalvage(state, rng);
 
   return {
     finishedDay,

@@ -13,7 +13,16 @@ import {
   type PhaseConfig,
 } from '../config/balance.ts';
 import { ITEMS, getItem, getNews } from '../data/registry.ts';
-import type { FacilityDef, GameState, GenreId, ItemDef, NewsEventDef, PhaseNumber } from '../types.ts';
+import type {
+  FacilityDef,
+  GameState,
+  GenreId,
+  ItemDef,
+  NewsEventDef,
+  PhaseNumber,
+  ShopId,
+  TraderRoute,
+} from '../types.ts';
 
 export interface ItemProfitTag {
   readonly label: string;
@@ -107,7 +116,28 @@ export function getNextPhaseConfig(state: GameState): EffectivePhaseConfig | nul
 export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): boolean {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
   if (!item) return false;
-  return item.buyPrice > 0 && state.phase >= item.unlockPhase;
+  return item.source === 'shop' && item.buyPrice > 0 && state.phase >= item.unlockPhase;
+}
+
+export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef[] {
+  return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
+}
+
+export function getShopStock(state: GameState, itemOrId: ItemDef | string): number {
+  return getMarketStock(state, itemOrId);
+}
+
+export function getTraderStock(state: GameState, itemOrId: ItemDef | string): number {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || item.source !== 'trader') return 0;
+  return Math.max(0, Math.floor(state.trader.stock[item.id] || 0));
+}
+
+export function canBuyFromTrader(state: GameState, itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || item.source !== 'trader' || state.phase < item.unlockPhase) return false;
+  const route = item.id.split('_')[1] as TraderRoute;
+  return state.trader.route === route && getTraderStock(state, item) > 0;
 }
 
 export function getMarketDailyCap(state: GameState, itemOrId: ItemDef | string): number {
@@ -134,7 +164,15 @@ export function isWholesaleUnlocked(state: GameState, itemId: string): boolean {
 
 export function isAutoEligibleItem(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
-  if (!item || item.isMutation || item.autoBuyPrice <= 0) return false;
+  if (
+    !item ||
+    item.isMutation ||
+    item.source === 'trader' ||
+    item.source === 'salvage' ||
+    item.autoBuyPrice <= 0
+  ) {
+    return false;
+  }
   return canBuyFromMarket(state, item) || isWholesaleUnlocked(state, itemId);
 }
 

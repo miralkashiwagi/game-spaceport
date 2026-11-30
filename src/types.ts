@@ -7,9 +7,17 @@ export type GenreId = 'food' | 'med' | 'arm' | 'gad';
 
 export type ItemRoute = 'r1' | 'r2' | 'special';
 
+export type ItemSource = 'shop' | 'rebuild' | 'trader' | 'salvage' | 'byproduct' | 'mutation';
+
+export type ShopId = 'junk' | 'bio' | 'defense' | 'deepSpace';
+
+export type TraderRoute = 'e1' | 'e2';
+
+export type SalvageZoneId = 'nearbyDebris' | 'derelictResearch' | 'deepRuin';
+
 export type PhaseNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor';
+export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor' | 'salvage';
 
 export type ToggleStateKey = 'mutOff' | 'droneOff';
 
@@ -20,6 +28,10 @@ export type GameSpeed = 1 | 2;
 export type CenterTab = 'shelf' | 'dex';
 
 export type DexFilter = 'all' | GenreId;
+
+export type ShopFilter = 'all' | ShopId | 'trader';
+
+export type ItemSourceFilter = 'all' | ItemSource;
 
 export type RngFn = () => number;
 
@@ -47,6 +59,8 @@ export interface ItemDef {
   readonly legacyId: number | null;
   readonly genre: GenreId;
   readonly route: ItemRoute;
+  readonly source: ItemSource;
+  readonly shopId: ShopId | null;
   readonly name: string;
   readonly icon: string;
   readonly buyPrice: number;
@@ -88,6 +102,21 @@ export interface ShelfSlot {
   q: number;
 }
 
+export interface TraderState {
+  nextArrivalDay: number;
+  arrivalCount: number;
+  route: TraderRoute | null;
+  stock: Record<string, number>;
+}
+
+export interface SalvageMission {
+  readonly zoneId: SalvageZoneId;
+  readonly launchedDay: number;
+  readonly arrivalDay: number;
+  rewardResolved: boolean;
+  rewardItemId: string | null;
+}
+
 export interface LogEntry {
   t: string;
   c: LogTone;
@@ -110,6 +139,9 @@ export interface GameState {
   news: string;
   log: LogEntry[];
   marketStock: Record<string, number>;
+  trader: TraderState;
+  salvageMissions: SalvageMission[];
+  salvageDock: Record<string, number>;
   autoMorning: Record<string, boolean>;
   autoRealtime: Record<string, boolean>;
   mutOff: boolean;
@@ -170,6 +202,8 @@ export interface TickStepResult {
 export interface UiState {
   tab: CenterTab;
   dexFilter: DexFilter;
+  shopFilter: ShopFilter;
+  sourceFilter: ItemSourceFilter;
   resetArmed: boolean;
   discardArmedId: string | null;
   displayCredits: number;

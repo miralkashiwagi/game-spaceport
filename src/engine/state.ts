@@ -7,8 +7,10 @@ import {
   INITIAL_STATE_CONFIG,
   PHASE_CONFIG,
   REBUILD_ENERGY_CONFIG,
+  SALVAGE_CONFIG,
   SCHEMA_VERSION,
   STORAGE_KEY,
+  TRADER_CONFIG,
   UI_CONFIG,
 } from '../config/balance.ts';
 import {
@@ -26,8 +28,10 @@ import type {
   GenreId,
   LogTone,
   PhaseNumber,
+  SalvageZoneId,
   ShelfSlot,
   StorageLike,
+  TraderRoute,
 } from '../types.ts';
 
 const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
@@ -36,7 +40,7 @@ export function createFullMarketStock(phase: PhaseNumber, end: boolean): Record<
   const cfg = end ? CLEAR_PHASE_CONFIG : PHASE_CONFIG[phase];
   const stock: Record<string, number> = {};
   for (const item of ITEMS) {
-    if (item.buyPrice > 0 && phase >= item.unlockPhase) {
+    if (item.source === 'shop' && item.buyPrice > 0 && phase >= item.unlockPhase) {
       stock[item.id] = cfg.marketCaps[item.route];
     }
   }
@@ -76,6 +80,14 @@ export function createDefaultState(): GameState {
     news: INITIAL_STATE_CONFIG.initialNewsId,
     log: [],
     marketStock: createFullMarketStock(INITIAL_STATE_CONFIG.phase, false),
+    trader: {
+      nextArrivalDay: INITIAL_STATE_CONFIG.day + TRADER_CONFIG.cycleDays - 1,
+      arrivalCount: 0,
+      route: null,
+      stock: {},
+    },
+    salvageMissions: [],
+    salvageDock: {},
     autoMorning: {},
     autoRealtime: {},
     mutOff: false,
@@ -240,6 +252,83 @@ export function normalizeState(raw: unknown): GameState {
   } else {
     state.marketStock = fullStock;
   }
+
+  const rawTrader = r.trader && typeof r.trader === 'object' ? (r.trader as Record<string, unknown>) : null;
+  const traderStock = migrateItemRecord<number>(rawTrader?.stock, (v) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) ? Math.max(0, Math.min(8, n)) || undefined : undefined;
+  });
+  const traderRoute: TraderRoute | null =
+    rawTrader?.route === 'e1' || rawTrader?.route === 'e2'
+      ? rawTrader.route
+      : null;
+  const safeTraderStock = Object.fromEntries(
+    Object.entries(traderStock).filter(([id]) => {
+      const item = getItem(id);
+      return (
+        item?.source === 'trader' &&
+        item.id.split('_')[1] === traderRoute &&
+        item.unlockPhase <= state.phase
+      );
+    })
+  );
+  const rawNextArrivalDay = rawTrader?.nextArrivalDay;
+  const rawArrivalCount = rawTrader?.arrivalCount;
+  state.trader = {
+    nextArrivalDay:
+      typeof rawNextArrivalDay === 'number' &&
+      Number.isInteger(rawNextArrivalDay) &&
+      rawNextArrivalDay >= state.day
+        ? rawNextArrivalDay
+        : state.day + TRADER_CONFIG.cycleDays - 1,
+    arrivalCount:
+      typeof rawArrivalCount === 'number' && Number.isFinite(rawArrivalCount)
+        ? Math.max(0, Math.min(1000000, Math.floor(rawArrivalCount)))
+        : 0,
+    route: traderRoute,
+    stock: safeTraderStock,
+  };
+
+  const validSalvageZones = new Set<SalvageZoneId>([
+    'nearbyDebris',
+    'derelictResearch',
+    'deepRuin',
+  ]);
+  const rawMissions = Array.isArray(r.salvageMissions) ? r.salvageMissions : [];
+  state.salvageMissions = rawMissions
+    .filter((mission): mission is Record<string, unknown> => Boolean(mission) && typeof mission === 'object')
+    .filter((mission) => {
+      const zoneId = mission.zoneId as SalvageZoneId;
+      const pendingReward = Boolean(mission.rewardResolved && resolveItemId(mission.rewardItemId));
+      return (
+        validSalvageZones.has(zoneId) &&
+        Number.isInteger(mission.launchedDay) &&
+        Number.isInteger(mission.arrivalDay) &&
+        Number(mission.launchedDay) >= 1 &&
+        Number(mission.arrivalDay) > Number(mission.launchedDay) &&
+        (Number(mission.arrivalDay) >= state.day || pendingReward) &&
+        SALVAGE_CONFIG.zones[zoneId].unlockFacilityLevel <= state.lv.salvage
+      );
+    })
+    .map((mission) => ({
+      zoneId: mission.zoneId as SalvageZoneId,
+      launchedDay: Number(mission.launchedDay),
+      arrivalDay: Number(mission.arrivalDay),
+      rewardResolved: Boolean(mission.rewardResolved && resolveItemId(mission.rewardItemId)),
+      rewardItemId:
+        mission.rewardResolved && resolveItemId(mission.rewardItemId)
+          ? resolveItemId(mission.rewardItemId)
+          : null,
+    }))
+    .slice(0, Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage || 0));
+
+  const migratedDock = migrateItemRecord<number>(r.salvageDock, (v) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) && n > 0 ? Math.min(999999, n) : undefined;
+  });
+  state.salvageDock = Object.fromEntries(
+    Object.entries(migratedDock).slice(0, SALVAGE_CONFIG.dockCapacity)
+  );
 
   // 棚スロット
   const targetShelfLen = INITIAL_STATE_CONFIG.baseShelfSlots + (state.lv.shelf || 0);

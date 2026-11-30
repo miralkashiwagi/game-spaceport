@@ -6,31 +6,44 @@ import { fileURLToPath } from 'node:url';
 
 import {
   GENRES,
+  FACILITIES,
   ITEMS,
   getItem,
   getItemIconUrl,
   validateMasterData,
 } from '../src/data/registry.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
-import { CLEAR_PHASE_CONFIG, PHASE_CONFIG } from '../src/config/balance.ts';
+import {
+  CLEAR_PHASE_CONFIG,
+  PHASE_CONFIG,
+  SALVAGE_CONFIG,
+  STORAGE_KEY,
+  WAREHOUSE_CONFIG,
+} from '../src/config/balance.ts';
 import {
   canBuyFromMarket,
+  canBuyFromTrader,
   getDailyEnergyMax,
   getEffectivePhaseConfig,
   getMarketDailyCap,
   getMarketStock,
+  getShopItems,
   getMasteryLevel,
   getMutationProbability,
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildMaxCost,
   getStorageUsed,
+  getTraderStock,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isWholesaleUnlocked,
 } from '../src/engine/selectors.ts';
 import {
   buyItem,
+  buyTraderItem,
+  claimSalvageDockItem,
+  dispatchSalvage,
   buyWholesaleItem,
   promoteRank,
   purchaseInterstellarRoute,
@@ -48,13 +61,35 @@ import {
   skipBusinessDay,
   startBusinessDay,
 } from '../src/engine/simulation.ts';
+import { getByproductChance, tryGenerateByproduct } from '../src/engine/recycling.ts';
+import { rollSalvageReward } from '../src/engine/salvage.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-test('マスターデータの整合性と48アイテム・アイコンファイルの存在を検証', () => {
+test('マスターデータの整合性と136アイテム・アイコンファイルの存在を検証', () => {
+  assert.equal(STORAGE_KEY, 'starport_rebuilder_v1');
   assert.deepEqual(validateMasterData(), []);
   assert.equal(GENRES.length, 4);
-  assert.equal(ITEMS.length, 48);
+  assert.equal(ITEMS.length, 136);
+  for (const genre of GENRES) {
+    assert.equal(ITEMS.filter((item) => item.genre === genre.id).length, 34, `${genre.id} item count`);
+  }
+  assert.equal(ITEMS.filter((item) => item.isMutation).length, 20);
+  assert.equal(new Set(ITEMS.map((item) => item.id)).size, 136);
+  assert.deepEqual(
+    ITEMS.filter((item) => item.legacyId !== null).map((item) => item.legacyId).sort((a, b) => a! - b!),
+    Array.from({ length: 48 }, (_, index) => index)
+  );
+  const storeFacility = FACILITIES.find((facility) => facility.id === 'store');
+  assert.ok(storeFacility);
+  assert.equal(WAREHOUSE_CONFIG.maxSlots, 28);
+  assert.equal(storeFacility.costs.length + 3, WAREHOUSE_CONFIG.maxSlots);
+  assert.deepEqual(
+    FACILITIES.find((facility) => facility.id === 'salvage')?.costs,
+    [2000, 7000, 22000]
+  );
+  assert.equal(SALVAGE_CONFIG.maxMissionSlots, 3);
+  assert.equal(SALVAGE_CONFIG.dockCapacity, 10);
 
   const publicDir = path.resolve(__dirname, '../public');
   for (const item of ITEMS) {
@@ -64,21 +99,40 @@ test('マスターデータの整合性と48アイテム・アイコンファイ
   }
 });
 
-test('全48種の価格序列不変条件・回転係数・解禁フェーズを検証', () => {
+test('全136種の価格序列・入手元・回転係数・解禁フェーズを検証', () => {
   let marketCount = 0;
-  let rebuildNormalCount = 0;
+  let noMarketNormalCount = 0;
   let mutationCount = 0;
+  const sourceCounts = new Map<string, number>();
 
   for (const item of ITEMS) {
     assert.ok(item.turnoverRate > 0, `${item.id} turnoverRate must be > 0`);
+    sourceCounts.set(item.source, (sourceCounts.get(item.source) ?? 0) + 1);
+    assert.equal(item.shopId !== null, item.source === 'shop', `${item.id} shop source and ID`);
+    const [, group] = item.id.split('_');
+    const expectedPhase =
+      (group === 'd1' || group === 'd2') && (item.genre === 'arm' || item.genre === 'gad')
+        ? 4
+        : ({ r1: 1, r2: 6, sp: 2, d1: 3, d2: 4, e1: 2, e2: 5, f: 2, g: 1 } as const)[group];
+    assert.equal(item.unlockPhase, expectedPhase, `${item.id} unlock phase`);
 
     if (item.isMutation) {
       mutationCount += 1;
       assert.equal(item.buyPrice, 0, `${item.id} mutation buyPrice`);
-      assert.equal(item.wholesalePrice, 0, `${item.id} mutation wholesalePrice`);
-      assert.equal(item.autoBuyPrice, 0, `${item.id} mutation autoBuyPrice`);
+      assert.ok(
+        item.sellPrice > item.autoBuyPrice && item.autoBuyPrice > item.wholesalePrice,
+        `${item.id} mutation must retain sell > auto > wholesale prices`
+      );
       assert.equal(item.wholesaleEligible, false, `${item.id} mutation wholesaleEligible`);
-    } else if (item.buyPrice > 0) {
+    } else {
+      assert.ok(
+        item.sellPrice > item.autoBuyPrice && item.autoBuyPrice > item.wholesalePrice,
+        `${item.id} must satisfy sell > auto > wholesale`
+      );
+      assert.equal(item.wholesaleEligible, true, `${item.id} wholesaleEligible`);
+    }
+
+    if (item.buyPrice > 0) {
       marketCount += 1;
       assert.ok(
         item.sellPrice > item.autoBuyPrice &&
@@ -87,24 +141,36 @@ test('全48種の価格序列不変条件・回転係数・解禁フェーズを
           item.wholesalePrice > 0,
         `${item.id} must satisfy sell > auto > buy > wholesale > 0`
       );
-      if (item.route === 'r1') assert.equal(item.unlockPhase, 1);
-      if (item.route === 'special') assert.equal(item.unlockPhase, 2);
-      if (item.route === 'r2') assert.equal(item.unlockPhase, 6);
-    } else {
-      rebuildNormalCount += 1;
-      assert.ok(
-        item.sellPrice > item.autoBuyPrice &&
-          item.autoBuyPrice > item.wholesalePrice &&
-          item.wholesalePrice > 0,
-        `${item.id} must satisfy sell > auto > wholesale > 0`
-      );
-      assert.equal(item.wholesaleEligible, true, `${item.id} rebuild normal wholesaleEligible`);
+    } else if (!item.isMutation) {
+      noMarketNormalCount += 1;
     }
   }
 
-  assert.equal(marketCount, 12);
-  assert.equal(rebuildNormalCount, 24);
-  assert.equal(mutationCount, 12);
+  assert.equal(marketCount, 28);
+  assert.equal(noMarketNormalCount, 88);
+  assert.equal(mutationCount, 20);
+  assert.deepEqual(Object.fromEntries(sourceCounts), {
+    shop: 20,
+    rebuild: 72,
+    mutation: 20,
+    trader: 8,
+    salvage: 8,
+    byproduct: 8,
+  });
+  for (const [id, expected] of Object.entries({
+    food_r1_base: [30, 23, 35, 36, 1.2],
+    food_g_mut: [0, 1100, 1650, 1850, 1.6],
+    arm_g_mut: [0, 1300, 1950, 2200, 1.55],
+    gad_sp_base: [450, 338, 531, 650, 1.05],
+  })) {
+    const item = getItem(id);
+    assert.ok(item, `${id} must exist`);
+    assert.deepEqual(
+      [item.buyPrice, item.wholesalePrice, item.autoBuyPrice, item.sellPrice, item.turnoverRate],
+      expected,
+      `${id} listed prices and turnover`
+    );
+  }
 });
 
 test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut で正しく定義されている', () => {
@@ -162,7 +228,7 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(removeShelfSlot(state, 0).ok, true);
   assert.equal(getStorageUsed(state), 3);
 
-  // リビルド効率: food_r1_base (38) -> food_r1_mid (125) => kmax = 3
+  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3
   assert.equal(getRebuildMaxCost('food_r1_base'), 3);
   state.sold.food_r1_base = 10;
   assert.equal(getRebuildCost(state, 'food_r1_base'), 3);
@@ -266,7 +332,7 @@ test('2段階自動仕入れ（朝イチ100個 / 卸＆随時999個）と市場�
 
   const crBeforeWholesale = state.cr;
   assert.equal(buyWholesaleItem(state, 'food_r1_mid', 10).ok, true);
-  assert.equal(state.cr, crBeforeWholesale - 10 * 78);
+  assert.equal(state.cr, crBeforeWholesale - 10 * 75);
 
   // 随時自動仕入れ: 棚在庫が10未満になったら20まで autoBuyPrice (102 CR) で補充
   state.shelf[1] = { id: 'food_r1_mid', q: 9 };
@@ -282,7 +348,210 @@ test('2段階自動仕入れ（朝イチ100個 / 卸＆随時999個）と市場�
   assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mut'), false);
 });
 
-test('旧プロトタイプ＆旧v3セーブデータが安全にv4スキーマへマイグレーションされる', () => {
+test('常設専門店とE1/E2行商の購入・周期在庫リセット・自動仕入れ対象外を検証', () => {
+  const state = createDefaultState();
+  const runtime = createRuntimeState();
+  state.phase = 2;
+  state.cr = 10000;
+
+  assert.equal(state.trader.nextArrivalDay, 4);
+  assert.equal(canBuyFromMarket(state, 'food_e1_base'), false);
+  assert.equal(canBuyFromTrader(state, 'food_e1_base'), false);
+  assert.equal(getShopItems(state, 'bio').length, 0);
+
+  for (let day = 0; day < 3; day += 1) {
+    assert.equal(startBusinessDay(state, runtime, () => 0), true);
+    assert.ok(skipBusinessDay(state, runtime, () => 0));
+  }
+
+  assert.equal(state.day, 4);
+  assert.equal(state.trader.route, 'e1');
+  assert.equal(state.trader.arrivalCount, 1);
+  assert.equal(getTraderStock(state, 'food_e1_base'), 6);
+  assert.equal(canBuyFromTrader(state, 'food_e1_base'), true);
+  assert.equal(buyItem(state, 'food_e1_base', 1).ok, false);
+  assert.equal(buyTraderItem(state, 'food_e1_base', 2).ok, true);
+  assert.equal(getTraderStock(state, 'food_e1_base'), 4);
+  assert.equal(state.cr, 8600);
+  assert.equal(state.dayExp, 1400);
+
+  assert.equal(startBusinessDay(state, runtime, () => 0), true);
+  assert.ok(skipBusinessDay(state, runtime, () => 0));
+  assert.equal(state.day, 5);
+  assert.equal(state.trader.route, null);
+  assert.deepEqual(state.trader.stock, {});
+
+  const phaseThree = createDefaultState();
+  phaseThree.phase = 3;
+  phaseThree.cr = 1000;
+  assert.deepEqual(
+    getShopItems(phaseThree, 'bio').map((item) => item.id).sort(),
+    ['food_d1_base', 'med_d1_base']
+  );
+  assert.equal(canBuyFromMarket(phaseThree, 'food_d1_base'), true);
+  assert.equal(buyItem(phaseThree, 'food_d1_base', 1).ok, true);
+  assert.equal(phaseThree.cr, 820);
+
+  state.phase = 5;
+  for (let day = 0; day < 3; day += 1) {
+    assert.equal(startBusinessDay(state, runtime, () => 0), true);
+    assert.ok(skipBusinessDay(state, runtime, () => 0));
+  }
+  assert.equal(state.day, 8);
+  assert.equal(state.trader.route, 'e2');
+  assert.equal(state.trader.arrivalCount, 2);
+  assert.equal(getTraderStock(state, 'gad_e2_base'), 4);
+  assert.equal(canBuyFromTrader(state, 'gad_e2_base'), true);
+  assert.equal(buyTraderItem(state, 'gad_e2_base', 1).ok, true);
+
+  state.sold.food_e1_base = 999;
+  state.sold.food_f_base1 = 999;
+  assert.equal(isWholesaleUnlocked(state, 'food_e1_base'), true);
+  assert.equal(isWholesaleUnlocked(state, 'food_f_base1'), true);
+  assert.equal(isMorningAutoUnlocked(state, 'food_e1_base'), false);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_e1_base'), false);
+  assert.equal(isMorningAutoUnlocked(state, 'food_f_base1'), false);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_f_base1'), false);
+});
+
+test('サルベージ費用・翌朝の報酬・宙域別抽選と設備レベル条件を検証', () => {
+  const state = createDefaultState();
+  state.cr = 10000;
+  state.lv.salvage = 1;
+  assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, false);
+
+  state.phase = 2;
+  assert.equal(dispatchSalvage(state, 'derelictResearch').ok, false);
+  assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, true);
+  assert.equal(state.cr, 9800);
+  assert.equal(state.dayExp, 200);
+  assert.deepEqual(state.salvageMissions, [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+  ]);
+  assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, false);
+
+  const runtime = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtime, () => 0), true);
+  assert.ok(skipBusinessDay(state, runtime, () => 0));
+  assert.equal(state.day, 2);
+  assert.equal(state.inv.food_f_base1, 1);
+  assert.equal(state.salvageMissions.length, 0);
+
+  assert.equal(rollSalvageReward(state, 'nearbyDebris', () => 0), 'food_f_base1');
+  const secondAreaRoll = [0.6, 0];
+  assert.equal(
+    rollSalvageReward(state, 'nearbyDebris', () => secondAreaRoll.shift() ?? 0),
+    'food_f_base2'
+  );
+  const legacyAreaRoll = [0.95, 0];
+  assert.equal(
+    rollSalvageReward(state, 'nearbyDebris', () => legacyAreaRoll.shift() ?? 0),
+    'food_r1_base'
+  );
+  assert.equal(rollSalvageReward(state, 'deepRuin', () => 0), 'food_f_base2');
+
+  state.lv.salvage = 2;
+  assert.equal(dispatchSalvage(state, 'derelictResearch').ok, true);
+  const levelTwoMutationRoll = [0.91, 0];
+  assert.equal(
+    rollSalvageReward(state, 'derelictResearch', () => levelTwoMutationRoll.shift() ?? 0),
+    'food_f_mut'
+  );
+  assert.equal(rollSalvageReward(state, 'derelictResearch', () => 0.94), null);
+  state.lv.salvage = 3;
+  const levelThreeMutationRoll = [0.94, 0];
+  assert.equal(
+    rollSalvageReward(state, 'derelictResearch', () => levelThreeMutationRoll.shift() ?? 0),
+    'food_f_mut'
+  );
+
+  const maxDispatchState = createDefaultState();
+  maxDispatchState.phase = 2;
+  maxDispatchState.cr = 10000;
+  maxDispatchState.lv.salvage = 3;
+  assert.equal(dispatchSalvage(maxDispatchState, 'deepRuin').ok, true);
+  assert.equal(dispatchSalvage(maxDispatchState, 'nearbyDebris').ok, true);
+  assert.equal(dispatchSalvage(maxDispatchState, 'nearbyDebris').ok, true);
+  assert.equal(dispatchSalvage(maxDispatchState, 'nearbyDebris').ok, false);
+  assert.equal(maxDispatchState.salvageMissions.length, SALVAGE_CONFIG.maxMissionSlots);
+});
+
+test('倉庫満杯時は最大10種類の一時保管ドックへ退避し、報酬を失わない', () => {
+  const state = createDefaultState();
+  state.phase = 2;
+  state.cr = 10000;
+  state.lv.salvage = 1;
+  state.lv.store = 1;
+  state.inv = {
+    food_r1_base: 1,
+    med_r1_base: 1,
+    arm_r1_base: 1,
+    gad_r1_base: 1,
+  };
+  state.salvageDock = Object.fromEntries(
+    [
+      'food_r1_base',
+      'med_r1_base',
+      'arm_r1_base',
+      'gad_r1_base',
+      'food_sp_base',
+      'med_sp_base',
+      'arm_sp_base',
+      'gad_sp_base',
+      'food_r2_base',
+      'med_r2_base',
+    ].map((id) => [id, 1])
+  );
+
+  assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, true);
+  const runtime = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtime, () => 0), true);
+  assert.ok(skipBusinessDay(state, runtime, () => 0));
+  assert.equal(state.salvageMissions.length, 1);
+  assert.equal(state.salvageMissions[0].rewardResolved, true);
+  assert.equal(state.salvageMissions[0].rewardItemId, 'food_f_base1');
+
+  assert.equal(claimSalvageDockItem(state, 'food_r1_base', 1).ok, true);
+  assert.equal(state.salvageDock.food_f_base1, 1);
+  assert.equal(state.salvageMissions.length, 0);
+  assert.equal(Object.keys(state.salvageDock).length, SALVAGE_CONFIG.dockCapacity);
+});
+
+test('副産物はスキャナLvに応じて抽選し、倉庫満杯でもメイン加工とG系再生を継続する', () => {
+  const byproductState = createDefaultState();
+  assert.equal(getByproductChance(byproductState), 0.2);
+  byproductState.lv.scan = 3;
+  assert.equal(getByproductChance(byproductState), 0.3);
+  assert.equal(tryGenerateByproduct(byproductState, 'food', () => 0), 'gained');
+  assert.equal(byproductState.inv.food_g_by1, 1);
+
+  const fullState = createDefaultState();
+  fullState.sold.food_r1_base = 10;
+  fullState.inv = { food_r1_base: 3, med_r1_base: 1, arm_r1_base: 1 };
+  const mainResult = rebuildItem(fullState, 'food_r1_base', 1, false, () => 0);
+  assert.equal(mainResult.ok, true);
+  assert.equal(mainResult.normalCount, 1);
+  assert.equal(fullState.inv.food_r1_mid, 1);
+  assert.equal(fullState.inv.food_g_by1, undefined);
+
+  const recycleState = createDefaultState();
+  recycleState.cr = 12345;
+  recycleState.sold.food_g_final = 20;
+  recycleState.inv.food_g_final = 1;
+  const creditsBefore = recycleState.cr;
+  const recycleResult = rebuildItem(recycleState, 'food_g_final', 1, false, () => 0);
+  assert.equal(recycleResult.ok, true);
+  assert.equal(recycleState.inv.food_g_mut, 1);
+  assert.equal(recycleState.cr, creditsBefore);
+});
+
+test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全にマイグレーションする', () => {
   const legacyV1Save = {
     day: 5,
     cr: 4200,
@@ -303,8 +572,11 @@ test('旧プロトタイプ＆旧v3セーブデータが安全にv4スキーマ�
   };
 
   const migrated = normalizeState(legacyV1Save);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.phase, 2);
+  assert.equal(migrated.trader.nextArrivalDay, 8);
+  assert.deepEqual(migrated.salvageMissions, []);
+  assert.deepEqual(migrated.salvageDock, {});
   assert.equal(migrated.inv.food_r1_base, 12);
   assert.equal(migrated.inv.food_sp_base, 4);
   assert.equal(migrated.shelf[0].id, 'food_r1_mid');
@@ -326,4 +598,65 @@ test('旧プロトタイプ＆旧v3セーブデータが安全にv4スキーマ�
   const migratedA = normalizeState(legacyV3RankA);
   assert.equal(migratedA.phase, 8);
   assert.equal(migratedA.marketStock.food_r2_base, PHASE_CONFIG[8].marketCaps.r2);
+
+  const currentV4Save = {
+    version: 4,
+    day: 37,
+    cr: 50000,
+    debt: 0,
+    phase: 5,
+    lv: { store: 99, salvage: 99 },
+    trader: { nextArrivalDay: -1, arrivalCount: -2, route: 'unknown', stock: { food_r1_base: 7 } },
+    salvageMissions: [
+      { zoneId: 'nearbyDebris', launchedDay: 37, arrivalDay: 38 },
+      { zoneId: 'invalidZone', launchedDay: 37, arrivalDay: 38 },
+    ],
+    salvageDock: { food_r1_base: 4, missing_item: 3 },
+  };
+  const migratedV4 = normalizeState(currentV4Save);
+  assert.equal(migratedV4.version, 5);
+  assert.equal(migratedV4.phase, 5);
+  assert.equal(migratedV4.lv.store, 25);
+  assert.equal(migratedV4.lv.salvage, 3);
+  assert.equal(migratedV4.trader.nextArrivalDay, 40);
+  assert.equal(migratedV4.trader.arrivalCount, 0);
+  assert.equal(migratedV4.trader.route, null);
+  assert.deepEqual(migratedV4.trader.stock, {});
+  assert.deepEqual(migratedV4.salvageMissions, [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 37,
+      arrivalDay: 38,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+  ]);
+  assert.deepEqual(migratedV4.salvageDock, { food_r1_base: 4 });
+
+  const pendingRecovery = normalizeState({
+    version: 5,
+    day: 10,
+    cr: 5000,
+    debt: 0,
+    phase: 2,
+    lv: { salvage: 1 },
+    salvageMissions: [
+      {
+        zoneId: 'nearbyDebris',
+        launchedDay: 8,
+        arrivalDay: 9,
+        rewardResolved: true,
+        rewardItemId: 'food_f_base1',
+      },
+    ],
+  });
+  assert.deepEqual(pendingRecovery.salvageMissions, [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 8,
+      arrivalDay: 9,
+      rewardResolved: true,
+      rewardItemId: 'food_f_base1',
+    },
+  ]);
 });
