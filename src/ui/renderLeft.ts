@@ -115,7 +115,6 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
     ? 'all'
     : uiState.shopFilter;
   const shopChips: { id: ShopFilter; label: string; locked: boolean }[] = [
-    { id: 'all', label: 'すべて', locked: false },
     ...SHOP_CONFIG.filter((shop) => state.phase >= shop.unlockPhase).map((shop) => ({
       id: shop.id as ShopFilter,
       label: renderShopChipLabel(shop.id),
@@ -130,6 +129,9 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
       locked: false,
     }] : []),
   ];
+  if (shopChips.length > 1) {
+    shopChips.unshift({ id: 'all', label: 'すべて', locked: false });
+  }
   let marketBody = `<div class="supplier-chips" role="group" aria-label="仕入先">
     ${shopChips
       .map(
