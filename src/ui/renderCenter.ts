@@ -171,7 +171,7 @@ export function renderCenterPane(container: HTMLElement, state: GameState, uiSta
       陳列棚（${filledSlots}/${state.shelf.length}）
     </button>
     <button type="button" role="tab" aria-selected="${uiState.tab === 'dex'}" class="${uiState.tab === 'dex' ? 'is-active' : ''}" data-action="switch-tab" data-tab="dex">
-      図鑑・卸（${discoveredCount}/${ITEMS.length}）
+      図鑑（${discoveredCount}/${ITEMS.length}）
     </button>
   </div>`;
 

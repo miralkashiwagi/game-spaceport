@@ -192,11 +192,18 @@ export interface DaySummary {
   readonly energyRemaining: number;
   readonly energyMax: number;
   readonly xpGained: number;
+  readonly unlocks?: readonly ItemUnlockNotice[];
+}
+
+export interface ItemUnlockNotice {
+  readonly itemName: string;
+  readonly lines: readonly string[];
 }
 
 export interface TickStepResult {
   readonly ended: boolean;
   readonly summary?: DaySummary;
+  readonly unlocks?: readonly ItemUnlockNotice[];
 }
 
 export interface UiState {

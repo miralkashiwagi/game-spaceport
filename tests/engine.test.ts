@@ -58,6 +58,7 @@ import {
 } from '../src/engine/actions.ts';
 import {
   createRuntimeState,
+  processCustomer,
   skipBusinessDay,
   startBusinessDay,
 } from '../src/engine/simulation.ts';
@@ -65,6 +66,39 @@ import { getByproductChance, tryGenerateByproduct } from '../src/engine/recyclin
 import { rollSalvageReward } from '../src/engine/salvage.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+test('販売目標達成時にリビルド解放通知を生成する', () => {
+  const state = createDefaultState();
+  const item = ITEMS.find((candidate) => candidate.source === 'shop' && candidate.rebuild);
+  assert.ok(item?.rebuild);
+
+  state.shelf[0] = { id: item.id, q: 1 };
+  state.sold[item.id] = item.rebuild.unlockSold - 1;
+  const notices: { itemName: string; lines: readonly string[] }[] = [];
+
+  assert.equal(processCustomer(state, () => 0, (notice) => notices.push(notice)), true);
+  assert.equal(state.sold[item.id], item.rebuild.unlockSold);
+  assert.deepEqual(notices, [
+    { itemName: item.name, lines: ['リビルドが解放されました。'] },
+  ]);
+});
+
+test('累計販売100個で朝イチ自動仕入れの通知を生成する', () => {
+  const state = createDefaultState();
+  const item = ITEMS.find(
+    (candidate) => candidate.source === 'shop' && candidate.unlockPhase === 1 && candidate.autoBuyPrice > 0
+  );
+  assert.ok(item);
+
+  state.shelf[0] = { id: item.id, q: 1 };
+  state.sold[item.id] = 99;
+  const notices: { itemName: string; lines: readonly string[] }[] = [];
+
+  assert.equal(processCustomer(state, () => 0, (notice) => notices.push(notice)), true);
+  assert.ok(
+    notices.some((notice) => notice.lines.includes('朝イチ自動仕入れが解放されました。'))
+  );
+});
 
 test('マスターデータの整合性と136アイテム・アイコンファイルの存在を検証', () => {
   assert.equal(STORAGE_KEY, 'starport_rebuilder_v1');

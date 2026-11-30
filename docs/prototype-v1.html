@@ -518,7 +518,7 @@ function rL(){
 function rC(){
   let h=`<div class="tabs">
     <button class="${tab=='shelf'?'on':''}" onclick="tab='shelf';rC()">🏪 陳列棚（${S.shelf.filter(s=>s.id!=null).length}/${S.shelf.length}）</button>
-    <button class="${tab=='dex'?'on':''}" onclick="tab='dex';rC()">📖 図鑑・卸（${dex()}/${TOTAL_ITEMS}）</button>
+    <button class="${tab=='dex'?'on':''}" onclick="tab='dex';rC()">📖 図鑑（${dex()}/${TOTAL_ITEMS}）</button>
   </div>`;
   if(tab=='shelf'){
     let shelfBody=S.shelf.map((s,i)=>{

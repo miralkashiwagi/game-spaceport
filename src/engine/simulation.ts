@@ -11,6 +11,7 @@ import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.ts';
 import type {
   DaySummary,
   GameState,
+  ItemUnlockNotice,
   RngFn,
   RuntimeState,
   ShelfSlot,
@@ -65,7 +66,11 @@ export function startBusinessDay(
   return true;
 }
 
-export function processCustomer(state: GameState, rng: RngFn = Math.random): boolean {
+export function processCustomer(
+  state: GameState,
+  rng: RngFn = Math.random,
+  onUnlock?: (notice: ItemUnlockNotice) => void
+): boolean {
   const activeSlots = state.shelf.filter(
     (slot): slot is ShelfSlot & { id: string } => slot.id !== null && slot.q > 0
   );
@@ -131,8 +136,11 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
 
   appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
 
+  const unlockLines: string[] = [];
+
   if (item.rebuild && prevSold < item.rebuild.unlockSold && nextSold >= item.rebuild.unlockSold) {
     appendLog(state, `市場データ解析完了: ${item.name} のリビルドが解放`, 'unl');
+    unlockLines.push('リビルドが解放されました。');
   }
 
   if (
@@ -141,6 +149,7 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
     isAutoEligibleItem(state, item.id)
   ) {
     appendLog(state, `朝イチ自動仕入れ解放: ${item.name}（棚・図鑑で切替）`, 'unl');
+    unlockLines.push('朝イチ自動仕入れが解放されました。');
   }
 
   if (
@@ -149,9 +158,15 @@ export function processCustomer(state: GameState, rng: RngFn = Math.random): boo
     nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
     appendLog(state, `メーカー卸契約解放: ${item.name}`, 'unl');
+    unlockLines.push('メーカー卸契約が解放されました。');
     if (isAutoEligibleItem(state, item.id)) {
       appendLog(state, `随時自動仕入れ解放: ${item.name}`, 'unl');
+      unlockLines.push('随時自動仕入れが解放されました。');
     }
+  }
+
+  if (unlockLines.length > 0) {
+    onUnlock?.({ itemName: item.name, lines: unlockLines });
   }
 
   tryRealtimeAutoOrderSlot(state, chosenSlot);
@@ -233,17 +248,18 @@ export function stepBusinessTick(
 
   const ratePerTick = expectedDailyCustomers / BUSINESS_DAY_CONFIG.totalTicks;
   const arrivals = Math.floor(ratePerTick) + (rng() < ratePerTick % 1 ? 1 : 0);
+  const unlocks: ItemUnlockNotice[] = [];
 
   for (let i = 0; i < arrivals; i += 1) {
-    processCustomer(state, rng);
+    processCustomer(state, rng, (notice) => unlocks.push(notice));
   }
 
   if (runtime.tick >= BUSINESS_DAY_CONFIG.totalTicks) {
     const summary = finishBusinessDay(state, runtime, rng);
-    return { ended: true, summary };
+    return { ended: true, summary, unlocks };
   }
 
-  return { ended: false };
+  return { ended: false, unlocks };
 }
 
 export function skipBusinessDay(
@@ -254,8 +270,10 @@ export function skipBusinessDay(
   if (!runtime.running) return null;
   runtime.paused = false;
   let result: TickStepResult = { ended: false };
+  const unlocks: ItemUnlockNotice[] = [];
   while (runtime.running) {
     result = stepBusinessTick(state, runtime, rng);
+    unlocks.push(...(result.unlocks ?? []));
   }
-  return result.summary ?? null;
+  return result.summary ? { ...result.summary, unlocks } : null;
 }

@@ -40,6 +40,8 @@ import type {
   DaySummary,
   DexFilter,
   FacilityId,
+  InfoModalPayload,
+  ItemUnlockNotice,
   ItemSourceFilter,
   SalvageZoneId,
   ShopFilter,
@@ -95,6 +97,27 @@ let tickTimer: ReturnType<typeof setInterval> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let discardTimer: ReturnType<typeof setTimeout> | null = null;
 let resetTimer: ReturnType<typeof setTimeout> | null = null;
+const infoDialogQueue: InfoModalPayload[] = [];
+
+function showInfoDialog(payload: InfoModalPayload): void {
+  if (dom.infoDialog.open) {
+    infoDialogQueue.push(payload);
+    return;
+  }
+  openInfoDialog(dom.infoDialog, payload);
+}
+
+function showUnlockNotice(notice: ItemUnlockNotice): void {
+  showInfoDialog({
+    title: '販売目標達成',
+    lines: [`${notice.itemName} の目標個数に到達しました。`, ...notice.lines],
+  });
+}
+
+dom.infoDialog.addEventListener('close', () => {
+  const next = infoDialogQueue.shift();
+  if (next) openInfoDialog(dom.infoDialog, next);
+});
 
 function showToast(message: string): void {
   if (!message) return;
@@ -137,7 +160,7 @@ function handleActionResult(result: ActionResult | null | undefined): void {
     renderAll();
   }
   if (result?.modal) {
-    openInfoDialog(dom.infoDialog, result.modal);
+    showInfoDialog(result.modal);
   }
 }
 
@@ -150,7 +173,10 @@ function stopTickTimer(): void {
 
 function showDaySummary(summary: DaySummary | null | undefined): void {
   if (!summary) return;
-  openInfoDialog(dom.infoDialog, {
+  for (const notice of summary.unlocks ?? []) {
+    showUnlockNotice(notice);
+  }
+  showInfoDialog({
     title: `Day ${summary.finishedDay} 営業終了`,
     stats: [
       { label: '売上', value: `${formatNumber(summary.revenue)} CR` },
@@ -171,6 +197,9 @@ function startTickTimer(): void {
   const intervalMs = BUSINESS_DAY_CONFIG.tickMsBySpeed[runtime.speed] ?? 85;
   tickTimer = setInterval(() => {
     const stepResult = stepBusinessTick(state, runtime);
+    for (const notice of stepResult.unlocks ?? []) {
+      showUnlockNotice(notice);
+    }
     if (stepResult.ended) {
       stopTickTimer();
       saveState(state);
