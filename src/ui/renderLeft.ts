@@ -64,11 +64,11 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
   const supplier = SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
-    <div class="row-main">
-      <div class="market-title-line">
+    <div class="market-title-line">
         ${renderItemLabel(item.id)}
         ${renderGenreBadge(item.genre)}
-      </div>
+    </div>
+    <div class="row-main">
       <small class="market-price-line">${escapeHtml(supplier)}・仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
