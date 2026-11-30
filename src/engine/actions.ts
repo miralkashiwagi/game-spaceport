@@ -373,7 +373,7 @@ export function upgradeFacility(
   if (lv >= facility.costs.length) return { ok: false };
 
   if (isFacilityLocked(state, facility)) {
-    return { ok: false, toast: '借金完済で解放されます' };
+    return { ok: false, toast: '必要ランクに到達すると解放されます' };
   }
 
   const cost = facility.costs[lv];
