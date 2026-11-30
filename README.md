@@ -1,72 +1,70 @@
-# スターポート・リビルダー（本番実装）
+# スターポート・リビルダー
 
-辺境宇宙港のテック・リビルドショップ経営シミュレーション。
-TypeScript + Vite + 素のモダン CSS + HTML DOM で構成し、ビルド成果物（`dist/`）を Cloudflare Workers（Static Assets）へデプロイできます。
+辺境宇宙港のテック・リビルドショップを経営するブラウザゲームです。TypeScript、Vite、HTML DOM、CSSで構成しています。ゲームの挙動・数値・解禁条件の正本は `src/` 以下の実装です。このREADMEと `docs/` は実装を説明する資料であり、内容が食い違う場合はソースコードを優先してください。
+
+## 開発環境
+
+- Node.js（`node --test` でTypeScriptテストを実行できるバージョン）
+- npm
+
+## セットアップと実行
+
+```sh
+npm install
+npm run dev
+```
+
+## 検証・ビルド
+
+```sh
+npm run typecheck  # tsc --noEmit
+npm test           # tests/*.test.ts
+npm run build      # 型チェック後にViteでdist/を生成
+npm run preview    # ビルド成果物をローカル確認
+```
+
+## デプロイ
+
+```sh
+npm run deploy
+```
+
+Cloudflare Workersへのデプロイには、対象アカウントのWrangler認証と設定が必要です。静的アセットの出力先は `wrangler.jsonc` を参照してください。
 
 ## ディレクトリ構成
 
 ```text
 .
-├── index.html                    # Vite エントリHTML（IBM Plex Sans JP / Mono）
-├── tsconfig.json                 # TypeScript strict 設定
-├── vite.config.ts                # Vite ビルド設定（出力先: dist/）
-├── wrangler.jsonc                # Cloudflare Workers Static Assets 設定（./dist）
-├── package.json                  # dev / build / typecheck / test / deploy / gen:icons
-├── scripts/
-│   └── generate-placeholder-icons.mjs  # 24x24px 仮SVGアイコン生成
-├── tests/
-│   └── engine.test.ts            # ゲームロジック自動テスト（node --test）
+├── index.html
+├── package.json
+├── tsconfig.json
+├── vite.config.ts
+├── wrangler.jsonc
 ├── public/
-│   ├── _headers                  # セキュリティ＆キャッシュヘッダー
-│   └── assets/icons/items/       # 全48種の仮SVGアイコン（24x24px）
+│   ├── _headers
+│   └── assets/icons/items/
+├── docs/
+│   ├── base-document.md
+│   └── prototype-v1.html
+├── tests/
+│   └── engine.test.ts
 └── src/
-    ├── types.ts                  # ドメイン共通型定義
-    ├── styles/
-    │   ├── tokens.css            # デザイントークン（色・フォント・余白）
-    │   ├── base.css              # ベーススタイル・操作ロック制御
-    │   ├── layout.css            # レスポンシブ3ペイン／モバイル下部ドック
-    │   └── components.css        # 計器ゲージ・アコーディオン・<dialog> 等
-    ├── config/balance.ts         # バランス定数・フェーズ設定の一元管理
-    ├── data/
-    │   ├── genres.ts             # ジャンル定義
-    │   ├── items.ts              # 全48種アイテム・リビルド経路定義
-    │   ├── facilities.ts         # 設備投資定義
-    │   ├── news.ts               # 銀河ニュース定義
-    │   └── registry.ts           # 高速ルックアップ＆マスターデータ検証
-    ├── engine/                   # DOM非依存の純粋ゲームロジック
-    │   ├── state.ts              # 状態初期化・localStorage・旧セーブ移行
-    │   ├── selectors.ts          # 売値・回転率・リビルド効率・変異率計算
-    │   ├── actions.ts            # 仕入れ・リビルド・棚操作・設備・フェーズ進行
-    │   └── simulation.ts         # 1日の来客・購入・飽和・ニュース更新
-    ├── ui/                       # HTML DOM レンダリング層
-    └── main.ts                   # イベント委譲・タイマー・描画同期
+    ├── config/balance.ts       # 初期値、フェーズ、バランス定数
+    ├── data/                   # アイテム、設備、ニュース、ジャンルのマスター
+    ├── engine/                 # 状態、判定、アクション、営業・市場シミュレーション
+    ├── ui/                     # DOM描画、モーダル、画面コンポーネント
+    ├── styles/                 # デザイントークン、レイアウト、コンポーネントCSS
+    ├── types.ts                # ドメイン型
+    └── main.ts                 # 起動、イベント処理、描画同期
 ```
 
-## 拡張・調整ガイド
+## 実装を変更するとき
 
-- **数値バランスの変更**: `src/config/balance.ts` の定数を編集するだけで全体に反映されます。
-- **アイテムの追加**: `src/data/items.ts` に `createItem(...)` を追加し、`npm run gen:icons` で仮SVGアイコンを生成できます（既存アイコンは上書きされません）。
-- **アイコン画像の差し替え**: `public/assets/icons/items/<id>.svg` を製作者のSVGに置き換えるか、PNG/WebP を配置して `src/data/items.ts` の `icon`（例: `'food_r1_base.png'`）または `src/config/balance.ts` の `UI_CONFIG.itemIconExt` を変更してください。表示サイズは `src/styles/tokens.css` の `--icon-size`（デフォルト `24px`）で調整できます。
-- **設備・ニュース・ジャンルの追加**: それぞれ `facilities.ts` / `news.ts` / `genres.ts` に1オブジェクト追加するだけで UI とロジックに自動反映されます。
+- ゲーム内の数値・フェーズ条件は `src/config/balance.ts` を確認してください。
+- アイテムや解禁ランクは `src/data/items.ts`、設備は `src/data/facilities.ts`、ニュースは `src/data/news.ts` が定義元です。
+- 判定・進行処理は `src/engine/`、表示内容は `src/ui/` にあります。
+- 仕様書だけを変更してゲームの挙動を変更したことにはなりません。実装変更時は関連テストも更新してください。
 
-## コマンド
+## セーブデータ
 
-```powershell
-# 依存パッケージのインストール
-npm install
-
-# 型チェック（tsc --noEmit）
-npm run typecheck
-
-# ゲームロジックの自動テスト（Node.js ネイティブ TS 実行）
-npm test
-
-# ローカル開発サーバー（Vite）
-npm run dev
-
-# 本番ビルド（dist/ へ出力）
-npm run build
-
-# Cloudflare Workers へデプロイ（ビルド後に自動デプロイ）
-npm run deploy
-```
+ブラウザの `localStorage` に保存します。保存キーとスキーマバージョンは `src/config/balance.ts` の `STORAGE_KEY` と `SCHEMA_VERSION` が定義元です。旧形式の正規化・移行処理は `src/engine/state.ts` にあります。
