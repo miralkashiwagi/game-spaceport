@@ -121,7 +121,7 @@ function createCatalogItem(genre: GenreId, def: CatalogItemInput): ItemDef {
 
 export const ITEMS: readonly ItemDef[] = Object.freeze([
   // =========================================================================
-  // 宇宙食 (food)
+  // 食品 (food)
   // =========================================================================
   // 系統A: ランク1ルート (Phase 1〜)
   createItem({
@@ -287,7 +287,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
 
   // =========================================================================
-  // メディカル (med)
+  // 薬品 (med)
   // =========================================================================
   createItem({
     id: 'med_r1_base',
@@ -613,7 +613,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
 
   // =========================================================================
-  // ガジェット (gad)
+  // 機械類 (gad)
   // =========================================================================
   createItem({
     id: 'gad_r1_base',
@@ -1099,7 +1099,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createCatalogItem('med', {
     id: 'med_f_mid',
-    name: '自動診断メディカルウォッチ',
+    name: '自動診断薬品ウォッチ',
     wholesalePrice: 1400,
     autoBuyPrice: 2150,
     sellPrice: 2600,
