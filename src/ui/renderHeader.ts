@@ -58,6 +58,12 @@ export function renderNewsTicker(container: HTMLElement, state: GameState): void
   const daysLeft = getDaysUntilNewsUpdate(state);
   const nextText = `${news.text}（更新まであと${daysLeft}日）`;
 
+  container.setAttribute('role', 'button');
+  container.tabIndex = 0;
+  const expanded = container.classList.contains('is-expanded');
+  container.setAttribute('aria-label', expanded ? 'ニュース全文を表示中。閉じるにはクリックまたはEnterキー' : 'ニュース全文を表示');
+  container.setAttribute('aria-expanded', String(expanded));
+  container.title = expanded ? 'クリックまたはEnterキーでニュースを閉じる' : 'クリックまたはEnterキーでニュース全文を表示';
   if (container.dataset.renderedText === nextText) return;
   container.dataset.renderedText = nextText;
   container.innerHTML = `<div class="news-track"><span class="news-text">${escapeHtml(nextText)}</span></div>`;

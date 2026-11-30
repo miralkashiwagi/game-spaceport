@@ -64,6 +64,18 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    cursor: pointer;
+  }
+
+  .news-ticker:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .news-ticker.is-expanded {
+    white-space: normal;
+    overflow: visible;
+    align-items: flex-start;
   }
 
   .news-ticker::before {
@@ -84,10 +96,20 @@
     flex: 1;
   }
 
+  .news-ticker.is-expanded .news-track {
+    overflow: visible;
+  }
+
   .news-text {
     display: inline-block;
     padding-left: 100%;
     animation: ticker-scroll 28s linear infinite;
+  }
+
+  .news-ticker.is-expanded .news-text {
+    animation: none;
+    padding-left: 0;
+    white-space: normal;
   }
 
   @keyframes ticker-scroll {

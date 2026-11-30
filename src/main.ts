@@ -474,6 +474,19 @@ document.addEventListener(
   true
 );
 
+function toggleNewsTicker(): void {
+  const expanded = dom.newsTicker.classList.toggle('is-expanded');
+  dom.newsTicker.setAttribute('aria-expanded', String(expanded));
+  dom.newsTicker.setAttribute('aria-label', expanded ? 'ニュース全文を表示中。閉じるにはクリックまたはEnterキー' : 'ニュース全文を表示');
+}
+
+dom.newsTicker.addEventListener('click', toggleNewsTicker);
+dom.newsTicker.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  toggleNewsTicker();
+});
+
 // クレジット数値の滑らかなカウントアップアニメーション
 function animateCredits(): void {
   const el = document.getElementById('credits-val');
