@@ -6,7 +6,6 @@ import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
-  getItemProfitInfo,
   getMarketDailyCap,
   getMarketStock,
   getMutationProbability,
@@ -56,22 +55,15 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
       const stock = getMarketStock(state, item);
       const soldOut = stock <= 0;
       const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
-      const profit = getItemProfitInfo(state, item.id);
-      const tagsHtml = profit.tags
-        .map((tag) => `<span class="item-tag tag-${tag.tone}">${escapeHtml(tag.label)}</span>`)
-        .join('');
 
       return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
         <div class="row-main">
           <div class="market-title-line">
             ${renderItemLabel(item.id)}
             ${renderGenreBadge(item.genre)}
-            ${tagsHtml}
           </div>
           <small class="market-price-line">
             仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span>
-            <span class="muted">／</span>
-            粗利 <span class="mono">+${formatNumber(profit.grossProfit)} CR (${profit.marginPct}%)</span>
           </small>
           <div class="stock-meter">
             <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">

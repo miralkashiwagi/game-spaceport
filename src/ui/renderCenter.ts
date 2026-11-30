@@ -6,7 +6,6 @@ import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   getCurrentPrice,
   getDiscoveredCount,
-  getItemProfitInfo,
   getRebuildCost,
   getSoldCount,
   getTurnover,
@@ -64,18 +63,11 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   let html = `<article class="dex-card" style="--c:${genreColor}">`;
 
   if (discovered) {
-    const profit = getItemProfitInfo(state, item.id);
-    const tagsHtml = profit.tags
-      .map((tag) => `<span class="item-tag tag-${tag.tone}">${escapeHtml(tag.label)}</span>`)
-      .join('');
     html += `<div class="dex-card-head">
       ${renderItemLabel(item.id, { small: true })}
       ${renderGenreBadge(item.genre)}
     </div>
-    <div class="dex-meta-row">
-      <small>販売 <span class="mono">${formatNumber(sold)}</span>個 ／ 回転 <span class="mono">×${item.turnoverRate.toFixed(2)}</span></small>
-      <span class="dex-tags">${tagsHtml}</span>
-    </div>
+    <div class="dex-meta-row"><small>販売 <span class="mono">${formatNumber(sold)}</span>個</small></div>
     ${renderPriceCompare(item)}`;
   } else {
     html += `<div class="dex-card-head">
