@@ -3,7 +3,7 @@
  */
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { FACILITIES } from '../data/registry.ts';
-import { getPhaseConfig, isFacilityLocked } from '../engine/selectors.ts';
+import { getFacilityUnlockPhase, getPhaseConfig, isFacilityLocked } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderGauge, renderSection } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
@@ -70,6 +70,7 @@ export function renderFacilityBox(
     const maxLv = facility.costs.length;
     const locked = isFacilityLocked(state, facility);
     const isMax = lv >= maxLv;
+    const requiredRank = getPhaseConfig(getFacilityUnlockPhase(facility)).rankLabel;
 
     let toggleHtml = '';
     if (facility.toggle && lv > 0) {
@@ -83,7 +84,7 @@ export function renderFacilityBox(
       ? '<span class="mono qty-accent">MAX</span>'
       : `<span class="lock-run">
           <button type="button" class="${locked ? '' : 'btn-pri'}" data-action="upgrade-facility" data-id="${escapeHtml(facility.id)}"${locked ? ' disabled' : ''}>
-            ${locked ? '要完済 ' : ''}${formatNumber(facility.costs[lv])} CR
+            ${locked ? `要${requiredRank}` : `${formatNumber(facility.costs[lv])} CR`}
           </button>
         </span>`;
 

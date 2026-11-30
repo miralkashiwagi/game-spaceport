@@ -365,12 +365,7 @@ export function getRankProgress(state: GameState): RankProgressInfo {
   };
 }
 
-export function isFacilityLocked(state: GameState, facility: FacilityDef): boolean {
-  const lv = state.lv[facility.id] || 0;
-  if (state.phase === 1) {
-    return !(facility.allowPhase1FirstLevel && lv === 0);
-  }
-
+export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {
   // 設備を段階解禁し、借金完済直後に全機能が一度に開かないようにする。
   const unlockPhase: Partial<Record<FacilityDef['id'], PhaseNumber>> = {
     print: 2,
@@ -380,7 +375,15 @@ export function isFacilityLocked(state: GameState, facility: FacilityDef): boole
     mkt: 3,
     salvage: 4,
   };
-  return state.phase < (unlockPhase[facility.id] ?? 2);
+  return unlockPhase[facility.id] ?? 2;
+}
+
+export function isFacilityLocked(state: GameState, facility: FacilityDef): boolean {
+  const lv = state.lv[facility.id] || 0;
+  if (state.phase === 1) {
+    return !(facility.allowPhase1FirstLevel && lv === 0);
+  }
+  return state.phase < getFacilityUnlockPhase(facility);
 }
 
 export function getDaysUntilNewsUpdate(state: GameState): number {
