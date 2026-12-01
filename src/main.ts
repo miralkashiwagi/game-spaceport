@@ -298,6 +298,30 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'bulk-auto-morning':
+    case 'bulk-auto-realtime': {
+      const enabled = btn.dataset.enabled === '1';
+      const action = action === 'bulk-auto-morning' ? 'morning' : 'realtime';
+      const selector = action === 'morning' ? '[data-action="toggle-auto-morning"]' : '[data-action="toggle-auto-realtime"]';
+      let changed = false;
+      dom.paneCenter.querySelectorAll<HTMLButtonElement>(selector).forEach((toggle) => {
+        const id = toggle.dataset.id;
+        if (!id) return;
+        const current = action === 'morning' ? Boolean(state.autoMorning[id]) : Boolean(state.autoRealtime[id]);
+        if (current === enabled) return;
+        const result = action === 'morning' ? toggleMorningAuto(state, id) : toggleRealtimeAuto(state, id);
+        changed = changed || result.ok;
+      });
+      if (changed) {
+        saveState(state);
+        renderAll();
+        showToast(enabled ? '対象商品の自動補充をONにしました' : '対象商品の自動補充をOFFにしました');
+      } else {
+        showToast('一括変更できる対象商品がありません');
+      }
+      break;
+    }
+
     case 'buy-trader': {
       const id = btn.dataset.id;
       if (id) {
