@@ -11,11 +11,15 @@ import {
   getEffectivePhaseConfig,
   getInventoryCount,
   getNextPhaseConfig,
+  getMutationProbability,
+  getRebuildCost,
+  getRebuildEnergyCost,
   isOnShelf,
 } from '../engine/selectors.ts';
 import type { GameState, InfoModalPayload } from '../types.ts';
 import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { getByproductChance } from '../engine/recycling.ts';
 
 export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
   const statsHtml = payload.stats?.length
@@ -171,6 +175,50 @@ export function openRankDialog(
   if (!dialogEl.open) {
     dialogEl.showModal();
   }
+}
+
+
+export function openRebuildDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  itemId: string,
+  isRunning: boolean
+): void {
+  const item = ITEMS.find((candidate) => candidate.id === itemId);
+  if (!item?.rebuild) return;
+  const count = getInventoryCount(state, itemId);
+  const cost = getRebuildCost(state, itemId);
+  const energy = getRebuildEnergyCost(state, itemId);
+  const mutationId = item.rebuild.mutation?.itemId;
+  const mutation = mutationId ? ITEMS.find((candidate) => candidate.id === mutationId) : null;
+  const mutationKnown = Boolean(mutationId && state.disc[mutationId]);
+  const mutationName = mutation ? (mutationKnown ? escapeHtml(mutation.name) : '？？？') : 'なし';
+  const mutationRate = item.rebuild.mutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
+  const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
+  const canRun = !isRunning && count >= cost && state.en >= energy;
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 class="dialog-title">${escapeHtml(item.name)} — リビルド詳細</h2>
+    <div class="dialog-stats">
+      <div class="dialog-stat-row"><span>現在所持数</span><b class="mono">${formatNumber(count)} 個</b></div>
+      <div class="dialog-stat-row"><span>1回あたり消費</span><b class="mono">${cost} 個</b></div>
+      <div class="dialog-stat-row"><span>消費EN / 回</span><b class="mono">${energy} EN</b></div>
+      <div class="dialog-stat-row"><span>現在の残EN</span><b class="mono">${state.en} EN</b></div>
+    </div>
+    <section class="rank-section">
+      <div class="rank-section-title">成果物プレビュー</div>
+      <div class="dialog-stat-row"><span>通常成果物</span><b>${normal ? escapeHtml(normal.name) : '不明'} ×1</b></div>
+      <div class="dialog-stat-row"><span>変異先</span><b>${mutationName}</b></div>
+      <div class="dialog-stat-row"><span>変異発生率</span><b class="mono">${mutationRate}%</b></div>
+      <div class="dialog-stat-row"><span>副産物発生率</span><b class="mono">${(getByproductChance(state) * 100).toFixed(1)}%</b></div>
+    </section>
+    <div class="rank-modal-actions">
+      <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（1個）</button>
+      <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="5"${!isRunning && count >= cost * 5 && state.en >= energy * 5 ? '' : ' disabled'}>5個まとめ加工</button>
+      <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全加工</button>
+    </div>
+    <form method="dialog" class="dialog-close-form"><button type="submit" class="btn-full">閉じる</button></form>
+  </div>`;
+  if (!dialogEl.open) dialogEl.showModal();
 }
 
 export function openPickDialog(
