@@ -319,11 +319,12 @@ export function removeShelfSlot(
   const needsSlot = !existingStorageSlot;
   if (needsSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     if (!discardWhenFull) {
-      return { ok: false, toast: 'confirm-discard-shelf' };
+      return { ok: false, toast: '倉庫が満杯のため廃棄確認が必要です' };
     }
+    const discardedQty = slot.q;
     slot.id = null;
     slot.q = 0;
-    appendLog(state, `廃棄: ${getItem(itemId)?.name ?? itemId}（在庫${slot.q}個）`, 'sys');
+    appendLog(state, `廃棄: ${getItem(itemId)?.name ?? itemId}（在庫${discardedQty}個）`, 'sys');
     return { ok: true };
   }
 
