@@ -8,6 +8,15 @@ import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderGauge, renderSection } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
 
+type LogFilter = 'all' | 'important' | 'news' | 'system';
+let activeLogFilter: LogFilter = 'all';
+
+export function setLogFilter(filter: string): void {
+  if (filter === 'important' || filter === 'news' || filter === 'system' || filter === 'all') {
+    activeLogFilter = filter;
+  }
+}
+
 export function renderOpsBox(
   container: HTMLElement,
   state: GameState,
@@ -52,12 +61,34 @@ export function updateClockDisplay(runtime: RuntimeState): void {
 
 export function renderLogBox(container: HTMLElement, state: GameState): void {
   const entries = state.log.slice(-UI_CONFIG.visibleLogEntries).reverse();
-  container.innerHTML = entries
-    .map(
-      (entry) =>
+  const important = entries.filter((entry) => entry.c === 'unl' || entry.c === 'mut');
+  const filtered = entries.filter((entry) => {
+    if (activeLogFilter === 'important') return entry.c === 'unl' || entry.c === 'mut';
+    if (activeLogFilter === 'news') return entry.c === 'news';
+    if (activeLogFilter === 'system') return entry.c === 'sys' || entry.c === '';
+    return true;
+  });
+  const pinned = activeLogFilter === 'all' ? important.slice(0, 3) : [];
+  const listEntries = activeLogFilter === 'all' ? filtered.filter((entry) => !pinned.includes(entry)) : filtered;
+  const pinnedMarkup = pinned.length
+    ? `<div class="log-pinned"><b>重要イベント</b>${pinned.map((entry) =>
         `<div class="log-entry ${escapeHtml(entry.c)}">${escapeHtml(entry.t)}</div>`
-    )
-    .join('');
+      ).join('')}</div>`
+    : '';
+  const listMarkup = listEntries.length
+    ? listEntries.map((entry) =>
+        `<div class="log-entry ${escapeHtml(entry.c)}">${escapeHtml(entry.t)}</div>`
+      ).join('')
+    : '<small class="hint">該当するログはありません。</small>';
+  container.innerHTML = `
+    <div class="filter-bar log-filter-bar" role="group" aria-label="営業ログの絞り込み">
+      <button type="button" class="btn-sm ${activeLogFilter === 'all' ? 'is-active' : ''}" data-action="set-log-filter" data-filter="all" aria-pressed="${activeLogFilter === 'all'}">すべて</button>
+      <button type="button" class="btn-sm ${activeLogFilter === 'important' ? 'is-active' : ''}" data-action="set-log-filter" data-filter="important" aria-pressed="${activeLogFilter === 'important'}">重要</button>
+      <button type="button" class="btn-sm ${activeLogFilter === 'news' ? 'is-active' : ''}" data-action="set-log-filter" data-filter="news" aria-pressed="${activeLogFilter === 'news'}">ニュース</button>
+      <button type="button" class="btn-sm ${activeLogFilter === 'system' ? 'is-active' : ''}" data-action="set-log-filter" data-filter="system" aria-pressed="${activeLogFilter === 'system'}">システム</button>
+    </div>
+    ${pinnedMarkup}
+    <div class="log-entries">${listMarkup}</div>`;
 }
 
 export function renderFacilityBox(

@@ -89,6 +89,7 @@ export function renderSalvagePanel(
 
   body += `<div class="salvage-dock">
     <div class="salvage-dock-title">一時保管ドック（${dockItems.length} / ${SALVAGE_CONFIG.dockCapacity}種類）</div>
+    ${dockItems.length ? '<button type="button" class="btn-sm btn-pri salvage-claim-all" data-action="claim-salvage-all">受取可能な全品を一括受取</button>' : ''}
     ${dockBody}
   </div>`;
 

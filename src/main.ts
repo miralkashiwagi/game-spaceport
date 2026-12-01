@@ -2,7 +2,7 @@
  * アプリケーションのエントリポイント。
  * イベント委譲・タイマー制御・描画同期・ストレージ永続化を束ねる。
  */
-import { BUSINESS_DAY_CONFIG, UI_CONFIG } from './config/balance.ts';
+import { BUSINESS_DAY_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
 import {
   buyItem,
   buyTraderItem,
@@ -32,6 +32,7 @@ import {
   createDefaultState,
   ensureInitialLogs,
   loadState,
+  normalizeState,
   saveState,
 } from './engine/state.ts';
 import type {
@@ -47,8 +48,10 @@ import type {
   ShopFilter,
   UiState,
 } from './types.ts';
+import { ITEMS } from './data/registry.ts';
+import { isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
 import { formatNumber } from './ui/format.ts';
-import { openInfoDialog, openPickDialog, openRankDialog, openStockToShelfDialog } from './ui/modals.ts';
+import { openInfoDialog, openPickDialog, openRankDialog } from './ui/modals.ts';
 import { renderCenterPane } from './ui/renderCenter.ts';
 import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
 import { renderLeftPane } from './ui/renderLeft.ts';
@@ -56,6 +59,7 @@ import {
   renderFacilityBox,
   renderLogBox,
   renderOpsBox,
+  setLogFilter,
   updateClockDisplay,
 } from './ui/renderRight.ts';
 
@@ -78,6 +82,7 @@ const dom = {
   infoDialog: requireElement<HTMLDialogElement>('info-dialog'),
   pickDialog: requireElement<HTMLDialogElement>('pick-dialog'),
   toast: requireElement<HTMLElement>('toast'),
+  saveFile: requireElement<HTMLInputElement>('save-file'),
 };
 
 let state = loadState();
@@ -152,7 +157,9 @@ function renderTickFrame(): void {
 }
 
 function handleActionResult(result: ActionResult | null | undefined): void {
-  if (result?.toast) {
+  if (result && !result.ok) {
+    showToast(result.toast || '実行できません。必要条件・所持数・資金・倉庫の空きを確認してください');
+  } else if (result?.toast) {
     showToast(result.toast);
   }
   if (result?.ok) {
@@ -293,6 +300,33 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'bulk-auto-morning':
+    case 'bulk-auto-realtime': {
+      const enabled = btn.dataset.enabled === '1';
+      const mode = action === 'bulk-auto-morning' ? 'morning' : 'realtime';
+      let changed = false;
+      const eligibleItems = ITEMS.filter((item) =>
+        Boolean(state.disc[item.id]) &&
+        (mode === 'morning' ? isMorningAutoUnlocked(state, item.id) : isRealtimeAutoUnlocked(state, item.id))
+      );
+      for (const item of eligibleItems) {
+        const current = mode === 'morning' ? Boolean(state.autoMorning[item.id]) : Boolean(state.autoRealtime[item.id]);
+        if (current === enabled) continue;
+        const result = mode === 'morning'
+          ? toggleMorningAuto(state, item.id)
+          : toggleRealtimeAuto(state, item.id);
+        changed = changed || result.ok;
+      }
+      if (changed) {
+        saveState(state);
+        renderAll();
+        showToast(enabled ? '対象商品の自動補充をONにしました' : '対象商品の自動補充をOFFにしました');
+      } else {
+        showToast('一括変更できる対象商品がありません');
+      }
+      break;
+    }
+
     case 'buy-trader': {
       const id = btn.dataset.id;
       if (id) {
@@ -313,6 +347,25 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(claimSalvageDockItem(state, id, Number(btn.dataset.qty)));
+      }
+      break;
+    }
+
+    case 'claim-salvage-all': {
+      let claimed = 0;
+      let firstFailure = '';
+      for (const [id, qty] of Object.entries({ ...state.salvageDock })) {
+        if (qty <= 0) continue;
+        const result = claimSalvageDockItem(state, id, qty);
+        if (result.ok) claimed += qty;
+        else if (!firstFailure && result.toast) firstFailure = result.toast;
+      }
+      if (claimed > 0) {
+        saveState(state);
+        renderAll();
+        showToast(`サルベージ回収品 ${claimed}個を受け取りました`);
+      } else {
+        showToast(firstFailure || '受け取れる回収品がありません');
       }
       break;
     }
@@ -347,8 +400,12 @@ document.addEventListener('click', (event) => {
     case 'stock-to-shelf': {
       const id = btn.dataset.id;
       const slotIndex = state.shelf.findIndex((slot) => !slot.id);
-      if (canEditShelf && id && slotIndex >= 0) {
-        openStockToShelfDialog(dom.pickDialog, state, id, slotIndex);
+      if (!canEditShelf) {
+        showToast('営業を停止または一時停止すると陳列できます');
+      } else if (id && slotIndex >= 0) {
+        handleActionResult(setShelfSlot(state, slotIndex, id, canEditShelf));
+      } else if (slotIndex < 0) {
+        showToast('空き棚がありません。棚を増設するか商品を外してください');
       }
       break;
     }
@@ -409,6 +466,11 @@ document.addEventListener('click', (event) => {
     case 'set-shop-filter':
       uiState.shopFilter = (btn.dataset.shop ?? 'all') as ShopFilter;
       renderLeftPane(dom.paneLeft, state, uiState);
+      break;
+
+    case 'set-log-filter':
+      setLogFilter(btn.dataset.filter ?? 'all');
+      renderLogBox(dom.logBox, state);
       break;
 
     case 'upgrade-facility': {
@@ -482,12 +544,92 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'export-save': {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) { showToast('保存データが見つかりません'); break; }
+      const blob = new Blob([raw], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'starport-rebuilder-day-' + state.day + '.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('セーブデータを書き出しました');
+      break;
+    }
+
+    case 'import-save':
+      dom.saveFile.click();
+      break;
+
     case 'reset':
       handleReset();
       break;
 
     default:
       break;
+  }
+});
+
+dom.saveFile.addEventListener('change', async () => {
+  const file = dom.saveFile.files?.[0];
+  dom.saveFile.value = '';
+  if (!file) return;
+  try {
+    const parsed: unknown = JSON.parse(await file.text());
+    if (!parsed || typeof parsed !== 'object' ||
+        (parsed as Record<string, unknown>).version !== SCHEMA_VERSION) {
+      showToast('スキーマv' + SCHEMA_VERSION + 'のセーブデータを選択してください');
+      return;
+    }
+    if (!window.confirm('現在のセーブデータを読み込んだ内容で置き換えますか？')) return;
+    const imported = normalizeState(parsed);
+    stopTickTimer();
+    runtime.running = false;
+    runtime.paused = false;
+    runtime.tick = 0;
+    state = imported;
+    ensureInitialLogs(state);
+    uiState.displayCredits = state.cr;
+    saveState(state);
+    renderAll();
+    showToast('セーブデータを読み込みました');
+  } catch {
+    showToast('JSONを読み込めません。ファイル形式を確認してください');
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  const target = event.target;
+  if (target instanceof HTMLElement &&
+      (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (!runtime.running) {
+      if (startBusinessDay(state, runtime)) {
+        renderAll();
+        startTickTimer();
+      }
+    } else {
+      runtime.speed = runtime.speed === 1 ? 2 : 1;
+      if (!runtime.paused) startTickTimer();
+      renderOpsBox(dom.opsBox, state, runtime);
+    }
+    return;
+  }
+
+  if (/^[1-6]$/.test(event.key)) {
+    const shortcut = document.querySelector<HTMLElement>('[data-shortcut-tab="' + event.key + '"]');
+    if (shortcut) {
+      event.preventDefault();
+      shortcut.click();
+    } else if (event.key === '1' || event.key === '2') {
+      event.preventDefault();
+      uiState.tab = event.key === '1' ? 'shelf' : 'dex';
+      renderCenterPane(dom.paneCenter, state, uiState);
+    }
   }
 });
 

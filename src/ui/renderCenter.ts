@@ -146,6 +146,8 @@ function renderDexCard(state: GameState, item: ItemDef): string {
         <span class="row-actions">
           <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
           <button type="button" class="btn-sm btn-pri" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
+          <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="25">+25</button>
+          <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="50">+50</button>
         </span>
       </div>`;
     } else {
@@ -233,6 +235,15 @@ export function renderCenterPane(container: HTMLElement, state: GameState, uiSta
       ['rebuild', 'リビルド'],
       ['mutation', '変異'],
     ];
+    const autoMorningItems = ITEMS.filter((item) => state.disc[item.id] && isMorningAutoUnlocked(state, item.id));
+    const autoRealtimeItems = ITEMS.filter((item) => state.disc[item.id] && isRealtimeAutoUnlocked(state, item.id));
+    const morningAllOn = autoMorningItems.length > 0 && autoMorningItems.every((item) => Boolean(state.autoMorning[item.id]));
+    const realtimeAllOn = autoRealtimeItems.length > 0 && autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
+    html += `<div class="bulk-auto-controls">
+      <span class="hint">自動補充の一括設定</span>
+      ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}
+      ${autoRealtimeItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="${realtimeAllOn ? '0' : '1'}">随時補充を全${realtimeAllOn ? 'OFF' : 'ON'}</button>` : ''}
+    </div>`;
     html += `<div class="filter-bar">
       <button type="button" class="btn-sm ${uiState.dexFilter === 'all' ? 'is-active' : ''}" data-action="set-dex-filter" data-filter="all">
         すべて（${ITEMS.length}）

@@ -12,9 +12,21 @@
 
   .header-top {
     display: grid;
-    grid-template-columns: auto auto 1fr auto;
+    grid-template-columns: repeat(5, auto) minmax(180px, 1fr) auto;
     gap: 8px 14px;
     align-items: center;
+  }
+
+  .header-capacity {
+    white-space: nowrap;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    flex-wrap: wrap;
   }
 
   .header-goal {
@@ -84,13 +96,23 @@
     }
 
     .header-top {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px 10px;
     }
 
     .header-goal {
       grid-column: 1 / -1;
       order: 3;
+    }
+
+    .header-capacity {
+      min-width: 0;
+    }
+
+    .header-actions {
+      grid-column: 1 / -1;
+      justify-content: flex-start;
+      order: 4;
     }
 
     .header-actions {
