@@ -80,11 +80,7 @@ export function getDiscoveredCount(state: GameState): number {
 }
 
 export function getStorageUsed(state: GameState): number {
-  let used = 0;
-  for (const qty of Object.values(state.inv)) {
-    if (qty > 0) used += 1;
-  }
-  return used;
+  return Object.keys(state.inv).length;
 }
 
 export function getStorageCapacity(state: GameState): number {

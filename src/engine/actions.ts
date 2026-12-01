@@ -281,7 +281,7 @@ export function setShelfSlot(
   const prevQty = slot.q;
 
   // 既存アイテムを倉庫へ戻す
-  if (slot.id && slot.q > 0) {
+  if (slot.id) {
     state.inv[slot.id] = (state.inv[slot.id] || 0) + slot.q;
   }
 
@@ -307,20 +307,28 @@ export function setShelfSlot(
 export function removeShelfSlot(
   state: GameState,
   slotIndex: number,
-  canEditShelf = true
+  canEditShelf = true,
+  discardWhenFull = false
 ): ActionResult {
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
   if (!slot || !slot.id) return { ok: false };
 
-  const needsSlot = slot.q > 0 && !((state.inv[slot.id] || 0) > 0);
+  const itemId = slot.id;
+  const existingStorageSlot = Object.prototype.hasOwnProperty.call(state.inv, itemId);
+  const needsSlot = !existingStorageSlot;
   if (needsSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
-    return { ok: false, toast: '倉庫の枠が足りません' };
+    if (!discardWhenFull) {
+      return { ok: false, toast: '倉庫が満杯のため廃棄確認が必要です' };
+    }
+    const discardedQty = slot.q;
+    slot.id = null;
+    slot.q = 0;
+    appendLog(state, `廃棄: ${getItem(itemId)?.name ?? itemId}（在庫${discardedQty}個）`, 'sys');
+    return { ok: true };
   }
 
-  if (slot.q > 0) {
-    state.inv[slot.id] = (state.inv[slot.id] || 0) + slot.q;
-  }
+  state.inv[itemId] = (state.inv[itemId] || 0) + slot.q;
   slot.id = null;
   slot.q = 0;
   return { ok: true };
@@ -333,7 +341,7 @@ export function discardInventoryItem(
 ): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
-  if (!item || !((state.inv[itemId] || 0) > 0)) return { ok: false };
+  if (!item || !Object.prototype.hasOwnProperty.call(state.inv, itemId)) return { ok: false };
   delete state.inv[itemId];
   appendLog(state, `廃棄: ${item.name}`, 'sys');
   return { ok: true };

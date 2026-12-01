@@ -49,9 +49,9 @@ import type {
   UiState,
 } from './types.ts';
 import { ITEMS } from './data/registry.ts';
-import { isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
+import { getStorageCapacity, isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
 import { formatNumber } from './ui/format.ts';
-import { openInfoDialog, openPickDialog, openRankDialog } from './ui/modals.ts';
+import { openInfoDialog, openPickDialog, openRankDialog, openRebuildDialog } from './ui/modals.ts';
 import { renderCenterPane } from './ui/renderCenter.ts';
 import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
 import { renderLeftPane } from './ui/renderLeft.ts';
@@ -374,6 +374,22 @@ document.addEventListener('click', (event) => {
       openRankDialog(dom.infoDialog, state, runtime.running);
       break;
 
+    case 'open-rebuild': {
+      const id = btn.dataset.id;
+      if (id) openRebuildDialog(dom.infoDialog, state, id, runtime.running);
+      break;
+    }
+
+    case 'rebuild-dialog-run': {
+      const id = btn.dataset.id;
+      if (id) {
+        const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
+        handleActionResult(rebuildItem(state, id, count, runtime.running));
+        openRebuildDialog(dom.infoDialog, state, id, runtime.running);
+      }
+      break;
+    }
+
     case 'rebuild': {
       const id = btn.dataset.id;
       if (id) {
@@ -428,9 +444,23 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'remove-slot':
-      handleActionResult(removeShelfSlot(state, Number(btn.dataset.slot), canEditShelf));
+    case 'remove-slot': {
+      const slotIndex = Number(btn.dataset.slot);
+      const slot = state.shelf[slotIndex];
+      if (!slot?.id) break;
+      const hasStorageEntry = Object.prototype.hasOwnProperty.call(state.inv, slot.id);
+      const full = !hasStorageEntry && Object.keys(state.inv).length >=
+        getStorageCapacity(state);
+      if (full) {
+        const qty = slot.q;
+        if (window.confirm(`商品を廃棄しますか？（在庫${qty}個）`)) {
+          handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf, true));
+        }
+      } else {
+        handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf));
+      }
       break;
+    }
 
     case 'toggle-auto-morning': {
       const id = btn.dataset.id;

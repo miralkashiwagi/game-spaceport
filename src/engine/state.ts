@@ -220,7 +220,7 @@ export function normalizeState(raw: unknown): GameState {
   // アイテム関連マップ
   state.inv = migrateItemRecord<number>(r.inv, (v, prev = 0) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
-    return n > 0 ? prev + n : undefined;
+    return Number.isFinite(Number(v)) ? prev + n : undefined;
   });
   state.disc = migrateItemRecord<1>(r.disc, (v) => (v ? 1 : undefined));
   state.sold = migrateItemRecord<number>(r.sold, (v, prev = 0) => {

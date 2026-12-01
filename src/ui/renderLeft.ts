@@ -1,7 +1,7 @@
 /**
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
-import { REBUILD_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
+import { SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import {
   canBuyFromMarket,
@@ -68,7 +68,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span> ／ 売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span> ／ 粗利 <span class="mono">${formatNumber(item.sellPrice - item.buyPrice)} CR</span></small>
+      <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
@@ -94,7 +94,7 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
         <span class="item-tag tag-high">行商 ${route.toUpperCase()}</span>
       </div>
-      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span> ／ 売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span> ／ 粗利 <span class="mono">${formatNumber(item.sellPrice - item.buyPrice)} CR</span></small>
+      <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
@@ -186,7 +186,7 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
   let hasInventory = false;
   for (const item of ITEMS) {
     const qty = getInventoryCount(state, item.id);
-    if (qty < 1) continue;
+    if (qty < 1 && !Object.prototype.hasOwnProperty.call(state.inv, item.id)) continue;
     hasInventory = true;
 
     let rebuildHtml = '';
@@ -203,25 +203,17 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const hasUnknown =
           !state.disc[item.rebuild.to] ||
           (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
-        const k = getRebuildCost(state, item.id);
         const outputItem = item.rebuild ? getItem(item.rebuild.to) : null;
         const mutationItem = item.rebuild?.mutation ? getItem(item.rebuild.mutation.itemId) : null;
         const mutationPct = item.rebuild?.mutation ? (getMutationProbability(state, item.id) * 100).toFixed(1) : null;
         const rebuildPreview = outputItem
-          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${escapeHtml(mutationItem.name)}（${mutationPct}%）` : ''}</small>`
+          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${state.disc[item.rebuild.mutation!.itemId] ? escapeHtml(mutationItem.name) : '？？？'}（${mutationPct}%）` : ''}</small>`
           : '';
-        const bulkBtns =
-          state.lv.print > 0
-            ? `<button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="${REBUILD_CONFIG.bulkBatchSize}">×${REBUILD_CONFIG.bulkBatchSize}</button>
-               <button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all">全</button>`
-            : '';
-
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
-            <button type="button" class="btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1">リビルド（${k}→1）</button>
-            ${bulkBtns}
+            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド詳細</button>
           </span>
-          ${hasUnknown ? '<span class="tag-unknown">未知の変換あり</span>' : ''}
+          ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
         </div>
         <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>
         ${rebuildPreview}`;
