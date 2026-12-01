@@ -2,7 +2,7 @@
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
 import { REBUILD_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
-import { ITEMS } from '../data/registry.ts';
+import { ITEMS, getItem } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
@@ -68,7 +68,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span> ／ 売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span> ／ 粗利 <span class="mono">${formatNumber(item.sellPrice - item.buyPrice)} CR</span></small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
@@ -94,7 +94,7 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
         <span class="item-tag tag-high">行商 ${route.toUpperCase()}</span>
       </div>
-      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span></small>
+      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span> ／ 売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span> ／ 粗利 <span class="mono">${formatNumber(item.sellPrice - item.buyPrice)} CR</span></small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
@@ -204,6 +204,12 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
           !state.disc[item.rebuild.to] ||
           (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
         const k = getRebuildCost(state, item.id);
+        const outputItem = item.rebuild ? getItem(item.rebuild.to) : null;
+        const mutationItem = item.rebuild?.mutation ? getItem(item.rebuild.mutation.itemId) : null;
+        const mutationPct = item.rebuild?.mutation ? (getMutationProbability(state, item.id) * 100).toFixed(1) : null;
+        const rebuildPreview = outputItem
+          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${escapeHtml(mutationItem.name)}（${mutationPct}%）` : ''}</small>`
+          : '';
         const bulkBtns =
           state.lv.print > 0
             ? `<button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="${REBUILD_CONFIG.bulkBatchSize}">×${REBUILD_CONFIG.bulkBatchSize}</button>
@@ -217,7 +223,8 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
           </span>
           ${hasUnknown ? '<span class="tag-unknown">未知の変換あり</span>' : ''}
         </div>
-        <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>`;
+        <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>
+        ${rebuildPreview}`;
       }
     }
 
