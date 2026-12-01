@@ -2,7 +2,7 @@
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
 import { SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
-import { ITEMS, getItem } from '../data/registry.ts';
+import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
@@ -178,23 +178,35 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const hasUnknown =
           !state.disc[item.rebuild.to] ||
           (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
-        const outputItem = item.rebuild ? getItem(item.rebuild.to) : null;
-        const mutationItem = item.rebuild?.mutation ? getItem(item.rebuild.mutation.itemId) : null;
-        const mutationPct = item.rebuild?.mutation ? (getMutationProbability(state, item.id) * 100).toFixed(1) : null;
-        const rebuildPreview = outputItem
-          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${state.disc[item.rebuild.mutation!.itemId] ? escapeHtml(mutationItem.name) : '？？？'}（${mutationPct}%）` : ''}</small>`
-          : '';
-        rebuildHtml = `<div class="rebuild-controls">
-          <span class="lock-run row-actions">
-            <button type="button" cl        const hasUnknown =
-          !state.disc[item.rebuild.to] ||
-          (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
             <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド</button>
           </span>
           ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
-        </div>`;small class="hint">倉庫は空です。仕入れ市場から調達しましょう。</small>';
+        </div>`;
+      }
+    }
+
+    const armed = uiState.discardArmedId === item.id;
+    invBody += `<div class="card-item">
+      <div class="card-top">
+        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
+          ${renderItemLabel(item.id)}
+          <span class="mono qty-accent">×${qty}</span>
+          ${renderGenreBadge(item.genre)}
+        </button>
+        <span class="lock-run row-actions">
+          <button type="button" class="btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
+            ${armed ? '本当に廃棄？' : '廃棄'}
+          </button>
+        </span>
+      </div>
+      ${rebuildHtml}
+    </div>`;
+  }
+
+  if (!hasInventory) {
+    invBody += '<small class="hint">倉庫は空です。仕入れ市場から調達しましょう。</small>';
   }
 
   container.innerHTML =
