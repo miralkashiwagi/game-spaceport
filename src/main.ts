@@ -57,6 +57,7 @@ import {
   renderFacilityBox,
   renderLogBox,
   renderOpsBox,
+  setLogFilter,
   updateClockDisplay,
 } from './ui/renderRight.ts';
 
@@ -411,6 +412,11 @@ document.addEventListener('click', (event) => {
     case 'set-shop-filter':
       uiState.shopFilter = (btn.dataset.shop ?? 'all') as ShopFilter;
       renderLeftPane(dom.paneLeft, state, uiState);
+      break;
+
+    case 'set-log-filter':
+      setLogFilter(btn.dataset.filter ?? 'all');
+      renderLogBox(dom.logBox, state);
       break;
 
     case 'upgrade-facility': {
