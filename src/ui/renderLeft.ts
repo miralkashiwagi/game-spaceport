@@ -207,7 +207,7 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const mutationItem = item.rebuild?.mutation ? getItem(item.rebuild.mutation.itemId) : null;
         const mutationPct = item.rebuild?.mutation ? (getMutationProbability(state, item.id) * 100).toFixed(1) : null;
         const rebuildPreview = outputItem
-          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${${state.disc[item.rebuild.mutation!.itemId] ? escapeHtml(mutationItem.name) : '？？？'}（${mutationPct}%）` : ''}</small>`
+          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${state.disc[item.rebuild.mutation!.itemId] ? escapeHtml(mutationItem.name) : '？？？'}（${mutationPct}%）` : ''}</small>`
           : '';
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
