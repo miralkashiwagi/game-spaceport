@@ -196,6 +196,7 @@ export function openRebuildDialog(
   const mutationRate = item.rebuild.mutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
   const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
   const canRun = !isRunning && count >= cost && state.en >= energy;
+  const canRunAll = canRun && state.lv.print > 0;
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 class="dialog-title">${escapeHtml(item.name)} — リビルド詳細</h2>
     <div class="dialog-stats">
@@ -214,7 +215,7 @@ export function openRebuildDialog(
     <div class="rank-modal-actions">
       <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（1個）</button>
       <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="5"${!isRunning && count >= cost * 5 && state.en >= energy * 5 ? '' : ' disabled'}>5個まとめ加工</button>
-      <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全加工</button>
+      <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRunAll ? '' : ' disabled'}>全加工</button>
     </div>
     <form method="dialog" class="dialog-close-form"><button type="submit" class="btn-full">閉じる</button></form>
   </div>`;
