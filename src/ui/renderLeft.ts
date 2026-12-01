@@ -68,7 +68,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span> ／ 売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span> ／ 粗利 <span class="mono">${formatNumber(item.sellPrice - item.buyPrice)} CR</span></small>
+      <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
@@ -94,7 +94,7 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
         <span class="item-tag tag-high">行商 ${route.toUpperCase()}</span>
       </div>
-      <small class="market-price-line">仕入 <span class="mono">${formatNumber(item.buyPrice)} CR</span> ／ 売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span> ／ 粗利 <span class="mono">${formatNumber(item.sellPrice - item.buyPrice)} CR</span></small>
+      <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
         <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
@@ -218,10 +218,10 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
 
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
-            <button type="button" class="btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1">リビルド（${k}→1）</button>
+            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド詳細</button>
             ${bulkBtns}
           </span>
-          ${hasUnknown ? '<span class="tag-unknown">未知の変換あり</span>' : ''}
+          ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
         </div>
         <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>
         ${rebuildPreview}`;
