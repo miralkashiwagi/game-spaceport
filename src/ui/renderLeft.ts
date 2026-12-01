@@ -210,16 +210,9 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const rebuildPreview = outputItem
           ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${escapeHtml(mutationItem.name)}（${mutationPct}%）` : ''}</small>`
           : '';
-        const bulkBtns =
-          state.lv.print > 0
-            ? `<button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="${REBUILD_CONFIG.bulkBatchSize}">×${REBUILD_CONFIG.bulkBatchSize}</button>
-               <button type="button" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all">全</button>`
-            : '';
-
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
             <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド詳細</button>
-            ${bulkBtns}
           </span>
           ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
         </div>
