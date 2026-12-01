@@ -2,7 +2,7 @@
  * アプリケーションのエントリポイント。
  * イベント委譲・タイマー制御・描画同期・ストレージ永続化を束ねる。
  */
-import { BUSINESS_DAY_CONFIG, UI_CONFIG } from './config/balance.ts';
+import { BUSINESS_DAY_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
 import {
   buyItem,
   buyTraderItem,
@@ -32,6 +32,7 @@ import {
   createDefaultState,
   ensureInitialLogs,
   loadState,
+  normalizeState,
   saveState,
 } from './engine/state.ts';
 import type {
@@ -78,6 +79,7 @@ const dom = {
   infoDialog: requireElement<HTMLDialogElement>('info-dialog'),
   pickDialog: requireElement<HTMLDialogElement>('pick-dialog'),
   toast: requireElement<HTMLElement>('toast'),
+  saveFile: requireElement<HTMLInputElement>('save-file'),
 };
 
 let state = loadState();
@@ -482,12 +484,92 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'export-save': {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) { showToast('保存データが見つかりません'); break; }
+      const blob = new Blob([raw], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'starport-rebuilder-day-' + state.day + '.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('セーブデータを書き出しました');
+      break;
+    }
+
+    case 'import-save':
+      dom.saveFile.click();
+      break;
+
     case 'reset':
       handleReset();
       break;
 
     default:
       break;
+  }
+});
+
+dom.saveFile.addEventListener('change', async () => {
+  const file = dom.saveFile.files?.[0];
+  dom.saveFile.value = '';
+  if (!file) return;
+  try {
+    const parsed: unknown = JSON.parse(await file.text());
+    if (!parsed || typeof parsed !== 'object' ||
+        (parsed as Record<string, unknown>).version !== SCHEMA_VERSION) {
+      showToast('スキーマv' + SCHEMA_VERSION + 'のセーブデータを選択してください');
+      return;
+    }
+    if (!window.confirm('現在のセーブデータを読み込んだ内容で置き換えますか？')) return;
+    const imported = normalizeState(parsed);
+    stopTickTimer();
+    runtime.running = false;
+    runtime.paused = false;
+    runtime.tick = 0;
+    state = imported;
+    ensureInitialLogs(state);
+    uiState.displayCredits = state.cr;
+    saveState(state);
+    renderAll();
+    showToast('セーブデータを読み込みました');
+  } catch {
+    showToast('JSONを読み込めません。ファイル形式を確認してください');
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  const target = event.target;
+  if (target instanceof HTMLElement &&
+      (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (!runtime.running) {
+      if (startBusinessDay(state, runtime)) {
+        renderAll();
+        startTickTimer();
+      }
+    } else {
+      runtime.speed = runtime.speed === 1 ? 2 : 1;
+      if (!runtime.paused) startTickTimer();
+      renderOpsBox(dom.opsBox, state, runtime);
+    }
+    return;
+  }
+
+  if (/^[1-6]$/.test(event.key)) {
+    const shortcut = document.querySelector<HTMLElement>('[data-shortcut-tab="' + event.key + '"]');
+    if (shortcut) {
+      event.preventDefault();
+      shortcut.click();
+    } else if (event.key === '1' || event.key === '2') {
+      event.preventDefault();
+      uiState.tab = event.key === '1' ? 'shelf' : 'dex';
+      renderCenterPane(dom.paneCenter, state, uiState);
+    }
   }
 });
 
