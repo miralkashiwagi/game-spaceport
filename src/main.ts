@@ -155,7 +155,9 @@ function renderTickFrame(): void {
 }
 
 function handleActionResult(result: ActionResult | null | undefined): void {
-  if (result?.toast) {
+  if (result && !result.ok) {
+    showToast(result.toast || '実行できません。必要条件・所持数・資金・倉庫の空きを確認してください');
+  } else if (result?.toast) {
     showToast(result.toast);
   }
   if (result?.ok) {
@@ -316,6 +318,25 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(claimSalvageDockItem(state, id, Number(btn.dataset.qty)));
+      }
+      break;
+    }
+
+    case 'claim-salvage-all': {
+      let claimed = 0;
+      let firstFailure = '';
+      for (const [id, qty] of Object.entries({ ...state.salvageDock })) {
+        if (qty <= 0) continue;
+        const result = claimSalvageDockItem(state, id, qty);
+        if (result.ok) claimed += qty;
+        else if (!firstFailure && result.toast) firstFailure = result.toast;
+      }
+      if (claimed > 0) {
+        saveState(state);
+        renderAll();
+        showToast(`サルベージ回収品 ${claimed}個を受け取りました`);
+      } else {
+        showToast(firstFailure || '受け取れる回収品がありません');
       }
       break;
     }
