@@ -301,15 +301,15 @@ document.addEventListener('click', (event) => {
     case 'bulk-auto-morning':
     case 'bulk-auto-realtime': {
       const enabled = btn.dataset.enabled === '1';
-      const action = action === 'bulk-auto-morning' ? 'morning' : 'realtime';
-      const selector = action === 'morning' ? '[data-action="toggle-auto-morning"]' : '[data-action="toggle-auto-realtime"]';
+      const mode = action === 'bulk-auto-morning' ? 'morning' : 'realtime';
+      const selector = mode === 'morning' ? '[data-action="toggle-auto-morning"]' : '[data-action="toggle-auto-realtime"]';
       let changed = false;
       dom.paneCenter.querySelectorAll<HTMLButtonElement>(selector).forEach((toggle) => {
         const id = toggle.dataset.id;
         if (!id) return;
-        const current = action === 'morning' ? Boolean(state.autoMorning[id]) : Boolean(state.autoRealtime[id]);
+        const current = mode === 'morning' ? Boolean(state.autoMorning[id]) : Boolean(state.autoRealtime[id]);
         if (current === enabled) return;
-        const result = action === 'morning' ? toggleMorningAuto(state, id) : toggleRealtimeAuto(state, id);
+        const result = mode === 'morning' ? toggleMorningAuto(state, id) : toggleRealtimeAuto(state, id);
         changed = changed || result.ok;
       });
       if (changed) {
