@@ -701,3 +701,30 @@ test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全に�
     },
   ]);
 });
+
+test('在庫0の棚戻しは倉庫枠と自動仕入れ設定を維持し、満枠時は廃棄できる', () => {
+  const state = createDefaultState();
+  state.autoMorning.food_r1_base = true;
+  state.shelf[0] = { id: 'food_r1_base', q: 0 };
+
+  assert.equal(removeShelfSlot(state, 0).ok, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, 'food_r1_base'), true);
+  assert.equal(state.inv.food_r1_base, 0);
+  assert.equal(getStorageUsed(state), 1);
+  assert.equal(state.autoMorning.food_r1_base, true);
+
+  const full = createDefaultState();
+  full.inv = {
+    food_r1_base: 1,
+    med_r1_base: 1,
+    arm_r1_base: 1,
+  };
+  full.shelf[0] = { id: 'gad_r1_base', q: 0 };
+  assert.equal(removeShelfSlot(full, 0).ok, false);
+  assert.equal(full.shelf[0].id, 'gad_r1_base');
+  assert.equal(removeShelfSlot(full, 0, true, true).ok, true);
+  assert.equal(full.shelf[0].id, null);
+  assert.equal(Object.prototype.hasOwnProperty.call(full.inv, 'gad_r1_base'), false);
+  assert.equal(getStorageUsed(full), 3);
+});
+
