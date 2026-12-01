@@ -8,11 +8,6 @@ import {
   getInventoryCount,
   getMarketDailyCap,
   getMarketStock,
-  getMutationProbability,
-  getRebuildCost,
-  getRebuildEfficiency,
-  getRebuildEnergyCost,
-  getRebuildRemainingToImprove,
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
@@ -28,26 +23,6 @@ import {
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSalvagePanel } from './renderSalvage.ts';
-
-function buildRebuildInfoText(state: GameState, item: ItemDef): string {
-  const k = getRebuildCost(state, item.id);
-  const eff = getRebuildEfficiency(state, item.id);
-  const en = getRebuildEnergyCost(state, item.id);
-  const remaining = getRebuildRemainingToImprove(state, item.id);
-  const effPart =
-    k > 1
-      ? ` あと${remaining}個販売で${k - 1}個消費に`
-      : ' 最大効率';
-
-  let mutPart = '';
-  if (item.rebuild?.mutation) {
-    const pct = (getMutationProbability(state, item.id) * 100).toFixed(1);
-    const status = state.mutOff ? '（OFF）' : state.lv.scan > 0 ? '' : '（スキャナ未導入）';
-    mutPart = ` ／ 変異率${pct}%${status}`;
-  }
-
-  return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）／難度${item.rebuild?.difficulty ?? 1}・EN ${en}／回${effPart}${mutPart}`;
-}
 
 function renderShopChipLabel(shopId: string): string {
   if (shopId === 'junk') return 'ジャンク屋';
@@ -211,35 +186,15 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
           : '';
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
-            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド詳細</button>
+            <button type="button" cl        const hasUnknown =
+          !state.disc[item.rebuild.to] ||
+          (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+        rebuildHtml = `<div class="rebuild-controls">
+          <span class="lock-run row-actions">
+            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド</button>
           </span>
           ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
-        </div>
-        <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>
-        ${rebuildPreview}`;
-      }
-    }
-
-    const armed = uiState.discardArmedId === item.id;
-    invBody += `<div class="card-item">
-      <div class="card-top">
-        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
-          ${renderItemLabel(item.id)}
-          <span class="mono qty-accent">×${qty}</span>
-          ${renderGenreBadge(item.genre)}
-        </button>
-        <span class="lock-run row-actions">
-          <button type="button" class="btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
-            ${armed ? '本当に廃棄？' : '廃棄'}
-          </button>
-        </span>
-      </div>
-      ${rebuildHtml}
-    </div>`;
-  }
-
-  if (!hasInventory) {
-    invBody += '<small class="hint">倉庫は空です。仕入れ市場から調達しましょう。</small>';
+        </div>`;small class="hint">倉庫は空です。仕入れ市場から調達しましょう。</small>';
   }
 
   container.innerHTML =
