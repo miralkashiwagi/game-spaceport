@@ -341,7 +341,7 @@ export function discardInventoryItem(
 ): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
-  if (!item || !((state.inv[itemId] || 0) > 0)) return { ok: false };
+  if (!item || !Object.prototype.hasOwnProperty.call(state.inv, itemId)) return { ok: false };
   delete state.inv[itemId];
   appendLog(state, `廃棄: ${item.name}`, 'sys');
   return { ok: true };
