@@ -2,17 +2,12 @@
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
 import { SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
-import { ITEMS, getItem } from '../data/registry.ts';
+import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
   getMarketDailyCap,
   getMarketStock,
-  getMutationProbability,
-  getRebuildCost,
-  getRebuildEfficiency,
-  getRebuildEnergyCost,
-  getRebuildRemainingToImprove,
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
@@ -28,26 +23,6 @@ import {
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSalvagePanel } from './renderSalvage.ts';
-
-function buildRebuildInfoText(state: GameState, item: ItemDef): string {
-  const k = getRebuildCost(state, item.id);
-  const eff = getRebuildEfficiency(state, item.id);
-  const en = getRebuildEnergyCost(state, item.id);
-  const remaining = getRebuildRemainingToImprove(state, item.id);
-  const effPart =
-    k > 1
-      ? ` あと${remaining}個販売で${k - 1}個消費に`
-      : ' 最大効率';
-
-  let mutPart = '';
-  if (item.rebuild?.mutation) {
-    const pct = (getMutationProbability(state, item.id) * 100).toFixed(1);
-    const status = state.mutOff ? '（OFF）' : state.lv.scan > 0 ? '' : '（スキャナ未導入）';
-    mutPart = ` ／ 変異率${pct}%${status}`;
-  }
-
-  return `消費${k}個→1個（売値換算 ×${eff.toFixed(2)}）／難度${item.rebuild?.difficulty ?? 1}・EN ${en}／回${effPart}${mutPart}`;
-}
 
 function renderShopChipLabel(shopId: string): string {
   if (shopId === 'junk') return 'ジャンク屋';
@@ -203,20 +178,12 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const hasUnknown =
           !state.disc[item.rebuild.to] ||
           (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
-        const outputItem = item.rebuild ? getItem(item.rebuild.to) : null;
-        const mutationItem = item.rebuild?.mutation ? getItem(item.rebuild.mutation.itemId) : null;
-        const mutationPct = item.rebuild?.mutation ? (getMutationProbability(state, item.id) * 100).toFixed(1) : null;
-        const rebuildPreview = outputItem
-          ? `<small class="hint rebuild-preview">成果物: ${escapeHtml(outputItem.name)} ×1${mutationItem ? ` ／ 変異候補: ${state.disc[item.rebuild.mutation!.itemId] ? escapeHtml(mutationItem.name) : '？？？'}（${mutationPct}%）` : ''}</small>`
-          : '';
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
-            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド詳細</button>
+            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド</button>
           </span>
           ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
-        </div>
-        <small class="hint">${escapeHtml(buildRebuildInfoText(state, item))}</small>
-        ${rebuildPreview}`;
+        </div>`;
       }
     }
 
