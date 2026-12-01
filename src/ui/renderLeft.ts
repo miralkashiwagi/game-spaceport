@@ -1,7 +1,7 @@
 /**
  * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
  */
-import { REBUILD_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
+import { SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import {
   canBuyFromMarket,
@@ -203,7 +203,6 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const hasUnknown =
           !state.disc[item.rebuild.to] ||
           (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
-        const k = getRebuildCost(state, item.id);
         const outputItem = item.rebuild ? getItem(item.rebuild.to) : null;
         const mutationItem = item.rebuild?.mutation ? getItem(item.rebuild.mutation.itemId) : null;
         const mutationPct = item.rebuild?.mutation ? (getMutationProbability(state, item.id) * 100).toFixed(1) : null;
