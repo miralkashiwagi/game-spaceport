@@ -186,7 +186,7 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
   let hasInventory = false;
   for (const item of ITEMS) {
     const qty = getInventoryCount(state, item.id);
-    if (qty < 1) continue;
+    if (qty < 1 && !Object.prototype.hasOwnProperty.call(state.inv, item.id)) continue;
     hasInventory = true;
 
     let rebuildHtml = '';
