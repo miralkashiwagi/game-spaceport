@@ -1,5 +1,5 @@
 /**
- * ヘッダー（DAY・CREDITS・WORK EN・コンパクト目標ボタン・リセット・銀河ニュース）描画。
+ * ヘッダー（ステータス・進捗・セーブデータ操作・銀河ニュース）描画。
  */
 import {
   getCurrentNews,
@@ -7,6 +7,8 @@ import {
   getDaysUntilNewsUpdate,
   getMasteryLevel,
   getRankProgress,
+  getStorageCapacity,
+  getStorageUsed,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -29,27 +31,21 @@ function renderCompactGoal(state: GameState): string {
 export function renderHeaderTop(container: HTMLElement, state: GameState, uiState: UiState): void {
   const energyMax = getDailyEnergyMax(state);
   const masteryLv = getMasteryLevel(state);
+  const storageUsed = getStorageUsed(state);
+  const storageCapacity = getStorageCapacity(state);
+  const stockedShelves = state.shelf.filter((slot) => slot.id && slot.q > 0).length;
 
   container.innerHTML = `
-    <div>
-      <span class="stat-lbl">DAY</span>
-      <b class="mono day-val">${state.day}</b>
-    </div>
-    <div>
-      <span class="stat-lbl">CREDITS</span>
-      <span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span>
-      <span class="inline-unit">CR</span>
-    </div>
-    <div>
-      <span class="stat-lbl">WORK EN</span>
-      <b class="mono">${state.en}/${energyMax}</b>
-      <span class="inline-unit">熟練Lv${masteryLv}・XP ${state.xp}</span>
-    </div>
+    <div><span class="stat-lbl">DAY</span><b class="mono day-val">${state.day}</b></div>
+    <div><span class="stat-lbl">CREDITS</span><span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span><span class="inline-unit">CR</span></div>
+    <div><span class="stat-lbl">WORK EN</span><b class="mono">${state.en}/${energyMax}</b><span class="inline-unit">熟練Lv${masteryLv}・XP ${state.xp}</span></div>
+    <div class="header-capacity"><span class="stat-lbl">倉庫</span><b class="mono">${storageUsed}/${storageCapacity}</b><span class="inline-unit">枠</span></div>
+    <div class="header-capacity"><span class="stat-lbl">棚稼働</span><b class="mono">${stockedShelves}/${state.shelf.length}</b><span class="inline-unit">枠</span></div>
     <div class="header-goal">${renderCompactGoal(state)}</div>
     <div class="header-actions">
-      <button type="button" class="btn-sm ${uiState.resetArmed ? 'btn-danger is-armed' : ''}" data-action="reset">
-        ${uiState.resetArmed ? '確認:初期化' : 'リセット'}
-      </button>
+      <button type="button" class="btn-sm" data-action="export-save">書き出し</button>
+      <button type="button" class="btn-sm" data-action="import-save">読み込み</button>
+      <button type="button" class="btn-sm ${uiState.resetArmed ? 'btn-danger is-armed' : ''}" data-action="reset">${uiState.resetArmed ? '確認:初期化' : 'リセット'}</button>
     </div>`;
 }
 
@@ -57,7 +53,6 @@ export function renderNewsTicker(container: HTMLElement, state: GameState): void
   const news = getCurrentNews(state);
   const daysLeft = getDaysUntilNewsUpdate(state);
   const nextText = `${news.text}（更新まであと${daysLeft}日）`;
-
   container.setAttribute('role', 'button');
   container.tabIndex = 0;
   const expanded = container.classList.contains('is-expanded');
