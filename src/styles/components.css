@@ -1126,4 +1126,33 @@
   .log-entries {
     min-height: 0;
   }
+
+  .bulk-auto-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 8px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+
+  .bulk-auto-controls .hint {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+
+  .rebuild-preview {
+    display: block;
+    margin-top: 3px;
+  }
+
+  .salvage-claim-all {
+    margin: 0 0 6px;
+  }
+
+  .dex-wholesale .row-actions {
+    flex-wrap: wrap;
+  }
 }
