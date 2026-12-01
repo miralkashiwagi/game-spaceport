@@ -49,7 +49,7 @@ import type {
   UiState,
 } from './types.ts';
 import { formatNumber } from './ui/format.ts';
-import { openInfoDialog, openPickDialog, openRankDialog, openStockToShelfDialog } from './ui/modals.ts';
+import { openInfoDialog, openPickDialog, openRankDialog } from './ui/modals.ts';
 import { renderCenterPane } from './ui/renderCenter.ts';
 import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
 import { renderLeftPane } from './ui/renderLeft.ts';
@@ -350,8 +350,12 @@ document.addEventListener('click', (event) => {
     case 'stock-to-shelf': {
       const id = btn.dataset.id;
       const slotIndex = state.shelf.findIndex((slot) => !slot.id);
-      if (canEditShelf && id && slotIndex >= 0) {
-        openStockToShelfDialog(dom.pickDialog, state, id, slotIndex);
+      if (!canEditShelf) {
+        showToast('営業を停止または一時停止すると陳列できます');
+      } else if (id && slotIndex >= 0) {
+        handleActionResult(setShelfSlot(state, slotIndex, id, canEditShelf));
+      } else if (slotIndex < 0) {
+        showToast('空き棚がありません。棚を増設するか商品を外してください');
       }
       break;
     }
