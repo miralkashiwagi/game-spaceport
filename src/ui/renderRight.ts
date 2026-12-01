@@ -69,13 +69,14 @@ export function renderLogBox(container: HTMLElement, state: GameState): void {
     return true;
   });
   const pinned = activeLogFilter === 'all' ? important.slice(0, 3) : [];
+  const listEntries = activeLogFilter === 'all' ? filtered.filter((entry) => !pinned.includes(entry)) : filtered;
   const pinnedMarkup = pinned.length
     ? `<div class="log-pinned"><b>重要イベント</b>${pinned.map((entry) =>
         `<div class="log-entry ${escapeHtml(entry.c)}">${escapeHtml(entry.t)}</div>`
       ).join('')}</div>`
     : '';
-  const listMarkup = filtered.length
-    ? filtered.map((entry) =>
+  const listMarkup = listEntries.length
+    ? listEntries.map((entry) =>
         `<div class="log-entry ${escapeHtml(entry.c)}">${escapeHtml(entry.t)}</div>`
       ).join('')
     : '<small class="hint">該当するログはありません。</small>';
