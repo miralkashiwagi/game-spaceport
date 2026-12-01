@@ -281,7 +281,7 @@ export function setShelfSlot(
   const prevQty = slot.q;
 
   // 既存アイテムを倉庫へ戻す
-  if (slot.id && slot.q > 0) {
+  if (slot.id) {
     state.inv[slot.id] = (state.inv[slot.id] || 0) + slot.q;
   }
 
