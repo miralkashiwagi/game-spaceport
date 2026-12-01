@@ -48,6 +48,8 @@ import type {
   ShopFilter,
   UiState,
 } from './types.ts';
+import { ITEMS } from './data/registry.ts';
+import { isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
 import { formatNumber } from './ui/format.ts';
 import { openInfoDialog, openPickDialog, openRankDialog } from './ui/modals.ts';
 import { renderCenterPane } from './ui/renderCenter.ts';
@@ -302,16 +304,19 @@ document.addEventListener('click', (event) => {
     case 'bulk-auto-realtime': {
       const enabled = btn.dataset.enabled === '1';
       const mode = action === 'bulk-auto-morning' ? 'morning' : 'realtime';
-      const selector = mode === 'morning' ? '[data-action="toggle-auto-morning"]' : '[data-action="toggle-auto-realtime"]';
       let changed = false;
-      dom.paneCenter.querySelectorAll<HTMLButtonElement>(selector).forEach((toggle) => {
-        const id = toggle.dataset.id;
-        if (!id) return;
-        const current = mode === 'morning' ? Boolean(state.autoMorning[id]) : Boolean(state.autoRealtime[id]);
-        if (current === enabled) return;
-        const result = mode === 'morning' ? toggleMorningAuto(state, id) : toggleRealtimeAuto(state, id);
+      const eligibleItems = ITEMS.filter((item) =>
+        Boolean(state.disc[item.id]) &&
+        (mode === 'morning' ? isMorningAutoUnlocked(state, item.id) : isRealtimeAutoUnlocked(state, item.id))
+      );
+      for (const item of eligibleItems) {
+        const current = mode === 'morning' ? Boolean(state.autoMorning[item.id]) : Boolean(state.autoRealtime[item.id]);
+        if (current === enabled) continue;
+        const result = mode === 'morning'
+          ? toggleMorningAuto(state, item.id)
+          : toggleRealtimeAuto(state, item.id);
         changed = changed || result.ok;
-      });
+      }
       if (changed) {
         saveState(state);
         renderAll();
