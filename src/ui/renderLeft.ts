@@ -1,5 +1,5 @@
 /**
- * 左ペイン（仕入れ市場・保有倉庫＆リビルド）描画。
+ * 左ペイン（仕入れ市場・保有倉庫）描画。
  */
 import { SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
@@ -211,6 +211,6 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
 
   container.innerHTML =
     renderSection('mkt', '仕入れ市場', marketBody, uiState.closedSections) +
-    renderSection('inv', `保有倉庫＆リビルド（${used}/${cap}）`, invBody, uiState.closedSections) +
+    renderSection('inv', `保有倉庫（${used}/${cap}）`, invBody, uiState.closedSections) +
     renderSalvagePanel(state, uiState.closedSections);
 }

@@ -191,6 +191,7 @@
     border-color: var(--accent);
     color: var(--accent);
     font-weight: 700;
+    flex-shrink: 0;
   }
 
   .btn-pri:hover:not(:disabled) {
@@ -202,6 +203,7 @@
     border-color: var(--warn);
     color: var(--warn);
     font-weight: 700;
+    flex-shrink: 0;
   }
 
   .btn-danger {
@@ -211,6 +213,7 @@
     font-size: 12px;
     min-height: 30px;
     padding: 3px 8px;
+    flex-shrink: 0;
   }
 
   .btn-danger.is-armed {
@@ -224,6 +227,7 @@
     min-height: 30px;
     padding: 3px 8px;
     font-size: 12px;
+    flex-shrink: 0;
   }
 
   .btn-full {
@@ -242,6 +246,7 @@
     border-radius: 5px;
     font-weight: 800;
     box-shadow: 0 0 16px rgba(77, 226, 197, 0.35);
+    flex-shrink: 0;
   }
 
   .btn-go:hover:not(:disabled) {
@@ -829,7 +834,7 @@
   .market-price-line {
     display: block;
     margin-top: 2px;
-    color: var(--text-dim);
+    color: var(--text);
   }
 
   .market-price-line .muted {
