@@ -1,50 +1,15 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>スターポート・リビルダー</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap"
-    rel="stylesheet"
-  >
-  <link rel="stylesheet" href="/src/styles/tokens.css">
-  <link rel="stylesheet" href="/src/styles/base.css">
-  <link rel="stylesheet" href="/src/styles/layout.css">
-  <link rel="stylesheet" href="/src/styles/components.css">
-</head>
-<body>
-  <header id="app-header" class="app-header">
-    <div id="header-top" class="header-top"></div>
-    <div id="news-ticker" class="news-ticker"></div>
-  </header>
-
-  <main class="app-main">
-    <section class="pane" id="pane-left" aria-label="仕入れ市場と倉庫"></section>
-    <section class="pane" id="pane-center" aria-label="陳列棚と図鑑"></section>
-    <section class="pane" id="pane-right" aria-label="営業操作と設備投資">
-      <div id="ops-box" class="ops-box"></div>
-      <details class="sec" id="sec-log" data-sec="log" open>
-        <summary class="sec-hd">
-          <span class="sec-title">営業ログ</span>
-          <span class="sec-caret" aria-hidden="true">▼</span>
-        </summary>
-        <div class="sec-body">
-          <div id="log-box" class="log-box" aria-live="off"></div>
-        </div>
-      </details>
-      <div id="facility-box"></div>
-    </section>
-  </main>
-
-  <dialog id="info-dialog" class="app-dialog" closedby="any" aria-labelledby="info-dialog-title"></dialog>
-  <dialog id="pick-dialog" class="app-dialog" closedby="any" aria-labelledby="pick-dialog-title"></dialog>
-
-  <input id="save-file" type="file" accept="application/json,.json" hidden>
-  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-
-  <script type="module" src="/src/main.ts"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07141b" />
+    <meta name="description" content="辺境宇宙港のリビルドショップを運営する経営シミュレーション" />
+    <link rel="stylesheet" href="/src/styles/svelte.css" />
+    <title>スターポート・リビルダー</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/entry.ts"></script>
+  </body>
 </html>

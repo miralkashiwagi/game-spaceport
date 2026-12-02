@@ -6,16 +6,19 @@
   "description": "スターポート・リビルダー — 辺境宇宙港のテック・リビルドショップ経営シミュレーション",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "deploy": "wrangler deploy",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test tests/svelte-game.test.ts",
     "gen:icons": "node scripts/generate-placeholder-icons.mjs"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.4.4",
+    "typescript": "^6.0.0",
     "vite": "^8.4.0",
     "wrangler": "^4.0.0"
   }

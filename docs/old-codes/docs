@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>旧プロトタイプ — スターポート・リビルダー</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #080e18; color: #e3edf8; }
+    body { box-sizing: border-box; min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; }
+    main { width: min(720px, 100%); border: 1px solid #38506d; border-radius: 12px; padding: 24px; background: #101b2a; }
+    h1 { margin-top: 0; font-size: 1.35rem; }
+    p, li { line-height: 1.75; }
+    code { color: #82e5cf; }
+    a { color: #82e5cf; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>旧プロトタイプ</h1>
+    <p>このファイルは初期の単一HTMLプロトタイプです。現行ゲームの画面・ルール・数値を表すものではなく、現行版として実行・参照しないでください。</p>
+    <p>現行アプリケーションはリポジトリルートの <code>index.html</code> をエントリーポイントとし、TypeScript実装をViteでビルドします。</p>
+    <ul>
+      <li>現行の仕様概要：<a href="./base-document.md">base-document.md</a></li>
+      <li>実際のルール・数値：<code>src/config/</code>、<code>src/data/</code>、<code>src/engine/</code></li>
+      <li>開発手順：<a href="../README.md">README.md</a></li>
+    </ul>
+  </main>
+</body>
+</html>

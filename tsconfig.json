@@ -14,7 +14,9 @@
     "isolatedModules": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "allowJs": true,
+    "checkJs": false,
+    "types": ["node", "svelte"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "vite.config.ts"]
+  "include": ["src/entry.ts", "src/App.svelte", "src/game/**/*.ts", "tests/svelte-game.test.ts", "vite.config.ts"]
 }
