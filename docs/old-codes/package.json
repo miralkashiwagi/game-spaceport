@@ -1,0 +1,22 @@
+{
+  "name": "starport-rebuilder",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "スターポート・リビルダー — 辺境宇宙港のテック・リビルドショップ経営シミュレーション",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "test": "node --test tests/*.test.ts",
+    "gen:icons": "node scripts/generate-placeholder-icons.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "wrangler": "^4.0.0"
+  }
+}
