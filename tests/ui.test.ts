@@ -875,14 +875,14 @@ test('renderMain の店頭タブは shop-status-bar を出さず「保有倉庫�
   assert.match(container.innerHTML, /aria-label="保有倉庫"/);
 });
 
-test('renderWarehouseBodyHtml は WORK EN ゲージとリビルド操作UI（ラベルと ×1 / ×5 / All / 詳細）を描画する', () => {
+test('renderWarehouseBodyHtml は 工房エネルギー ゲージとリビルド操作UI（ラベルと ×1 / ×5 / All / 詳細）を描画する', () => {
   const state = createDefaultState();
   state.inv.food_r1_base = 10;
   state.sold.food_r1_base = 10; // unlockSold: 10 (解放済み)
 
   const html = renderWarehouseBodyHtml(state, createUiState());
 
-  assert.match(html, /WORK EN \d+ \/ \d+/);
+  assert.match(html, /工房エネルギー \d+ \/ \d+/);
   assert.doesNotMatch(html, /倉庫枠/);
   assert.match(html, /<span class="rebuild-label">リビルド<\/span>/);
   assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="1"[^>]*>×1<\/button>/);

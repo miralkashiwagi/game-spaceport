@@ -56,7 +56,7 @@ export function renderDrawer(
           <b class="mono">Lv${masteryLv} / ${formatNumber(state.xp)} XP</b>
         </div>
         <div class="dialog-stat-row">
-          <span>WORK EN</span>
+          <span>工房エネルギー</span>
           <b class="mono">${state.en} / ${energyMax}</b>
         </div>
         <div class="dialog-stat-row">

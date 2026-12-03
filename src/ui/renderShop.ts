@@ -91,7 +91,7 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
   const batchSize = REBUILD_CONFIG.bulkBatchSize;
 
   let invBody =
-    renderGauge(state.en, energyMax, '#4de2c5', `WORK EN ${state.en} / ${energyMax}`) +
+    renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
     '<small class="hint" style="margin-bottom:8px">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>';
 
   let hasInventory = false;
