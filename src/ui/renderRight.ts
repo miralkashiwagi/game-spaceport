@@ -48,7 +48,6 @@ export function renderOpsBox(
       ${alertHtml}`;
   } else {
     container.classList.remove('is-soldout-paused');
-    const phaseCfg = getPhaseConfig(state.phase);
     const summary = uiState.lastDaySummary;
     const summaryHtml = summary
       ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span></div>`
@@ -58,7 +57,7 @@ export function renderOpsBox(
         <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
         <div class="ops-prep-meta">
           ${summaryHtml}
-          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span> ／ 客の購入上限: <span class="mono">${phaseCfg.maxPurchaseQty}個</span></small>
+          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span></small>
         </div>
       </div>`;
   }

@@ -424,7 +424,7 @@ export function repayDebt(
       modal: {
         title: '借金完済 ― 正規ショップ認可（ランクG）',
         lines: [
-          '来客数と購入上限（最大2個）が増加しました。設備投資はランクに応じて順次解禁されます。',
+          '来客数やお客様のまとめ買いが増え、市場の仕入れ枠も広がりました。設備投資はランクに応じて順次解禁されます。',
           '特殊規格ジャンク（4段階ルート）の市場仕入れが開通しました。',
           '次の目標：ランクF 昇格審査。',
         ],
@@ -448,11 +448,25 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
   const nextCfg = getPhaseConfig(nextPhase);
   appendLog(state, `${nextCfg.rankLabel} 昇格！${currCfg.rewardSummary.replace('報酬: ', '')}`, 'unl');
 
-  const lines: string[] = [
-    `${nextCfg.rankLabel} に昇格しました！`,
-    `基準来客数: ${nextCfg.baseCustomers}人 / 1回購入上限: ${nextCfg.maxPurchaseQty}個`,
-    `市場日次入荷上限: 基本 ${nextCfg.marketCaps.r1} / 特殊 ${nextCfg.marketCaps.special} / R2 ${nextCfg.marketCaps.r2 || '—'}`,
-  ];
+  const perks: string[] = [];
+  if (nextCfg.baseCustomers > currCfg.baseCustomers) {
+    perks.push('来客数アップ');
+  }
+  if (nextCfg.maxPurchaseQty > currCfg.maxPurchaseQty) {
+    perks.push('まとめ買い増');
+  }
+  if (
+    nextCfg.marketCaps.r1 > currCfg.marketCaps.r1 ||
+    nextCfg.marketCaps.special > currCfg.marketCaps.special ||
+    nextCfg.marketCaps.r2 > currCfg.marketCaps.r2
+  ) {
+    perks.push('市場の仕入れ枠拡大');
+  }
+
+  const lines: string[] = [`${nextCfg.rankLabel} に昇格しました！`];
+  if (perks.length > 0) {
+    lines.push(`特典: ${perks.join('・')}`);
+  }
   if (nextPhase === 3) {
     lines.push('星間バイオ・メディカル商会が開店しました。');
   } else if (nextPhase === 4) {
@@ -491,7 +505,7 @@ export function purchaseInterstellarRoute(state: GameState, isRunning = false): 
         { label: '図鑑達成率', value: `${Object.keys(state.disc).length} / ${ITEMS.length}` },
       ],
       lines: [
-        '基準来客数が60人に増加し、エンドレス営業モードが解放されました。',
+        '店舗の評判が最高潮に達して来客数がさらに増加し、エンドレス営業モードが解放されました。',
         `図鑑コンプリート（全${ITEMS.length}種）を目指しましょう！`,
       ],
     },

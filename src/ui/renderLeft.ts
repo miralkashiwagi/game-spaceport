@@ -6,7 +6,6 @@ import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getInventoryCount,
-  getMarketDailyCap,
   getMarketStock,
   getPhaseConfig,
   getRebuildCost,
@@ -158,26 +157,22 @@ function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
     return { unlocked: true, badge: '準備中', tone: 'default' };
   }
   let totalStock = 0;
-  let totalCap = 0;
   for (const item of items) {
     totalStock += getMarketStock(state, item);
-    totalCap += getMarketDailyCap(state, item);
   }
   if (totalStock <= 0) {
     return { unlocked: true, badge: 'SOLD OUT', tone: 'soldout' };
   }
   return {
     unlocked: true,
-    badge: `在庫 ${totalStock}/${totalCap}`,
+    badge: `在庫 ${totalStock}`,
     tone: 'available',
   };
 }
 
 function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
-  const cap = getMarketDailyCap(state, item);
   const stock = getMarketStock(state, item);
   const soldOut = stock <= 0;
-  const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
   const maxQty = Math.min(stock, Math.floor(state.cr / item.buyPrice));
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
@@ -188,8 +183,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
     <div class="row-main">
       <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
       <div class="stock-meter">
-        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
-        <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
+        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
       </div>
     </div>
     <span class="lock-run row-actions">
@@ -205,7 +199,6 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
   const stock = getTraderStock(state, item);
   const cap = TRADER_CONFIG.stockByRoute[route].max;
   const soldOut = stock <= 0;
-  const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
   const maxQty = Math.min(stock, Math.floor(state.cr / item.buyPrice));
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="row-main">
@@ -216,8 +209,7 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
       </div>
       <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
       <div class="stock-meter">
-        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}/${cap}`}</span>
-        <span class="stock-bar"><span class="stock-fill" style="width:${stockPct}%"></span></span>
+        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
       </div>
     </div>
     <span class="lock-run row-actions">

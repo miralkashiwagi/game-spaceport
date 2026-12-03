@@ -59,9 +59,6 @@ export function renderRankContentHtml(state: GameState, isRunning: boolean): str
   const next = getNextPhaseConfig(state);
   const disc = getDiscoveredCount(state);
 
-  const fmtCaps = (caps: { r1: number; special: number; r2: number }) =>
-    `基本 ${caps.r1} / 特殊 ${caps.special || '—'} / R2 ${caps.r2 || '—'}`;
-
   let conditionHtml = '';
   let actionHtml = '';
 
@@ -127,38 +124,34 @@ export function renderRankContentHtml(state: GameState, isRunning: boolean): str
       </div>`;
   }
 
-  const nextPreviewHtml = next
-    ? `<div class="rank-section">
+  let nextPreviewHtml = '';
+  if (next) {
+    const rewardMain = curr.rewardSummary.replace(/^報酬:\s*/, '');
+    const perks: string[] = [];
+    if (next.baseCustomers > curr.baseCustomers) {
+      perks.push('来客数アップ');
+    }
+    if (next.maxPurchaseQty > curr.maxPurchaseQty) {
+      perks.push('まとめ買い増');
+    }
+    if (
+      next.marketCaps.r1 > curr.marketCaps.r1 ||
+      next.marketCaps.special > curr.marketCaps.special ||
+      next.marketCaps.r2 > curr.marketCaps.r2
+    ) {
+      perks.push('市場の仕入れ枠拡大');
+    }
+    const perksHtml = perks.length
+      ? `<div class="rank-reward-perks">${perks.map((perk) => `<span class="rank-perk-chip">${escapeHtml(perk)}</span>`).join('')}</div>`
+      : '';
+    nextPreviewHtml = `<div class="rank-section">
         <div class="rank-section-title">次ランク特典（${escapeHtml(next.rankLabel)}）</div>
-        <div class="dialog-stats">
-          <div class="dialog-stat-row">
-            <span>基準来客数</span>
-            <b class="mono">${curr.baseCustomers}人 → ${next.baseCustomers}人</b>
-          </div>
-          <div class="dialog-stat-row">
-            <span>1回購入上限</span>
-            <b class="mono">${curr.maxPurchaseQty}個 → ${next.maxPurchaseQty}個</b>
-          </div>
-          <div class="dialog-stat-row">
-            <span>市場日次在庫枠</span>
-            <b class="mono">${fmtCaps(next.marketCaps)}</b>
-          </div>
-        </div>
-        <small class="hint">${escapeHtml(curr.rewardSummary)}</small>
-      </div>`
-    : '';
+        <div class="rank-reward-main">${escapeHtml(rewardMain)}</div>
+        ${perksHtml}
+      </div>`;
+  }
 
   return `
-    <div class="dialog-stats">
-      <div class="dialog-stat-row">
-        <span>現在の基準来客 / 購入上限</span>
-        <b class="mono">${curr.baseCustomers}人 / 最大${curr.maxPurchaseQty}個</b>
-      </div>
-      <div class="dialog-stat-row">
-        <span>現在の市場日次在庫枠</span>
-        <b class="mono">${fmtCaps(curr.marketCaps)}</b>
-      </div>
-    </div>
     ${conditionHtml}
     ${nextPreviewHtml}
     ${isRunning ? '<small class="hint">※ 営業中は返済・昇格手続きを行えません</small>' : ''}
