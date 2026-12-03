@@ -13,7 +13,7 @@ import {
   getItemIconUrl,
   validateMasterData,
 } from '../src/data/registry.ts';
-import { createDefaultState, normalizeState } from '../src/engine/state.ts';
+import { createDefaultState, loadState, normalizeState } from '../src/engine/state.ts';
 import {
   BUSINESS_DAY_CONFIG,
   CLEAR_PHASE_CONFIG,
@@ -127,10 +127,6 @@ test('マスターデータの整合性と136アイテム・アイコンファ�
   }
   assert.equal(ITEMS.filter((item) => item.isMutation).length, 20);
   assert.equal(new Set(ITEMS.map((item) => item.id)).size, 136);
-  assert.deepEqual(
-    ITEMS.filter((item) => item.legacyId !== null).map((item) => item.legacyId).sort((a, b) => a! - b!),
-    Array.from({ length: 48 }, (_, index) => index)
-  );
   const storeFacility = FACILITIES.find((facility) => facility.id === 'store');
   assert.ok(storeFacility);
   assert.equal(WAREHOUSE_CONFIG.maxSlots, 28);
@@ -611,80 +607,56 @@ test('副産物はスキャナLvに応じて抽選し、倉庫満杯でもメイ
   assert.equal(recycleState.cr, creditsBefore);
 });
 
-test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全にマイグレーションする', () => {
-  const legacyV1Save = {
-    day: 5,
-    cr: 4200,
-    debt: 0,
-    phase: 2,
-    total: 9800,
-    inv: { 0: 12, 7: 4 },
-    disc: { 0: 1, 1: 1, 7: 1 },
-    sold: { 0: 35, 7: 10 },
-    shelf: [
-      { id: 1, q: 6 },
-      { id: null, q: 0 },
-    ],
-    lv: { shelf: 0, store: 1, print: 1, scan: 0, drone: 0, mkt: 0 },
-    sat: { food: 20, med: 0, arm: 0, gad: 0 },
-    news: 4,
-    auto: { 0: true },
-  };
+test('現行スキーマ(v1)の normalizeState 正規化と loadState のバージョン不一致フォールバックを検証する', () => {
+  assert.equal(SCHEMA_VERSION, 1);
 
-  const migrated = normalizeState(legacyV1Save);
-  assert.equal(migrated.version, SCHEMA_VERSION);
-  assert.equal(migrated.phase, 2);
-  assert.equal(migrated.trader.nextArrivalDay, 8);
-  assert.deepEqual(migrated.salvageMissions, []);
-  assert.deepEqual(migrated.salvageDock, {});
-  assert.equal(migrated.inv.food_r1_base, 12);
-  assert.equal(migrated.inv.food_sp_base, 4);
-  assert.equal(migrated.shelf[0].id, 'food_r1_mid');
-  assert.equal(migrated.autoMorning.food_r1_base, true);
-  assert.equal(migrated.autoRealtime.food_r1_base, true);
-  assert.equal(migrated.marketStock.food_r1_base, PHASE_CONFIG[2].marketCaps.r1);
-  assert.equal(migrated.news, 'new_comm_protocol');
-  assert.equal(migrated.newsDaysLeft, NEWS_CONFIG.initialDurationDays);
-  assert.deepEqual(migrated.newsHistory, ['new_comm_protocol']);
-
-  // 旧v3のPhase 3（ランクA）は新Phase 8へ移行される
-  const legacyV3RankA = {
-    version: 3,
-    day: 30,
-    cr: 500000,
-    debt: 0,
-    phase: 3,
-    end: false,
-    total: 900000,
-  };
-  const migratedA = normalizeState(legacyV3RankA);
-  assert.equal(migratedA.phase, 8);
-  assert.equal(migratedA.marketStock.food_r2_base, PHASE_CONFIG[8].marketCaps.r2);
-
-  const currentV4Save = {
-    version: 4,
+  const normalized = normalizeState({
+    version: SCHEMA_VERSION,
     day: 37,
     cr: 50000,
     debt: 0,
     phase: 5,
+    inv: { food_r1_base: 8, unknown_item: 99, 0: 5 },
+    disc: { food_r1_base: 1, bad_id: 1 },
+    sold: { food_r1_base: 12, 1: 3 },
+    shelf: [
+      { id: 'food_r1_mid', q: 6 },
+      { id: 0, q: 4 },
+    ],
     lv: { store: 99, salvage: 99 },
+    news: 'new_comm_protocol',
+    autoMorning: { food_r1_base: true, unknown_item: true },
+    autoRealtime: { food_r1_mid: true },
     trader: { nextArrivalDay: -1, arrivalCount: -2, route: 'unknown', stock: { food_r1_base: 7 } },
     salvageMissions: [
       { zoneId: 'nearbyDebris', launchedDay: 37, arrivalDay: 38 },
       { zoneId: 'invalidZone', launchedDay: 37, arrivalDay: 38 },
     ],
     salvageDock: { food_r1_base: 4, missing_item: 3 },
-  };
-  const migratedV4 = normalizeState(currentV4Save);
-  assert.equal(migratedV4.version, SCHEMA_VERSION);
-  assert.equal(migratedV4.phase, 5);
-  assert.equal(migratedV4.lv.store, 25);
-  assert.equal(migratedV4.lv.salvage, 3);
-  assert.equal(migratedV4.trader.nextArrivalDay, 40);
-  assert.equal(migratedV4.trader.arrivalCount, 0);
-  assert.equal(migratedV4.trader.route, null);
-  assert.deepEqual(migratedV4.trader.stock, {});
-  assert.deepEqual(migratedV4.salvageMissions, [
+  });
+
+  assert.equal(normalized.version, SCHEMA_VERSION);
+  assert.equal(normalized.phase, 5);
+  assert.deepEqual(normalized.inv, { food_r1_base: 8 });
+  assert.deepEqual(normalized.disc, { food_r1_base: 1 });
+  assert.deepEqual(normalized.sold, { food_r1_base: 12 });
+  assert.equal(normalized.shelf[0].id, 'food_r1_mid');
+  assert.equal(normalized.shelf[0].q, 6);
+  assert.equal(normalized.shelf[1].id, null);
+  assert.equal(normalized.shelf[1].q, 0);
+  assert.equal(normalized.lv.store, 25);
+  assert.equal(normalized.lv.salvage, 3);
+  assert.equal(normalized.news, 'new_comm_protocol');
+  assert.equal(normalized.newsDaysLeft, NEWS_CONFIG.initialDurationDays);
+  assert.deepEqual(normalized.newsHistory, ['new_comm_protocol']);
+  assert.deepEqual(normalized.autoMorning, { food_r1_base: true });
+  assert.deepEqual(normalized.autoRealtime, { food_r1_mid: true });
+  assert.equal(normalized.marketStock.food_r1_base, PHASE_CONFIG[5].marketCaps.r1);
+  assert.equal(normalized.trader.nextArrivalDay, 40);
+  assert.equal(normalized.trader.arrivalCount, 0);
+  assert.equal(normalized.trader.route, null);
+  assert.deepEqual(normalized.trader.stock, {});
+  assert.deepEqual(normalized.salvageMissions, [
     {
       zoneId: 'nearbyDebris',
       launchedDay: 37,
@@ -693,10 +665,21 @@ test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全に�
       rewardItemId: null,
     },
   ]);
-  assert.deepEqual(migratedV4.salvageDock, { food_r1_base: 4 });
+  assert.deepEqual(normalized.salvageDock, { food_r1_base: 4 });
 
+  // end: true の場合は phase 8 に整合補正される
+  const cleared = normalizeState({
+    version: SCHEMA_VERSION,
+    phase: 4,
+    end: true,
+  });
+  assert.equal(cleared.end, true);
+  assert.equal(cleared.phase, 8);
+  assert.equal(cleared.marketStock.food_r2_base, CLEAR_PHASE_CONFIG.marketCaps.r2);
+
+  // 未受取のサルベージ報酬ミッションは到着日を過ぎていても保持される
   const pendingRecovery = normalizeState({
-    version: 5,
+    version: SCHEMA_VERSION,
     day: 10,
     cr: 5000,
     debt: 0,
@@ -721,6 +704,51 @@ test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全に�
       rewardItemId: 'food_f_base1',
     },
   ]);
+
+  // loadState: version === SCHEMA_VERSION のみ復元し、不一致・不正データは初期状態へフォールバック
+  const createMockStorage = (initial: string | null) => {
+    const store = new Map<string, string>();
+    if (initial !== null) store.set(STORAGE_KEY, initial);
+    return {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    };
+  };
+
+  const validLoaded = loadState(
+    createMockStorage(
+      JSON.stringify({
+        version: SCHEMA_VERSION,
+        day: 12,
+        cr: 9800,
+        debt: 0,
+        phase: 3,
+      })
+    )
+  );
+  assert.equal(validLoaded.version, SCHEMA_VERSION);
+  assert.equal(validLoaded.day, 12);
+  assert.equal(validLoaded.cr, 9800);
+  assert.equal(validLoaded.phase, 3);
+
+  for (const invalidPayload of [
+    JSON.stringify({ version: SCHEMA_VERSION + 1, day: 20, cr: 99999 }),
+    JSON.stringify({ version: 0, day: 20, cr: 99999 }),
+    JSON.stringify({ day: 20, cr: 99999 }),
+    JSON.stringify([1, 2, 3]),
+    'not-json',
+  ]) {
+    const fallback = loadState(createMockStorage(invalidPayload));
+    assert.equal(fallback.version, SCHEMA_VERSION);
+    assert.equal(fallback.day, 1);
+    assert.equal(fallback.cr, 2000);
+    assert.equal(fallback.phase, 1);
+  }
 });
 
 test('在庫0の棚戻しは倉庫枠と自動仕入れ設定を維持し、満枠時は廃棄できる', () => {
@@ -795,12 +823,6 @@ test('4倍速設定・完売一時停止・自動営業終了・販売イベン�
 test('銀河ニュース22種の定義・フェーズ別プール・履歴重複回避・重み付き抽選・持続日数を検証', () => {
   assert.equal(NEWS_EVENTS.length, 22);
   assert.equal(new Set(NEWS_EVENTS.map((n) => n.id)).size, 22);
-  assert.deepEqual(
-    NEWS_EVENTS.filter((n) => n.legacyIndex !== undefined)
-      .map((n) => n.legacyIndex)
-      .sort((a, b) => a! - b!),
-    [0, 1, 2, 3, 4, 5, 6]
-  );
 
   // 1. フェーズ別出現プール
   const p1 = createDefaultState();

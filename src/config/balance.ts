@@ -5,7 +5,7 @@
 import type { GameSpeed, PhaseNumber, SalvageZoneId, ShopId, TraderRoute } from '../types.ts';
 
 export const STORAGE_KEY = 'starport_rebuilder_v1';
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 1;
 
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,

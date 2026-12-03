@@ -8,7 +8,6 @@ import type { NewsEventDef } from '../types.ts';
 export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'cargo_convoy',
-    legacyIndex: 2,
     text: '長距離貨物船団が寄港！【食品・機械類】回転率2倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
@@ -18,7 +17,6 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gourmet_fest',
-    legacyIndex: 3,
     text: '宇宙港グルメフェス開催！【食品】売値1.5倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
@@ -28,7 +26,6 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'pirate_fleet',
-    legacyIndex: 0,
     text: '海賊艦隊が接近中！【武具】売値1.6倍',
     minPhase: 1,
     durationDays: Object.freeze([2, 3] as const),
@@ -38,7 +35,6 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'new_comm_protocol',
-    legacyIndex: 4,
     text: '新通信規格が発表！【機械類】売値1.8倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
@@ -48,7 +44,6 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'medical_corps',
-    legacyIndex: 5,
     text: '巡回医療団が来港！【薬品】回転率2倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
@@ -80,7 +75,6 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'frontier_conflict',
-    legacyIndex: 6,
     text: '辺境で紛争勃発！【武具】回転率2倍＆【薬品】売値1.5倍',
     minPhase: 2,
     durationDays: Object.freeze([2, 3] as const),
@@ -109,7 +103,6 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'interstellar_virus',
-    legacyIndex: 1,
     text: '未知の星間ウイルス発生！【薬品】売値1.7倍＆変異率+10pt',
     minPhase: 3,
     durationDays: Object.freeze([2, 3] as const),

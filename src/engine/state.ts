@@ -1,6 +1,5 @@
 /**
  * ゲーム状態の初期化・正規化・永続化（localStorage）。
- * 旧プロトタイプ（数値ID形式）および旧v1〜v3セーブデータも読み込み時に自動マイグレーションする。
  */
 import {
   CLEAR_PHASE_CONFIG,
@@ -20,8 +19,6 @@ import {
   ITEMS,
   getItem,
   getNews,
-  legacyItemMap,
-  legacyNewsMap,
   newsMap,
 } from '../data/registry.ts';
 import type {
@@ -104,17 +101,10 @@ export function createDefaultState(): GameState {
 }
 
 function resolveItemId(rawKey: unknown): string | null {
-  if (rawKey === null || rawKey === undefined) return null;
-  if (typeof rawKey === 'string' && getItem(rawKey)) return rawKey;
-  const num = Number(rawKey);
-  if (Number.isInteger(num)) {
-    const legacy = legacyItemMap.get(num);
-    if (legacy) return legacy.id;
-  }
-  return null;
+  return typeof rawKey === 'string' && getItem(rawKey) ? rawKey : null;
 }
 
-function migrateItemRecord<T>(
+function normalizeItemRecord<T>(
   rawRecord: unknown,
   transformValue: (val: unknown, prev: T | undefined) => T | undefined
 ): Record<string, T> {
@@ -148,22 +138,7 @@ export function normalizeState(raw: unknown): GameState {
   if (!raw || typeof raw !== 'object') return base;
 
   const r = raw as Record<string, unknown>;
-  const rawVersion = typeof r.version === 'number' && Number.isFinite(r.version) ? r.version : 1;
-  const isLegacyV3OrOlder = rawVersion < 4;
-
-  let normalizedPhase: PhaseNumber = base.phase;
-  if (isLegacyV3OrOlder) {
-    if (r.phase === 3 || r.end) {
-      normalizedPhase = 8;
-    } else if (r.phase === 2) {
-      normalizedPhase = 2;
-    } else {
-      normalizedPhase = 1;
-    }
-  } else if (isPhaseNumber(r.phase)) {
-    normalizedPhase = r.phase;
-  }
-
+  let normalizedPhase: PhaseNumber = isPhaseNumber(r.phase) ? r.phase : base.phase;
   const end = Boolean(r.end);
   if (end) {
     normalizedPhase = 8;
@@ -211,14 +186,9 @@ export function normalizeState(raw: unknown): GameState {
       typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
   }
 
-  // ニュースID（旧数値インデックス対応）
+  // ニュースID
   if (typeof r.news === 'string') {
     state.news = getNews(r.news).id;
-  } else if (typeof r.news === 'number' && Number.isInteger(r.news)) {
-    const legacyNews = legacyNewsMap.get(r.news);
-    if (legacyNews) {
-      state.news = legacyNews.id;
-    }
   }
   state.newsDaysLeft =
     typeof r.newsDaysLeft === 'number' && Number.isFinite(r.newsDaysLeft) && r.newsDaysLeft >= 1
@@ -231,35 +201,30 @@ export function normalizeState(raw: unknown): GameState {
     : [state.news];
 
   // アイテム関連マップ
-  state.inv = migrateItemRecord<number>(r.inv, (v, prev = 0) => {
+  state.inv = normalizeItemRecord<number>(r.inv, (v, prev = 0) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
     return Number.isFinite(Number(v)) ? prev + n : undefined;
   });
-  state.disc = migrateItemRecord<1>(r.disc, (v) => (v ? 1 : undefined));
-  state.sold = migrateItemRecord<number>(r.sold, (v, prev = 0) => {
+  state.disc = normalizeItemRecord<1>(r.disc, (v) => (v ? 1 : undefined));
+  state.sold = normalizeItemRecord<number>(r.sold, (v, prev = 0) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
     return n > 0 ? prev + n : undefined;
   });
 
-  // 自動仕入れ（v4以降は autoMorning / autoRealtime、旧セーブの auto は両方に引き継ぎ）
-  const legacyAuto = migrateItemRecord<boolean>(r.auto, (v) => (v ? true : undefined));
-  state.autoMorning = r.autoMorning
-    ? migrateItemRecord<boolean>(r.autoMorning, (v) => (v ? true : undefined))
-    : { ...legacyAuto };
-  state.autoRealtime = r.autoRealtime
-    ? migrateItemRecord<boolean>(r.autoRealtime, (v) => (v ? true : undefined))
-    : { ...legacyAuto };
+  // 自動仕入れ
+  state.autoMorning = normalizeItemRecord<boolean>(r.autoMorning, (v) => (v ? true : undefined));
+  state.autoRealtime = normalizeItemRecord<boolean>(r.autoRealtime, (v) => (v ? true : undefined));
 
   // 市場の日次在庫（未設定なら現在ランクの上限で満タン初期化）
   const fullStock = createFullMarketStock(state.phase, state.end);
   if (r.marketStock && typeof r.marketStock === 'object') {
-    const migratedStock = migrateItemRecord<number>(r.marketStock, (v) => {
+    const normalizedStock = normalizeItemRecord<number>(r.marketStock, (v) => {
       const n = Math.floor(Number(v));
       return Number.isFinite(n) ? Math.max(0, n) : undefined;
     });
     const nextStock: Record<string, number> = {};
     for (const [id, cap] of Object.entries(fullStock)) {
-      nextStock[id] = id in migratedStock ? Math.min(cap, migratedStock[id]) : cap;
+      nextStock[id] = id in normalizedStock ? Math.min(cap, normalizedStock[id]) : cap;
     }
     state.marketStock = nextStock;
   } else {
@@ -267,7 +232,7 @@ export function normalizeState(raw: unknown): GameState {
   }
 
   const rawTrader = r.trader && typeof r.trader === 'object' ? (r.trader as Record<string, unknown>) : null;
-  const traderStock = migrateItemRecord<number>(rawTrader?.stock, (v) => {
+  const traderStock = normalizeItemRecord<number>(rawTrader?.stock, (v) => {
     const n = Math.floor(Number(v));
     return Number.isFinite(n) ? Math.max(0, Math.min(8, n)) || undefined : undefined;
   });
@@ -335,12 +300,12 @@ export function normalizeState(raw: unknown): GameState {
     }))
     .slice(0, Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage || 0));
 
-  const migratedDock = migrateItemRecord<number>(r.salvageDock, (v) => {
+  const normalizedDock = normalizeItemRecord<number>(r.salvageDock, (v) => {
     const n = Math.floor(Number(v));
     return Number.isFinite(n) && n > 0 ? Math.min(999999, n) : undefined;
   });
   state.salvageDock = Object.fromEntries(
-    Object.entries(migratedDock).slice(0, SALVAGE_CONFIG.dockCapacity)
+    Object.entries(normalizedDock).slice(0, SALVAGE_CONFIG.dockCapacity)
   );
 
   // 棚スロット
@@ -406,9 +371,17 @@ export function loadState(storage: StorageLike | undefined = globalThis.localSto
   try {
     const raw = storage?.getItem(STORAGE_KEY);
     if (raw) {
-      const state = normalizeState(JSON.parse(raw));
-      ensureInitialLogs(state);
-      return state;
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        (parsed as Record<string, unknown>).version === SCHEMA_VERSION
+      ) {
+        const state = normalizeState(parsed);
+        ensureInitialLogs(state);
+        return state;
+      }
     }
   } catch {
     // 破損データやストレージ利用不可時は初期状態へフォールバック

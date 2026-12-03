@@ -11,18 +11,8 @@ import { NEWS_EVENTS } from './news.ts';
 
 export const genreMap = new Map<GenreId, GenreDef>(GENRES.map((g) => [g.id, g]));
 export const itemMap = new Map<string, ItemDef>(ITEMS.map((item) => [item.id, item]));
-export const legacyItemMap = new Map<number, ItemDef>(
-  ITEMS.filter((item): item is ItemDef & { legacyId: number } => item.legacyId !== null).map(
-    (item) => [item.legacyId, item]
-  )
-);
 export const facilityMap = new Map<FacilityId, FacilityDef>(FACILITIES.map((f) => [f.id, f]));
 export const newsMap = new Map<string, NewsEventDef>(NEWS_EVENTS.map((n) => [n.id, n]));
-export const legacyNewsMap = new Map<number, NewsEventDef>(
-  NEWS_EVENTS.filter(
-    (n): n is NewsEventDef & { legacyIndex: number } => n.legacyIndex !== undefined
-  ).map((n) => [n.legacyIndex, n])
-);
 
 export function getGenre(genreId: GenreId): GenreDef | null {
   return genreMap.get(genreId) ?? null;

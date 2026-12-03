@@ -56,7 +56,6 @@ export interface RebuildDef {
 
 export interface ItemDef {
   readonly id: string;
-  readonly legacyId: number | null;
   readonly genre: GenreId;
   readonly route: ItemRoute;
   readonly source: ItemSource;
@@ -90,7 +89,6 @@ export interface FacilityDef {
 
 export interface NewsEventDef {
   readonly id: string;
-  readonly legacyIndex?: number;
   readonly text: string;
   readonly minPhase?: PhaseNumber;
   readonly maxPhase?: PhaseNumber;

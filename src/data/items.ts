@@ -10,7 +10,6 @@ import { RECYCLING_CONFIG } from '../config/balance.ts';
 
 interface ItemInput {
   id: string;
-  legacyId?: number | null;
   genre: GenreId;
   route: ItemRoute;
   name: string;
@@ -60,7 +59,6 @@ function createItem(def: ItemInput): ItemDef {
           : 'junk';
   return Object.freeze({
     id: def.id,
-    legacyId: def.legacyId ?? null,
     genre: def.genre,
     route: def.route,
     source,
@@ -126,7 +124,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   // 系統A: ランク1ルート (Phase 1〜)
   createItem({
     id: 'food_r1_base',
-    legacyId: 0,
     genre: 'food',
     route: 'r1',
     name: '圧縮栄養ブロック',
@@ -140,7 +137,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_r1_mid',
-    legacyId: 1,
     genre: 'food',
     route: 'r1',
     name: '合成ステーキ',
@@ -156,7 +152,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_r1_final',
-    legacyId: 2,
     genre: 'food',
     route: 'r1',
     name: '銀河ロイヤルコース',
@@ -167,7 +162,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_r1_mut',
-    legacyId: 3,
     genre: 'food',
     route: 'r1',
     name: '黄金の宇宙トリュフ',
@@ -180,7 +174,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   // 系統B: ランク2ルート (Phase 6〜 / ランクC)
   createItem({
     id: 'food_r2_base',
-    legacyId: 4,
     genre: 'food',
     route: 'r2',
     name: '凍結星雲キャビア',
@@ -198,7 +191,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_r2_final',
-    legacyId: 5,
     genre: 'food',
     route: 'r2',
     name: '皇帝の晩餐セット',
@@ -209,7 +201,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_r2_mut',
-    legacyId: 6,
     genre: 'food',
     route: 'r2',
     name: '不滅の果実',
@@ -222,7 +213,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   // 系統C: 特殊規格4段階ルート (Phase 2〜 / ランクG)
   createItem({
     id: 'food_sp_base',
-    legacyId: 7,
     genre: 'food',
     route: 'special',
     name: '異星植物の乾燥種子',
@@ -236,7 +226,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_sp_step1',
-    legacyId: 8,
     genre: 'food',
     route: 'special',
     name: '発光キノコの培養パック',
@@ -248,7 +237,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_sp_step2',
-    legacyId: 9,
     genre: 'food',
     route: 'special',
     name: '星雲熟成チーズ',
@@ -264,7 +252,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_sp_final',
-    legacyId: 10,
     genre: 'food',
     route: 'special',
     name: '銀河宮廷の晩餐コース',
@@ -275,7 +262,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'food_sp_mut',
-    legacyId: 11,
     genre: 'food',
     route: 'special',
     name: '銀河の雫',
@@ -291,7 +277,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   // =========================================================================
   createItem({
     id: 'med_r1_base',
-    legacyId: 12,
     genre: 'med',
     route: 'r1',
     name: '期限切れアンプル',
@@ -305,7 +290,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_r1_mid',
-    legacyId: 13,
     genre: 'med',
     route: 'r1',
     name: 'ナノ回復スプレー',
@@ -321,7 +305,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_r1_final',
-    legacyId: 14,
     genre: 'med',
     route: 'r1',
     name: '万能再生エリクサー',
@@ -332,7 +315,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_r1_mut',
-    legacyId: 15,
     genre: 'med',
     route: 'r1',
     name: '不老の遺伝子血清',
@@ -344,7 +326,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_r2_base',
-    legacyId: 16,
     genre: 'med',
     route: 'r2',
     name: '未解析の異星細胞',
@@ -362,7 +343,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_r2_final',
-    legacyId: 17,
     genre: 'med',
     route: 'r2',
     name: '超再生ナノマシン',
@@ -373,7 +353,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_r2_mut',
-    legacyId: 18,
     genre: 'med',
     route: 'r2',
     name: '魂の結晶カプセル',
@@ -385,7 +364,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_sp_base',
-    legacyId: 19,
     genre: 'med',
     route: 'special',
     name: '劣化した医療ナノ繊維',
@@ -399,7 +377,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_sp_step1',
-    legacyId: 20,
     genre: 'med',
     route: 'special',
     name: '自己増殖型止血ゲル',
@@ -411,7 +388,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_sp_step2',
-    legacyId: 21,
     genre: 'med',
     route: 'special',
     name: '人工臓器培養ユニット',
@@ -427,7 +403,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_sp_final',
-    legacyId: 22,
     genre: 'med',
     route: 'special',
     name: '完全再生医療ポッド',
@@ -438,7 +413,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'med_sp_mut',
-    legacyId: 23,
     genre: 'med',
     route: 'special',
     name: '時間逆行型細胞液',
@@ -454,7 +428,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   // =========================================================================
   createItem({
     id: 'arm_r1_base',
-    legacyId: 24,
     genre: 'arm',
     route: 'r1',
     name: '錆びたエネルギーセル',
@@ -468,7 +441,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_r1_mid',
-    legacyId: 25,
     genre: 'arm',
     route: 'r1',
     name: 'プラズマカッター',
@@ -484,7 +456,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_r1_final',
-    legacyId: 26,
     genre: 'arm',
     route: 'r1',
     name: '量子フォースブレード',
@@ -495,7 +466,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_r1_mut',
-    legacyId: 27,
     genre: 'arm',
     route: 'r1',
     name: '古代の軌道投射装置',
@@ -507,7 +477,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_r2_base',
-    legacyId: 28,
     genre: 'arm',
     route: 'r2',
     name: '古代機構の残骸コア',
@@ -525,7 +494,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_r2_final',
-    legacyId: 29,
     genre: 'arm',
     route: 'r2',
     name: '重力バリア発生器',
@@ -536,7 +504,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_r2_mut',
-    legacyId: 30,
     genre: 'arm',
     route: 'r2',
     name: '護衛型自律ドローン',
@@ -548,7 +515,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_sp_base',
-    legacyId: 31,
     genre: 'arm',
     route: 'special',
     name: '破損した高出力コイル基部',
@@ -562,7 +528,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_sp_step1',
-    legacyId: 32,
     genre: 'arm',
     route: 'special',
     name: '高密度プラズマ投射機',
@@ -574,7 +539,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_sp_step2',
-    legacyId: 33,
     genre: 'arm',
     route: 'special',
     name: '位相転移型重装甲',
@@ -590,7 +554,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_sp_final',
-    legacyId: 34,
     genre: 'arm',
     route: 'special',
     name: '恒星要塞級防衛システム',
@@ -601,7 +564,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'arm_sp_mut',
-    legacyId: 35,
     genre: 'arm',
     route: 'special',
     name: '次元位相フィールド装具',
@@ -617,7 +579,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   // =========================================================================
   createItem({
     id: 'gad_r1_base',
-    legacyId: 36,
     genre: 'gad',
     route: 'r1',
     name: '壊れた旧型端末',
@@ -631,7 +592,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_r1_mid',
-    legacyId: 37,
     genre: 'gad',
     route: 'r1',
     name: 'リアルタイム翻訳機',
@@ -647,7 +607,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_r1_final',
-    legacyId: 38,
     genre: 'gad',
     route: 'r1',
     name: '家庭用AI執事',
@@ -658,7 +617,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_r1_mut',
-    legacyId: 39,
     genre: 'gad',
     route: 'r1',
     name: 'ホログラム歌姫ユニット',
@@ -670,7 +628,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_r2_base',
-    legacyId: 40,
     genre: 'gad',
     route: 'r2',
     name: '量子演算チップ',
@@ -688,7 +645,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_r2_final',
-    legacyId: 41,
     genre: 'gad',
     route: 'r2',
     name: '個人用ワープ通信機',
@@ -699,7 +655,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_r2_mut',
-    legacyId: 42,
     genre: 'gad',
     route: 'r2',
     name: 'ポケット次元倉庫',
@@ -711,7 +666,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_sp_base',
-    legacyId: 43,
     genre: 'gad',
     route: 'special',
     name: '故障した量子測定器',
@@ -725,7 +679,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_sp_step1',
-    legacyId: 44,
     genre: 'gad',
     route: 'special',
     name: '高精度探査ビーコン',
@@ -737,7 +690,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_sp_step2',
-    legacyId: 45,
     genre: 'gad',
     route: 'special',
     name: '並行世界観測端末',
@@ -753,7 +705,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_sp_final',
-    legacyId: 46,
     genre: 'gad',
     route: 'special',
     name: '因果律演算コンピュータ',
@@ -764,7 +715,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   }),
   createItem({
     id: 'gad_sp_mut',
-    legacyId: 47,
     genre: 'gad',
     route: 'special',
     name: '無限分岐型ホログラム端末',
