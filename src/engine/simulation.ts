@@ -155,6 +155,7 @@ export function processCustomer(
   appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
 
   const unlockLines: string[] = [];
+  let isMastered = false;
 
   if (item.rebuild && prevSold < item.rebuild.unlockSold && nextSold >= item.rebuild.unlockSold) {
     appendLog(state, `市場データ解析完了: ${item.name} のリビルドが解放`, 'unl');
@@ -171,20 +172,34 @@ export function processCustomer(
   }
 
   if (
-    !item.isMutation &&
     prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
     nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
-    appendLog(state, `メーカー卸契約解放: ${item.name}`, 'unl');
-    unlockLines.push('メーカー卸契約が解放されました。');
-    if (isAutoEligibleItem(state, item.id)) {
-      appendLog(state, `随時自動仕入れ解放: ${item.name}`, 'unl');
-      unlockLines.push('随時自動仕入れが解放されました。');
+    isMastered = true;
+    const autoEligible = isAutoEligibleItem(state, item.id);
+    if (item.isMutation) {
+      if (autoEligible) {
+        appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
+        unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
+      } else {
+        appendLog(state, `完全解析完了: ${item.name}（特注量産卸解放）`, 'unl');
+        unlockLines.push('完全解析完了！構造再現により特注量産卸が解放されました。');
+      }
+    } else if (autoEligible) {
+      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・随時自動仕入れ解放）`, 'unl');
+      unlockLines.push('完全解析完了！メーカー卸契約・随時自動仕入れが解放されました。');
+    } else {
+      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約解放）`, 'unl');
+      unlockLines.push('完全解析完了！メーカー卸契約が解放されました。');
     }
   }
 
   if (unlockLines.length > 0) {
-    onUnlock?.({ itemName: item.name, lines: unlockLines });
+    onUnlock?.({
+      itemName: item.name,
+      lines: unlockLines,
+      ...(isMastered ? { isMastered: true } : {}),
+    });
   }
 
   tryRealtimeAutoOrderSlot(state, chosenSlot);

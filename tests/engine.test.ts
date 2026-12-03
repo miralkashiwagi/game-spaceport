@@ -34,11 +34,14 @@ import {
   getDaysUntilNewsUpdate,
   getEffectivePhaseConfig,
   getEligibleNewsEvents,
+  getItemAnalysisProgress,
   getItemProfitInfo,
   getMarketDailyCap,
   getMarketStock,
   getNewsCustomerMultiplier,
+  getRankProgress,
   getShopItems,
+  getStartDayShelfWarnings,
   getMasteryLevel,
   getMutationProbability,
   getRebuildCost,
@@ -46,6 +49,7 @@ import {
   getRebuildMaxCost,
   getStorageUsed,
   getTraderStock,
+  isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isNewsEligibleForState,
   isRealtimeAutoUnlocked,
@@ -78,7 +82,7 @@ import {
   startBusinessDay,
   stepBusinessTick,
 } from '../src/engine/simulation.ts';
-import type { SaleEvent } from '../src/types.ts';
+import type { ItemUnlockNotice, SaleEvent } from '../src/types.ts';
 import { getByproductChance, tryGenerateByproduct } from '../src/engine/recycling.ts';
 import { rollSalvageReward } from '../src/engine/salvage.ts';
 
@@ -170,7 +174,7 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
         item.sellPrice > item.autoBuyPrice && item.autoBuyPrice > item.wholesalePrice,
         `${item.id} mutation must retain sell > auto > wholesale prices`
       );
-      assert.equal(item.wholesaleEligible, false, `${item.id} mutation wholesaleEligible`);
+      assert.equal(item.wholesaleEligible, true, `${item.id} mutation wholesaleEligible`);
     } else {
       assert.ok(
         item.sellPrice > item.autoBuyPrice && item.autoBuyPrice > item.wholesalePrice,
@@ -235,7 +239,7 @@ test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut
     assert.equal(s2.rebuild?.mutation?.itemId, mut.id);
     assert.equal(fin.rebuild, null);
     assert.equal(mut.isMutation, true);
-    assert.equal(mut.wholesaleEligible, false);
+    assert.equal(mut.wholesaleEligible, true);
   }
 });
 
@@ -397,11 +401,192 @@ test('2段階自動仕入れ（朝イチ100個 / 卸＆随時999個）と市場�
   assert.equal(state.shelf[1].q, 20);
   assert.equal(state.cr, crBeforeRt - 11 * 102);
 
-  // 変異品は999個売っても卸・自動仕入れ対象外
-  state.sold.food_r1_mut = 999;
+  // 変異品は998個までは卸・自動仕入れ未開放、999個で特注量産卸＆自動仕入れ（朝・随時）が解放
+  state.sold.food_r1_mut = 998;
   assert.equal(isWholesaleUnlocked(state, 'food_r1_mut'), false);
   assert.equal(isMorningAutoUnlocked(state, 'food_r1_mut'), false);
   assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mut'), false);
+
+  state.sold.food_r1_mut = 999;
+  assert.equal(isWholesaleUnlocked(state, 'food_r1_mut'), true);
+  assert.equal(isMorningAutoUnlocked(state, 'food_r1_mut'), true);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mut'), true);
+  assert.equal(toggleMorningAuto(state, 'food_r1_mut').ok, true);
+  assert.equal(toggleRealtimeAuto(state, 'food_r1_mut').ok, true);
+
+  const mutItem = getItem('food_r1_mut')!;
+  state.cr = 100000;
+  const crBeforeMutWholesale = state.cr;
+  assert.equal(buyWholesaleItem(state, 'food_r1_mut', 5).ok, true);
+  assert.equal(state.cr, crBeforeMutWholesale - 5 * mutItem.wholesalePrice);
+
+  state.shelf[1] = { id: 'food_r1_mut', q: 5 };
+  const crBeforeMutAuto = state.cr;
+  assert.equal(tryMorningAutoOrderSlot(state, state.shelf[1]), true);
+  assert.equal(state.shelf[1].q, 20);
+  assert.equal(state.cr, crBeforeMutAuto - 15 * mutItem.autoBuyPrice);
+});
+
+test('段階的解析進捗セレクタと999個到達時の完全解析完了通知(isMastered)を検証', () => {
+  const state = createDefaultState();
+
+  // 1. 常設店・リビルドあり: 0..9 -> 10(リビルド) -> 100(朝イチ) -> 999(卸・随時) -> 完了
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
+    current: 0,
+    target: 10,
+    nextGoal: 'リビルド解放',
+    completed: false,
+  });
+  state.sold.food_r1_base = 10;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
+    current: 10,
+    target: 100,
+    nextGoal: '朝イチ自動仕入れ',
+    completed: false,
+  });
+  state.sold.food_r1_base = 100;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
+    current: 100,
+    target: 999,
+    nextGoal: 'メーカー卸契約・随時自動仕入れ',
+    completed: false,
+  });
+  assert.equal(isItemAnalysisComplete(state, 'food_r1_base'), false);
+
+  // 2. 市場外リビルド品: 朝イチ段階をスキップして 15 -> 999
+  state.sold.food_r1_mid = 15;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_mid'), {
+    current: 15,
+    target: 999,
+    nextGoal: 'メーカー卸契約・随時自動仕入れ',
+    completed: false,
+  });
+
+  // 3. 変異品: 0..998 -> 特注量産卸・自動仕入れ
+  state.sold.food_r1_mut = 320;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_mut'), {
+    current: 320,
+    target: 999,
+    nextGoal: '特注量産卸・自動仕入れ',
+    completed: false,
+  });
+
+  // 4. 通常品999到達時の isMastered 通知とログ
+  const baseItem = getItem('food_r1_base')!;
+  state.shelf[0] = { id: 'food_r1_base', q: 1 };
+  state.sold.food_r1_base = 998;
+  const normalNotices: ItemUnlockNotice[] = [];
+  assert.equal(processCustomer(state, () => 0, (notice) => normalNotices.push(notice)), true);
+  assert.equal(isItemAnalysisComplete(state, 'food_r1_base'), true);
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
+    current: 999,
+    target: 999,
+    nextGoal: '解析完了',
+    completed: true,
+  });
+  assert.deepEqual(normalNotices, [
+    {
+      itemName: baseItem.name,
+      lines: ['完全解析完了！メーカー卸契約・随時自動仕入れが解放されました。'],
+      isMastered: true,
+    },
+  ]);
+  assert.ok(
+    state.log.some(
+      (entry) =>
+        entry.c === 'unl' &&
+        entry.t === `完全解析完了: ${baseItem.name}（メーカー卸契約・随時自動仕入れ解放）`
+    )
+  );
+
+  // 5. 変異品999到達時の isMastered 通知とログ
+  const mutItem = getItem('food_r1_mut')!;
+  state.shelf[0] = { id: 'food_r1_mut', q: 1 };
+  state.sold.food_r1_mut = 998;
+  const mutNotices: ItemUnlockNotice[] = [];
+  assert.equal(processCustomer(state, () => 0, (notice) => mutNotices.push(notice)), true);
+  assert.equal(isItemAnalysisComplete(state, 'food_r1_mut'), true);
+  assert.deepEqual(mutNotices, [
+    {
+      itemName: mutItem.name,
+      lines: ['完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。'],
+      isMastered: true,
+    },
+  ]);
+  assert.ok(
+    state.log.some(
+      (entry) =>
+        entry.c === 'unl' &&
+        entry.t === `完全解析完了: ${mutItem.name}（特注量産卸・自動仕入れ解放）`
+    )
+  );
+});
+
+test('行商・サルベージ品は999到達時の目標および通知文言に随時自動仕入れを含めない', () => {
+  const state = createDefaultState();
+  const traderItem = getItem('food_e1_base')!;
+  const salvageItem = getItem('food_f_base1')!;
+
+  state.sold.food_e1_base = 10;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_e1_base'), {
+    current: 10,
+    target: 999,
+    nextGoal: 'メーカー卸契約',
+    completed: false,
+  });
+  state.sold.food_f_base1 = 10;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_f_base1'), {
+    current: 10,
+    target: 999,
+    nextGoal: 'メーカー卸契約',
+    completed: false,
+  });
+
+  state.shelf[0] = { id: 'food_e1_base', q: 1 };
+  state.sold.food_e1_base = 998;
+  const traderNotices: ItemUnlockNotice[] = [];
+  assert.equal(processCustomer(state, () => 0, (notice) => traderNotices.push(notice)), true);
+  assert.deepEqual(traderNotices, [
+    {
+      itemName: traderItem.name,
+      lines: ['完全解析完了！メーカー卸契約が解放されました。'],
+      isMastered: true,
+    },
+  ]);
+  assert.ok(
+    state.log.some(
+      (entry) =>
+        entry.c === 'unl' &&
+        entry.t === `完全解析完了: ${traderItem.name}（メーカー卸契約解放）`
+    )
+  );
+  assert.equal(
+    state.log.some((entry) => entry.t.includes(traderItem.name) && entry.t.includes('随時自動仕入れ')),
+    false
+  );
+
+  state.shelf[0] = { id: 'food_f_base1', q: 1 };
+  state.sold.food_f_base1 = 998;
+  const salvageNotices: ItemUnlockNotice[] = [];
+  assert.equal(processCustomer(state, () => 0, (notice) => salvageNotices.push(notice)), true);
+  assert.deepEqual(salvageNotices, [
+    {
+      itemName: salvageItem.name,
+      lines: ['完全解析完了！メーカー卸契約が解放されました。'],
+      isMastered: true,
+    },
+  ]);
+  assert.ok(
+    state.log.some(
+      (entry) =>
+        entry.c === 'unl' &&
+        entry.t === `完全解析完了: ${salvageItem.name}（メーカー卸契約解放）`
+    )
+  );
+  assert.equal(
+    state.log.some((entry) => entry.t.includes(salvageItem.name) && entry.t.includes('随時自動仕入れ')),
+    false
+  );
 });
 
 test('常設専門店とE1/E2行商の購入・周期在庫リセット・自動仕入れ対象外を検証', () => {
@@ -1063,6 +1248,106 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
   boostedRuntime.dayFactor = 1;
   const boostedTickRes = stepBusinessTick(boostedTickState, boostedRuntime, () => 0.125);
   assert.equal(boostedTickRes.sales?.length ?? 0, 1);
+});
+
+test('getRankProgress はフェーズ別の callout を正しく返す', () => {
+  const state = createDefaultState();
+  state.cr = 500;
+  assert.equal(getRankProgress(state).callout, null);
+
+  state.cr = 1000;
+  assert.equal(getRankProgress(state).callout, '返済可能!');
+
+  state.cr = 10000;
+  assert.equal(getRankProgress(state).callout, '昇格可能!');
+
+  // 残債が分割単位未満のとき: 残債未満ならnull、残債以上なら昇格可能!
+  state.debt = 500;
+  state.cr = 499;
+  assert.equal(getRankProgress(state).callout, null);
+  state.cr = 500;
+  assert.equal(getRankProgress(state).callout, '昇格可能!');
+
+  // Phase 2 (exam)
+  state.phase = 2;
+  state.debt = 0;
+  state.total = PHASE_CONFIG[2].requiredTotalSales - 1;
+  state.cr = PHASE_CONFIG[2].examFee;
+  for (let i = 0; i < PHASE_CONFIG[2].requiredDiscovered; i += 1) {
+    state.disc[ITEMS[i].id] = 1;
+  }
+  assert.equal(getRankProgress(state).callout, null);
+
+  state.total = PHASE_CONFIG[2].requiredTotalSales;
+  assert.equal(getRankProgress(state).callout, '昇格可能!');
+
+  // Phase 8 (buyout)
+  state.phase = 8;
+  state.cr = PHASE_CONFIG[8].routePrice - 1;
+  assert.equal(getRankProgress(state).callout, null);
+
+  state.cr = PHASE_CONFIG[8].routePrice;
+  assert.equal(getRankProgress(state).callout, '買収可能!');
+
+  // Phase 9 (clear)
+  state.end = true;
+  assert.equal(getRankProgress(state).callout, null);
+});
+
+test('getStartDayShelfWarnings は空き棚・在庫0棚と朝自動補充のCR消費シミュレーションを検証する', () => {
+  const state = createDefaultState();
+  const food = getItem('food_r1_base')!;
+  const med = getItem('med_r1_base')!;
+
+  // 1. 未セット枠と在庫0枠の検出
+  state.shelf = [
+    { id: 'food_r1_base', q: 0 },
+    { id: null, q: 0 },
+  ];
+  const basicWarnings = getStartDayShelfWarnings(state);
+  assert.deepEqual(basicWarnings.emptySlots, [1]);
+  assert.deepEqual(basicWarnings.zeroStockSlots, [
+    { slotIndex: 0, itemId: 'food_r1_base', itemName: food.name },
+  ]);
+
+  // 2. 朝自動補充ONかつ販売100到達＋CR十分なら在庫0警告から除外され、状態は破壊されない
+  state.sold.food_r1_base = 100;
+  state.autoMorning.food_r1_base = true;
+  state.cr = food.autoBuyPrice * 20;
+  state.shelf = [
+    { id: 'food_r1_base', q: 0 },
+    { id: 'med_r1_base', q: 5 },
+  ];
+  const autoCovered = getStartDayShelfWarnings(state);
+  assert.deepEqual(autoCovered.emptySlots, []);
+  assert.deepEqual(autoCovered.zeroStockSlots, []);
+  assert.equal(state.cr, food.autoBuyPrice * 20);
+  assert.equal(state.shelf[0].q, 0);
+
+  // 3. 1つ目の棚で朝補充CRを使い切ると、2つ目の在庫0棚はCR不足で警告対象になる
+  state.sold.med_r1_base = 100;
+  state.autoMorning.med_r1_base = true;
+  state.cr = food.autoBuyPrice * 20; // food 20個分のみで med は買えない
+  state.shelf = [
+    { id: 'food_r1_base', q: 0 },
+    { id: 'med_r1_base', q: 0 },
+  ];
+  const partialCr = getStartDayShelfWarnings(state);
+  assert.deepEqual(partialCr.emptySlots, []);
+  assert.deepEqual(partialCr.zeroStockSlots, [
+    { slotIndex: 1, itemId: 'med_r1_base', itemName: med.name },
+  ]);
+
+  // 4. CRが1個分にも満たない場合は警告対象になる
+  state.cr = food.autoBuyPrice - 1;
+  state.shelf = [
+    { id: 'food_r1_base', q: 0 },
+    { id: 'med_r1_base', q: 3 },
+  ];
+  const insufficientCr = getStartDayShelfWarnings(state);
+  assert.deepEqual(insufficientCr.zeroStockSlots, [
+    { slotIndex: 0, itemId: 'food_r1_base', itemName: food.name },
+  ]);
 });
 
 

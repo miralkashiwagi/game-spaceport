@@ -39,6 +39,7 @@ import {
 import type {
   ActionResult,
   DaySummary,
+  DexAnalysisFilter,
   DexFilter,
   FacilityId,
   InfoModalPayload,
@@ -51,7 +52,12 @@ import type {
   UiState,
 } from './types.ts';
 import { ITEMS } from './data/registry.ts';
-import { getStorageCapacity, isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
+import {
+  getStartDayShelfWarnings,
+  getStorageCapacity,
+  isMorningAutoUnlocked,
+  isRealtimeAutoUnlocked,
+} from './engine/selectors.ts';
 import { formatNumber } from './ui/format.ts';
 import {
   openDexDetailDialog,
@@ -59,9 +65,11 @@ import {
   openPickDialog,
   openRankDialog,
   openRebuildDialog,
+  openStartDayConfirmDialog,
 } from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
+import { resolveInitialMarketVenue } from './ui/renderLeft.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import {
   renderLogBox,
@@ -110,6 +118,7 @@ const uiState: UiState = {
   drawerOpen: false,
   dexFilter: 'all',
   sourceFilter: 'all',
+  analysisFilter: 'all',
   resetArmed: false,
   discardArmedId: null,
   displayCredits: state.cr,
@@ -136,7 +145,11 @@ function showInfoDialog(payload: InfoModalPayload): void {
 
 function showUnlockNotice(notice: ItemUnlockNotice): void {
   showToast(`★ ${notice.itemName}: ${notice.lines.join(' / ')}`, 'unlock');
-  playUnlockSound();
+  if (notice.isMastered) {
+    playFanfareSound();
+  } else {
+    playUnlockSound();
+  }
 }
 
 dom.infoDialog.addEventListener('close', () => {
@@ -366,6 +379,7 @@ function handleReset(): void {
   uiState.drawerOpen = false;
   uiState.dexFilter = 'all';
   uiState.sourceFilter = 'all';
+  uiState.analysisFilter = 'all';
   uiState.closedSections = {};
   uiState.lastDaySummary = null;
   uiState.soldFlashUntil = {};
@@ -401,6 +415,19 @@ function handleDiscard(itemId: string): void {
   handleActionResult(discardInventoryItem(state, itemId, runtime.running));
 }
 
+function beginStartBusinessDayFlow(): void {
+  if (runtime.running) return;
+  const warnings = getStartDayShelfWarnings(state);
+  if (warnings.emptySlots.length > 0 || warnings.zeroStockSlots.length > 0) {
+    openStartDayConfirmDialog(dom.infoDialog, warnings);
+    return;
+  }
+  if (startBusinessDay(state, runtime)) {
+    renderAll();
+    startTickTimer();
+  }
+}
+
 // イベント委譲：全アクションを data-action で集約
 document.addEventListener('click', (event) => {
   const target = event.target;
@@ -427,6 +454,9 @@ document.addEventListener('click', (event) => {
       const nextTab = btn.dataset.tab as PrepTab | undefined;
       if (nextTab === 'shop' || nextTab === 'market' || nextTab === 'facility' || nextTab === 'dex') {
         uiState.prepTab = nextTab;
+        if (nextTab === 'market' && uiState.marketVenue === 'lobby') {
+          uiState.marketVenue = resolveInitialMarketVenue(state);
+        }
         renderPrepTabs(dom.prepTabs, state, uiState, runtime.running);
         renderMain(dom.appMain, state, runtime, uiState);
       }
@@ -692,6 +722,15 @@ document.addEventListener('click', (event) => {
       renderMain(dom.appMain, state, runtime, uiState);
       break;
 
+    case 'set-analysis-filter': {
+      const next = btn.dataset.analysis;
+      if (next === 'all' || next === 'incomplete' || next === 'complete') {
+        uiState.analysisFilter = next as DexAnalysisFilter;
+        renderMain(dom.appMain, state, runtime, uiState);
+      }
+      break;
+    }
+
     case 'set-log-filter': {
       setLogFilter(btn.dataset.filter ?? 'all');
       const logBox = document.getElementById('log-box');
@@ -735,6 +774,13 @@ document.addEventListener('click', (event) => {
       break;
 
     case 'start-day':
+      beginStartBusinessDayFlow();
+      break;
+
+    case 'confirm-start-day':
+      if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
       if (startBusinessDay(state, runtime)) {
         renderAll();
         startTickTimer();
@@ -866,10 +912,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Space') {
     event.preventDefault();
     if (!runtime.running) {
-      if (startBusinessDay(state, runtime)) {
-        renderAll();
-        startTickTimer();
-      }
+      beginStartBusinessDayFlow();
     } else if (runtime.paused && hasAnyShelfStock(state)) {
       runtime.paused = false;
       runtime.soldOutPaused = false;

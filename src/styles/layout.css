@@ -46,7 +46,7 @@
 
   .header-goal {
     min-width: 0;
-    flex: 0 1 220px;
+    flex: 0 0 auto;
   }
 
   .prep-tabs {
@@ -189,12 +189,6 @@
 
     .market-master-detail.is-venue .market-lobby-col {
       display: none;
-    }
-  }
-
-  @media (max-width: 540px) {
-    .header-goal {
-      flex: 0 1 134px;
     }
   }
 }

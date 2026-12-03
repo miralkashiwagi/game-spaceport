@@ -44,6 +44,25 @@ export interface RankProgressInfo {
   readonly ready: boolean;
   readonly badge: string;
   readonly summary: string;
+  readonly callout: string | null;
+}
+
+export interface ZeroStockShelfSlotWarning {
+  readonly slotIndex: number;
+  readonly itemId: string;
+  readonly itemName: string;
+}
+
+export interface StartDayShelfWarnings {
+  readonly emptySlots: readonly number[];
+  readonly zeroStockSlots: readonly ZeroStockShelfSlotWarning[];
+}
+
+export interface ItemAnalysisProgress {
+  readonly current: number;
+  readonly target: number;
+  readonly nextGoal: string;
+  readonly completed: boolean;
 }
 
 export function getSoldCount(state: GameState, itemId: string): number {
@@ -202,18 +221,81 @@ export function isWholesaleUnlocked(state: GameState, itemId: string): boolean {
   return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
 }
 
+function isItemAutoBuySupported(item: ItemDef): boolean {
+  return item.source !== 'trader' && item.source !== 'salvage' && item.autoBuyPrice > 0;
+}
+
 export function isAutoEligibleItem(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
-  if (
-    !item ||
-    item.isMutation ||
-    item.source === 'trader' ||
-    item.source === 'salvage' ||
-    item.autoBuyPrice <= 0
-  ) {
+  if (!item || !isItemAutoBuySupported(item)) {
     return false;
   }
   return canBuyFromMarket(state, item) || isWholesaleUnlocked(state, itemId);
+}
+
+export function isItemAnalysisComplete(state: GameState, itemId: string): boolean {
+  const item = getItem(itemId);
+  if (!item) return false;
+  return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
+}
+
+export function getItemAnalysisProgress(state: GameState, itemId: string): ItemAnalysisProgress {
+  const item = getItem(itemId);
+  if (!item) {
+    return {
+      current: 0,
+      target: SUPPLY_CONFIG.wholesaleUnlockSold,
+      nextGoal: '',
+      completed: false,
+    };
+  }
+
+  const sold = getSoldCount(state, itemId);
+  if (item.rebuild && sold < item.rebuild.unlockSold) {
+    return {
+      current: sold,
+      target: item.rebuild.unlockSold,
+      nextGoal: 'リビルド解放',
+      completed: false,
+    };
+  }
+
+  if (
+    canBuyFromMarket(state, item) &&
+    item.autoBuyPrice > 0 &&
+    sold < SUPPLY_CONFIG.morningAutoUnlockSold
+  ) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.morningAutoUnlockSold,
+      nextGoal: '朝イチ自動仕入れ',
+      completed: false,
+    };
+  }
+
+  if (sold < SUPPLY_CONFIG.wholesaleUnlockSold) {
+    const autoEligible = isItemAutoBuySupported(item);
+    const nextGoal = item.isMutation
+      ? autoEligible
+        ? '特注量産卸・自動仕入れ'
+        : '特注量産卸'
+      : autoEligible
+        ? 'メーカー卸契約・随時自動仕入れ'
+        : 'メーカー卸契約';
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.wholesaleUnlockSold,
+      nextGoal,
+      completed: false,
+    };
+  }
+
+  return {
+    current: sold,
+    target: SUPPLY_CONFIG.wholesaleUnlockSold,
+    nextGoal: '解析完了',
+    completed: true,
+  };
 }
 
 export function isMorningAutoUnlocked(state: GameState, itemId: string): boolean {
@@ -380,16 +462,20 @@ export function getRankProgress(state: GameState): RankProgressInfo {
       ready: false,
       badge: cfg.code,
       summary: `図鑑 ${disc}/${ITEMS.length}`,
+      callout: null,
     };
   }
   if (cfg.kind === 'debt') {
     const pct = Math.min(100, Math.max(0, Math.round(((cfg.debtTotal - state.debt) / cfg.debtTotal) * 100)));
+    const canFullRepay = state.cr >= state.debt && state.debt > 0;
     const ready = state.cr >= Math.min(cfg.partialRepayStep, state.debt) && state.debt > 0;
+    const callout = canFullRepay ? '昇格可能!' : ready ? '返済可能!' : null;
     return {
       pct,
       ready,
       badge: cfg.code,
       summary: `借金残 ${state.debt.toLocaleString()}CR (${pct}%)`,
+      callout,
     };
   }
   if (cfg.kind === 'exam') {
@@ -404,6 +490,7 @@ export function getRankProgress(state: GameState): RankProgressInfo {
       ready,
       badge: cfg.code,
       summary: ready ? `次(${nextShort})へ昇格可能!` : `次(${nextShort})まで ${pct}%`,
+      callout: ready ? '昇格可能!' : null,
     };
   }
   // buyout (phase 8)
@@ -414,7 +501,51 @@ export function getRankProgress(state: GameState): RankProgressInfo {
     ready,
     badge: cfg.code,
     summary: ready ? 'ルート買収可能!' : `買収まで ${pct}%`,
+    callout: ready ? '買収可能!' : null,
   };
+}
+
+export function getStartDayShelfWarnings(state: GameState): StartDayShelfWarnings {
+  const emptySlots: number[] = [];
+  const zeroStockSlots: ZeroStockShelfSlotWarning[] = [];
+  let simulatedCr = state.cr;
+
+  for (let index = 0; index < state.shelf.length; index += 1) {
+    const slot = state.shelf[index];
+    if (slot.id === null) {
+      emptySlots.push(index);
+      continue;
+    }
+
+    const item = getItem(slot.id);
+    let effectiveQty = slot.q;
+
+    if (
+      state.autoMorning[slot.id] &&
+      isMorningAutoUnlocked(state, slot.id) &&
+      slot.q < SUPPLY_CONFIG.morningTargetQty &&
+      item &&
+      item.autoBuyPrice > 0
+    ) {
+      const needed = SUPPLY_CONFIG.morningTargetQty - slot.q;
+      const affordable = Math.floor(simulatedCr / item.autoBuyPrice);
+      const qty = Math.min(needed, affordable);
+      if (qty >= 1) {
+        simulatedCr -= qty * item.autoBuyPrice;
+        effectiveQty += qty;
+      }
+    }
+
+    if (effectiveQty <= 0) {
+      zeroStockSlots.push({
+        slotIndex: index,
+        itemId: slot.id,
+        itemName: item?.name ?? slot.id,
+      });
+    }
+  }
+
+  return { emptySlots, zeroStockSlots };
 }
 
 export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {

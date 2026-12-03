@@ -5,14 +5,15 @@ import { SHOP_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   getCurrentPrice,
+  getItemAnalysisProgress,
   getSoldCount,
   getTurnover,
+  isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
-  isRebuildUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, ItemDef, ItemSourceFilter, UiState } from '../types.ts';
+import type { DexAnalysisFilter, GameState, ItemDef, ItemSourceFilter, UiState } from '../types.ts';
 import {
   renderGauge,
   renderGenreBadge,
@@ -72,9 +73,12 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   }
 
   const sold = getSoldCount(state, item.id);
-  const recipe = item.rebuild;
+  const progress = getItemAnalysisProgress(state, item.id);
+  const cardClass = progress.completed
+    ? 'dex-card is-interactive is-mastered'
+    : 'dex-card is-interactive';
 
-  let html = `<button type="button" class="dex-card is-interactive" style="--c:${genreColor}" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}">
+  let html = `<button type="button" class="${cardClass}" style="--c:${genreColor}" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}">
     <div class="dex-card-head">
       ${renderItemLabel(item.id, { small: true })}
       ${renderGenreBadge(item.genre)}
@@ -84,16 +88,14 @@ function renderDexCard(state: GameState, item: ItemDef): string {
       <small>販売 <span class="mono">${formatNumber(sold)}</span>個</small>
     </div>`;
 
-  if (recipe) {
-    html += renderGauge(
-      sold,
-      recipe.unlockSold,
-      '#f5c542',
-      isRebuildUnlocked(state, item.id)
-        ? '解析完了'
-        : `解析 ${sold} / ${recipe.unlockSold}`
-    );
-  }
+  html += renderGauge(
+    progress.current,
+    progress.target,
+    '#f5c542',
+    progress.completed
+      ? '★ 解析完了'
+      : `解析 ${progress.current} / ${progress.target}`
+  );
 
   const chips: string[] = [];
   if (item.wholesaleEligible && isWholesaleUnlocked(state, item.id)) {
@@ -220,10 +222,38 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
       .join('')}
   </div>`;
 
-  const filtered = genreItems.filter(
+  const sourceItems = genreItems.filter(
     (item) => uiState.sourceFilter === 'all' || item.source === uiState.sourceFilter
   );
-  html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div></section>`;
+  const analysisOptions: readonly [DexAnalysisFilter, string][] = [
+    ['all', 'すべて'],
+    ['incomplete', '未完了'],
+    ['complete', '解析完了'],
+  ];
+  const matchesAnalysisFilter = (item: ItemDef, filter: DexAnalysisFilter): boolean => {
+    if (filter === 'all') return true;
+    if (!state.disc[item.id]) return false;
+    const complete = isItemAnalysisComplete(state, item.id);
+    return filter === 'complete' ? complete : !complete;
+  };
+  html += `<div class="filter-bar analysis-filter-bar" role="group" aria-label="解析状態の絞り込み">
+    ${analysisOptions
+      .map(([filter, label]) => {
+        const count = sourceItems.filter((item) => matchesAnalysisFilter(item, filter)).length;
+        const active = uiState.analysisFilter === filter;
+        return `<button type="button" class="btn-sm ${active ? 'is-active' : ''}" data-action="set-analysis-filter" data-analysis="${filter}" aria-pressed="${active}">
+          ${label}（${count}）
+        </button>`;
+      })
+      .join('')}
+  </div>`;
+
+  const filtered = sourceItems.filter((item) => matchesAnalysisFilter(item, uiState.analysisFilter));
+  html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div>`;
+  if (filtered.length === 0) {
+    html += '<small class="hint">該当する商品がありません</small>';
+  }
+  html += '</section>';
 
   return html;
 }

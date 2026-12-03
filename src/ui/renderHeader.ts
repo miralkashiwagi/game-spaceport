@@ -15,15 +15,22 @@ import { escapeHtml, formatNumber } from './format.ts';
 function renderCompactGoal(state: GameState): string {
   const progress = getRankProgress(state);
   const barColor = progress.ready ? '#f5c542' : '#4de2c5';
-  return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-rank-modal" title="店舗ランク・昇格条件を確認">
+  const ariaDetails = [progress.badge, progress.summary, progress.callout]
+    .filter(Boolean)
+    .join(' / ');
+  const label = `店舗ランク・昇格条件を確認（${ariaDetails}）`;
+  const calloutHtml = progress.callout
+    ? `<span class="rank-callout" aria-label="${escapeHtml(progress.callout)}">${escapeHtml(progress.callout)}</span>`
+    : '';
+  return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-rank-modal" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
     <span class="rank-pill-top">
-      <span class="rank-badge">[${escapeHtml(progress.badge)}]</span>
-      <span class="rank-summary">${escapeHtml(progress.summary)}</span>
+      <span class="rank-badge">${escapeHtml(progress.badge)}</span>
       <span class="rank-arrow" aria-hidden="true">▸</span>
     </span>
     <span class="rank-mini-bar">
       <span class="rank-mini-fill" style="width:${progress.pct}%;background:${barColor}"></span>
     </span>
+    ${calloutHtml}
   </button>`;
 }
 

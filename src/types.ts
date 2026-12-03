@@ -33,6 +33,8 @@ export type DexFilter = 'all' | GenreId;
 
 export type ItemSourceFilter = 'all' | ItemSource;
 
+export type DexAnalysisFilter = 'all' | 'incomplete' | 'complete';
+
 export type RngFn = () => number;
 
 export interface GenreDef {
@@ -209,6 +211,7 @@ export interface DaySummary {
 export interface ItemUnlockNotice {
   readonly itemName: string;
   readonly lines: readonly string[];
+  readonly isMastered?: boolean;
 }
 
 export interface SaleEvent {
@@ -232,6 +235,7 @@ export interface UiState {
   drawerOpen: boolean;
   dexFilter: DexFilter;
   sourceFilter: ItemSourceFilter;
+  analysisFilter: DexAnalysisFilter;
   resetArmed: boolean;
   discardArmedId: string | null;
   displayCredits: number;

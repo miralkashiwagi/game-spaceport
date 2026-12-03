@@ -72,7 +72,7 @@ function createItem(def: ItemInput): ItemDef {
     turnoverRate: def.turnoverRate ?? 1.0,
     unlockPhase: def.unlockPhase ?? UNLOCK_PHASE_BY_GROUP[group] ?? 1,
     isMutation,
-    wholesaleEligible: def.wholesaleEligible ?? !isMutation,
+    wholesaleEligible: def.wholesaleEligible ?? true,
     rebuild: def.rebuild
       ? Object.freeze({
           to: def.rebuild.to,

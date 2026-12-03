@@ -11,6 +11,7 @@ import {
   getDiscoveredCount,
   getEffectivePhaseConfig,
   getInventoryCount,
+  getItemAnalysisProgress,
   getNextPhaseConfig,
   getMutationProbability,
   getRebuildCost,
@@ -22,6 +23,7 @@ import {
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
   isWholesaleUnlocked,
+  type StartDayShelfWarnings,
 } from '../engine/selectors.ts';
 import type { GameState, InfoModalPayload } from '../types.ts';
 import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
@@ -372,13 +374,28 @@ export function openDexDetailDialog(
       ? `${formatNumber(item.wholesalePrice)} CR`
       : '—';
   const autoBuyPriceText = item.autoBuyPrice > 0 ? `${formatNumber(item.autoBuyPrice)} CR` : '—';
+  const analysis = getItemAnalysisProgress(state, itemId);
+  const analysisSectionHtml = `<section class="rank-section">
+    <div class="rank-section-title">解析進捗</div>
+    ${renderGauge(
+      analysis.current,
+      analysis.target,
+      '#f5c542',
+      analysis.completed
+        ? '★ 解析完了'
+        : `解析 ${formatNumber(analysis.current)} / ${formatNumber(analysis.target)}`
+    )}
+    <div class="dialog-stats">
+      <div class="dialog-stat-row"><span>次の解放目標</span><b>${escapeHtml(analysis.nextGoal)}</b></div>
+    </div>
+  </section>`;
 
   let rebuildSectionHtml = '';
   if (item.rebuild) {
     const rebuildUnlocked = isRebuildUnlocked(state, itemId);
-    const progressText = rebuildUnlocked
-      ? '解析完了'
-      : `解析 ${formatNumber(sold)} / ${formatNumber(item.rebuild.unlockSold)}`;
+    const rebuildStatusText = rebuildUnlocked
+      ? '解放済み'
+      : `あと ${formatNumber(Math.max(0, item.rebuild.unlockSold - sold))} 個販売で解放`;
     const costRow = rebuildUnlocked
       ? `<div class="dialog-stat-row"><span>消費個数</span><b class="mono">${formatNumber(getRebuildCost(state, itemId))} 個</b></div>`
       : '';
@@ -400,7 +417,7 @@ export function openDexDetailDialog(
     rebuildSectionHtml = `<section class="rank-section">
       <div class="rank-section-title">リビルド情報</div>
       <div class="dialog-stats">
-        <div class="dialog-stat-row"><span>解析進捗</span><b class="mono">${progressText}</b></div>
+        <div class="dialog-stat-row"><span>リビルド解放</span><b class="mono">${rebuildStatusText}</b></div>
         ${costRow}
         <div class="dialog-stat-row"><span>通常成果物</span><b>${normalName}</b></div>
         ${mutationRow}
@@ -409,10 +426,7 @@ export function openDexDetailDialog(
   }
 
   let autoSectionHtml = '';
-  if (
-    !item.isMutation &&
-    (isMorningAutoUnlocked(state, itemId) || isRealtimeAutoUnlocked(state, itemId))
-  ) {
+  if (isMorningAutoUnlocked(state, itemId) || isRealtimeAutoUnlocked(state, itemId)) {
     autoSectionHtml = `<section class="rank-section">
       <div class="rank-section-title">自動補充</div>
       <small class="hint">自動補充単価: <span class="mono">${formatNumber(item.autoBuyPrice)} CR/個</span></small>
@@ -462,10 +476,54 @@ export function openDexDetailDialog(
         <div class="dialog-stat-row"><span>自動補充単価</span><b class="mono">${autoBuyPriceText}</b></div>
       </div>
     </section>
+    ${analysisSectionHtml}
     ${rebuildSectionHtml}
     ${autoSectionHtml}
     ${wholesaleSectionHtml}
     <form method="dialog" class="dialog-close-form"><button type="submit" class="btn-full">閉じる</button></form>
+  </div>`;
+
+  if (!dialogEl.open) {
+    dialogEl.showModal();
+  }
+}
+
+export function openStartDayConfirmDialog(
+  dialogEl: HTMLDialogElement,
+  warnings: StartDayShelfWarnings
+): void {
+  if (dialogEl.dataset) {
+    delete dialogEl.dataset.dexItemId;
+  }
+
+  const rowsHtml: string[] = [];
+  if (warnings.emptySlots.length > 0) {
+    const emptyLabels = warnings.emptySlots.map((idx) => `#${idx + 1}`).join(', ');
+    rowsHtml.push(
+      `<div class="dialog-warning-row"><span>未セットの棚: </span><b class="mono">${escapeHtml(emptyLabels)}（${warnings.emptySlots.length}枠）</b></div>`
+    );
+  }
+  if (warnings.zeroStockSlots.length > 0) {
+    const zeroLabels = warnings.zeroStockSlots
+      .map((slot) => `#${slot.slotIndex + 1} ${slot.itemName}`)
+      .join('、');
+    rowsHtml.push(
+      `<div class="dialog-warning-row"><span>在庫0の棚: </span><b>${escapeHtml(zeroLabels)}</b></div>`
+    );
+  }
+
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="info-dialog-title" class="dialog-title">このまま営業を開始しますか？</h2>
+    <div class="dialog-lines">
+      <p>販売できる在庫が用意されていない棚があります。</p>
+    </div>
+    <div class="dialog-stats">${rowsHtml.join('')}</div>
+    <div class="dialog-confirm-actions">
+      <form method="dialog" class="dialog-confirm-form">
+        <button type="submit" class="btn-full" autofocus>キャンセル</button>
+      </form>
+      <button type="button" class="btn-warn btn-full" data-action="confirm-start-day">このまま営業開始</button>
+    </div>
   </div>`;
 
   if (!dialogEl.open) {

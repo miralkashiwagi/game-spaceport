@@ -99,6 +99,15 @@ interface VenueStatus {
   readonly tone: 'default' | 'available' | 'soldout' | 'highlight' | 'locked';
 }
 
+export function getUnlockedMarketVenues(state: GameState): readonly ActiveMarketVenue[] {
+  return MARKET_VENUES.filter((venue) => state.phase >= venue.unlockPhase).map((venue) => venue.id);
+}
+
+export function resolveInitialMarketVenue(state: GameState): MarketVenue {
+  const unlocked = getUnlockedMarketVenues(state);
+  return unlocked.length === 1 ? unlocked[0] : 'lobby';
+}
+
 function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
   if (state.phase < venue.unlockPhase) {
     const rankLabel = getPhaseConfig(venue.unlockPhase).rankLabel;
@@ -165,11 +174,11 @@ function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
     totalStock += getMarketStock(state, item);
   }
   if (totalStock <= 0) {
-    return { unlocked: true, badge: 'SOLD OUT', tone: 'soldout' };
+    return { unlocked: true, badge: '在庫切れ', tone: 'soldout' };
   }
   return {
     unlocked: true,
-    badge: `在庫 ${totalStock}`,
+    badge: '',
     tone: 'available',
   };
 }
@@ -326,10 +335,13 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       : venue.lockSuffix === '開店'
         ? '宇宙港が発展すると新たな店舗が開店します'
         : 'ランクが上がると新たな施設が利用可能になります';
+    const badgeHtml = status.badge
+      ? `<span class="${badgeCls} mono">${escapeHtml(status.badge)}</span>`
+      : '';
     return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="${venue.id}"${status.unlocked ? '' : ' disabled'}>
       <span class="venue-card-top">
         <span class="venue-name">${escapeHtml(displayName)}</span>
-        <span class="${badgeCls} mono">${escapeHtml(status.badge)}</span>
+        ${badgeHtml}
       </span>
       <span class="venue-flavor">${escapeHtml(displayFlavor)}</span>
     </button>`;
@@ -366,7 +378,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       <div class="venue-header">
         <div class="venue-header-top">
           <h2 class="pane-title">${escapeHtml(detailMeta.name)}</h2>
-          <span class="venue-badge is-${detailStatus.tone} mono">${escapeHtml(detailStatus.badge)}</span>
+          ${detailStatus.badge ? `<span class="venue-badge is-${detailStatus.tone} mono">${escapeHtml(detailStatus.badge)}</span>` : ''}
         </div>
         <small class="hint">${escapeHtml(detailMeta.flavor)}</small>
       </div>
