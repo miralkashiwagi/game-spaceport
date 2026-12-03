@@ -4,6 +4,7 @@
  */
 import { PHASE_CONFIG, REBUILD_ENERGY_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { ITEMS, getFacility, getItem } from '../data/registry.ts';
+import { getStoryBeat } from '../data/stories.ts';
 import type {
   ActionResult,
   FacilityId,
@@ -12,6 +13,7 @@ import type {
   RebuildActionResult,
   RngFn,
   ShelfSlot,
+  StoryBeatId,
 } from '../types.ts';
 import {
   canBuyFromMarket,
@@ -38,6 +40,7 @@ import {
   isWholesaleUnlocked,
 } from './selectors.ts';
 import { appendLog, createFullMarketStock } from './state.ts';
+import { markStorySeen } from './stories.ts';
 import { grantItemToInventory } from './inventory.ts';
 import { purchaseTraderStock } from './shops.ts';
 import { dispatchSalvageMission, receiveSalvageDockItem } from './salvage.ts';
@@ -412,11 +415,13 @@ export function repayDebt(
   if (state.debt === 0) {
     state.phase = 2;
     syncMarketStockAfterRankUp(state);
+    markStorySeen(state, 'rank_g');
     appendLog(state, '借金完済！正規ショップ認可（ランクG）＆特殊規格素材解禁', 'unl');
     return {
       ok: true,
       modal: {
         title: '借金完済 ― 正規ショップ認可（ランクG）',
+        story: getStoryBeat('rank_g'),
         lines: [
           '来客数やお客様のまとめ買いが増え、市場の仕入れ枠も広がりました。設備投資はランクに応じて順次解禁されます。',
           '特殊規格ジャンク（4段階ルート）の市場仕入れが開通しました。',
@@ -474,10 +479,24 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     lines.push(`最終目標：星間交易ルート買収（${formatCr(PHASE_CONFIG[8].routePrice)} CR）が解禁されました！`);
   }
 
+  const PROMOTION_STORY_MAP: Readonly<Partial<Record<PhaseNumber, StoryBeatId>>> = {
+    3: 'rank_f',
+    4: 'rank_e',
+    5: 'rank_d',
+    6: 'rank_c',
+    7: 'rank_b',
+    8: 'rank_a',
+  };
+  const storyId = PROMOTION_STORY_MAP[nextPhase];
+  if (storyId) {
+    markStorySeen(state, storyId);
+  }
+
   return {
     ok: true,
     modal: {
       title: `${nextCfg.rankLabel} 昇格！`,
+      ...(storyId ? { story: getStoryBeat(storyId) } : {}),
       lines,
     },
   };
@@ -488,11 +507,13 @@ export function purchaseInterstellarRoute(state: GameState, isRunning = false): 
   const p8 = PHASE_CONFIG[8];
   state.cr -= p8.routePrice;
   state.end = true;
+  markStorySeen(state, 'clear');
   appendLog(state, '星間交易ルートを買収！星間交易オーナーへ（エンドレス営業）', 'unl');
   return {
     ok: true,
     modal: {
       title: 'ゲームクリア！ ― 星間交易オーナー',
+      story: getStoryBeat('clear'),
       stats: [
         { label: 'クリア日数', value: `${state.day} 日` },
         { label: '総売上', value: `${formatCr(state.total)} CR` },

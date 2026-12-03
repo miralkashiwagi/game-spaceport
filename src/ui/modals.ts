@@ -4,6 +4,7 @@
  */
 import { REBUILD_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
+import { STORY_BEATS, getStorySpeaker } from '../data/stories.ts';
 import {
   canBuyInterstellarRoute,
   canPromoteToNextRank,
@@ -27,17 +28,34 @@ import {
   isWholesaleUnlocked,
   type StartDayShelfWarnings,
 } from '../engine/selectors.ts';
-import type { GameState, InfoModalPayload } from '../types.ts';
+import type { GameState, InfoModalPayload, StoryBeatDef } from '../types.ts';
 import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderSpeakerPortraitSvg } from './portraits.ts';
 import { getByproductChance } from '../engine/recycling.ts';
 import { renderAutoTogglePair, renderItemSource } from './renderDex.ts';
 import { renderLogEntriesHtml } from './renderOps.ts';
+
+export function renderStoryCardHtml(beat: StoryBeatDef): string {
+  const speaker = getStorySpeaker(beat.speaker);
+  const toneClass = speaker.tone === 'owner' ? 'is-owner' : 'is-visitor';
+  return `<div class="story-card ${toneClass}">
+    <div class="story-card-main">
+      <div class="story-portrait">${renderSpeakerPortraitSvg(beat.speaker)}</div>
+      <div class="story-body">
+        <div class="story-speaker">${escapeHtml(speaker.name)}<span class="story-role">${escapeHtml(speaker.role)}</span></div>
+        <p class="story-text">${escapeHtml(beat.text)}</p>
+      </div>
+    </div>
+    <div class="story-hint">次の目安: ${escapeHtml(beat.hint)}</div>
+  </div>`;
+}
 
 export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
   if (dialogEl.dataset) {
     delete dialogEl.dataset.dexItemId;
   }
+  const storyHtml = payload.story ? renderStoryCardHtml(payload.story) : '';
   const statsHtml = payload.stats?.length
     ? `<div class="dialog-stats">
         ${payload.stats
@@ -57,6 +75,7 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
 
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 id="info-dialog-title" class="dialog-title">${escapeHtml(payload.title)}</h2>
+    ${storyHtml}
     ${statsHtml}
     ${linesHtml}
     <form method="dialog" class="dialog-close-form">
@@ -202,6 +221,36 @@ export function openLogDialog(dialogEl: HTMLDialogElement, state: GameState): vo
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 id="info-dialog-title" class="dialog-title">営業ログ</h2>
     <div class="log-box log-box-modal" aria-live="off">${renderLogEntriesHtml(state)}</div>
+    <form method="dialog" class="dialog-close-form">
+      <button type="submit" class="btn-full" autofocus>閉じる</button>
+    </form>
+  </div>`;
+
+  if (!dialogEl.open) {
+    dialogEl.showModal();
+  }
+}
+
+export function openStoryLogDialog(dialogEl: HTMLDialogElement, state: GameState): void {
+  if (dialogEl.dataset) {
+    delete dialogEl.dataset.dexItemId;
+  }
+  const seenBeats = STORY_BEATS.filter((beat) => state.seenStories.includes(beat.id));
+  const bodyHtml =
+    seenBeats.length > 0
+      ? `<div class="story-log-list">${seenBeats
+          .map(
+            (beat) => `<article class="story-log-entry">
+              <h3 class="story-log-entry-title">${escapeHtml(beat.title)}</h3>
+              ${renderStoryCardHtml(beat)}
+            </article>`
+          )
+          .join('')}</div>`
+      : '<p class="hint story-log-empty">まだ記録がありません。</p>';
+
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="info-dialog-title" class="dialog-title">店舗日誌</h2>
+    ${bodyHtml}
     <form method="dialog" class="dialog-close-form">
       <button type="submit" class="btn-full" autofocus>閉じる</button>
     </form>

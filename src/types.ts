@@ -35,6 +35,37 @@ export type ItemSourceFilter = 'all' | ItemSource;
 
 export type DexAnalysisFilter = 'all' | 'incomplete' | 'complete';
 
+export type StorySpeakerId = 'owner' | 'inspector' | 'trader';
+
+export type StoryBeatId =
+  | 'opening'
+  | 'first_day_end'
+  | 'first_rebuild_unlock'
+  | 'rank_g'
+  | 'first_trader'
+  | 'rank_f'
+  | 'rank_e'
+  | 'rank_d'
+  | 'rank_c'
+  | 'rank_b'
+  | 'rank_a'
+  | 'clear';
+
+export interface StorySpeakerDef {
+  readonly id: StorySpeakerId;
+  readonly name: string;
+  readonly role: string;
+  readonly tone: 'owner' | 'visitor';
+}
+
+export interface StoryBeatDef {
+  readonly id: StoryBeatId;
+  readonly title: string;
+  readonly speaker: StorySpeakerId;
+  readonly text: string;
+  readonly hint: string;
+}
+
 export type RngFn = () => number;
 
 export interface GenreDef {
@@ -160,6 +191,7 @@ export interface GameState {
   dayRev: number;
   en: number;
   xp: number;
+  seenStories: StoryBeatId[];
 }
 
 export interface RuntimeState {
@@ -179,6 +211,7 @@ export interface ModalStatRow {
 
 export interface InfoModalPayload {
   readonly title: string;
+  readonly story?: StoryBeatDef;
   readonly stats?: readonly ModalStatRow[];
   readonly lines?: readonly string[];
 }

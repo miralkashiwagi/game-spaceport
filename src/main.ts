@@ -36,6 +36,12 @@ import {
   normalizeState,
   saveState,
 } from './engine/state.ts';
+import {
+  collectPendingPostDayStories,
+  createStoryModalPayload,
+  hasSeenStory,
+  markStorySeen,
+} from './engine/stories.ts';
 import type {
   ActionResult,
   DaySummary,
@@ -70,6 +76,7 @@ import {
   openRebuildDialog,
   openRemoveShelfDiscardDialog,
   openStartDayConfirmDialog,
+  openStoryLogDialog,
 } from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
@@ -139,12 +146,20 @@ let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingImportState: GameState | null = null;
 const infoDialogQueue: InfoModalPayload[] = [];
 
-function showInfoDialog(payload: InfoModalPayload): void {
-  if (dom.infoDialog.open) {
+function showInfoDialog(payload: InfoModalPayload, options?: { replace?: boolean }): void {
+  if (dom.infoDialog.open && !options?.replace) {
     infoDialogQueue.push(payload);
     return;
   }
   openInfoDialog(dom.infoDialog, payload);
+}
+
+function maybeShowOpeningStory(): void {
+  if (state.day === 1 && state.total === 0 && !hasSeenStory(state, 'opening')) {
+    markStorySeen(state, 'opening');
+    saveState(state);
+    showInfoDialog(createStoryModalPayload('opening'));
+  }
 }
 
 function showUnlockNotice(notice: ItemUnlockNotice): void {
@@ -224,7 +239,10 @@ function renderTickFrame(): void {
   renderMainTickFrame(state, uiState);
 }
 
-function handleActionResult(result: ActionResult | null | undefined): void {
+function handleActionResult(
+  result: ActionResult | null | undefined,
+  options?: { replaceModal?: boolean }
+): void {
   if (result && !result.ok) {
     showToast(result.toast || '実行できません。必要条件・所持数・資金・倉庫の空きを確認してください');
   } else if (result?.toast) {
@@ -236,7 +254,7 @@ function handleActionResult(result: ActionResult | null | undefined): void {
   }
   if (result?.modal) {
     playFanfareSound();
-    showInfoDialog(result.modal);
+    showInfoDialog(result.modal, { replace: options?.replaceModal });
   }
 }
 
@@ -333,6 +351,16 @@ function showDaySummary(
       showToast(message, 'unlock');
     }
   }
+  const pendingStories = collectPendingPostDayStories(state);
+  if (pendingStories.length > 0) {
+    saveState(state);
+    if (dom.navDrawer.open) {
+      renderDrawer(dom.navDrawer, state, uiState);
+    }
+    for (const beat of pendingStories) {
+      showInfoDialog(createStoryModalPayload(beat.id));
+    }
+  }
 }
 
 function startTickTimer(): void {
@@ -416,6 +444,7 @@ function handleReset(): void {
   saveState(state);
   renderAll();
   showToast('セーブデータを初期化しました');
+  maybeShowOpeningStory();
 }
 
 function handleDiscard(itemId: string): void {
@@ -606,6 +635,13 @@ document.addEventListener('click', (event) => {
       openLogDialog(dom.infoDialog, state);
       break;
 
+    case 'open-story-log':
+      if (dom.navDrawer.open) {
+        dom.navDrawer.close();
+      }
+      openStoryLogDialog(dom.infoDialog, state);
+      break;
+
     case 'open-rebuild': {
       const id = btn.dataset.id;
       if (id) openRebuildDialog(dom.infoDialog, state, id, runtime.running);
@@ -774,19 +810,19 @@ document.addEventListener('click', (event) => {
 
     case 'repay': {
       const res = repayDebt(state, btn.dataset.all === '1', runtime.running);
-      handleActionResult(res);
-      if (res.ok && dom.infoDialog.open) {
+      handleActionResult(res, { replaceModal: Boolean(res.modal) });
+      if (res.ok && !res.modal && dom.infoDialog.open) {
         openRankDialog(dom.infoDialog, state, runtime.running);
       }
       break;
     }
 
     case 'promote':
-      handleActionResult(promoteRank(state, runtime.running));
+      handleActionResult(promoteRank(state, runtime.running), { replaceModal: true });
       break;
 
     case 'buy-route':
-      handleActionResult(purchaseInterstellarRoute(state, runtime.running));
+      handleActionResult(purchaseInterstellarRoute(state, runtime.running), { replaceModal: true });
       break;
 
     case 'start-day':
@@ -1006,4 +1042,5 @@ function animateCredits(): void {
 }
 
 renderAll();
+maybeShowOpeningStory();
 requestAnimationFrame(animateCredits);

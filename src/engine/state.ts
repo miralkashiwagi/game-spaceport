@@ -21,6 +21,7 @@ import {
   getNews,
   newsMap,
 } from '../data/registry.ts';
+import { isStoryBeatId } from '../data/stories.ts';
 import type {
   FacilityId,
   GameState,
@@ -30,6 +31,7 @@ import type {
   SalvageZoneId,
   ShelfSlot,
   StorageLike,
+  StoryBeatId,
   TraderRoute,
 } from '../types.ts';
 
@@ -97,6 +99,7 @@ export function createDefaultState(): GameState {
     dayRev: 0,
     en: REBUILD_ENERGY_CONFIG.baseByPhase[INITIAL_STATE_CONFIG.phase],
     xp: 0,
+    seenStories: [],
   };
 }
 
@@ -348,6 +351,19 @@ export function normalizeState(raw: unknown): GameState {
         t: entry.t,
         c: typeof entry.c === 'string' && VALID_LOG_TONES.has(entry.c) ? (entry.c as LogTone) : '',
       }));
+  }
+
+  // 既読ストーリー
+  if (Array.isArray(r.seenStories)) {
+    const seen = new Set<StoryBeatId>();
+    for (const id of r.seenStories) {
+      if (isStoryBeatId(id)) {
+        seen.add(id);
+      }
+    }
+    state.seenStories = [...seen];
+  } else {
+    state.seenStories = [];
   }
 
   return state;

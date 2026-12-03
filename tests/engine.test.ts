@@ -86,6 +86,8 @@ import {
 import type { ItemUnlockNotice, SaleEvent } from '../src/types.ts';
 import { getByproductChance, tryGenerateByproduct } from '../src/engine/recycling.ts';
 import { rollSalvageReward } from '../src/engine/salvage.ts';
+import { getStoryBeat } from '../src/data/stories.ts';
+import { collectPendingPostDayStories } from '../src/engine/stories.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1566,5 +1568,100 @@ test('リビルドで在庫0になっても倉庫枠を維持し、満杯時・�
   assert.equal(hasStorageSlot(normalizedZeroInv, 'med_r1_base'), true);
   assert.equal(normalizedZeroInv.inv.med_r1_base, 0);
 });
+
+test('昇格・借金完済・ルート買収のモーダルにストーリーが含まれ seenStories に記録される', () => {
+  const state = createDefaultState();
+  state.cr = 10000;
+
+  // 一部返済では story モーダルが出ない
+  const partialRes = repayDebt(state, false);
+  assert.equal(partialRes.ok, true);
+  assert.equal(partialRes.modal, undefined);
+  assert.equal(state.seenStories.length, 0);
+
+  // 完済で rank_g ストーリーが付与・既読化される
+  state.cr = 10000;
+  const repayRes = repayDebt(state, true);
+  assert.equal(repayRes.ok, true);
+  assert.equal(repayRes.modal?.story?.id, 'rank_g');
+  assert.deepEqual(repayRes.modal?.story, getStoryBeat('rank_g'));
+  assert.ok(state.seenStories.includes('rank_g'));
+
+  // 昇格ごとに rank_f .. rank_a が付与・既読化される
+  for (const item of ITEMS) {
+    state.disc[item.id] = 1;
+  }
+  state.total = 2400000;
+  state.cr = 5000000;
+
+  const expectedPromotions = [
+    'rank_f',
+    'rank_e',
+    'rank_d',
+    'rank_c',
+    'rank_b',
+    'rank_a',
+  ] as const;
+  for (const expectedId of expectedPromotions) {
+    const res = promoteRank(state);
+    assert.equal(res.ok, true);
+    assert.equal(res.modal?.story?.id, expectedId);
+    assert.deepEqual(res.modal?.story, getStoryBeat(expectedId));
+    assert.ok(state.seenStories.includes(expectedId));
+  }
+
+  // ルート買収で clear が付与・既読化される
+  state.cr = PHASE_CONFIG[8].routePrice;
+  const clearRes = purchaseInterstellarRoute(state);
+  assert.equal(clearRes.ok, true);
+  assert.equal(clearRes.modal?.story?.id, 'clear');
+  assert.deepEqual(clearRes.modal?.story, getStoryBeat('clear'));
+  assert.ok(state.seenStories.includes('clear'));
+});
+
+test('collectPendingPostDayStories は初営業後・初リビルド解放・定期行商初入港を1回ずつ検出し再発火しない', () => {
+  const state = createDefaultState();
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+
+  // 1. 初営業後 (day >= 2)
+  state.day = 2;
+  const firstRun = collectPendingPostDayStories(state);
+  assert.deepEqual(firstRun.map((beat) => beat.id), ['first_day_end']);
+  assert.deepEqual(state.seenStories, ['first_day_end']);
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+
+  // 2. 初リビルド解放 + 定期行商初入港が同日に重なった場合は順序どおり両方返り、2回目以降は発火しない
+  const rebuildItemTarget = ITEMS.find((item) => item.rebuild);
+  assert.ok(rebuildItemTarget?.rebuild);
+  state.sold[rebuildItemTarget.id] = rebuildItemTarget.rebuild.unlockSold;
+  state.trader.route = 'e1';
+
+  const secondRun = collectPendingPostDayStories(state);
+  assert.deepEqual(
+    secondRun.map((beat) => beat.id),
+    ['first_rebuild_unlock', 'first_trader']
+  );
+  assert.deepEqual(state.seenStories, [
+    'first_day_end',
+    'first_rebuild_unlock',
+    'first_trader',
+  ]);
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+});
+
+test('normalizeState は不正な seenStories 要素と重複を除外する', () => {
+  const normalized = normalizeState({
+    version: SCHEMA_VERSION,
+    seenStories: ['opening', 'invalid_story', 123, 'rank_g', 'opening', null, 'clear'],
+  });
+  assert.deepEqual(normalized.seenStories, ['opening', 'rank_g', 'clear']);
+
+  const nonArray = normalizeState({
+    version: SCHEMA_VERSION,
+    seenStories: 'opening',
+  });
+  assert.deepEqual(nonArray.seenStories, []);
+});
+
 
 

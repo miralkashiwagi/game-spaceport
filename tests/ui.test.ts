@@ -26,13 +26,16 @@ import { renderShelfSlotsHtml, renderWarehouseBodyHtml } from '../src/ui/renderS
 import {
   openDexDetailDialog,
   openImportSaveConfirmDialog,
+  openInfoDialog,
   openLogDialog,
   openPickDialog,
   openRebuildDialog,
   openRemoveShelfDiscardDialog,
   openStartDayConfirmDialog,
+  openStoryLogDialog,
   renderRankContentHtml,
 } from '../src/ui/modals.ts';
+import { getStoryBeat } from '../src/data/stories.ts';
 import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
 import type { UiState } from '../src/types.ts';
 
@@ -1021,4 +1024,71 @@ test('倉庫の在庫0商品は qty-zero で描画され、棚選択ダイアロ
     pickDialog.innerHTML,
     /data-id="med_r1_base"[\s\S]*?<span class="mono qty-accent">在庫 2<\/span>/
   );
+});
+
+test('openInfoDialog は story 付きのとき SVGポートレート・話者名・セリフ・次の目安を描画する', () => {
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  const beat = getStoryBeat('rank_g');
+  openInfoDialog(dialogState as unknown as HTMLDialogElement, {
+    title: '借金完済 ― 正規ショップ認可（ランクG）',
+    story: beat,
+    lines: ['テスト補足'],
+  });
+
+  assert.equal(dialogState.open, true);
+  assert.match(dialogState.innerHTML, /<div class="story-card is-visitor">/);
+  assert.match(dialogState.innerHTML, /<svg viewBox="0 0 48 48" aria-hidden="true"/);
+  assert.match(dialogState.innerHTML, /港湾管理局員/);
+  assert.match(dialogState.innerHTML, /辺境宇宙港 商業認可課/);
+  assert.match(dialogState.innerHTML, /借金の完済を確認しました。本日より正規ショップ「ランクG」として認可します。/);
+  assert.match(dialogState.innerHTML, /次の目安: 特殊規格ジャンクや新設備を活用し、ランクF昇格を目指す/);
+});
+
+test('openStoryLogDialog は seenStories の項目のみを表示し未到達をネタバレせず、renderDrawer に日誌ボタンを表示する', () => {
+  const state = createDefaultState();
+  state.seenStories = ['opening', 'first_trader'];
+
+  const drawer = { innerHTML: '' } as unknown as HTMLDialogElement;
+  renderDrawer(drawer, state, createUiState());
+  assert.match(
+    drawer.innerHTML,
+    /data-action="open-story-log"[^>]*>店舗日誌を読む（2件）<\/button>/
+  );
+
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: { dexItemId: 'food_r1_base' } as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  openStoryLogDialog(dialogState as unknown as HTMLDialogElement, state);
+
+  assert.equal(dialogState.open, true);
+  assert.equal(dialogState.dataset.dexItemId, undefined);
+  assert.match(dialogState.innerHTML, /<h2 id="info-dialog-title" class="dialog-title">店舗日誌<\/h2>/);
+  assert.match(dialogState.innerHTML, /開店初日/);
+  assert.match(dialogState.innerHTML, /ボロい店だが、工具はまだ生きてる。/);
+  assert.match(dialogState.innerHTML, /定期行商の入港/);
+  assert.match(dialogState.innerHTML, /辺境に新しい修理屋ができたってな。/);
+  // 未到達のストーリーは表示されない
+  const unseenRankA = getStoryBeat('rank_a');
+  const unseenClear = getStoryBeat('clear');
+  assert.doesNotMatch(dialogState.innerHTML, new RegExp(unseenRankA.title));
+  assert.doesNotMatch(dialogState.innerHTML, new RegExp(unseenRankA.text));
+  assert.doesNotMatch(dialogState.innerHTML, new RegExp(unseenClear.title));
+  assert.doesNotMatch(dialogState.innerHTML, new RegExp(unseenClear.text));
+
+  // 0件のときは空状態メッセージを表示
+  const emptyState = createDefaultState();
+  openStoryLogDialog(dialogState as unknown as HTMLDialogElement, emptyState);
+  assert.match(dialogState.innerHTML, /まだ記録がありません。/);
 });

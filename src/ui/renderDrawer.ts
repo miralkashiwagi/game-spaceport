@@ -75,6 +75,7 @@ export function renderDrawer(
       <div class="drawer-actions-col">
         <button type="button" class="btn-sm btn-full" data-action="open-rank-modal">店舗ランク・昇格条件を確認</button>
         <button type="button" class="btn-sm btn-full" data-action="open-log-modal">営業ログを確認</button>
+        <button type="button" class="btn-sm btn-full" data-action="open-story-log">店舗日誌を読む（${state.seenStories.length}件）</button>
       </div>
     </section>
 
