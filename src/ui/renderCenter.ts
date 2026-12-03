@@ -1,15 +1,13 @@
 /**
- * 中央ペイン（陳列棚・市場飽和度・図鑑/卸タブ）描画。
+ * 陳列棚・市場飽和度・図鑑/卸ビュー描画ヘルパー。
  */
 import { SHOP_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   getCurrentPrice,
-  getDiscoveredCount,
   getRebuildCost,
   getSoldCount,
   getTurnover,
-  isAutoEligibleItem,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
@@ -20,7 +18,6 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
-  renderSection,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
@@ -50,7 +47,7 @@ function renderItemSource(item: ItemDef): string {
   return item.id.split('_')[1] === 'g' ? 'G系リサイクル' : 'リビルド';
 }
 
-function renderAutoTogglePair(state: GameState, itemId: string, compact = false): string {
+export function renderAutoTogglePair(state: GameState, itemId: string, compact = false): string {
   const morningUnlocked = isMorningAutoUnlocked(state, itemId);
   const realtimeUnlocked = isRealtimeAutoUnlocked(state, itemId);
   if (!morningUnlocked && !realtimeUnlocked) return '';
@@ -130,153 +127,126 @@ function renderDexCard(state: GameState, item: ItemDef): string {
     if (autoPair) {
       html += autoPair;
     }
-    if (isAutoEligibleItem(state, item.id) && !isMorningAutoUnlocked(state, item.id)) {
-      // html += renderGauge(
-      //     sold,
-      //     SUPPLY_CONFIG.morningAutoUnlockSold,
-      //     '#c39bff',
-      //     `朝補充 ${Math.min(SUPPLY_CONFIG.morningAutoUnlockSold, sold)} / ${SUPPLY_CONFIG.morningAutoUnlockSold}`
-      // );
-    }
   }
-  if (discovered && item.wholesaleEligible) {
-    if (isWholesaleUnlocked(state, item.id)) {
-      html += `<div class="lock-run dex-wholesale">
-        <small style="margin:0">卸発注 <span class="mono">${formatNumber(item.wholesalePrice)}</span> CR</small>
-        <span class="row-actions">
-          <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
-          <button type="button" class="btn-sm btn-pri" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
-          <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="25">+25</button>
-          <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="50">+50</button>
-        </span>
-      </div>`;
-    } else {
-      // html += renderGauge(
-      //   sold,
-      //   SUPPLY_CONFIG.wholesaleUnlockSold,
-      //   '#8fa8ff',
-      //   `卸契約・随時補充 ${Math.min(SUPPLY_CONFIG.wholesaleUnlockSold, sold)} / ${SUPPLY_CONFIG.wholesaleUnlockSold}`
-      // );
-    }
+  if (discovered && item.wholesaleEligible && isWholesaleUnlocked(state, item.id)) {
+    html += `<div class="lock-run dex-wholesale">
+      <small style="margin:0">卸発注 <span class="mono">${formatNumber(item.wholesalePrice)}</span> CR</small>
+      <span class="row-actions">
+        <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
+        <button type="button" class="btn-sm btn-pri" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
+        <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="25">+25</button>
+        <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="50">+50</button>
+      </span>
+    </div>`;
   }
-
 
   return `${html}</article>`;
 }
 
-export function renderCenterPane(container: HTMLElement, state: GameState, uiState: UiState): void {
-  const filledSlots = state.shelf.filter((s) => s.id !== null).length;
-  const discoveredCount = getDiscoveredCount(state);
+export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string {
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  return state.shelf
+    .map((slot, index) => {
+      const item = slot.id ? getItem(slot.id) : null;
+      const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
+      const isPriceBoosted = Boolean(item && currentPrice !== item.sellPrice);
+      const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
 
-  let html = `<div class="tabs" role="tablist">
-    <button type="button" role="tab" aria-selected="${uiState.tab === 'shelf'}" class="${uiState.tab === 'shelf' ? 'is-active' : ''}" data-action="switch-tab" data-tab="shelf">
-      陳列棚（${filledSlots}/${state.shelf.length}）
-    </button>
-    <button type="button" role="tab" aria-selected="${uiState.tab === 'dex'}" class="${uiState.tab === 'dex' ? 'is-active' : ''}" data-action="switch-tab" data-tab="dex">
-      図鑑（${discoveredCount}/${ITEMS.length}）
-    </button>
-  </div>`;
+      return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
+        <span class="slot-num mono">#${index + 1}</span>
+        <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
+          <span>${item ? `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}` : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
+          <span style="font-size:11px;color:var(--accent)">変更 ▾</span>
+        </button>
+        ${
+          item
+            ? `<div class="slot-meta">
+                <div>
+                  <span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${isPriceBoosted ? ' <span class="price-up">▲</span>' : ''}
+                  <span style="color:var(--text-dim)"> / </span>
+                  棚在庫 <span class="mono qty-accent">${slot.q}</span>
+                </div>
+                <div class="row-actions">
+                  ${renderAutoTogglePair(state, item.id, true)}
+                  <button type="button" class="lock-shelf btn-sm" data-action="remove-slot" data-slot="${index}">外す</button>
+                </div>
+              </div>`
+            : ''
+        }
+      </div>`;
+    })
+    .join('');
+}
 
-  if (uiState.tab === 'shelf') {
-    const now = typeof performance !== 'undefined' ? performance.now() : 0;
-    const shelfBody = state.shelf
-      .map((slot, index) => {
-        const item = slot.id ? getItem(slot.id) : null;
-        const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
-        const isPriceBoosted = Boolean(item && currentPrice !== item.sellPrice);
-        const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
+export function renderSaturationHtml(state: GameState): string {
+  return (
+    GENRES.map((genre) => {
+      const satVal = state.sat[genre.id] || 0;
+      const turnover = getTurnover(state, genre.id);
+      return renderGauge(
+        satVal,
+        100,
+        genre.color,
+        `${genre.name} 飽和 ${Math.round(satVal)}% 回転率 ×${turnover.toFixed(2)}`
+      );
+    }).join('') +
+    '<small class="hint">同ジャンルを売り続けると回転率が低下。別ジャンル販売や日次経過で回復します。</small>'
+  );
+}
 
-        return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
-          <span class="slot-num mono">#${index + 1}</span>
-          <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
-            <span>${item ? `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}` : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
-            <span style="font-size:11px;color:var(--accent)">変更 ▾</span>
-          </button>
-          ${
-            item
-              ? `<div class="slot-meta">
-                  <div>
-                    <span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${isPriceBoosted ? ' <span class="price-up">▲</span>' : ''}
-                    <span style="color:var(--text-dim)"> / </span>
-                    棚在庫 <span class="mono qty-accent">${slot.q}</span>
-                  </div>
-                  <div class="row-actions">
-                    ${renderAutoTogglePair(state, item.id, true)}
-                    <button type="button" class="lock-shelf btn-sm" data-action="remove-slot" data-slot="${index}">外す</button>
-                  </div>
-                </div>`
-              : ''
-          }
-        </div>`;
-      })
-      .join('');
+export function renderDexViewHtml(state: GameState, uiState: UiState): string {
+  const sourceOptions: readonly [ItemSourceFilter, string][] = [
+    ['all', 'すべて'],
+    ['shop', '常設店'],
+    ['trader', '行商'],
+    ['salvage', 'サルベージ'],
+    ['byproduct', '副産物'],
+    ['rebuild', 'リビルド'],
+    ['mutation', '変異'],
+  ];
+  const autoMorningItems = ITEMS.filter((item) => state.disc[item.id] && isMorningAutoUnlocked(state, item.id));
+  const autoRealtimeItems = ITEMS.filter((item) => state.disc[item.id] && isRealtimeAutoUnlocked(state, item.id));
+  const morningAllOn = autoMorningItems.length > 0 && autoMorningItems.every((item) => Boolean(state.autoMorning[item.id]));
+  const realtimeAllOn = autoRealtimeItems.length > 0 && autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
 
-    const satBody =
-      GENRES.map((genre) => {
-        const satVal = state.sat[genre.id] || 0;
-        const turnover = getTurnover(state, genre.id);
-        return renderGauge(
-          satVal,
-          100,
-          genre.color,
-          `${genre.name} 飽和 ${Math.round(satVal)}% 回転率 ×${turnover.toFixed(2)}`
-        );
-      }).join('') +
-      '<small class="hint">同ジャンルを売り続けると回転率が低下。別ジャンル販売や日次経過で回復します。</small>';
-
-    html +=
-      renderSection('shelf', '陳列スロット', shelfBody, uiState.closedSections) +
-      renderSection('sat', 'ジャンル別 市場飽和度', satBody, uiState.closedSections);
-  } else {
-    const sourceOptions: readonly [ItemSourceFilter, string][] = [
-      ['all', 'すべて'],
-      ['shop', '常設店'],
-      ['trader', '行商'],
-      ['salvage', 'サルベージ'],
-      ['byproduct', '副産物'],
-      ['rebuild', 'リビルド'],
-      ['mutation', '変異'],
-    ];
-    const autoMorningItems = ITEMS.filter((item) => state.disc[item.id] && isMorningAutoUnlocked(state, item.id));
-    const autoRealtimeItems = ITEMS.filter((item) => state.disc[item.id] && isRealtimeAutoUnlocked(state, item.id));
-    const morningAllOn = autoMorningItems.length > 0 && autoMorningItems.every((item) => Boolean(state.autoMorning[item.id]));
-    const realtimeAllOn = autoRealtimeItems.length > 0 && autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
-    html += `<div class="bulk-auto-controls">
+  let html = `<section class="pane" aria-label="商品図鑑・卸発注">
+    <div class="bulk-auto-controls">
       <span class="hint">自動補充の一括設定</span>
       ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}
       ${autoRealtimeItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="${realtimeAllOn ? '0' : '1'}">随時補充を全${realtimeAllOn ? 'OFF' : 'ON'}</button>` : ''}
-    </div>`;
-    html += `<div class="filter-bar">
-      <button type="button" class="btn-sm ${uiState.dexFilter === 'all' ? 'is-active' : ''}" data-action="set-dex-filter" data-filter="all">
-        すべて（${ITEMS.length}）
-      </button>
-      ${GENRES.map(
-        (genre) => `<button type="button" class="btn-sm ${uiState.dexFilter === genre.id ? 'is-active' : ''}" data-action="set-dex-filter" data-filter="${escapeHtml(genre.id)}">
-          ${escapeHtml(genre.name)}
-        </button>`
-      ).join('')}
+      ${!autoMorningItems.length && !autoRealtimeItems.length ? '<small class="hint" style="margin:0">累計100個販売で自動補充が解放されます</small>' : ''}
     </div>`;
 
-    const genreItems = ITEMS.filter((item) => uiState.dexFilter === 'all' || item.genre === uiState.dexFilter);
-    html += `<div class="filter-bar source-filter-bar">
-      ${sourceOptions
-        .map(([source, label]) => {
-          const count =
-            source === 'all'
-              ? genreItems.length
-              : genreItems.filter((item) => item.source === source).length;
-          return `<button type="button" class="btn-sm ${uiState.sourceFilter === source ? 'is-active' : ''}" data-action="set-source-filter" data-source="${source}">
-            ${label}（${count}）
-          </button>`;
-        })
-        .join('')}
-    </div>`;
+  html += `<div class="filter-bar">
+    <button type="button" class="btn-sm ${uiState.dexFilter === 'all' ? 'is-active' : ''}" data-action="set-dex-filter" data-filter="all">
+      すべて（${ITEMS.length}）
+    </button>
+    ${GENRES.map(
+      (genre) => `<button type="button" class="btn-sm ${uiState.dexFilter === genre.id ? 'is-active' : ''}" data-action="set-dex-filter" data-filter="${escapeHtml(genre.id)}">
+        ${escapeHtml(genre.name)}
+      </button>`
+    ).join('')}
+  </div>`;
 
-    const filtered = genreItems.filter(
-      (item) => uiState.sourceFilter === 'all' || item.source === uiState.sourceFilter
-    );
-    html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div>`;
-  }
+  const genreItems = ITEMS.filter((item) => uiState.dexFilter === 'all' || item.genre === uiState.dexFilter);
+  html += `<div class="filter-bar source-filter-bar">
+    ${sourceOptions
+      .map(([source, label]) => {
+        const count =
+          source === 'all'
+            ? genreItems.length
+            : genreItems.filter((item) => item.source === source).length;
+        return `<button type="button" class="btn-sm ${uiState.sourceFilter === source ? 'is-active' : ''}" data-action="set-source-filter" data-source="${source}">
+          ${label}（${count}）
+        </button>`;
+      })
+      .join('')}
+  </div>`;
 
-  container.innerHTML = html;
+  const filtered = genreItems.filter(
+    (item) => uiState.sourceFilter === 'all' || item.source === uiState.sourceFilter
+  );
+  html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div></section>`;
+
+  return html;
 }

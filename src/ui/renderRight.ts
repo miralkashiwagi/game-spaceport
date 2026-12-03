@@ -1,11 +1,11 @@
 /**
- * 右ペイン（営業操作・営業ログ・設備投資）描画。
+ * 下部操作ドック・営業ログ・設備投資描画。
  */
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { FACILITIES } from '../data/registry.ts';
 import { getFacilityUnlockPhase, getPhaseConfig, isFacilityLocked } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
-import { renderGauge, renderSection } from './components.ts';
+import { renderGauge } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
 
 type LogFilter = 'all' | 'important' | 'news' | 'system';
@@ -45,8 +45,7 @@ export function renderOpsBox(
         <button type="button" data-action="set-speed" data-speed="4"${runtime.speed === 4 ? ' disabled' : ''}>×4</button>
         <button type="button" class="btn-warn" data-action="skip-day">${runtime.soldOutPaused ? '⏭ 本日終了' : '⏭ スキップ'}</button>
       </div>
-      ${alertHtml}
-      <small class="hint">${runtime.paused ? '一時停止中：陳列の入れ替えができます' : '停止ボタンを押すと営業中でも陳列を入替可能'}</small>`;
+      ${alertHtml}`;
   } else {
     container.classList.remove('is-soldout-paused');
     const phaseCfg = getPhaseConfig(state.phase);
@@ -55,9 +54,13 @@ export function renderOpsBox(
       ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span></div>`
       : '';
     container.innerHTML = `
-      <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
-      ${summaryHtml}
-      <small class="hint">本日支出: ${formatNumber(state.dayExp)} CR ／ 客の購入上限: ${phaseCfg.maxPurchaseQty}個</small>`;
+      <div class="ops-prep-row">
+        <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
+        <div class="ops-prep-meta">
+          ${summaryHtml}
+          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span> ／ 客の購入上限: <span class="mono">${phaseCfg.maxPurchaseQty}個</span></small>
+        </div>
+      </div>`;
   }
 }
 
@@ -109,12 +112,8 @@ export function renderLogBox(container: HTMLElement, state: GameState): void {
     <div class="log-entries">${listMarkup}</div>`;
 }
 
-export function renderFacilityBox(
-  container: HTMLElement,
-  state: GameState,
-  uiState: UiState
-): void {
-  const body = FACILITIES.map((facility) => {
+export function renderFacilityListHtml(state: GameState): string {
+  return FACILITIES.map((facility) => {
     const lv = state.lv[facility.id] || 0;
     const maxLv = facility.costs.length;
     const locked = isFacilityLocked(state, facility);
@@ -149,6 +148,4 @@ export function renderFacilityBox(
       ${actionHtml}
     </div>`;
   }).join('');
-
-  container.innerHTML = renderSection('eq', '設備投資', body, uiState.closedSections);
 }

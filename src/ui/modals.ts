@@ -54,11 +54,7 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
   }
 }
 
-export function openRankDialog(
-  dialogEl: HTMLDialogElement,
-  state: GameState,
-  isRunning: boolean
-): void {
+export function renderRankContentHtml(state: GameState, isRunning: boolean): string {
   const curr = getEffectivePhaseConfig(state);
   const next = getNextPhaseConfig(state);
   const disc = getDiscoveredCount(state);
@@ -152,8 +148,7 @@ export function openRankDialog(
       </div>`
     : '';
 
-  dialogEl.innerHTML = `<div class="dialog-inner">
-    <h2 id="info-dialog-title" class="dialog-title">店舗ランク: ${escapeHtml(curr.rankLabel)}</h2>
+  return `
     <div class="dialog-stats">
       <div class="dialog-stat-row">
         <span>現在の基準来客 / 購入上限</span>
@@ -167,7 +162,18 @@ export function openRankDialog(
     ${conditionHtml}
     ${nextPreviewHtml}
     ${isRunning ? '<small class="hint">※ 営業中は返済・昇格手続きを行えません</small>' : ''}
-    ${actionHtml}
+    ${actionHtml}`;
+}
+
+export function openRankDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  isRunning: boolean
+): void {
+  const curr = getEffectivePhaseConfig(state);
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="info-dialog-title" class="dialog-title">店舗ランク: ${escapeHtml(curr.rankLabel)}</h2>
+    ${renderRankContentHtml(state, isRunning)}
     <form method="dialog" class="dialog-close-form">
       <button type="submit" class="btn-full" autofocus>閉じる</button>
     </form>

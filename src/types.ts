@@ -25,11 +25,11 @@ export type LogTone = '' | 'sys' | 'unl' | 'mut' | 'news';
 
 export type GameSpeed = 1 | 2 | 4;
 
-export type CenterTab = 'shelf' | 'dex';
+export type PrepTab = 'shop' | 'market' | 'facility' | 'dex';
+
+export type MarketVenue = 'lobby' | ShopId | 'trader' | 'salvage';
 
 export type DexFilter = 'all' | GenreId;
-
-export type ShopFilter = 'all' | ShopId | 'trader';
 
 export type ItemSourceFilter = 'all' | ItemSource;
 
@@ -217,9 +217,10 @@ export interface TickStepResult {
 }
 
 export interface UiState {
-  tab: CenterTab;
+  prepTab: PrepTab;
+  marketVenue: MarketVenue;
+  drawerOpen: boolean;
   dexFilter: DexFilter;
-  shopFilter: ShopFilter;
   sourceFilter: ItemSourceFilter;
   resetArmed: boolean;
   discardArmedId: string | null;

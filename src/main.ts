@@ -38,27 +38,26 @@ import {
 } from './engine/state.ts';
 import type {
   ActionResult,
-  CenterTab,
   DaySummary,
   DexFilter,
   FacilityId,
   InfoModalPayload,
-  ItemUnlockNotice,
   ItemSourceFilter,
+  ItemUnlockNotice,
+  MarketVenue,
+  PrepTab,
   SaleEvent,
   SalvageZoneId,
-  ShopFilter,
   UiState,
 } from './types.ts';
 import { ITEMS } from './data/registry.ts';
 import { getStorageCapacity, isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
 import { formatNumber } from './ui/format.ts';
 import { openInfoDialog, openPickDialog, openRankDialog, openRebuildDialog } from './ui/modals.ts';
-import { renderCenterPane } from './ui/renderCenter.ts';
-import { renderHeaderTop, renderNewsTicker } from './ui/renderHeader.ts';
-import { renderLeftPane } from './ui/renderLeft.ts';
+import { renderDrawer } from './ui/renderDrawer.ts';
+import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
+import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import {
-  renderFacilityBox,
   renderLogBox,
   renderOpsBox,
   setLogFilter,
@@ -86,11 +85,10 @@ function requireElement<T extends HTMLElement>(id: string): T {
 const dom = {
   headerTop: requireElement<HTMLElement>('header-top'),
   newsTicker: requireElement<HTMLElement>('news-ticker'),
-  paneLeft: requireElement<HTMLElement>('pane-left'),
-  paneCenter: requireElement<HTMLElement>('pane-center'),
+  prepTabs: requireElement<HTMLElement>('prep-tabs'),
+  appMain: requireElement<HTMLElement>('app-main'),
   opsBox: requireElement<HTMLElement>('ops-box'),
-  logBox: requireElement<HTMLElement>('log-box'),
-  facilityBox: requireElement<HTMLElement>('facility-box'),
+  navDrawer: requireElement<HTMLDialogElement>('nav-drawer'),
   infoDialog: requireElement<HTMLDialogElement>('info-dialog'),
   pickDialog: requireElement<HTMLDialogElement>('pick-dialog'),
   fxLayer: requireElement<HTMLElement>('fx-layer'),
@@ -101,9 +99,10 @@ const dom = {
 let state = loadState();
 const runtime = createRuntimeState();
 const uiState: UiState = {
-  tab: 'shelf',
+  prepTab: 'shop',
+  marketVenue: 'lobby',
+  drawerOpen: false,
   dexFilter: 'all',
-  shopFilter: 'all',
   sourceFilter: 'all',
   resetArmed: false,
   discardArmedId: null,
@@ -139,6 +138,32 @@ dom.infoDialog.addEventListener('close', () => {
   if (next) openInfoDialog(dom.infoDialog, next);
 });
 
+dom.navDrawer.addEventListener('close', () => {
+  uiState.drawerOpen = false;
+  if (uiState.resetArmed) {
+    uiState.resetArmed = false;
+  }
+  renderHeaderTop(dom.headerTop, state, uiState);
+});
+
+// Fallback light-dismiss for browsers without <dialog closedby="any"> support (e.g. Safari)
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  for (const dialog of [dom.navDrawer, dom.infoDialog, dom.pickDialog]) {
+    dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const isInside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!isInside) {
+        dialog.close();
+      }
+    });
+  }
+}
+
 function showToast(message: string, tone: 'default' | 'unlock' = 'default'): void {
   if (!message) return;
   dom.toast.classList.toggle('is-unlock', tone === 'unlock');
@@ -160,18 +185,18 @@ function renderAll(): void {
   syncBodyClasses();
   renderHeaderTop(dom.headerTop, state, uiState);
   renderNewsTicker(dom.newsTicker, state);
-  renderLeftPane(dom.paneLeft, state, uiState);
-  renderCenterPane(dom.paneCenter, state, uiState);
+  renderPrepTabs(dom.prepTabs, state, uiState, runtime.running);
+  renderMain(dom.appMain, state, runtime, uiState);
   renderOpsBox(dom.opsBox, state, runtime, uiState);
-  renderLogBox(dom.logBox, state);
-  renderFacilityBox(dom.facilityBox, state, uiState);
+  if (dom.navDrawer.open) {
+    renderDrawer(dom.navDrawer, state, uiState);
+  }
 }
 
 function renderTickFrame(): void {
   updateClockDisplay(state, runtime);
   renderHeaderTop(dom.headerTop, state, uiState);
-  renderCenterPane(dom.paneCenter, state, uiState);
-  renderLogBox(dom.logBox, state);
+  renderMainTickFrame(state, uiState);
 }
 
 function handleActionResult(result: ActionResult | null | undefined): void {
@@ -305,12 +330,16 @@ function startTickTimer(): void {
 function handleReset(): void {
   if (!uiState.resetArmed) {
     uiState.resetArmed = true;
-    renderHeaderTop(dom.headerTop, state, uiState);
+    if (dom.navDrawer.open) {
+      renderDrawer(dom.navDrawer, state, uiState);
+    }
     if (resetTimer !== null) clearTimeout(resetTimer);
     resetTimer = setTimeout(() => {
       if (uiState.resetArmed) {
         uiState.resetArmed = false;
-        renderHeaderTop(dom.headerTop, state, uiState);
+        if (dom.navDrawer.open) {
+          renderDrawer(dom.navDrawer, state, uiState);
+        }
       }
     }, UI_CONFIG.confirmArmTimeoutMs);
     return;
@@ -325,14 +354,18 @@ function handleReset(): void {
   runtime.tick = 0;
   uiState.resetArmed = false;
   uiState.discardArmedId = null;
-  uiState.tab = 'shelf';
+  uiState.prepTab = 'shop';
+  uiState.marketVenue = 'lobby';
+  uiState.drawerOpen = false;
   uiState.dexFilter = 'all';
-  uiState.shopFilter = 'all';
   uiState.sourceFilter = 'all';
   uiState.closedSections = {};
   uiState.lastDaySummary = null;
   uiState.soldFlashUntil = {};
   dom.fxLayer.innerHTML = '';
+  if (dom.navDrawer.open) {
+    dom.navDrawer.close();
+  }
   state = createDefaultState();
   ensureInitialLogs(state);
   uiState.displayCredits = state.cr;
@@ -345,12 +378,12 @@ function handleDiscard(itemId: string): void {
   if (runtime.running) return;
   if (uiState.discardArmedId !== itemId) {
     uiState.discardArmedId = itemId;
-    renderLeftPane(dom.paneLeft, state, uiState);
+    renderMain(dom.appMain, state, runtime, uiState);
     if (discardTimer !== null) clearTimeout(discardTimer);
     discardTimer = setTimeout(() => {
       if (uiState.discardArmedId === itemId) {
         uiState.discardArmedId = null;
-        renderLeftPane(dom.paneLeft, state, uiState);
+        renderMain(dom.appMain, state, runtime, uiState);
       }
     }, UI_CONFIG.confirmArmTimeoutMs);
     return;
@@ -372,6 +405,44 @@ document.addEventListener('click', (event) => {
   const canEditShelf = !runtime.running || runtime.paused;
 
   switch (action) {
+    case 'open-drawer': {
+      uiState.drawerOpen = true;
+      renderHeaderTop(dom.headerTop, state, uiState);
+      renderDrawer(dom.navDrawer, state, uiState);
+      if (!dom.navDrawer.open) {
+        dom.navDrawer.showModal();
+      }
+      break;
+    }
+
+    case 'switch-prep-tab': {
+      if (runtime.running) break;
+      const nextTab = btn.dataset.tab as PrepTab | undefined;
+      if (nextTab === 'shop' || nextTab === 'market' || nextTab === 'facility' || nextTab === 'dex') {
+        uiState.prepTab = nextTab;
+        renderPrepTabs(dom.prepTabs, state, uiState, runtime.running);
+        renderMain(dom.appMain, state, runtime, uiState);
+      }
+      break;
+    }
+
+    case 'enter-venue': {
+      const venue = btn.dataset.venue as MarketVenue | undefined;
+      if (
+        venue === 'lobby' ||
+        venue === 'junk' ||
+        venue === 'bio' ||
+        venue === 'defense' ||
+        venue === 'deepSpace' ||
+        venue === 'trader' ||
+        venue === 'salvage'
+      ) {
+        uiState.marketVenue = venue;
+        renderMain(dom.appMain, state, runtime, uiState);
+      }
+      break;
+    }
+
     case 'buy': {
       const id = btn.dataset.id;
       if (id) {
@@ -459,6 +530,9 @@ document.addEventListener('click', (event) => {
     }
 
     case 'open-rank-modal':
+      if (dom.navDrawer.open) {
+        dom.navDrawer.close();
+      }
       openRankDialog(dom.infoDialog, state, runtime.running);
       break;
 
@@ -586,30 +660,24 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'switch-tab':
-      uiState.tab = btn.dataset.tab === 'dex' ? 'dex' : ('shelf' as CenterTab);
-      renderCenterPane(dom.paneCenter, state, uiState);
-      break;
-
     case 'set-dex-filter':
       uiState.dexFilter = (btn.dataset.filter ?? 'all') as DexFilter;
-      renderCenterPane(dom.paneCenter, state, uiState);
+      renderMain(dom.appMain, state, runtime, uiState);
       break;
 
     case 'set-source-filter':
       uiState.sourceFilter = (btn.dataset.source ?? 'all') as ItemSourceFilter;
-      renderCenterPane(dom.paneCenter, state, uiState);
+      renderMain(dom.appMain, state, runtime, uiState);
       break;
 
-    case 'set-shop-filter':
-      uiState.shopFilter = (btn.dataset.shop ?? 'all') as ShopFilter;
-      renderLeftPane(dom.paneLeft, state, uiState);
-      break;
-
-    case 'set-log-filter':
+    case 'set-log-filter': {
       setLogFilter(btn.dataset.filter ?? 'all');
-      renderLogBox(dom.logBox, state);
+      const logBox = document.getElementById('log-box');
+      if (logBox) {
+        renderLogBox(logBox, state);
+      }
       break;
+    }
 
     case 'upgrade-facility': {
       const id = btn.dataset.id as FacilityId | undefined;
@@ -631,7 +699,6 @@ document.addEventListener('click', (event) => {
       const res = repayDebt(state, btn.dataset.all === '1', runtime.running);
       handleActionResult(res);
       if (res.ok && dom.infoDialog.open) {
-        // 全額返済時も返済メーターを即時更新。完済通知はキューに残して閉じた後に表示する。
         openRankDialog(dom.infoDialog, state, runtime.running);
       }
       break;
@@ -669,6 +736,7 @@ document.addEventListener('click', (event) => {
         stopTickTimer();
       }
       renderOpsBox(dom.opsBox, state, runtime, uiState);
+      renderMain(dom.appMain, state, runtime, uiState);
       break;
 
     case 'set-speed': {
@@ -696,7 +764,9 @@ document.addEventListener('click', (event) => {
 
     case 'toggle-mute':
       uiState.muted = toggleMute();
-      renderHeaderTop(dom.headerTop, state, uiState);
+      if (dom.navDrawer.open) {
+        renderDrawer(dom.navDrawer, state, uiState);
+      }
       break;
 
     case 'export-save': {
@@ -746,10 +816,16 @@ dom.saveFile.addEventListener('change', async () => {
     runtime.tick = 0;
     state = imported;
     ensureInitialLogs(state);
+    uiState.prepTab = 'shop';
+    uiState.marketVenue = 'lobby';
+    uiState.drawerOpen = false;
     uiState.displayCredits = state.cr;
     uiState.lastDaySummary = null;
     uiState.soldFlashUntil = {};
     dom.fxLayer.innerHTML = '';
+    if (dom.navDrawer.open) {
+      dom.navDrawer.close();
+    }
     saveState(state);
     renderAll();
     showToast('セーブデータを読み込みました');
@@ -763,6 +839,7 @@ document.addEventListener('keydown', (event) => {
   if (target instanceof HTMLElement &&
       (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (dom.navDrawer.open || dom.infoDialog.open || dom.pickDialog.open) return;
 
   if (event.code === 'Space') {
     event.preventDefault();
@@ -777,6 +854,7 @@ document.addEventListener('keydown', (event) => {
       syncBodyClasses();
       startTickTimer();
       renderOpsBox(dom.opsBox, state, runtime, uiState);
+      renderMain(dom.appMain, state, runtime, uiState);
     } else {
       runtime.speed = runtime.speed === 1 ? 2 : runtime.speed === 2 ? 4 : 1;
       if (!runtime.paused) startTickTimer();
@@ -785,15 +863,11 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 
-  if (/^[1-6]$/.test(event.key)) {
+  if (!runtime.running && /^[1-4]$/.test(event.key)) {
     const shortcut = document.querySelector<HTMLElement>('[data-shortcut-tab="' + event.key + '"]');
     if (shortcut) {
       event.preventDefault();
       shortcut.click();
-    } else if (event.key === '1' || event.key === '2') {
-      event.preventDefault();
-      uiState.tab = event.key === '1' ? 'shelf' : 'dex';
-      renderCenterPane(dom.paneCenter, state, uiState);
     }
   }
 });

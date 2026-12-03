@@ -13,15 +13,18 @@ const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonl
   deepRuin: { name: '異星遺跡・深宙域', short: '上位素材・最終品・変異品' },
 };
 
-export function renderSalvagePanel(
-  state: GameState,
-  closedSections: Record<string, boolean>
-): string {
-  if (state.phase < 2) return '';
+export function renderSalvageContent(state: GameState): string {
+  if (state.phase < 2) {
+    return '<small class="hint">宙域サルベージはランクGで解禁されます。</small>';
+  }
 
   const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
   const openSlots = Math.max(0, maxSlots - state.salvageMissions.length);
   let body = `<small class="hint">派遣枠 ${state.salvageMissions.length} / ${maxSlots} ・ 回収は翌朝到着。倉庫満杯時は最大${SALVAGE_CONFIG.dockCapacity}種類のドックへ保管します。</small>`;
+
+  if (state.lv.salvage < 1) {
+    body += '<small class="hint" style="color:var(--warn)">※ 設備タブで「サルベージ管制卓」を導入すると調査機を派遣できます。</small>';
+  }
 
   if (state.salvageMissions.length > 0) {
     body += `<div class="salvage-missions">${state.salvageMissions
@@ -93,5 +96,13 @@ export function renderSalvagePanel(
     ${dockBody}
   </div>`;
 
-  return renderSection('salvage', '宙域サルベージ', body, closedSections);
+  return body;
+}
+
+export function renderSalvagePanel(
+  state: GameState,
+  closedSections: Record<string, boolean>
+): string {
+  if (state.phase < 2) return '';
+  return renderSection('salvage', '宙域サルベージ', renderSalvageContent(state), closedSections);
 }
