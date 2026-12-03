@@ -19,11 +19,10 @@ import {
   renderShelfSlotsHtml,
 } from './renderCenter.ts';
 import {
-  renderLiveRestockPanelHtml,
   renderMarketViewHtml,
   renderWarehouseBodyHtml,
 } from './renderLeft.ts';
-import { renderFacilityListHtml, renderLogBox } from './renderRight.ts';
+import { renderFacilityListHtml, renderLogBox, renderLogEntriesHtml } from './renderRight.ts';
 
 function renderShopView(container: HTMLElement, state: GameState, uiState: UiState): void {
   const energyMax = getDailyEnergyMax(state);
@@ -96,7 +95,6 @@ function renderFacilityView(
 function renderLiveView(
   container: HTMLElement,
   state: GameState,
-  runtime: RuntimeState,
   uiState: UiState
 ): void {
   const filledSlots = state.shelf.filter((slot) => slot.id !== null).length;
@@ -106,9 +104,12 @@ function renderLiveView(
     `<div id="live-shelf-body">${renderShelfSlotsHtml(state, uiState)}</div>`,
     uiState.closedSections
   );
-  const restockHtml = runtime.paused
-    ? renderLiveRestockPanelHtml(state, runtime.soldOutPaused)
-    : '';
+  const satSec = renderSection(
+    'live-sat',
+    'ジャンル別 市場飽和度',
+    `<div id="live-sat-body">${renderSaturationHtml(state)}</div>`,
+    uiState.closedSections
+  );
   const logOpenAttr = uiState.closedSections.log ? '' : ' open';
   const logSec = `<details class="sec" id="sec-log" data-sec="log"${logOpenAttr}>
     <summary class="sec-hd">
@@ -116,35 +117,19 @@ function renderLiveView(
       <span class="sec-caret" aria-hidden="true">▼</span>
     </summary>
     <div class="sec-body">
-      <div id="log-box" class="log-box" aria-live="off"></div>
+      <div id="log-box" class="log-box" aria-live="off">${renderLogEntriesHtml(state)}</div>
     </div>
   </details>`;
-  const satSec = renderSection(
-    'live-sat',
-    'ジャンル別 市場飽和度',
-    `<div id="live-sat-body">${renderSaturationHtml(state)}</div>`,
-    uiState.closedSections
-  );
 
   container.innerHTML = `<div class="view-grid-2col view-live-grid">
-    <div class="live-col-left">
-      <section class="pane" aria-label="営業中の陳列棚">
-        ${shelfSec}
-      </section>
-      ${restockHtml}
-    </div>
-    <div class="live-col-right">
-      <section class="pane" aria-label="営業ログと市場飽和度">
-        ${logSec}
-        ${satSec}
-      </section>
-    </div>
+    <section class="pane" aria-label="陳列棚と市場飽和度">
+      ${shelfSec}
+      ${satSec}
+    </section>
+    <section class="pane" aria-label="営業ログ">
+      ${logSec}
+    </section>
   </div>`;
-
-  const logBox = document.getElementById('log-box');
-  if (logBox) {
-    renderLogBox(logBox, state);
-  }
 }
 
 export function renderMain(
@@ -154,7 +139,7 @@ export function renderMain(
   uiState: UiState
 ): void {
   if (runtime.running) {
-    renderLiveView(container, state, runtime, uiState);
+    renderLiveView(container, state, uiState);
     return;
   }
 

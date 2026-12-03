@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDefaultState } from '../src/engine/state.ts';
+import { createRuntimeState } from '../src/engine/simulation.ts';
 import { ITEMS, getItem } from '../src/data/registry.ts';
 import { PHASE_CONFIG } from '../src/config/balance.ts';
 import { renderSoldProgress } from '../src/ui/components.ts';
@@ -15,10 +16,12 @@ import {
   renderWarehouseBodyHtml,
   resolveInitialMarketVenue,
 } from '../src/ui/renderLeft.ts';
-import { renderFacilityListHtml } from '../src/ui/renderRight.ts';
+import { renderMain } from '../src/ui/renderMain.ts';
+import { renderFacilityListHtml, renderLogBox } from '../src/ui/renderRight.ts';
 import { renderSalvageContent } from '../src/ui/renderSalvage.ts';
 import {
   openDexDetailDialog,
+  openLogDialog,
   openRebuildDialog,
   openStartDayConfirmDialog,
   renderRankContentHtml,
@@ -610,4 +613,93 @@ test('openStartDayConfirmDialog は未セット棚・在庫0棚と安全なキ�
   assert.match(dialogState.innerHTML, new RegExp(`#1 ${getItem('food_r1_base')!.name}`));
   assert.match(dialogState.innerHTML, /data-action="confirm-start-day"/);
   assert.match(dialogState.innerHTML, /<button type="submit" class="btn-full" autofocus>キャンセル<\/button>/);
+});
+
+test('renderLogBox は重要イベント固定枠やフィルタを出さず新しい順の時系列で描画する', () => {
+  const container = { innerHTML: '' } as unknown as HTMLElement;
+  const state = createDefaultState();
+  state.log = [];
+
+  renderLogBox(container, state);
+  assert.match(container.innerHTML, /営業ログはまだありません。/);
+  assert.doesNotMatch(container.innerHTML, /重要イベント|log-pinned|log-filter-bar|set-log-filter/);
+
+  state.log = [
+    { t: '1日目 営業開始', c: 'sys' },
+    { t: '新商品解禁', c: 'unl' },
+    { t: '突然変異が発生', c: 'mut' },
+    { t: '銀河ニュース更新', c: 'news' },
+  ];
+  renderLogBox(container, state);
+
+  assert.doesNotMatch(container.innerHTML, /重要イベント|log-pinned|log-filter-bar|set-log-filter/);
+  assert.match(container.innerHTML, /<div class="log-entry news">銀河ニュース更新<\/div>/);
+  assert.match(container.innerHTML, /<div class="log-entry mut">突然変異が発生<\/div>/);
+  assert.match(container.innerHTML, /<div class="log-entry unl">新商品解禁<\/div>/);
+  assert.match(container.innerHTML, /<div class="log-entry sys">1日目 営業開始<\/div>/);
+
+  const idxNews = container.innerHTML.indexOf('銀河ニュース更新');
+  const idxMut = container.innerHTML.indexOf('突然変異が発生');
+  const idxUnl = container.innerHTML.indexOf('新商品解禁');
+  const idxSys = container.innerHTML.indexOf('1日目 営業開始');
+  assert.ok(idxNews >= 0 && idxNews < idxMut && idxMut < idxUnl && idxUnl < idxSys);
+});
+
+test('renderDrawer は営業ログ確認ボタンを含み、openLogDialog がモーダルにログを描画する', () => {
+  const state = createDefaultState();
+  state.log = [
+    { t: '古いログ', c: 'sys' },
+    { t: '新しいイベント', c: 'unl' },
+  ];
+
+  const drawer = { innerHTML: '' } as unknown as HTMLDialogElement;
+  renderDrawer(drawer, state, createUiState());
+  assert.match(drawer.innerHTML, /drawer-actions-col/);
+  assert.match(drawer.innerHTML, /data-action="open-rank-modal"/);
+  assert.match(drawer.innerHTML, /data-action="open-log-modal"[^>]*>営業ログを確認<\/button>/);
+
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: { dexItemId: 'food_r1_base' } as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  openLogDialog(dialogState as unknown as HTMLDialogElement, state);
+
+  assert.equal(dialogState.open, true);
+  assert.equal(dialogState.dataset.dexItemId, undefined);
+  assert.match(dialogState.innerHTML, /<h2 id="info-dialog-title" class="dialog-title">営業ログ<\/h2>/);
+  assert.match(dialogState.innerHTML, /class="log-box log-box-modal"/);
+  assert.match(dialogState.innerHTML, /<form method="dialog" class="dialog-close-form">/);
+  assert.ok(dialogState.innerHTML.indexOf('新しいイベント') < dialogState.innerHTML.indexOf('古いログ'));
+});
+
+test('renderMain の営業ビューは倉庫補充枠を出さず左ペインに陳列棚と市場飽和度を配置する', () => {
+  const state = createDefaultState();
+  state.log = [{ t: '営業開始ログ', c: 'sys' }];
+  const runtime = createRuntimeState();
+  runtime.running = true;
+  runtime.paused = true;
+  runtime.soldOutPaused = true;
+
+  const container = { innerHTML: '' } as unknown as HTMLElement;
+  renderMain(container, state, runtime, createUiState());
+
+  assert.doesNotMatch(container.innerHTML, /live-restock-panel|倉庫から補充|live-col-left|live-col-right/);
+
+  const panes = container.innerHTML.split('<section class="pane"');
+  assert.equal(panes.length, 3);
+  const leftPane = panes[1];
+  const rightPane = panes[2];
+
+  assert.match(leftPane, /id="sec-live-shelf"/);
+  assert.match(leftPane, /id="sec-live-sat"/);
+  assert.doesNotMatch(leftPane, /id="sec-log"/);
+  assert.ok(leftPane.indexOf('id="sec-live-shelf"') < leftPane.indexOf('id="sec-live-sat"'));
+
+  assert.match(rightPane, /id="sec-log"/);
+  assert.match(rightPane, /営業開始ログ/);
+  assert.doesNotMatch(rightPane, /id="sec-live-shelf"|id="sec-live-sat"/);
 });

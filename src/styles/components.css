@@ -943,6 +943,15 @@
     padding: 6px;
   }
 
+  .log-box.log-box-modal {
+    height: auto;
+    min-block-size: 160px;
+    max-block-size: min(55dvh, 420px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
   .log-entry {
     padding: 2px 0;
     border-bottom: 1px dashed rgba(28, 43, 66, 0.4);
@@ -1554,33 +1563,6 @@
     }
   }
 
-  .log-filter-bar {
-    gap: 4px;
-    margin: 0 0 6px;
-  }
-
-  .log-filter-bar > button {
-    flex: 1 1 0;
-    min-width: 0;
-    padding-inline: 4px;
-  }
-
-  .log-pinned {
-    margin-bottom: 6px;
-    padding: 5px 7px;
-    border: 1px solid rgba(245, 197, 66, 0.45);
-    border-left: 3px solid var(--warn);
-    border-radius: 4px;
-    background: rgba(245, 197, 66, 0.06);
-  }
-
-  .log-pinned > b {
-    display: block;
-    margin-bottom: 3px;
-    color: var(--warn);
-    font-size: 10px;
-  }
-
   .log-entries {
     min-height: 0;
   }
@@ -1972,51 +1954,5 @@
     justify-content: space-between;
     gap: 8px;
     flex-wrap: wrap;
-  }
-
-  /* Live Restock Panel (when paused) */
-  .restock-panel.is-soldout-paused {
-    border-color: var(--warn);
-    box-shadow: var(--glow-warn);
-  }
-
-  .restock-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-
-  .restock-title {
-    margin: 0;
-    font-size: 13px;
-    color: var(--accent);
-  }
-
-  .restock-list {
-    display: grid;
-    gap: 6px;
-    margin-top: 6px;
-  }
-
-  .restock-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 8px;
-    background: rgba(10, 17, 28, 0.8);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    flex-wrap: wrap;
-  }
-
-  .restock-card-info {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    min-width: 0;
   }
 }

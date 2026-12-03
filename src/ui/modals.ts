@@ -30,6 +30,7 @@ import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts'
 import { escapeHtml, formatNumber } from './format.ts';
 import { getByproductChance } from '../engine/recycling.ts';
 import { renderAutoTogglePair, renderItemSource } from './renderCenter.ts';
+import { renderLogEntriesHtml } from './renderRight.ts';
 
 export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
   if (dialogEl.dataset) {
@@ -182,6 +183,23 @@ export function openRankDialog(
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 id="info-dialog-title" class="dialog-title">店舗ランク: ${escapeHtml(curr.rankLabel)}</h2>
     ${renderRankContentHtml(state, isRunning)}
+    <form method="dialog" class="dialog-close-form">
+      <button type="submit" class="btn-full" autofocus>閉じる</button>
+    </form>
+  </div>`;
+
+  if (!dialogEl.open) {
+    dialogEl.showModal();
+  }
+}
+
+export function openLogDialog(dialogEl: HTMLDialogElement, state: GameState): void {
+  if (dialogEl.dataset) {
+    delete dialogEl.dataset.dexItemId;
+  }
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="info-dialog-title" class="dialog-title">営業ログ</h2>
+    <div class="log-box log-box-modal" aria-live="off">${renderLogEntriesHtml(state)}</div>
     <form method="dialog" class="dialog-close-form">
       <button type="submit" class="btn-full" autofocus>閉じる</button>
     </form>

@@ -1,5 +1,5 @@
 /**
- * 市場タブ（店舗ロビー＋入店型）・保有倉庫＆リビルド・一時停止時補充パネル描画。
+ * 市場タブ（店舗ロビー＋入店型）・保有倉庫＆リビルド描画。
  */
 import { SALVAGE_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
@@ -457,47 +457,6 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
   }
 
   return invBody;
-}
-
-export function renderLiveRestockPanelHtml(
-  state: GameState,
-  isSoldOutPaused: boolean
-): string {
-  const hasEmptySlot = state.shelf.some((slot) => !slot.id);
-  const stockableItems = ITEMS.filter((item) => getInventoryCount(state, item.id) > 0);
-
-  const guidance = hasEmptySlot
-    ? '<small class="hint">空き棚へワンタップで補充できます。</small>'
-    : '<small class="hint" style="color:var(--warn)">上の棚の『変更 ▾』から入れ替えられます</small>';
-
-  const listHtml = stockableItems.length
-    ? stockableItems
-        .map((item) => {
-          const qty = getInventoryCount(state, item.id);
-          return `<div class="restock-card">
-            <div class="restock-card-info">
-              ${renderItemLabel(item.id, { small: true })}
-              <span class="mono qty-accent">×${qty}</span>
-              ${renderGenreBadge(item.genre)}
-            </div>
-            ${
-              hasEmptySlot
-                ? `<button type="button" class="btn-sm btn-pri" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}">棚へ陳列</button>`
-                : ''
-            }
-          </div>`;
-        })
-        .join('')
-    : '<small class="hint">倉庫に補充できる商品がありません。</small>';
-
-  return `<section id="live-restock-panel" class="pane restock-panel${isSoldOutPaused ? ' is-soldout-paused' : ''}" aria-label="倉庫補充">
-    <div class="restock-head">
-      <h3 class="restock-title">倉庫から補充</h3>
-      ${isSoldOutPaused ? '<span class="venue-badge is-soldout">完売一時停止中</span>' : ''}
-    </div>
-    ${guidance}
-    <div class="restock-list">${listHtml}</div>
-  </section>`;
 }
 
 export const MARKET_SHOP_NAMES: Readonly<Record<ShopId, string>> = Object.fromEntries(

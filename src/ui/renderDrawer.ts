@@ -72,7 +72,10 @@ export function renderDrawer(
           <b class="mono">${discovered} / ${ITEMS.length} (${discPct}%)</b>
         </div>
       </div>
-      <button type="button" class="btn-sm btn-full" data-action="open-rank-modal">店舗ランク・昇格条件を確認</button>
+      <div class="drawer-actions-col">
+        <button type="button" class="btn-sm btn-full" data-action="open-rank-modal">店舗ランク・昇格条件を確認</button>
+        <button type="button" class="btn-sm btn-full" data-action="open-log-modal">営業ログを確認</button>
+      </div>
     </section>
 
     <section class="drawer-section" aria-label="銀河ニュース">

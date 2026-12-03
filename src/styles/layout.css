@@ -75,13 +75,6 @@
     align-items: start;
   }
 
-  .live-col-left,
-  .live-col-right {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
-  }
-
   .pane {
     position: relative;
     container-type: inline-size;
@@ -138,18 +131,6 @@
   @media (min-width: 1001px) {
     .view-grid-2col {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-
-    .view-shop-grid {
-      grid-template-areas: "warehouse shelf";
-    }
-
-    .shop-col-warehouse {
-      grid-area: warehouse;
-    }
-
-    .shop-col-shelf {
-      grid-area: shelf;
     }
 
     .market-master-detail {

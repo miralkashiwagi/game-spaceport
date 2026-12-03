@@ -62,6 +62,7 @@ import { formatNumber } from './ui/format.ts';
 import {
   openDexDetailDialog,
   openInfoDialog,
+  openLogDialog,
   openPickDialog,
   openRankDialog,
   openRebuildDialog,
@@ -72,9 +73,7 @@ import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHe
 import { resolveInitialMarketVenue } from './ui/renderLeft.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import {
-  renderLogBox,
   renderOpsBox,
-  setLogFilter,
   updateClockDisplay,
 } from './ui/renderRight.ts';
 import {
@@ -576,6 +575,13 @@ document.addEventListener('click', (event) => {
       openRankDialog(dom.infoDialog, state, runtime.running);
       break;
 
+    case 'open-log-modal':
+      if (dom.navDrawer.open) {
+        dom.navDrawer.close();
+      }
+      openLogDialog(dom.infoDialog, state);
+      break;
+
     case 'open-rebuild': {
       const id = btn.dataset.id;
       if (id) openRebuildDialog(dom.infoDialog, state, id, runtime.running);
@@ -727,15 +733,6 @@ document.addEventListener('click', (event) => {
       if (next === 'all' || next === 'incomplete' || next === 'complete') {
         uiState.analysisFilter = next as DexAnalysisFilter;
         renderMain(dom.appMain, state, runtime, uiState);
-      }
-      break;
-    }
-
-    case 'set-log-filter': {
-      setLogFilter(btn.dataset.filter ?? 'all');
-      const logBox = document.getElementById('log-box');
-      if (logBox) {
-        renderLogBox(logBox, state);
       }
       break;
     }
