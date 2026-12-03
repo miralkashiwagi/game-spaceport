@@ -2,14 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDefaultState } from '../src/engine/state.ts';
+import { getItem } from '../src/data/registry.ts';
 import { renderSoldProgress } from '../src/ui/components.ts';
+import { formatNumber } from '../src/ui/format.ts';
 import { renderDexViewHtml, renderShelfSlotsHtml } from '../src/ui/renderCenter.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderNewsTicker } from '../src/ui/renderHeader.ts';
 import { renderMarketViewHtml, renderWarehouseBodyHtml } from '../src/ui/renderLeft.ts';
 import { renderFacilityListHtml } from '../src/ui/renderRight.ts';
 import { renderSalvageContent } from '../src/ui/renderSalvage.ts';
-import { openRebuildDialog, renderRankContentHtml } from '../src/ui/modals.ts';
+import { openDexDetailDialog, openRebuildDialog, renderRankContentHtml } from '../src/ui/modals.ts';
 import type { UiState } from '../src/types.ts';
 
 function createUiState(overrides: Partial<UiState> = {}): UiState {
@@ -63,6 +65,7 @@ test('倉庫カードはリビルド解放前の解析ゲージを隠し、全�
 
 test('陳列棚カードに総販売個数を表示し、図鑑カードの解析ゲージは維持する', () => {
   const state = createDefaultState();
+  state.disc.food_r1_base = 1;
   state.shelf[0] = { id: 'food_r1_base', q: 4 };
   state.sold.food_r1_base = 7;
 
@@ -291,4 +294,121 @@ test('レアニュース時にティッカーとドロワーへ .is-rare クラ�
   renderDrawer(drawer, state, createUiState());
   assert.match(drawer.innerHTML, /drawer-news-box is-rare/);
   assert.match(drawer.innerHTML, /更新まであと2日/);
+});
+
+test('図鑑一覧は発見済みカードをシンプル化し、未発見カードのネタバレを防ぐ', () => {
+  const state = createDefaultState();
+  const baseItem = getItem('food_r1_base')!;
+  state.disc.food_r1_base = 1;
+  state.sold.food_r1_base = 999;
+  state.autoMorning.food_r1_base = true;
+  state.autoRealtime.food_r1_base = true;
+
+  const dexHtml = renderDexViewHtml(
+    state,
+    createUiState({ prepTab: 'dex', dexFilter: 'food', sourceFilter: 'all' })
+  );
+
+  assert.match(dexHtml, /<button type="button" class="dex-card is-interactive"[^>]*data-action="open-dex-detail" data-id="food_r1_base">/);
+  assert.match(dexHtml, new RegExp(`売値 <span class="mono">${formatNumber(baseItem.sellPrice)} CR</span>`));
+  assert.match(dexHtml, /販売 <span class="mono">999<\/span>個/);
+  assert.match(dexHtml, /解析完了/);
+  assert.match(dexHtml, /<span class="dex-chip is-wholesale">卸可<\/span>/);
+  assert.match(dexHtml, /<span class="dex-chip is-auto">朝ON<\/span>/);
+  assert.match(dexHtml, /<span class="dex-chip is-auto">随時ON<\/span>/);
+
+  assert.doesNotMatch(dexHtml, /dex-prices/);
+  assert.doesNotMatch(dexHtml, /入手元:/);
+  assert.doesNotMatch(dexHtml, /data-action="buy-wholesale"/);
+  assert.doesNotMatch(dexHtml, /data-action="toggle-auto-morning"/);
+  assert.doesNotMatch(dexHtml, /data-action="toggle-auto-realtime"/);
+
+  // 未発見アイテム（food_r1_mid 等）は ???・ジャンル・未発見のみ表示し、入手元や解析ゲージ・詳細遷移を付けない
+  const midItem = getItem('food_r1_mid')!;
+  assert.match(dexHtml, /<article class="dex-card is-undiscovered"[^>]*>\s*<div class="dex-card-head">\s*<b class="item-name">？？？<\/b>/);
+  assert.match(dexHtml, /<small>未発見<\/small>/);
+  assert.doesNotMatch(dexHtml, new RegExp(midItem.name));
+  assert.doesNotMatch(dexHtml, /data-action="open-dex-detail" data-id="food_r1_mid"/);
+  assert.doesNotMatch(dexHtml, /解析 0 \//);
+});
+
+test('図鑑詳細モーダルは未発見で開かず、詳細情報・ネタバレマスク・卸発注2ボタンを描画する', () => {
+  const createMockDialog = () => {
+    const dialogState = {
+      open: false,
+      innerHTML: '',
+      dataset: {} as Record<string, string>,
+      showModal() {
+        dialogState.open = true;
+      },
+    };
+    return dialogState;
+  };
+
+  // 1. 未発見アイテムでは開かない
+  const state = createDefaultState();
+  const closedDialog = createMockDialog();
+  openDexDetailDialog(closedDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.equal(closedDialog.open, false);
+  assert.equal(closedDialog.innerHTML, '');
+  assert.equal(closedDialog.dataset.dexItemId, undefined);
+
+  // 2. リビルド対象・変異先ありのアイテム：未開放の成果物と変異先を ??? にマスク
+  state.disc.med_r1_mid = 1;
+  state.sold.med_r1_mid = 5;
+  state.inv.med_r1_mid = 3;
+  state.shelf[0] = { id: 'med_r1_mid', q: 4 };
+  state.cr = 1234;
+
+  const medDialog = createMockDialog();
+  openDexDetailDialog(medDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.equal(medDialog.open, true);
+  assert.equal(medDialog.dataset.dexItemId, 'med_r1_mid');
+  assert.match(medDialog.innerHTML, /入手元/);
+  assert.match(medDialog.innerHTML, /累計販売数.*5 個/);
+  assert.match(medDialog.innerHTML, /倉庫 3個 \/ 棚 4個/);
+  assert.match(medDialog.innerHTML, /1,234 CR/);
+  assert.match(medDialog.innerHTML, /売値/);
+  assert.match(medDialog.innerHTML, /市場価格/);
+  assert.match(medDialog.innerHTML, /卸単価/);
+  assert.match(medDialog.innerHTML, /自動補充単価/);
+  assert.match(medDialog.innerHTML, /解析 5 \//);
+  assert.match(medDialog.innerHTML, /<span>通常成果物<\/span><b>？？？<\/b>/);
+  assert.match(medDialog.innerHTML, /<span>変異先<\/span><b>？？？<\/b>/);
+
+  // 成果物・変異先を開放すると実名＋基礎発生率が表示される
+  const medItem = getItem('med_r1_mid')!;
+  const medTarget = getItem(medItem.rebuild!.to)!;
+  const medMut = getItem(medItem.rebuild!.mutation!.itemId)!;
+  state.disc[medTarget.id] = 1;
+  state.disc[medMut.id] = 1;
+  openDexDetailDialog(medDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.match(medDialog.innerHTML, new RegExp(`<span>通常成果物</span><b>${medTarget.name}</b>`));
+  const expectedBaseRate = Math.round(medItem.rebuild!.mutation!.baseRate * 100);
+  assert.match(
+    medDialog.innerHTML,
+    new RegExp(`<span>変異先</span><b>${medMut.name}（基礎発生率 ${expectedBaseRate}%）</b>`)
+  );
+
+  // 3. 卸発注セクション（+50, +100 のみ）と自動補充単価・CR不足時の disabled
+  const foodBase = getItem('food_r1_base')!;
+  state.disc.food_r1_base = 1;
+  state.sold.food_r1_base = 999;
+  state.cr = foodBase.wholesalePrice * 50; // +50 は購入可能、+100 は不足
+
+  const foodDialog = createMockDialog();
+  openDexDetailDialog(foodDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.match(foodDialog.innerHTML, new RegExp(`自動補充単価: <span class="mono">${formatNumber(foodBase.autoBuyPrice)} CR/個</span>`));
+  assert.match(foodDialog.innerHTML, /data-action="toggle-auto-morning"/);
+  assert.match(foodDialog.innerHTML, /data-action="toggle-auto-realtime"/);
+  assert.match(foodDialog.innerHTML, /data-action="buy-wholesale" data-id="food_r1_base" data-qty="50">/);
+  assert.match(foodDialog.innerHTML, new RegExp(`\\+50[\\s\\S]*${formatNumber(foodBase.wholesalePrice * 50)} CR`));
+  assert.match(foodDialog.innerHTML, /data-action="buy-wholesale" data-id="food_r1_base" data-qty="100" disabled>/);
+  assert.match(foodDialog.innerHTML, new RegExp(`\\+100[\\s\\S]*${formatNumber(foodBase.wholesalePrice * 100)} CR`));
+  assert.doesNotMatch(foodDialog.innerHTML, /data-qty="(?:1|10|25)"/);
+
+  // 営業中は両方 disabled
+  openDexDetailDialog(foodDialog as unknown as HTMLDialogElement, state, 'food_r1_base', true);
+  assert.match(foodDialog.innerHTML, /data-action="buy-wholesale" data-id="food_r1_base" data-qty="50" disabled>/);
+  assert.match(foodDialog.innerHTML, /data-action="buy-wholesale" data-id="food_r1_base" data-qty="100" disabled>/);
 });

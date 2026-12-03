@@ -53,7 +53,13 @@ import type {
 import { ITEMS } from './data/registry.ts';
 import { getStorageCapacity, isMorningAutoUnlocked, isRealtimeAutoUnlocked } from './engine/selectors.ts';
 import { formatNumber } from './ui/format.ts';
-import { openInfoDialog, openPickDialog, openRankDialog, openRebuildDialog } from './ui/modals.ts';
+import {
+  openDexDetailDialog,
+  openInfoDialog,
+  openPickDialog,
+  openRankDialog,
+  openRebuildDialog,
+} from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
@@ -134,6 +140,7 @@ function showUnlockNotice(notice: ItemUnlockNotice): void {
 }
 
 dom.infoDialog.addEventListener('close', () => {
+  delete dom.infoDialog.dataset.dexItemId;
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
 });
@@ -455,6 +462,9 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(buyWholesaleItem(state, id, Number(btn.dataset.qty), runtime.running));
+        if (dom.infoDialog.open && dom.infoDialog.dataset.dexItemId === id) {
+          openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
+        }
       }
       break;
     }
@@ -539,6 +549,12 @@ document.addEventListener('click', (event) => {
     case 'open-rebuild': {
       const id = btn.dataset.id;
       if (id) openRebuildDialog(dom.infoDialog, state, id, runtime.running);
+      break;
+    }
+
+    case 'open-dex-detail': {
+      const id = btn.dataset.id;
+      if (id) openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
       break;
     }
 
@@ -648,6 +664,9 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(toggleMorningAuto(state, id));
+        if (dom.infoDialog.open && dom.infoDialog.dataset.dexItemId === id) {
+          openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
+        }
       }
       break;
     }
@@ -656,6 +675,9 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(toggleRealtimeAuto(state, id));
+        if (dom.infoDialog.open && dom.infoDialog.dataset.dexItemId === id) {
+          openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
+        }
       }
       break;
     }

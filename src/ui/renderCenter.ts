@@ -5,7 +5,6 @@ import { SHOP_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
 import {
   getCurrentPrice,
-  getRebuildCost,
   getSoldCount,
   getTurnover,
   isMorningAutoUnlocked,
@@ -22,17 +21,7 @@ import {
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
-function renderPriceCompare(item: ItemDef): string {
-  const fmt = (v: number) => (v > 0 ? `${formatNumber(v)}` : '—');
-  return `<div class="dex-prices">
-    <div class="dex-price-cell"><span>卸</span><b class="mono">${fmt(item.wholesalePrice)}</b></div>
-    <div class="dex-price-cell"><span>市場</span><b class="mono">${fmt(item.buyPrice)}</b></div>
-    <div class="dex-price-cell"><span>自動</span><b class="mono">${fmt(item.autoBuyPrice)}</b></div>
-    <div class="dex-price-cell is-sell"><span>売値</span><b class="mono">${fmt(item.sellPrice)}</b></div>
-  </div>`;
-}
-
-function renderItemSource(item: ItemDef): string {
+export function renderItemSource(item: ItemDef): string {
   if (item.source === 'shop') {
     return SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
   }
@@ -71,27 +60,29 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   const genre = getGenre(item.genre);
   const genreColor = genre?.color ?? '#8b9eb8';
   const discovered = Boolean(state.disc[item.id]);
+
+  if (!discovered) {
+    return `<article class="dex-card is-undiscovered" style="--c:${genreColor}">
+      <div class="dex-card-head">
+        <b class="item-name">？？？</b>
+        ${renderGenreBadge(item.genre)}
+      </div>
+      <small>未発見</small>
+    </article>`;
+  }
+
   const sold = getSoldCount(state, item.id);
   const recipe = item.rebuild;
 
-  let html = `<article class="dex-card" style="--c:${genreColor}">`;
-
-  if (discovered) {
-    html += `<div class="dex-card-head">
+  let html = `<button type="button" class="dex-card is-interactive" style="--c:${genreColor}" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}">
+    <div class="dex-card-head">
       ${renderItemLabel(item.id, { small: true })}
       ${renderGenreBadge(item.genre)}
     </div>
-    <div class="dex-meta-row"><small>販売 <span class="mono">${formatNumber(sold)}</span>個</small></div>
-    ${renderPriceCompare(item)}`;
-  } else {
-    html += `<div class="dex-card-head">
-      <b class="item-name">？？？</b>
-      ${renderGenreBadge(item.genre)}
-    </div>
-    <small>未発見</small>`;
-  }
-
-  html += `<small class="dex-source">入手元: ${escapeHtml(renderItemSource(item))}</small>`;
+    <div class="dex-meta-row">
+      <small>売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span></small>
+      <small>販売 <span class="mono">${formatNumber(sold)}</span>個</small>
+    </div>`;
 
   if (recipe) {
     html += renderGauge(
@@ -104,44 +95,21 @@ function renderDexCard(state: GameState, item: ItemDef): string {
     );
   }
 
-  if (discovered && recipe) {
-    const targetItem = getItem(recipe.to);
-    const targetName = state.disc[recipe.to] && targetItem ? escapeHtml(targetItem.name) : '？？？';
-    const costPrefix = isRebuildUnlocked(state, item.id)
-      ? `消費${getRebuildCost(state, item.id)}個 `
-      : '';
-    let mutLine = '';
-    if (recipe.mutation) {
-      const mutItem = getItem(recipe.mutation.itemId);
-      const mutDisc = Boolean(state.disc[recipe.mutation.itemId]);
-      const mutText =
-        mutDisc && mutItem
-          ? `${escapeHtml(mutItem.name)} ${Math.round(recipe.mutation.baseRate * 100)}%`
-          : '？？？';
-      mutLine = `<br>変異: ${mutText}`;
-    }
-    html += `<small>${costPrefix}→ ${targetName}${mutLine}</small>`;
+  const chips: string[] = [];
+  if (item.wholesaleEligible && isWholesaleUnlocked(state, item.id)) {
+    chips.push('<span class="dex-chip is-wholesale">卸可</span>');
+  }
+  if (isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
+    chips.push('<span class="dex-chip is-auto">朝ON</span>');
+  }
+  if (isRealtimeAutoUnlocked(state, item.id) && state.autoRealtime[item.id]) {
+    chips.push('<span class="dex-chip is-auto">随時ON</span>');
+  }
+  if (chips.length > 0) {
+    html += `<div class="dex-status-chips">${chips.join('')}</div>`;
   }
 
-  if (discovered && !item.isMutation) {
-    const autoPair = renderAutoTogglePair(state, item.id);
-    if (autoPair) {
-      html += autoPair;
-    }
-  }
-  if (discovered && item.wholesaleEligible && isWholesaleUnlocked(state, item.id)) {
-    html += `<div class="lock-run dex-wholesale">
-      <small style="margin:0">卸発注 <span class="mono">${formatNumber(item.wholesalePrice)}</span> CR</small>
-      <span class="row-actions">
-        <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="1">+1</button>
-        <button type="button" class="btn-sm btn-pri" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="10">+10</button>
-        <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="25">+25</button>
-        <button type="button" class="btn-sm" data-action="buy-wholesale" data-id="${escapeHtml(item.id)}" data-qty="50">+50</button>
-      </span>
-    </div>`;
-  }
-
-  return `${html}</article>`;
+  return `${html}</button>`;
 }
 
 export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string {

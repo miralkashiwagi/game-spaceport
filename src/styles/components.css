@@ -676,11 +676,42 @@
   }
 
   .dex-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: var(--text);
     border: 1px solid color-mix(in srgb, var(--c) 55%, var(--line));
     border-left: 4px solid var(--c);
     border-radius: 5px;
-    padding: 8px;
+    padding: 8px 10px;
     background: #09111e;
+  }
+
+  .dex-card.is-interactive {
+    cursor: pointer;
+    min-height: 44px;
+    transition: border-color 0.15s, background-color 0.15s, transform 0.05s, box-shadow 0.15s;
+  }
+
+  .dex-card.is-interactive:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: #0f1b30;
+    box-shadow: 0 0 12px rgba(77, 226, 197, 0.14);
+  }
+
+  .dex-card.is-interactive:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .dex-card.is-undiscovered {
+    opacity: 0.6;
+    border-color: var(--line);
+    border-left-color: color-mix(in srgb, var(--c) 45%, var(--line));
+    background: rgba(9, 17, 30, 0.62);
   }
 
   .dex-card-head {
@@ -691,12 +722,88 @@
     flex-wrap: wrap;
   }
 
-  .dex-wholesale {
-    margin-top: 6px;
+  .dex-status-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  .dex-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.4;
+    border: 1px solid var(--line-strong);
+    background: rgba(20, 35, 60, 0.8);
+    color: var(--text-dim);
+  }
+
+  .dex-chip.is-wholesale {
+    color: var(--warn);
+    border-color: rgba(245, 197, 66, 0.55);
+    background: rgba(245, 197, 66, 0.12);
+  }
+
+  .dex-chip.is-auto {
+    color: var(--accent);
+    border-color: rgba(77, 226, 197, 0.5);
+    background: rgba(77, 226, 197, 0.12);
+  }
+
+  .dex-detail-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .dex-wholesale-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-bottom: 6px;
+  }
+
+  .dex-wholesale-meta .hint {
+    margin-top: 0;
+  }
+
+  .dex-wholesale-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dex-wholesale-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 46px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+
+  .dex-wholesale-qty {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .dex-wholesale-cost {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .dex-wholesale-btn.btn-pri .dex-wholesale-cost {
+    color: var(--accent);
   }
 
   /* Business Controls & Log */
@@ -1213,7 +1320,7 @@
     background: rgba(244, 114, 255, 0.14);
   }
 
-  /* v2.0 Auto Restock Dual Toggle & Dex 4-Price Grid */
+  /* v2.0 Auto Restock Dual Toggle & Dex Meta */
   .auto-toggle-pair {
     display: flex;
     gap: 4px;
@@ -1243,45 +1350,11 @@
     justify-content: space-between;
     gap: 6px;
     flex-wrap: wrap;
-    margin: 2px 0 4px;
+    margin: 0;
   }
 
-  .dex-tags {
-    display: inline-flex;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-
-  .dex-prices {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    margin: 4px 0 6px;
-    padding: 4px;
-    background: rgba(7, 13, 23, 0.78);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-  }
-
-  .dex-price-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    line-height: 1.25;
-  }
-
-  .dex-price-cell span {
-    font-size: 9px;
-    color: var(--text-dim);
-  }
-
-  .dex-price-cell b {
-    font-size: 11px;
-    color: var(--text);
-  }
-
-  .dex-price-cell.is-sell b {
-    color: var(--accent);
+  .dex-meta-row small {
+    margin-top: 0;
   }
 
   .supplier-chips {
@@ -1317,13 +1390,6 @@
     padding-bottom: 4px;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
-  }
-
-  .dex-source {
-    display: block;
-    margin: 3px 0 5px;
-    color: var(--text-dim);
-    font-size: 10px;
   }
 
   .salvage-missions,
@@ -1461,10 +1527,6 @@
 
   .salvage-claim-all {
     margin: 0 0 6px;
-  }
-
-  .dex-wholesale .row-actions {
-    flex-wrap: wrap;
   }
 
   @media (max-width: 1000px) {
