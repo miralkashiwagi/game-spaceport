@@ -45,6 +45,7 @@ export interface RankProgressInfo {
   readonly badge: string;
   readonly summary: string;
   readonly callout: string | null;
+  readonly calloutTone: 'default' | 'subtle' | null;
 }
 
 export interface ZeroStockShelfSlotWarning {
@@ -463,19 +464,27 @@ export function getRankProgress(state: GameState): RankProgressInfo {
       badge: cfg.code,
       summary: `図鑑 ${disc}/${ITEMS.length}`,
       callout: null,
+      calloutTone: null,
     };
   }
   if (cfg.kind === 'debt') {
     const pct = Math.min(100, Math.max(0, Math.round(((cfg.debtTotal - state.debt) / cfg.debtTotal) * 100)));
     const canFullRepay = state.cr >= state.debt && state.debt > 0;
     const ready = state.cr >= Math.min(cfg.partialRepayStep, state.debt) && state.debt > 0;
-    const callout = canFullRepay ? '昇格可能!' : ready ? '返済可能!' : null;
+    const canShowRepayCallout =
+      !canFullRepay &&
+      state.debt > 0 &&
+      state.day >= cfg.repayCalloutMinDay &&
+      state.cr >= Math.min(cfg.partialRepayStep, state.debt) + cfg.repayCalloutBuffer;
+    const callout = canFullRepay ? '昇格可能!' : canShowRepayCallout ? '返済可能' : null;
+    const calloutTone = canFullRepay ? 'default' : canShowRepayCallout ? 'subtle' : null;
     return {
       pct,
       ready,
       badge: cfg.code,
       summary: `借金残 ${state.debt.toLocaleString()}CR (${pct}%)`,
       callout,
+      calloutTone,
     };
   }
   if (cfg.kind === 'exam') {
@@ -491,6 +500,7 @@ export function getRankProgress(state: GameState): RankProgressInfo {
       badge: cfg.code,
       summary: ready ? `次(${nextShort})へ昇格可能!` : `次(${nextShort})まで ${pct}%`,
       callout: ready ? '昇格可能!' : null,
+      calloutTone: ready ? 'default' : null,
     };
   }
   // buyout (phase 8)
@@ -502,6 +512,7 @@ export function getRankProgress(state: GameState): RankProgressInfo {
     badge: cfg.code,
     summary: ready ? 'ルート買収可能!' : `買収まで ${pct}%`,
     callout: ready ? '買収可能!' : null,
+    calloutTone: ready ? 'default' : null,
   };
 }
 

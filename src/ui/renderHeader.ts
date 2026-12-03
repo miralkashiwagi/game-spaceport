@@ -19,8 +19,9 @@ function renderCompactGoal(state: GameState): string {
     .filter(Boolean)
     .join(' / ');
   const label = `店舗ランク・昇格条件を確認（${ariaDetails}）`;
+  const calloutClass = progress.calloutTone === 'subtle' ? 'rank-callout is-subtle' : 'rank-callout';
   const calloutHtml = progress.callout
-    ? `<span class="rank-callout" aria-label="${escapeHtml(progress.callout)}">${escapeHtml(progress.callout)}</span>`
+    ? `<span class="${calloutClass}" aria-label="${escapeHtml(progress.callout)}">${escapeHtml(progress.callout)}</span>`
     : '';
   return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-rank-modal" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
     <span class="rank-pill-top">

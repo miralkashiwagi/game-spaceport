@@ -504,7 +504,7 @@ test('renderHeaderTop はランク名のみを表示し、状況に応じたコ�
   const headerEl = { innerHTML: '' } as unknown as HTMLElement;
   const uiState = createUiState();
 
-  // Phase 1: 返済未達 -> 吹き出しなし
+  // Phase 1 DAY 1〜3: 返済未達 / 2,000 CR でも吹き出しなし
   const state = createDefaultState();
   state.cr = 500;
   renderHeaderTop(headerEl, state, uiState);
@@ -512,12 +512,32 @@ test('renderHeaderTop はランク名のみを表示し、状況に応じたコ�
   assert.doesNotMatch(headerEl.innerHTML, /rank-summary/);
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 
-  // Phase 1: 一部返済可能 -> 返済可能!
-  state.cr = 1000;
+  state.day = 3;
+  state.cr = 2000;
   renderHeaderTop(headerEl, state, uiState);
-  assert.match(headerEl.innerHTML, /class="rank-callout"[^>]*>返済可能!<\/span>/);
+  assert.match(headerEl.innerHTML, /class="rank-pill is-ready"/);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 
-  // Phase 1: 全額返済可能 -> 昇格可能!
+  // Phase 1 DAY 1〜3: 全額返済可能 -> 通常の昇格可能!
+  state.cr = 10000;
+  renderHeaderTop(headerEl, state, uiState);
+  assert.match(headerEl.innerHTML, /class="rank-callout"[^>]*>昇格可能!<\/span>/);
+
+  // Phase 1 DAY 4: 1,000〜1,999 CR ではピルのハイライトのみで吹き出しなし
+  state.day = 4;
+  for (const cr of [1000, 1999]) {
+    state.cr = cr;
+    renderHeaderTop(headerEl, state, uiState);
+    assert.match(headerEl.innerHTML, /class="rank-pill is-ready"/);
+    assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  }
+
+  // Phase 1 DAY 4: 2,000 CR で控えめな返済可能コールアウト
+  state.cr = 2000;
+  renderHeaderTop(headerEl, state, uiState);
+  assert.match(headerEl.innerHTML, /class="rank-callout is-subtle"[^>]*>返済可能<\/span>/);
+
+  // Phase 1 DAY 4: 全額返済可能 -> 昇格可能!（is-subtleなし）
   state.cr = 10000;
   renderHeaderTop(headerEl, state, uiState);
   assert.match(headerEl.innerHTML, /class="rank-callout"[^>]*>昇格可能!<\/span>/);

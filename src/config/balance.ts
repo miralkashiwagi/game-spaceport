@@ -132,6 +132,8 @@ export interface DebtPhaseConfig extends BasePhaseConfig {
   readonly kind: 'debt';
   readonly debtTotal: number;
   readonly partialRepayStep: number;
+  readonly repayCalloutMinDay: number;
+  readonly repayCalloutBuffer: number;
 }
 
 export interface RankExamPhaseConfig extends BasePhaseConfig {
@@ -179,6 +181,8 @@ export const PHASE_CONFIG: {
     marketCaps: Object.freeze({ r1: 12, special: 0, r2: 0 }),
     debtTotal: 10000,
     partialRepayStep: 1000,
+    repayCalloutMinDay: 4,
+    repayCalloutBuffer: 1000,
   }),
   2: Object.freeze({
     id: 2,

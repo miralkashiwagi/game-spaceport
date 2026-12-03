@@ -1250,23 +1250,67 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
   assert.equal(boostedTickRes.sales?.length ?? 0, 1);
 });
 
-test('getRankProgress はフェーズ別の callout を正しく返す', () => {
+test('getRankProgress はフェーズ別の callout と calloutTone を正しく返す', () => {
   const state = createDefaultState();
+
+  // DAY 1〜3: 2,000 CR でも「返済可能」吹き出しは出ない（ready のみ true）
+  state.day = 1;
   state.cr = 500;
-  assert.equal(getRankProgress(state).callout, null);
+  let progress = getRankProgress(state);
+  assert.equal(progress.ready, false);
+  assert.equal(progress.callout, null);
+  assert.equal(progress.calloutTone, null);
 
-  state.cr = 1000;
-  assert.equal(getRankProgress(state).callout, '返済可能!');
+  state.day = 3;
+  state.cr = 2000;
+  progress = getRankProgress(state);
+  assert.equal(progress.ready, true);
+  assert.equal(progress.callout, null);
+  assert.equal(progress.calloutTone, null);
 
+  // DAY 1〜3 でも全額返済可能なら「昇格可能!」が出る
   state.cr = 10000;
-  assert.equal(getRankProgress(state).callout, '昇格可能!');
+  progress = getRankProgress(state);
+  assert.equal(progress.ready, true);
+  assert.equal(progress.callout, '昇格可能!');
+  assert.equal(progress.calloutTone, 'default');
+
+  // DAY 4: 1,000〜1,999 CR では ready=true だが吹き出しなし
+  state.day = 4;
+  for (const cr of [1000, 1999]) {
+    state.cr = cr;
+    progress = getRankProgress(state);
+    assert.equal(progress.ready, true);
+    assert.equal(progress.callout, null);
+    assert.equal(progress.calloutTone, null);
+  }
+
+  // DAY 4: 2,000 CR 以上（かつ全額返済未満）で控えめな「返済可能」が出る
+  state.cr = 2000;
+  progress = getRankProgress(state);
+  assert.equal(progress.ready, true);
+  assert.equal(progress.callout, '返済可能');
+  assert.equal(progress.calloutTone, 'subtle');
+
+  // DAY 4: 全額返済可能なら「昇格可能!」(default)
+  state.cr = 10000;
+  progress = getRankProgress(state);
+  assert.equal(progress.ready, true);
+  assert.equal(progress.callout, '昇格可能!');
+  assert.equal(progress.calloutTone, 'default');
 
   // 残債が分割単位未満のとき: 残債未満ならnull、残債以上なら昇格可能!
   state.debt = 500;
   state.cr = 499;
-  assert.equal(getRankProgress(state).callout, null);
+  progress = getRankProgress(state);
+  assert.equal(progress.ready, false);
+  assert.equal(progress.callout, null);
+  assert.equal(progress.calloutTone, null);
   state.cr = 500;
-  assert.equal(getRankProgress(state).callout, '昇格可能!');
+  progress = getRankProgress(state);
+  assert.equal(progress.ready, true);
+  assert.equal(progress.callout, '昇格可能!');
+  assert.equal(progress.calloutTone, 'default');
 
   // Phase 2 (exam)
   state.phase = 2;
@@ -1276,22 +1320,32 @@ test('getRankProgress はフェーズ別の callout を正しく返す', () => {
   for (let i = 0; i < PHASE_CONFIG[2].requiredDiscovered; i += 1) {
     state.disc[ITEMS[i].id] = 1;
   }
-  assert.equal(getRankProgress(state).callout, null);
+  progress = getRankProgress(state);
+  assert.equal(progress.callout, null);
+  assert.equal(progress.calloutTone, null);
 
   state.total = PHASE_CONFIG[2].requiredTotalSales;
-  assert.equal(getRankProgress(state).callout, '昇格可能!');
+  progress = getRankProgress(state);
+  assert.equal(progress.callout, '昇格可能!');
+  assert.equal(progress.calloutTone, 'default');
 
   // Phase 8 (buyout)
   state.phase = 8;
   state.cr = PHASE_CONFIG[8].routePrice - 1;
-  assert.equal(getRankProgress(state).callout, null);
+  progress = getRankProgress(state);
+  assert.equal(progress.callout, null);
+  assert.equal(progress.calloutTone, null);
 
   state.cr = PHASE_CONFIG[8].routePrice;
-  assert.equal(getRankProgress(state).callout, '買収可能!');
+  progress = getRankProgress(state);
+  assert.equal(progress.callout, '買収可能!');
+  assert.equal(progress.calloutTone, 'default');
 
   // Phase 9 (clear)
   state.end = true;
-  assert.equal(getRankProgress(state).callout, null);
+  progress = getRankProgress(state);
+  assert.equal(progress.callout, null);
+  assert.equal(progress.calloutTone, null);
 });
 
 test('getStartDayShelfWarnings は空き棚・在庫0棚と朝自動補充のCR消費シミュレーションを検証する', () => {
