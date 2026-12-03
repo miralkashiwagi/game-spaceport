@@ -117,7 +117,27 @@ export function renderFacilityListHtml(state: GameState): string {
     const maxLv = facility.costs.length;
     const locked = isFacilityLocked(state, facility);
     const isMax = lv >= maxLv;
-    const requiredRank = getPhaseConfig(getFacilityUnlockPhase(facility)).rankLabel;
+    const unlockPhase = getFacilityUnlockPhase(facility);
+    const requiredRank = getPhaseConfig(unlockPhase).rankLabel;
+
+    if (locked && lv === 0) {
+      if (unlockPhase > state.phase + 1) {
+        return '';
+      }
+      const teaserDesc =
+        state.phase === 1
+          ? `正規ショップ認可（${requiredRank}）で導入可能になります`
+          : `${requiredRank}へ昇格すると導入可能になります`;
+      return `<div class="row is-locked-teaser">
+        <div class="row-main">
+          <b>新規設備</b>
+          <small>${escapeHtml(teaserDesc)}</small>
+        </div>
+        <span class="lock-run">
+          <button type="button" disabled>要${escapeHtml(requiredRank)}</button>
+        </span>
+      </div>`;
+    }
 
     let toggleHtml = '';
     if (facility.toggle && lv > 0) {

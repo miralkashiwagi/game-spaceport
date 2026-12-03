@@ -18,6 +18,7 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
@@ -161,10 +162,12 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
         ${
           item
             ? `<div class="slot-meta">
-                <div>
-                  <span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${isPriceBoosted ? ' <span class="price-up">▲</span>' : ''}
-                  <span style="color:var(--text-dim)"> / </span>
-                  棚在庫 <span class="mono qty-accent">${slot.q}</span>
+                <div class="slot-stats">
+                  <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${isPriceBoosted ? ' <span class="price-up">▲</span>' : ''}</span>
+                  <span class="slot-stat-sep" aria-hidden="true">/</span>
+                  <span>棚在庫 <span class="mono qty-accent">${slot.q}</span></span>
+                  <span class="slot-stat-sep" aria-hidden="true">/</span>
+                  ${renderSoldProgress(getSoldCount(state, item.id))}
                 </div>
                 <div class="row-actions">
                   ${renderAutoTogglePair(state, item.id, true)}

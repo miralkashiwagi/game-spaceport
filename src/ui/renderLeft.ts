@@ -23,6 +23,7 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSalvageContent } from './renderSalvage.ts';
@@ -251,11 +252,11 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     : '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
 
   if (shopId === 'junk') {
-    if (state.phase < 2) {
-      html += '<small class="hint">特殊規格ジャンクはランクGで解禁</small>';
+    if (state.phase + 1 === 2) {
+      html += '<small class="hint">ランクGで新たな素材の取扱いが解禁されます</small>';
     }
-    if (state.phase < 6) {
-      html += '<small class="hint">ランク2素材はランクCで解禁</small>';
+    if (state.phase + 1 === 6) {
+      html += '<small class="hint">ランクCで上位素材の取扱いが解禁されます</small>';
     }
   }
   return html;
@@ -281,7 +282,11 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
   const detailMeta = MARKET_VENUES.find((v) => v.id === detailVenueId) ?? MARKET_VENUES[0];
   const detailStatus = venueStatusMap.get(detailMeta.id)!;
 
-  const lobbyCardsHtml = MARKET_VENUES.map((venue) => {
+  const visibleVenues = MARKET_VENUES.filter(
+    (venue) => state.phase >= venue.unlockPhase || venue.unlockPhase === state.phase + 1
+  );
+
+  const lobbyCardsHtml = visibleVenues.map((venue) => {
     const status = venueStatusMap.get(venue.id)!;
     const isActive = detailVenueId === venue.id && !isLobbyMode;
     const isDefaultDesktopActive = detailVenueId === venue.id && isLobbyMode;
@@ -295,12 +300,22 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       .filter(Boolean)
       .join(' ');
     const badgeCls = `venue-badge is-${status.tone}`;
+    const displayName = status.unlocked
+      ? venue.name
+      : venue.lockSuffix === '開店'
+        ? '未開発区画'
+        : '未開放施設';
+    const displayFlavor = status.unlocked
+      ? venue.flavor
+      : venue.lockSuffix === '開店'
+        ? '宇宙港が発展すると新たな店舗が開店します'
+        : 'ランクが上がると新たな施設が利用可能になります';
     return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="${venue.id}"${status.unlocked ? '' : ' disabled'}>
       <span class="venue-card-top">
-        <span class="venue-name">${escapeHtml(venue.name)}</span>
+        <span class="venue-name">${escapeHtml(displayName)}</span>
         <span class="${badgeCls} mono">${escapeHtml(status.badge)}</span>
       </span>
-      <span class="venue-flavor">${escapeHtml(venue.flavor)}</span>
+      <span class="venue-flavor">${escapeHtml(displayFlavor)}</span>
     </button>`;
   }).join('');
 
@@ -365,37 +380,28 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
     if (qty < 1 && !Object.prototype.hasOwnProperty.call(state.inv, item.id)) continue;
     hasInventory = true;
 
+    const sold = getSoldCount(state, item.id);
     let rebuildHtml = '';
-    if (item.rebuild) {
-      if (!isRebuildUnlocked(state, item.id)) {
-        const sold = getSoldCount(state, item.id);
-        rebuildHtml = renderGauge(
-          sold,
-          item.rebuild.unlockSold,
-          '#f5c542',
-          `解析中: ${sold} / ${item.rebuild.unlockSold}個販売で解放`
-        );
-      } else {
-        const hasUnknown =
-          !state.disc[item.rebuild.to] ||
-          (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
-        const cost = getRebuildCost(state, item.id);
-        const energy = getRebuildEnergyCost(state, item.id);
-        const remaining = getRebuildRemainingToImprove(state, item.id);
-        const can1 = qty >= cost && state.en >= energy;
-        const can5 = qty >= cost * 5 && state.en >= energy * 5;
-        const canAll = state.lv.print > 0 && can1;
-        rebuildHtml = `<div class="rebuild-controls">
-          <span class="lock-run row-actions">
-            <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>1回</button>
-            <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="5"${can5 ? '' : ' disabled'}>×5</button>
-            <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>全</button>
-            <button type="button" class="btn-sm" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">詳細</button>
-          </span>
-          ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
-        </div>
-        <small class="rebuild-meta">消費 ${cost}個 / ${energy}EN${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
-      }
+    if (item.rebuild && isRebuildUnlocked(state, item.id)) {
+      const hasUnknown =
+        !state.disc[item.rebuild.to] ||
+        (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+      const cost = getRebuildCost(state, item.id);
+      const energy = getRebuildEnergyCost(state, item.id);
+      const remaining = getRebuildRemainingToImprove(state, item.id);
+      const can1 = qty >= cost && state.en >= energy;
+      const can5 = qty >= cost * 5 && state.en >= energy * 5;
+      const canAll = state.lv.print > 0 && can1;
+      rebuildHtml = `<div class="rebuild-controls">
+        <span class="lock-run row-actions">
+          <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>1回</button>
+          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="5"${can5 ? '' : ' disabled'}>×5</button>
+          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>全</button>
+          <button type="button" class="btn-sm" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">詳細</button>
+        </span>
+        ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
+      </div>
+      <small class="rebuild-meta">消費 ${cost}個 / ${energy}EN${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
     }
 
     const armed = uiState.discardArmedId === item.id;
@@ -412,6 +418,7 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
           </button>
         </span>
       </div>
+      <div class="card-meta-line">${renderSoldProgress(sold)}</div>
       ${rebuildHtml}
     </div>`;
   }

@@ -1,10 +1,19 @@
 /**
  * 再利用可能なUIパーツ生成関数群。
  */
-import { UI_CONFIG } from '../config/balance.ts';
+import { SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
 import type { GenreId } from '../types.ts';
-import { escapeHtml } from './format.ts';
+import { escapeHtml, formatNumber } from './format.ts';
+
+export function renderSoldProgress(sold: number): string {
+  const count = Math.max(0, Math.floor(sold));
+  const target = SUPPLY_CONFIG.wholesaleUnlockSold;
+  if (count >= target) {
+    return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★</span>`;
+  }
+  return `<span class="sold-progress">販売 <span class="mono">${count}/${target}</span></span>`;
+}
 
 export function renderGauge(
   value: number,

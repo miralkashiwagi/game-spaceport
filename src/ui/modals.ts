@@ -190,12 +190,29 @@ export function openRebuildDialog(
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
   const remaining = getRebuildRemainingToImprove(state, itemId);
+  const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
+  const normalKnown = Boolean(normal && state.disc[normal.id]);
+  const normalText = normalKnown && normal ? escapeHtml(normal.name) : '？？？';
+
   const mutationId = item.rebuild.mutation?.itemId;
   const mutation = mutationId ? ITEMS.find((candidate) => candidate.id === mutationId) : null;
-  const mutationKnown = Boolean(mutationId && state.disc[mutationId]);
-  const mutationName = mutation ? (mutationKnown ? escapeHtml(mutation.name) : '？？？') : 'なし';
+  const mutationKnown = Boolean(mutation && state.disc[mutation.id]);
   const mutationRate = item.rebuild.mutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
-  const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
+  let mutationPreviewHtml = '';
+  if (item.rebuild.mutation) {
+    if (mutationKnown && mutation) {
+      mutationPreviewHtml = `
+      <div class="dialog-stat-row"><span>変異先</span><b>${escapeHtml(mutation.name)}</b></div>
+      <div class="dialog-stat-row"><span>変異発生率</span><b class="mono">${mutationRate}%</b></div>`;
+    } else {
+      mutationPreviewHtml = `
+      <div class="dialog-stat-row"><span>変異</span><b>変異発生の可能性あり</b></div>`;
+    }
+  } else {
+    mutationPreviewHtml = `
+      <div class="dialog-stat-row"><span>変異</span><b>なし</b></div>`;
+  }
+
   const canRun = !isRunning && count >= cost && state.en >= energy;
   const canRunAll = canRun && state.lv.print > 0;
   dialogEl.innerHTML = `<div class="dialog-inner">
@@ -209,9 +226,7 @@ export function openRebuildDialog(
     </div>
     <section class="rank-section">
       <div class="rank-section-title">成果物プレビュー</div>
-      <div class="dialog-stat-row"><span>通常成果物</span><b>${normal ? escapeHtml(normal.name) : '不明'} ×1</b></div>
-      <div class="dialog-stat-row"><span>変異先</span><b>${mutationName}</b></div>
-      <div class="dialog-stat-row"><span>変異発生率</span><b class="mono">${mutationRate}%</b></div>
+      <div class="dialog-stat-row"><span>通常成果物</span><b>${normalText} ×1</b></div>${mutationPreviewHtml}
       <div class="dialog-stat-row"><span>副産物発生率</span><b class="mono">${(getByproductChance(state) * 100).toFixed(1)}%</b></div>
     </section>
     <div class="rank-modal-actions">
