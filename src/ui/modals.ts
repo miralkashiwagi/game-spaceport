@@ -6,6 +6,7 @@ import { ITEMS } from '../data/registry.ts';
 import {
   canBuyInterstellarRoute,
   canPromoteToNextRank,
+  getCurrentNews,
   getCurrentPrice,
   getDiscoveredCount,
   getEffectivePhaseConfig,
@@ -189,6 +190,7 @@ export function openRebuildDialog(
   const count = getInventoryCount(state, itemId);
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
+  const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
   const remaining = getRebuildRemainingToImprove(state, itemId);
   const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
   const normalKnown = Boolean(normal && state.disc[normal.id]);
@@ -221,7 +223,7 @@ export function openRebuildDialog(
       <div class="dialog-stat-row"><span>現在所持数</span><b class="mono">${formatNumber(count)} 個</b></div>
       <div class="dialog-stat-row"><span>1回あたり消費</span><b class="mono">${cost} 個</b></div>
       <div class="dialog-stat-row"><span>消費-1まで</span><b class="mono">${remaining > 0 ? `あと ${remaining} 個販売` : '最小消費到達'}</b></div>
-      <div class="dialog-stat-row"><span>消費EN / 回</span><b class="mono">${energy} EN</b></div>
+      <div class="dialog-stat-row"><span>消費EN / 回</span><b class="mono${isEnReduced ? ' is-news-down' : ''}">${energy} EN</b></div>
       <div class="dialog-stat-row"><span>現在の残EN</span><b class="mono">${state.en} EN</b></div>
     </div>
     <section class="rank-section">
@@ -264,11 +266,16 @@ export function openPickDialog(
     listHtml += candidates
       .map((item) => {
         const currentPrice = getCurrentPrice(state, item.id);
-        const boosted = currentPrice !== item.sellPrice;
+        const priceArrow =
+          currentPrice > item.sellPrice
+            ? ' <span class="price-up">▲</span>'
+            : currentPrice < item.sellPrice
+              ? ' <span class="price-down">▼</span>'
+              : '';
         return `<button type="button" class="pick-opt" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="${escapeHtml(item.id)}">
           <span>
             ${renderItemLabel(item.id, { small: true })} ${renderGenreBadge(item.genre)}
-            <small>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${boosted ? ' <span class="price-up">▲</span>' : ''}</small>
+            <small>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</small>
           </span>
           <span class="mono qty-accent">在庫 ${getInventoryCount(state, item.id)}</span>
         </button>`;

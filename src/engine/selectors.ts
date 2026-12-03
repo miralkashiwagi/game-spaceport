@@ -8,11 +8,12 @@ import {
   PHASE_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
+  SALVAGE_CONFIG,
   SUPPLY_CONFIG,
   type EffectivePhaseConfig,
   type PhaseConfig,
 } from '../config/balance.ts';
-import { ITEMS, getItem, getNews } from '../data/registry.ts';
+import { ITEMS, NEWS_EVENTS, getItem, getNews } from '../data/registry.ts';
 import type {
   FacilityDef,
   GameState,
@@ -20,6 +21,7 @@ import type {
   ItemDef,
   NewsEventDef,
   PhaseNumber,
+  SalvageZoneId,
   ShopId,
   TraderRoute,
 } from '../types.ts';
@@ -56,12 +58,54 @@ export function getCurrentNews(state: GameState): NewsEventDef {
   return getNews(state.news);
 }
 
+export function isNewsEligibleForState(news: NewsEventDef, state: GameState): boolean {
+  const effectivePhase = state.end ? 8 : state.phase;
+  const minPhase = news.minPhase ?? 1;
+  if (effectivePhase < minPhase) return false;
+  if (news.maxPhase !== undefined && effectivePhase > news.maxPhase) return false;
+  return true;
+}
+
+export function getEligibleNewsEvents(state: GameState): readonly NewsEventDef[] {
+  return NEWS_EVENTS.filter((news) => isNewsEligibleForState(news, state));
+}
+
 export function getCurrentPrice(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
   const news = getCurrentNews(state);
   const mult = news.priceMultipliers[item.genre] ?? 1;
   return Math.round(item.sellPrice * mult);
+}
+
+export function getCurrentBuyPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  if (item.source !== 'shop') return item.buyPrice;
+  const news = getCurrentNews(state);
+  const mult = news.buyPriceMultipliers?.[item.genre] ?? 1;
+  return Math.max(1, Math.round(item.buyPrice * mult));
+}
+
+export function getCurrentTraderPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  if (item.source !== 'trader') return item.buyPrice;
+  const news = getCurrentNews(state);
+  const mult = news.traderPriceMultiplier ?? 1;
+  return Math.max(1, Math.round(item.buyPrice * mult));
+}
+
+export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZoneId): number {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return 0;
+  const news = getCurrentNews(state);
+  const mult = news.salvageCostMultiplier ?? 1;
+  return Math.max(1, Math.round(zone.dispatchCost * mult));
+}
+
+export function getNewsCustomerMultiplier(state: GameState): number {
+  return getCurrentNews(state).customerMultiplier ?? 1;
 }
 
 export function getTurnover(state: GameState, genreId: GenreId): number {
@@ -192,7 +236,13 @@ export function getItemProfitInfo(state: GameState, itemId: string): ItemProfitI
     return { sellPrice: 0, baseCost: 0, grossProfit: 0, marginPct: 0, tags: [] };
   }
   const sellPrice = getCurrentPrice(state, itemId);
-  const baseCost = item.buyPrice > 0 ? item.buyPrice : item.wholesalePrice;
+  const currentBuyPrice =
+    item.source === 'shop'
+      ? getCurrentBuyPrice(state, itemId)
+      : item.source === 'trader'
+        ? getCurrentTraderPrice(state, itemId)
+        : item.buyPrice;
+  const baseCost = currentBuyPrice > 0 ? currentBuyPrice : item.wholesalePrice;
   const grossProfit = baseCost > 0 ? sellPrice - baseCost : sellPrice;
   const marginPct = sellPrice > 0 && baseCost > 0 ? Math.round((grossProfit / sellPrice) * 100) : 0;
 
@@ -243,9 +293,15 @@ export function getRebuildEnergyCost(state: GameState, itemId: string): number {
     REBUILD_ENERGY_CONFIG.maxMasteryEnergyReduction,
     mastery * REBUILD_ENERGY_CONFIG.masteryEnergyReductionPerLevel
   );
+  const newsMult = getCurrentNews(state).rebuildEnergyMultiplier ?? 1;
   return Math.max(
     1,
-    Math.ceil(item.rebuild.difficulty * REBUILD_ENERGY_CONFIG.baseCostPerDifficulty * (1 - reduction))
+    Math.ceil(
+      item.rebuild.difficulty *
+        REBUILD_ENERGY_CONFIG.baseCostPerDifficulty *
+        (1 - reduction) *
+        newsMult
+    )
   );
 }
 
@@ -383,5 +439,5 @@ export function isFacilityLocked(state: GameState, facility: FacilityDef): boole
 }
 
 export function getDaysUntilNewsUpdate(state: GameState): number {
-  return MARKET_CONFIG.newsIntervalDays - ((state.day - 1) % MARKET_CONFIG.newsIntervalDays);
+  return Math.max(1, Math.floor(state.newsDaysLeft || 1));
 }

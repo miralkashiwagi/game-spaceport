@@ -3,6 +3,7 @@
  */
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
+import { getCurrentSalvageDispatchCost } from '../engine/selectors.ts';
 import type { GameState, SalvageZoneId } from '../types.ts';
 import { renderItemLabel, renderSection } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -51,11 +52,16 @@ export function renderSalvageContent(state: GameState): string {
   )
     .map(([zoneId, zone]) => {
       const info = ZONE_INFO[zoneId];
+      const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
+      const isDiscounted = dispatchCost < zone.dispatchCost;
+      const isRaised = dispatchCost > zone.dispatchCost;
+      const costDiffClass = isDiscounted ? ' is-news-down' : isRaised ? ' is-news-up' : '';
+      const costArrow = isDiscounted ? ' ▼' : isRaised ? ' ▲' : '';
       const canDispatch =
         state.phase >= 2 &&
         state.lv.salvage >= zone.unlockFacilityLevel &&
         openSlots > 0 &&
-        state.cr >= zone.dispatchCost;
+        state.cr >= dispatchCost;
       const lockedText =
         state.phase < 2
           ? 'ランクGで解禁'
@@ -64,13 +70,16 @@ export function renderSalvageContent(state: GameState): string {
             : openSlots <= 0
               ? '派遣枠がありません'
               : '';
+      const buttonLabel = lockedText
+        ? escapeHtml(lockedText)
+        : `派遣 <span class="mono${costDiffClass}">${formatNumber(dispatchCost)} CR</span>${costArrow}`;
       return `<div class="salvage-zone-row">
         <div class="salvage-zone-info">
           <b>${escapeHtml(info.name)}</b>
           <small>${escapeHtml(info.short)}・管制卓Lv${zone.unlockFacilityLevel}〜</small>
         </div>
         <button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''}" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>
-          ${canDispatch ? `派遣 ${formatNumber(zone.dispatchCost)} CR` : escapeHtml(lockedText || '派遣不可')}
+          ${buttonLabel}
         </button>
       </div>`;
     })

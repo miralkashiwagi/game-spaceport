@@ -5,6 +5,7 @@
 import {
   CLEAR_PHASE_CONFIG,
   INITIAL_STATE_CONFIG,
+  NEWS_CONFIG,
   PHASE_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
@@ -21,6 +22,7 @@ import {
   getNews,
   legacyItemMap,
   legacyNewsMap,
+  newsMap,
 } from '../data/registry.ts';
 import type {
   FacilityId,
@@ -78,6 +80,8 @@ export function createDefaultState(): GameState {
     lv,
     sat,
     news: INITIAL_STATE_CONFIG.initialNewsId,
+    newsDaysLeft: NEWS_CONFIG.initialDurationDays,
+    newsHistory: [INITIAL_STATE_CONFIG.initialNewsId],
     log: [],
     marketStock: createFullMarketStock(INITIAL_STATE_CONFIG.phase, false),
     trader: {
@@ -216,6 +220,15 @@ export function normalizeState(raw: unknown): GameState {
       state.news = legacyNews.id;
     }
   }
+  state.newsDaysLeft =
+    typeof r.newsDaysLeft === 'number' && Number.isFinite(r.newsDaysLeft) && r.newsDaysLeft >= 1
+      ? Math.floor(r.newsDaysLeft)
+      : NEWS_CONFIG.initialDurationDays;
+  state.newsHistory = Array.isArray(r.newsHistory)
+    ? r.newsHistory
+        .filter((id): id is string => typeof id === 'string' && newsMap.has(id))
+        .slice(-NEWS_CONFIG.historySize)
+    : [state.news];
 
   // アイテム関連マップ
   state.inv = migrateItemRecord<number>(r.inv, (v, prev = 0) => {

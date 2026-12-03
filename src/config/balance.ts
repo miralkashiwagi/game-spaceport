@@ -5,7 +5,7 @@
 import type { GameSpeed, PhaseNumber, SalvageZoneId, ShopId, TraderRoute } from '../types.ts';
 
 export const STORAGE_KEY = 'starport_rebuilder_v1';
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
@@ -309,7 +309,14 @@ export const MARKET_CONFIG = Object.freeze({
   baseBuyProbability: 0.9,
   marketingCustomerBonusPerLv: 0.15,
   marketingBuyProbBonusPerLv: 0.04,
-  newsIntervalDays: 3,
+});
+
+export const NEWS_CONFIG = Object.freeze({
+  defaultWeight: 10,
+  rareWeight: 3,
+  historySize: 3,
+  initialDurationDays: 3,
+  defaultDurationDays: Object.freeze([3, 3] as const),
 });
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({

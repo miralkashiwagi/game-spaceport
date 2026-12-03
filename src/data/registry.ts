@@ -77,10 +77,25 @@ export function validateMasterData(): string[] {
       ...Object.keys(news.priceMultipliers),
       ...Object.keys(news.turnoverMultipliers),
       ...Object.keys(news.mutationBonus),
+      ...Object.keys(news.buyPriceMultipliers ?? {}),
     ]) {
       if (!genreMap.has(key as GenreId)) {
         errors.push(`News "${news.id}" references unknown genre "${key}"`);
       }
+    }
+    if (news.durationDays !== undefined) {
+      const [minDays, maxDays] = news.durationDays;
+      if (
+        !Number.isInteger(minDays) ||
+        !Number.isInteger(maxDays) ||
+        minDays < 1 ||
+        minDays > maxDays
+      ) {
+        errors.push(`News "${news.id}" has invalid durationDays`);
+      }
+    }
+    if (news.weight !== undefined && (!Number.isFinite(news.weight) || news.weight <= 0)) {
+      errors.push(`News "${news.id}" has invalid weight "${news.weight}"`);
     }
   }
 

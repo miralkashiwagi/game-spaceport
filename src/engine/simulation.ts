@@ -4,14 +4,16 @@
 import {
   BUSINESS_DAY_CONFIG,
   MARKET_CONFIG,
+  NEWS_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
-import { GENRES, NEWS_EVENTS, getItem } from '../data/registry.ts';
+import { GENRES, getItem } from '../data/registry.ts';
 import type {
   DaySummary,
   GameState,
   ItemUnlockNotice,
+  NewsEventDef,
   RngFn,
   RuntimeState,
   SaleEvent,
@@ -26,6 +28,8 @@ import {
 import {
   getCurrentPrice,
   getEffectivePhaseConfig,
+  getEligibleNewsEvents,
+  getNewsCustomerMultiplier,
   getSoldCount,
   getTurnover,
   isAutoEligibleItem,
@@ -191,6 +195,49 @@ export function processCustomer(
   return true;
 }
 
+function pickWeightedNews(candidates: readonly NewsEventDef[], rng: RngFn): NewsEventDef {
+  const totalWeight = candidates.reduce(
+    (sum, news) => sum + Math.max(0, news.weight ?? NEWS_CONFIG.defaultWeight),
+    0
+  );
+  if (totalWeight <= 0) return candidates[0];
+  let roll = Math.max(0, Math.min(1 - Number.EPSILON, rng())) * totalWeight;
+  for (const news of candidates) {
+    roll -= Math.max(0, news.weight ?? NEWS_CONFIG.defaultWeight);
+    if (roll < 0) return news;
+  }
+  return candidates[candidates.length - 1];
+}
+
+export function selectNextNewsEvent(state: GameState, rng: RngFn = Math.random): NewsEventDef | null {
+  const eligible = getEligibleNewsEvents(state);
+  if (eligible.length === 0) return null;
+
+  const historySet = new Set(state.newsHistory);
+  const withoutHistory = eligible.filter((n) => !historySet.has(n.id));
+  const candidates =
+    withoutHistory.length > 0
+      ? withoutHistory
+      : (() => {
+          const withoutCurrent = eligible.filter((n) => n.id !== state.news);
+          return withoutCurrent.length > 0 ? withoutCurrent : eligible;
+        })();
+
+  const nextNews = pickWeightedNews(candidates, rng);
+  const [minDays, maxDays] = nextNews.durationDays ?? NEWS_CONFIG.defaultDurationDays;
+  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  const duration =
+    minDays >= maxDays
+      ? Math.max(1, minDays)
+      : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+
+  state.news = nextNews.id;
+  state.newsDaysLeft = duration;
+  state.newsHistory = [...state.newsHistory, nextNews.id].slice(-NEWS_CONFIG.historySize);
+  appendLog(state, `銀河ニュース: ${nextNews.text}`, 'news');
+  return nextNews;
+}
+
 export function finishBusinessDay(
   state: GameState,
   runtime: RuntimeState,
@@ -225,11 +272,9 @@ export function finishBusinessDay(
 
   appendLog(state, `■ Day ${finishedDay} 終了 売上 ${formatCr(revenue)} CR`, 'sys');
 
-  if ((state.day - 1) % MARKET_CONFIG.newsIntervalDays === 0 && NEWS_EVENTS.length > 1) {
-    const candidates = NEWS_EVENTS.filter((n) => n.id !== state.news);
-    const nextNews = candidates[Math.floor(rng() * candidates.length)];
-    state.news = nextNews.id;
-    appendLog(state, `銀河ニュース: ${nextNews.text}`, 'news');
+  state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
+  if (state.newsDaysLeft <= 0) {
+    selectNextNewsEvent(state, rng);
   }
 
   refreshTraderForDay(state, rng);
@@ -260,6 +305,7 @@ export function stepBusinessTick(
   const expectedDailyCustomers =
     phaseCfg.baseCustomers *
     (1 + MARKET_CONFIG.marketingCustomerBonusPerLv * (state.lv.mkt || 0)) *
+    getNewsCustomerMultiplier(state) *
     runtime.dayFactor;
 
   const ratePerTick = expectedDailyCustomers / BUSINESS_DAY_CONFIG.totalTicks;

@@ -4,7 +4,12 @@
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { GENRES, getItem } from '../data/registry.ts';
 import type { ActionResult, GameState, RngFn, SalvageMission, SalvageZoneId } from '../types.ts';
-import { getStorageCapacity, getStorageUsed, isOnShelf } from './selectors.ts';
+import {
+  getCurrentSalvageDispatchCost,
+  getStorageCapacity,
+  getStorageUsed,
+  isOnShelf,
+} from './selectors.ts';
 import { grantItemToInventory } from './inventory.ts';
 import { appendLog } from './state.ts';
 
@@ -29,12 +34,13 @@ export function dispatchSalvageMission(state: GameState, zoneId: SalvageZoneId):
   ) {
     return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
   }
-  if (state.cr < zone.dispatchCost) {
+  const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
+  if (state.cr < dispatchCost) {
     return { ok: false, toast: '派遣費用が不足しています' };
   }
 
-  state.cr -= zone.dispatchCost;
-  state.dayExp += zone.dispatchCost;
+  state.cr -= dispatchCost;
+  state.dayExp += dispatchCost;
   const mission: SalvageMission = {
     zoneId,
     launchedDay: state.day,
@@ -45,7 +51,7 @@ export function dispatchSalvageMission(state: GameState, zoneId: SalvageZoneId):
   state.salvageMissions.push(mission);
   appendLog(
     state,
-    `サルベージ派遣: ${SALVAGE_ZONE_NAMES[zoneId]}（Day ${mission.arrivalDay} 到着予定） −${zone.dispatchCost.toLocaleString()} CR`,
+    `サルベージ派遣: ${SALVAGE_ZONE_NAMES[zoneId]}（Day ${mission.arrivalDay} 到着予定） −${dispatchCost.toLocaleString()} CR`,
     'sys'
   );
   return { ok: true };

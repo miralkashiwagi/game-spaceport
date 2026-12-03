@@ -77,7 +77,7 @@ export function renderDrawer(
 
     <section class="drawer-section" aria-label="銀河ニュース">
       <div class="drawer-section-title">銀河ニュース（更新まであと${daysLeft}日）</div>
-      <div class="drawer-news-box">${escapeHtml(news.text)}</div>
+      <div class="drawer-news-box${news.isRare ? ' is-rare' : ''}">${escapeHtml(news.text)}</div>
     </section>
 
     <section class="drawer-section" aria-label="サウンド設定">

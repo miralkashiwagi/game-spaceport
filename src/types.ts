@@ -92,9 +92,19 @@ export interface NewsEventDef {
   readonly id: string;
   readonly legacyIndex?: number;
   readonly text: string;
+  readonly minPhase?: PhaseNumber;
+  readonly maxPhase?: PhaseNumber;
+  readonly weight?: number;
+  readonly durationDays?: readonly [number, number];
+  readonly isRare?: boolean;
   readonly priceMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly turnoverMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly mutationBonus: Readonly<Partial<Record<GenreId, number>>>;
+  readonly buyPriceMultipliers?: Readonly<Partial<Record<GenreId, number>>>;
+  readonly customerMultiplier?: number;
+  readonly rebuildEnergyMultiplier?: number;
+  readonly traderPriceMultiplier?: number;
+  readonly salvageCostMultiplier?: number;
 }
 
 export interface ShelfSlot {
@@ -137,6 +147,8 @@ export interface GameState {
   lv: Record<FacilityId, number>;
   sat: Record<GenreId, number>;
   news: string;
+  newsDaysLeft: number;
+  newsHistory: string[];
   log: LogEntry[];
   marketStock: Record<string, number>;
   trader: TraderState;

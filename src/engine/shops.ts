@@ -4,7 +4,7 @@
 import { TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import type { GameState, RngFn, TraderRoute } from '../types.ts';
-import { canBuyFromTrader, getTraderStock } from './selectors.ts';
+import { canBuyFromTrader, getCurrentTraderPrice, getTraderStock } from './selectors.ts';
 import { appendLog } from './state.ts';
 
 function formatCr(n: number): string {
@@ -53,7 +53,7 @@ export function purchaseTraderStock(state: GameState, itemId: string, qty: numbe
   if (!item) return false;
 
   const stock = getTraderStock(state, item);
-  const totalCost = item.buyPrice * qty;
+  const totalCost = getCurrentTraderPrice(state, itemId) * qty;
   if (qty > stock || state.cr < totalCost) return false;
 
   state.cr -= totalCost;

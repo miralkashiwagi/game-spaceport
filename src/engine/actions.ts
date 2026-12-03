@@ -18,7 +18,9 @@ import {
   canBuyFromTrader,
   canBuyInterstellarRoute,
   canPromoteToNextRank,
+  getCurrentBuyPrice,
   getCurrentPrice,
+  getCurrentTraderPrice,
   getMarketDailyCap,
   getMarketStock,
   getMutationProbability,
@@ -82,7 +84,7 @@ export function buyItem(
     return { ok: false, toast: `本日の市場在庫が不足しています（残り ${stock}個）` };
   }
 
-  const totalCost = item.buyPrice * qty;
+  const totalCost = getCurrentBuyPrice(state, itemId) * qty;
   if (state.cr < totalCost) {
     return { ok: false, toast: 'CRが不足しています' };
   }
@@ -116,7 +118,7 @@ export function buyTraderItem(
     return { ok: false, toast: `行商在庫が不足しています（残り ${stock}個）` };
   }
 
-  const totalCost = item.buyPrice * qty;
+  const totalCost = getCurrentTraderPrice(state, itemId) * qty;
   if (state.cr < totalCost) {
     return { ok: false, toast: 'CRが不足しています' };
   }

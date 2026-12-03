@@ -8,6 +8,7 @@ import {
   GENRES,
   FACILITIES,
   ITEMS,
+  NEWS_EVENTS,
   getItem,
   getItemIconUrl,
   validateMasterData,
@@ -16,18 +17,27 @@ import { createDefaultState, normalizeState } from '../src/engine/state.ts';
 import {
   BUSINESS_DAY_CONFIG,
   CLEAR_PHASE_CONFIG,
+  NEWS_CONFIG,
   PHASE_CONFIG,
   SALVAGE_CONFIG,
+  SCHEMA_VERSION,
   STORAGE_KEY,
   WAREHOUSE_CONFIG,
 } from '../src/config/balance.ts';
 import {
   canBuyFromMarket,
   canBuyFromTrader,
+  getCurrentBuyPrice,
+  getCurrentSalvageDispatchCost,
+  getCurrentTraderPrice,
   getDailyEnergyMax,
+  getDaysUntilNewsUpdate,
   getEffectivePhaseConfig,
+  getEligibleNewsEvents,
+  getItemProfitInfo,
   getMarketDailyCap,
   getMarketStock,
+  getNewsCustomerMultiplier,
   getShopItems,
   getMasteryLevel,
   getMutationProbability,
@@ -37,6 +47,7 @@ import {
   getStorageUsed,
   getTraderStock,
   isMorningAutoUnlocked,
+  isNewsEligibleForState,
   isRealtimeAutoUnlocked,
   isWholesaleUnlocked,
 } from '../src/engine/selectors.ts';
@@ -54,12 +65,15 @@ import {
   setShelfSlot,
   toggleMorningAuto,
   toggleRealtimeAuto,
+  tryMorningAutoOrderSlot,
   tryRealtimeAutoOrderSlot,
   upgradeFacility,
 } from '../src/engine/actions.ts';
 import {
   createRuntimeState,
+  finishBusinessDay,
   processCustomer,
+  selectNextNewsEvent,
   skipBusinessDay,
   startBusinessDay,
   stepBusinessTick,
@@ -618,7 +632,7 @@ test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全に�
   };
 
   const migrated = normalizeState(legacyV1Save);
-  assert.equal(migrated.version, 5);
+  assert.equal(migrated.version, SCHEMA_VERSION);
   assert.equal(migrated.phase, 2);
   assert.equal(migrated.trader.nextArrivalDay, 8);
   assert.deepEqual(migrated.salvageMissions, []);
@@ -630,6 +644,8 @@ test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全に�
   assert.equal(migrated.autoRealtime.food_r1_base, true);
   assert.equal(migrated.marketStock.food_r1_base, PHASE_CONFIG[2].marketCaps.r1);
   assert.equal(migrated.news, 'new_comm_protocol');
+  assert.equal(migrated.newsDaysLeft, NEWS_CONFIG.initialDurationDays);
+  assert.deepEqual(migrated.newsHistory, ['new_comm_protocol']);
 
   // 旧v3のPhase 3（ランクA）は新Phase 8へ移行される
   const legacyV3RankA = {
@@ -660,7 +676,7 @@ test('旧プロトタイプ・旧v3・v4セーブを新スキーマへ安全に�
     salvageDock: { food_r1_base: 4, missing_item: 3 },
   };
   const migratedV4 = normalizeState(currentV4Save);
-  assert.equal(migratedV4.version, 5);
+  assert.equal(migratedV4.version, SCHEMA_VERSION);
   assert.equal(migratedV4.phase, 5);
   assert.equal(migratedV4.lv.store, 25);
   assert.equal(migratedV4.lv.salvage, 3);
@@ -775,4 +791,256 @@ test('4倍速設定・完売一時停止・自動営業終了・販売イベン�
   assert.equal(endRuntime.paused, false);
   assert.equal(endRuntime.soldOutPaused, false);
 });
+
+test('銀河ニュース22種の定義・フェーズ別プール・履歴重複回避・重み付き抽選・持続日数を検証', () => {
+  assert.equal(NEWS_EVENTS.length, 22);
+  assert.equal(new Set(NEWS_EVENTS.map((n) => n.id)).size, 22);
+  assert.deepEqual(
+    NEWS_EVENTS.filter((n) => n.legacyIndex !== undefined)
+      .map((n) => n.legacyIndex)
+      .sort((a, b) => a! - b!),
+    [0, 1, 2, 3, 4, 5, 6]
+  );
+
+  // 1. フェーズ別出現プール
+  const p1 = createDefaultState();
+  const p1Ids = new Set(getEligibleNewsEvents(p1).map((n) => n.id));
+  assert.deepEqual(
+    [...p1Ids].sort(),
+    [
+      'cargo_convoy',
+      'dock_festival',
+      'frontier_supply_surplus',
+      'gourmet_fest',
+      'medical_corps',
+      'new_comm_protocol',
+      'pirate_fleet',
+    ]
+  );
+  assert.equal(p1Ids.has('interstellar_virus'), false);
+  assert.equal(p1Ids.has('frontier_conflict'), false);
+  assert.equal(p1Ids.has('power_grid_surplus'), false);
+  assert.equal(p1Ids.has('meteor_market_rush'), false);
+
+  const p3 = createDefaultState();
+  p3.phase = 3;
+  const p3Ids = new Set(getEligibleNewsEvents(p3).map((n) => n.id));
+  assert.equal(p3Ids.has('interstellar_virus'), true);
+  assert.equal(p3Ids.has('frontier_supply_surplus'), true);
+  assert.equal(p3Ids.has('debris_storm'), false);
+
+  const p6 = createDefaultState();
+  p6.phase = 6;
+  const p6Ids = new Set(getEligibleNewsEvents(p6).map((n) => n.id));
+  assert.equal(p6Ids.has('frontier_supply_surplus'), false);
+  assert.equal(p6Ids.has('dock_festival'), false);
+  assert.equal(p6Ids.has('arms_embargo_shift'), true);
+  assert.equal(p6Ids.has('ancient_signal'), true);
+  assert.equal(p6Ids.has('galactic_golden_age'), true);
+
+  const cleared = createDefaultState();
+  cleared.phase = 8;
+  cleared.end = true;
+  assert.equal(
+    isNewsEligibleForState(NEWS_EVENTS.find((n) => n.id === 'galactic_golden_age')!, cleared),
+    true
+  );
+  assert.equal(
+    isNewsEligibleForState(NEWS_EVENTS.find((n) => n.id === 'dock_festival')!, cleared),
+    false
+  );
+
+  // 2. 直近履歴 newsHistory による重複回避とフォールバック
+  const histState = createDefaultState();
+  histState.news = 'cargo_convoy';
+  histState.newsHistory = [
+    'cargo_convoy',
+    'gourmet_fest',
+    'pirate_fleet',
+    'new_comm_protocol',
+    'medical_corps',
+    'frontier_supply_surplus',
+  ];
+  const onlyLeft = selectNextNewsEvent(histState, () => 0);
+  assert.equal(onlyLeft?.id, 'dock_festival');
+  assert.equal(histState.news, 'dock_festival');
+  assert.equal(histState.newsHistory.length, NEWS_CONFIG.historySize);
+  assert.deepEqual(histState.newsHistory, [
+    'medical_corps',
+    'frontier_supply_surplus',
+    'dock_festival',
+  ]);
+
+  // 全候補が履歴に含まれている場合は現在ニュース以外へフォールバック
+  const fallbackState = createDefaultState();
+  fallbackState.news = 'cargo_convoy';
+  fallbackState.newsHistory = getEligibleNewsEvents(fallbackState).map((n) => n.id);
+  const fallbackPicked = selectNextNewsEvent(fallbackState, () => 0);
+  assert.ok(fallbackPicked);
+  assert.notEqual(fallbackPicked.id, 'cargo_convoy');
+
+  // 3. 重み付き抽選（通常10 vs レア3）と持続日数カウントダウン
+  const weightState = createDefaultState();
+  weightState.phase = 2; // レア meteor_market_rush (weight: 3) が候補に入る
+  const eligibleP2 = getEligibleNewsEvents(weightState);
+  weightState.newsHistory = eligibleP2
+    .filter((n) => n.id !== 'gourmet_fest' && n.id !== 'meteor_market_rush')
+    .map((n) => n.id);
+  weightState.news = 'cargo_convoy';
+  // 候補は gourmet_fest (weight 10, [3,3]) と meteor_market_rush (weight 3, [1,2]) -> 合計13
+  const normalPickState = structuredClone(weightState);
+  assert.equal(selectNextNewsEvent(normalPickState, () => 9.9 / 13)?.id, 'gourmet_fest');
+  assert.equal(normalPickState.newsDaysLeft, 3);
+
+  const rarePickMinDuration = structuredClone(weightState);
+  const rareRollsMin = [10.1 / 13, 0];
+  assert.equal(
+    selectNextNewsEvent(rarePickMinDuration, () => rareRollsMin.shift() ?? 0)?.id,
+    'meteor_market_rush'
+  );
+  assert.equal(rarePickMinDuration.newsDaysLeft, 1);
+
+  const rarePickMaxDuration = structuredClone(weightState);
+  const rareRollsMax = [10.1 / 13, 0.99];
+  assert.equal(
+    selectNextNewsEvent(rarePickMaxDuration, () => rareRollsMax.shift() ?? 0)?.id,
+    'meteor_market_rush'
+  );
+  assert.equal(rarePickMaxDuration.newsDaysLeft, 2);
+
+  // 持続日数カウントダウンにより newsDaysLeft === 0 でニュースが切り替わる
+  const countdownState = createDefaultState();
+  const runtime = createRuntimeState();
+  assert.equal(countdownState.news, 'cargo_convoy');
+  assert.equal(getDaysUntilNewsUpdate(countdownState), 3);
+  finishBusinessDay(countdownState, runtime, () => 0);
+  assert.equal(countdownState.news, 'cargo_convoy');
+  assert.equal(countdownState.newsDaysLeft, 2);
+  finishBusinessDay(countdownState, runtime, () => 0);
+  assert.equal(countdownState.news, 'cargo_convoy');
+  assert.equal(countdownState.newsDaysLeft, 1);
+  finishBusinessDay(countdownState, runtime, () => 0);
+  assert.notEqual(countdownState.news, 'cargo_convoy');
+  assert.ok(countdownState.newsDaysLeft >= 1);
+  assert.ok(countdownState.log.some((entry) => entry.c === 'news' && entry.t.includes('銀河ニュース:')));
+
+  // normalizeState の newsDaysLeft / newsHistory 正規化
+  const normalized = normalizeState({
+    version: SCHEMA_VERSION,
+    news: 'quantum_resonance',
+    newsDaysLeft: 0,
+    newsHistory: ['cargo_convoy', 'unknown_news', 'gourmet_fest', 'pirate_fleet', 'quantum_resonance'],
+  });
+  assert.equal(normalized.newsDaysLeft, NEWS_CONFIG.initialDurationDays);
+  assert.deepEqual(normalized.newsHistory, ['gourmet_fest', 'pirate_fleet', 'quantum_resonance']);
+});
+
+test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・サルベージ割引・EN軽減・来客倍率）を検証', () => {
+  // 1. 市場仕入れ割引/高騰（卸・朝補充・随時補充は契約価格のまま不変）
+  const shopState = createDefaultState();
+  shopState.phase = 4;
+  shopState.cr = 100000;
+  shopState.news = 'frontier_supply_surplus'; // food buyPrice * 0.8
+  assert.equal(getCurrentBuyPrice(shopState, 'food_r1_base'), 24); // 30 * 0.8 = 24
+  assert.equal(getCurrentBuyPrice(shopState, 'arm_r1_base'), 80); // 非対象ジャンル不変
+  assert.equal(getItemProfitInfo(shopState, 'food_r1_base').baseCost, 24);
+
+  const crBeforeBuy = shopState.cr;
+  assert.equal(buyItem(shopState, 'food_r1_base', 5).ok, true);
+  assert.equal(shopState.cr, crBeforeBuy - 24 * 5);
+
+  // 卸発注は影響を受けない (wholesalePrice = 23)
+  shopState.sold.food_r1_base = 999;
+  const crBeforeWholesale = shopState.cr;
+  assert.equal(buyWholesaleItem(shopState, 'food_r1_base', 10).ok, true);
+  assert.equal(shopState.cr, crBeforeWholesale - 23 * 10);
+
+  // 朝補充・随時補充は影響を受けない (autoBuyPrice = 35)
+  shopState.autoMorning.food_r1_base = true;
+  shopState.autoRealtime.food_r1_base = true;
+  shopState.shelf[0] = { id: 'food_r1_base', q: 5 };
+  const crBeforeMorning = shopState.cr;
+  assert.equal(tryMorningAutoOrderSlot(shopState, shopState.shelf[0]), true);
+  assert.equal(shopState.cr, crBeforeMorning - 15 * 35);
+  shopState.shelf[0].q = 5;
+  const crBeforeRealtime = shopState.cr;
+  assert.equal(tryRealtimeAutoOrderSlot(shopState, shopState.shelf[0]), true);
+  assert.equal(shopState.cr, crBeforeRealtime - 15 * 35);
+
+  // 仕入れ高騰 (military_inspection: arm buyPrice * 1.2)
+  shopState.news = 'military_inspection';
+  assert.equal(getCurrentBuyPrice(shopState, 'arm_r1_base'), 96); // 80 * 1.2 = 96
+
+  // 2. 行商割引 (merchant_caravan: traderPriceMultiplier = 0.8)
+  const traderState = createDefaultState();
+  traderState.phase = 3;
+  traderState.cr = 10000;
+  traderState.news = 'merchant_caravan';
+  traderState.trader = {
+    nextArrivalDay: 5,
+    arrivalCount: 1,
+    route: 'e1',
+    stock: { food_e1_base: 5 },
+  };
+  assert.equal(getCurrentTraderPrice(traderState, 'food_e1_base'), 560); // 700 * 0.8 = 560
+  assert.equal(getItemProfitInfo(traderState, 'food_e1_base').baseCost, 560);
+  assert.equal(buyTraderItem(traderState, 'food_e1_base', 2).ok, true);
+  assert.equal(traderState.cr, 10000 - 560 * 2);
+
+  // 3. サルベージ派遣費割引 (debris_storm: 0.7, ancient_signal: 0.6)
+  const salvageState = createDefaultState();
+  salvageState.phase = 4;
+  salvageState.lv.salvage = 2;
+  salvageState.cr = 5000;
+  salvageState.news = 'debris_storm';
+  assert.equal(getCurrentSalvageDispatchCost(salvageState, 'nearbyDebris'), 140); // 200 * 0.7
+  assert.equal(getCurrentSalvageDispatchCost(salvageState, 'derelictResearch'), 560); // 800 * 0.7
+  assert.equal(dispatchSalvage(salvageState, 'derelictResearch').ok, true);
+  assert.equal(salvageState.cr, 5000 - 560);
+  salvageState.news = 'ancient_signal';
+  assert.equal(getCurrentSalvageDispatchCost(salvageState, 'deepRuin'), 1500); // 2500 * 0.6
+
+  // 4. リビルドEN軽減 (power_grid_surplus: 0.75)
+  const enState = createDefaultState();
+  enState.phase = 2;
+  enState.sold.med_r1_mid = 15;
+  enState.inv.med_r1_mid = 3;
+  enState.en = 100;
+  // med_r1_mid difficulty = 2 -> base 16 EN; with 0.75x -> 12 EN
+  assert.equal(getRebuildEnergyCost(enState, 'med_r1_mid'), 16);
+  enState.news = 'power_grid_surplus';
+  assert.equal(getRebuildEnergyCost(enState, 'med_r1_mid'), 12);
+  const rbRes = rebuildItem(enState, 'med_r1_mid', 1, false, () => 0.99);
+  assert.equal(rbRes.ok, true);
+  assert.equal(enState.en, 88);
+
+  // 5. 来客数倍率 (galactic_summit: 1.35)
+  const custState = createDefaultState();
+  custState.phase = 5;
+  assert.equal(getNewsCustomerMultiplier(custState), 1);
+  custState.news = 'galactic_summit';
+  assert.equal(getNewsCustomerMultiplier(custState), 1.35);
+
+  // stepBusinessTick で来客数倍率が実際に到着判定レートに反映されること
+  // Phase 1 baseCustomers = 14, totalTicks = 120 -> 通常 ratePerTick = 14 / 120 = 0.1166...
+  // dock_festival (1.2x) -> 16.8 / 120 = 0.14
+  // rng() = 0.125 のとき通常ニュースなら0件、dock_festival なら1件成立する
+  const baseTickState = createDefaultState();
+  baseTickState.shelf[0] = { id: 'food_r1_base', q: 10 };
+  const baseRuntime = createRuntimeState();
+  baseRuntime.running = true;
+  baseRuntime.dayFactor = 1;
+  const baseTickRes = stepBusinessTick(baseTickState, baseRuntime, () => 0.125);
+  assert.equal(baseTickRes.sales?.length ?? 0, 0);
+
+  const boostedTickState = createDefaultState();
+  boostedTickState.news = 'dock_festival';
+  boostedTickState.shelf[0] = { id: 'food_r1_base', q: 10 };
+  const boostedRuntime = createRuntimeState();
+  boostedRuntime.running = true;
+  boostedRuntime.dayFactor = 1;
+  const boostedTickRes = stepBusinessTick(boostedTickState, boostedRuntime, () => 0.125);
+  assert.equal(boostedTickRes.sales?.length ?? 0, 1);
+});
+
 

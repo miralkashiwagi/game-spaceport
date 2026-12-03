@@ -150,7 +150,13 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
     .map((slot, index) => {
       const item = slot.id ? getItem(slot.id) : null;
       const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
-      const isPriceBoosted = Boolean(item && currentPrice !== item.sellPrice);
+      const priceArrow = item
+        ? currentPrice > item.sellPrice
+          ? ' <span class="price-up">▲</span>'
+          : currentPrice < item.sellPrice
+            ? ' <span class="price-down">▼</span>'
+            : ''
+        : '';
       const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
 
       return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
@@ -163,7 +169,7 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
           item
             ? `<div class="slot-meta">
                 <div class="slot-stats">
-                  <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${isPriceBoosted ? ' <span class="price-up">▲</span>' : ''}</span>
+                  <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   <span>棚在庫 <span class="mono qty-accent">${slot.q}</span></span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>

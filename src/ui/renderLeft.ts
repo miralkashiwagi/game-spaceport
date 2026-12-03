@@ -5,6 +5,9 @@ import { SALVAGE_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts
 import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
+  getCurrentBuyPrice,
+  getCurrentNews,
+  getCurrentTraderPrice,
   getInventoryCount,
   getMarketStock,
   getPhaseConfig,
@@ -174,7 +177,11 @@ function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
 function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
   const stock = getMarketStock(state, item);
   const soldOut = stock <= 0;
-  const maxQty = Math.min(stock, Math.floor(state.cr / item.buyPrice));
+  const buyPrice = getCurrentBuyPrice(state, item.id);
+  const maxQty = Math.min(stock, Math.floor(state.cr / buyPrice));
+  const priceDiffClass =
+    buyPrice < item.buyPrice ? ' is-news-down' : buyPrice > item.buyPrice ? ' is-news-up' : '';
+  const priceArrow = buyPrice < item.buyPrice ? ' ▼' : buyPrice > item.buyPrice ? ' ▲' : '';
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="market-title-line">
@@ -182,14 +189,14 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
       ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
+      <small class="market-price-line mono${priceDiffClass}">${formatNumber(buyPrice)} CR${priceArrow}</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
       </div>
     </div>
     <span class="lock-run row-actions">
-      <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
-      <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 ? ' disabled' : ''}>+10</button>
+      <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut || state.cr < buyPrice ? ' disabled' : ''}>+1</button>
+      <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 || state.cr < buyPrice * 10 ? ' disabled' : ''}>+10</button>
       <button type="button" class="btn-sm" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
     </span>
   </div>`;
@@ -199,8 +206,17 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
   const route = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
   const stock = getTraderStock(state, item);
   const cap = TRADER_CONFIG.stockByRoute[route].max;
+  const bulkQty = Math.min(5, cap);
   const soldOut = stock <= 0;
-  const maxQty = Math.min(stock, Math.floor(state.cr / item.buyPrice));
+  const traderPrice = getCurrentTraderPrice(state, item.id);
+  const maxQty = Math.min(stock, Math.floor(state.cr / traderPrice));
+  const priceDiffClass =
+    traderPrice < item.buyPrice
+      ? ' is-news-down'
+      : traderPrice > item.buyPrice
+        ? ' is-news-up'
+        : '';
+  const priceArrow = traderPrice < item.buyPrice ? ' ▼' : traderPrice > item.buyPrice ? ' ▲' : '';
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="row-main">
       <div class="market-title-line">
@@ -208,14 +224,14 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
         ${renderGenreBadge(item.genre)}
         <span class="item-tag tag-high">行商 ${route.toUpperCase()}</span>
       </div>
-      <small class="market-price-line mono">${formatNumber(item.buyPrice)} CR</small>
+      <small class="market-price-line mono${priceDiffClass}">${formatNumber(traderPrice)} CR${priceArrow}</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
       </div>
     </div>
     <span class="lock-run row-actions">
-      <button type="button" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
-      <button type="button" class="btn-pri" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${Math.min(5, cap)}"${stock < Math.min(5, cap) ? ' disabled' : ''}>+${Math.min(5, cap)}</button>
+      <button type="button" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut || state.cr < traderPrice ? ' disabled' : ''}>+1</button>
+      <button type="button" class="btn-pri" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${bulkQty}"${stock < bulkQty || state.cr < traderPrice * bulkQty ? ' disabled' : ''}>+${bulkQty}</button>
       <button type="button" class="btn-sm" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
     </span>
   </div>`;
@@ -364,6 +380,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
 export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): string {
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
+  const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
 
   let invBody =
     renderGauge(
@@ -401,7 +418,7 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
         </span>
         ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
       </div>
-      <small class="rebuild-meta">消費 ${cost}個 / ${energy}EN${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
+      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span>${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
     }
 
     const armed = uiState.discardArmedId === item.id;
