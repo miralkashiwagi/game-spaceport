@@ -104,6 +104,7 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
   tickMsBySpeed: Object.freeze<Record<GameSpeed, number>>({
     1: 85,
     2: 42,
+    4: 18,
   }),
   customerVarianceMin: 0.8,
   customerVarianceRange: 0.4, // 0.8 .. 1.2
@@ -333,7 +334,7 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
 });
 
 export const REBUILD_CONFIG = Object.freeze({
-  efficiencyStepSold: 100,
+  efficiencyStepSold: 50,
   bulkBatchSize: 5,
   scannerMultipliers: Object.freeze([0.05, 0.5, 0.8, 1.0] as const),
 });
@@ -351,6 +352,7 @@ export const UI_CONFIG = Object.freeze({
   maxLogEntries: 150,
   visibleLogEntries: 70,
   toastDurationMs: 2000,
+  unlockToastDurationMs: 3500,
   confirmArmTimeoutMs: 2500,
   itemIconBasePath: './assets/icons/items',
   itemIconExt: 'svg',

@@ -14,6 +14,7 @@ import {
   getMutationProbability,
   getRebuildCost,
   getRebuildEnergyCost,
+  getRebuildRemainingToImprove,
   isOnShelf,
 } from '../engine/selectors.ts';
 import type { GameState, InfoModalPayload } from '../types.ts';
@@ -189,6 +190,7 @@ export function openRebuildDialog(
   const count = getInventoryCount(state, itemId);
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
+  const remaining = getRebuildRemainingToImprove(state, itemId);
   const mutationId = item.rebuild.mutation?.itemId;
   const mutation = mutationId ? ITEMS.find((candidate) => candidate.id === mutationId) : null;
   const mutationKnown = Boolean(mutationId && state.disc[mutationId]);
@@ -202,6 +204,7 @@ export function openRebuildDialog(
     <div class="dialog-stats">
       <div class="dialog-stat-row"><span>現在所持数</span><b class="mono">${formatNumber(count)} 個</b></div>
       <div class="dialog-stat-row"><span>1回あたり消費</span><b class="mono">${cost} 個</b></div>
+      <div class="dialog-stat-row"><span>消費-1まで</span><b class="mono">${remaining > 0 ? `あと ${remaining} 個販売` : '最小消費到達'}</b></div>
       <div class="dialog-stat-row"><span>消費EN / 回</span><b class="mono">${energy} EN</b></div>
       <div class="dialog-stat-row"><span>現在の残EN</span><b class="mono">${state.en} EN</b></div>
     </div>

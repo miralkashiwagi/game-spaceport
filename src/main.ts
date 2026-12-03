@@ -23,6 +23,7 @@ import {
 } from './engine/actions.ts';
 import {
   createRuntimeState,
+  hasAnyShelfStock,
   skipBusinessDay,
   startBusinessDay,
   stepBusinessTick,
@@ -44,6 +45,7 @@ import type {
   InfoModalPayload,
   ItemUnlockNotice,
   ItemSourceFilter,
+  SaleEvent,
   SalvageZoneId,
   ShopFilter,
   UiState,
@@ -62,6 +64,16 @@ import {
   setLogFilter,
   updateClockDisplay,
 } from './ui/renderRight.ts';
+import {
+  isMuted,
+  playFanfareSound,
+  playMutationSound,
+  playRebuildSound,
+  playSaleSound,
+  playSoldOutPauseSound,
+  playUnlockSound,
+  toggleMute,
+} from './ui/sound.ts';
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -81,6 +93,7 @@ const dom = {
   facilityBox: requireElement<HTMLElement>('facility-box'),
   infoDialog: requireElement<HTMLDialogElement>('info-dialog'),
   pickDialog: requireElement<HTMLDialogElement>('pick-dialog'),
+  fxLayer: requireElement<HTMLElement>('fx-layer'),
   toast: requireElement<HTMLElement>('toast'),
   saveFile: requireElement<HTMLInputElement>('save-file'),
 };
@@ -96,12 +109,16 @@ const uiState: UiState = {
   discardArmedId: null,
   displayCredits: state.cr,
   closedSections: {},
+  lastDaySummary: null,
+  soldFlashUntil: {},
+  muted: isMuted(),
 };
 
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let discardTimer: ReturnType<typeof setTimeout> | null = null;
 let resetTimer: ReturnType<typeof setTimeout> | null = null;
+let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
 const infoDialogQueue: InfoModalPayload[] = [];
 
 function showInfoDialog(payload: InfoModalPayload): void {
@@ -113,10 +130,8 @@ function showInfoDialog(payload: InfoModalPayload): void {
 }
 
 function showUnlockNotice(notice: ItemUnlockNotice): void {
-  showInfoDialog({
-    title: '販売目標達成',
-    lines: [`${notice.itemName} の目標個数に到達しました。`, ...notice.lines],
-  });
+  showToast(`★ ${notice.itemName}: ${notice.lines.join(' / ')}`, 'unlock');
+  playUnlockSound();
 }
 
 dom.infoDialog.addEventListener('close', () => {
@@ -124,13 +139,16 @@ dom.infoDialog.addEventListener('close', () => {
   if (next) openInfoDialog(dom.infoDialog, next);
 });
 
-function showToast(message: string): void {
+function showToast(message: string, tone: 'default' | 'unlock' = 'default'): void {
   if (!message) return;
+  dom.toast.classList.toggle('is-unlock', tone === 'unlock');
   dom.toast.textContent = message;
   if (toastTimer !== null) clearTimeout(toastTimer);
+  const duration = tone === 'unlock' ? UI_CONFIG.unlockToastDurationMs : UI_CONFIG.toastDurationMs;
   toastTimer = setTimeout(() => {
     dom.toast.textContent = '';
-  }, UI_CONFIG.toastDurationMs);
+    dom.toast.classList.remove('is-unlock');
+  }, duration);
 }
 
 function syncBodyClasses(): void {
@@ -144,13 +162,13 @@ function renderAll(): void {
   renderNewsTicker(dom.newsTicker, state);
   renderLeftPane(dom.paneLeft, state, uiState);
   renderCenterPane(dom.paneCenter, state, uiState);
-  renderOpsBox(dom.opsBox, state, runtime);
+  renderOpsBox(dom.opsBox, state, runtime, uiState);
   renderLogBox(dom.logBox, state);
   renderFacilityBox(dom.facilityBox, state, uiState);
 }
 
 function renderTickFrame(): void {
-  updateClockDisplay(runtime);
+  updateClockDisplay(state, runtime);
   renderHeaderTop(dom.headerTop, state, uiState);
   renderCenterPane(dom.paneCenter, state, uiState);
   renderLogBox(dom.logBox, state);
@@ -167,6 +185,7 @@ function handleActionResult(result: ActionResult | null | undefined): void {
     renderAll();
   }
   if (result?.modal) {
+    playFanfareSound();
     showInfoDialog(result.modal);
   }
 }
@@ -178,25 +197,77 @@ function stopTickTimer(): void {
   }
 }
 
+function markSaleFlash(sales: readonly SaleEvent[] | undefined): void {
+  if (!sales || sales.length === 0) return;
+  playSaleSound();
+  const until = performance.now() + 260;
+  for (const sale of sales) {
+    uiState.soldFlashUntil[sale.slotIndex] = until;
+  }
+  if (flashClearTimer !== null) clearTimeout(flashClearTimer);
+  flashClearTimer = setTimeout(() => {
+    const now = performance.now();
+    let anyActive = false;
+    for (const [key, exp] of Object.entries(uiState.soldFlashUntil)) {
+      if (now >= exp) {
+        delete uiState.soldFlashUntil[Number(key)];
+      } else {
+        anyActive = true;
+      }
+    }
+    if (!anyActive) {
+      for (const el of document.querySelectorAll('.slot-card.is-sold-flash')) {
+        el.classList.remove('is-sold-flash');
+      }
+    }
+  }, 280);
+}
+
+function spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void {
+  if (!sales || sales.length === 0) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+  for (const sale of sales) {
+    const card = document.querySelector<HTMLElement>(`.slot-card[data-slot-index="${sale.slotIndex}"]`);
+    if (!card) continue;
+    const rect = card.getBoundingClientRect();
+    if (
+      rect.width <= 0 ||
+      rect.height <= 0 ||
+      rect.bottom < 0 ||
+      rect.top > window.innerHeight ||
+      rect.right < 0 ||
+      rect.left > window.innerWidth
+    ) {
+      continue;
+    }
+
+    const floater = document.createElement('span');
+    floater.className = 'sale-float mono';
+    floater.textContent = `+${formatNumber(sale.revenue)} CR`;
+    const x = Math.min(window.innerWidth - 48, Math.max(48, rect.left + rect.width * 0.65));
+    const y = Math.max(8, rect.top + 8);
+    floater.style.left = `${x}px`;
+    floater.style.top = `${y}px`;
+    dom.fxLayer.appendChild(floater);
+
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      floater.remove();
+    };
+    floater.addEventListener('animationend', cleanup, { once: true });
+    setTimeout(cleanup, 750);
+  }
+}
+
 function showDaySummary(summary: DaySummary | null | undefined): void {
   if (!summary) return;
+  uiState.lastDaySummary = summary;
   for (const notice of summary.unlocks ?? []) {
     showUnlockNotice(notice);
   }
-  showInfoDialog({
-    title: `Day ${summary.finishedDay} 営業終了`,
-    stats: [
-      { label: '売上', value: `${formatNumber(summary.revenue)} CR` },
-      { label: '仕入れ・発注支出', value: `${formatNumber(summary.expense)} CR` },
-      { label: '営業終了時の残EN', value: `${summary.energyRemaining} / ${summary.energyMax} EN` },
-      {
-        label: '純利益',
-        value: `${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR`,
-        color: summary.profit >= 0 ? 'var(--accent)' : 'var(--err)',
-      },
-    ],
-    lines: [`Day ${summary.nextDay} の準備に進めます。`],
-  });
 }
 
 function startTickTimer(): void {
@@ -204,16 +275,29 @@ function startTickTimer(): void {
   const intervalMs = BUSINESS_DAY_CONFIG.tickMsBySpeed[runtime.speed] ?? 85;
   tickTimer = setInterval(() => {
     const stepResult = stepBusinessTick(state, runtime);
+    markSaleFlash(stepResult.sales);
     for (const notice of stepResult.unlocks ?? []) {
       showUnlockNotice(notice);
     }
-    if (stepResult.ended) {
+    if (stepResult.pausedForSoldOut) {
       stopTickTimer();
+      playSoldOutPauseSound();
       saveState(state);
       renderAll();
+      spawnSaleFeedback(stepResult.sales);
+      showToast('全棚が完売したため一時停止しました。倉庫から補充するか本日終了できます', 'unlock');
+    } else if (stepResult.ended) {
+      stopTickTimer();
+      if (stepResult.summary) {
+        uiState.lastDaySummary = stepResult.summary;
+      }
+      saveState(state);
+      renderAll();
+      spawnSaleFeedback(stepResult.sales);
       showDaySummary(stepResult.summary);
     } else {
       renderTickFrame();
+      spawnSaleFeedback(stepResult.sales);
     }
   }, intervalMs);
 }
@@ -237,6 +321,7 @@ function handleReset(): void {
   clearState();
   runtime.running = false;
   runtime.paused = false;
+  runtime.soldOutPaused = false;
   runtime.tick = 0;
   uiState.resetArmed = false;
   uiState.discardArmedId = null;
@@ -245,6 +330,9 @@ function handleReset(): void {
   uiState.shopFilter = 'all';
   uiState.sourceFilter = 'all';
   uiState.closedSections = {};
+  uiState.lastDaySummary = null;
+  uiState.soldFlashUntil = {};
+  dom.fxLayer.innerHTML = '';
   state = createDefaultState();
   ensureInitialLogs(state);
   uiState.displayCredits = state.cr;
@@ -384,7 +472,12 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
-        handleActionResult(rebuildItem(state, id, count, runtime.running));
+        const res = rebuildItem(state, id, count, runtime.running);
+        handleActionResult(res);
+        if (res.ok) {
+          if (res.mutationCount && res.mutationCount > 0) playMutationSound();
+          else playRebuildSound();
+        }
         openRebuildDialog(dom.infoDialog, state, id, runtime.running);
       }
       break;
@@ -394,7 +487,12 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
-        handleActionResult(rebuildItem(state, id, count, runtime.running));
+        const res = rebuildItem(state, id, count, runtime.running);
+        handleActionResult(res);
+        if (res.ok) {
+          if (res.mutationCount && res.mutationCount > 0) playMutationSound();
+          else playRebuildSound();
+        }
       }
       break;
     }
@@ -419,7 +517,11 @@ document.addEventListener('click', (event) => {
       if (!canEditShelf) {
         showToast('営業を停止または一時停止すると陳列できます');
       } else if (id && slotIndex >= 0) {
-        handleActionResult(setShelfSlot(state, slotIndex, id, canEditShelf));
+        const res = setShelfSlot(state, slotIndex, id, canEditShelf);
+        if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
+          runtime.soldOutPaused = false;
+        }
+        handleActionResult(res);
       } else if (slotIndex < 0) {
         showToast('空き棚がありません。棚を増設するか商品を外してください');
       }
@@ -431,6 +533,9 @@ document.addEventListener('click', (event) => {
       const slotIndex = Number(btn.dataset.slot);
       const res = id ? setShelfSlot(state, slotIndex, id, canEditShelf) : { ok: false };
       dom.pickDialog.close();
+      if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
+        runtime.soldOutPaused = false;
+      }
       handleActionResult(res);
       break;
     }
@@ -440,6 +545,9 @@ document.addEventListener('click', (event) => {
       const nextItemId = btn.dataset.id || null;
       const res = setShelfSlot(state, slotIndex, nextItemId, canEditShelf);
       dom.pickDialog.close();
+      if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
+        runtime.soldOutPaused = false;
+      }
       handleActionResult(res);
       break;
     }
@@ -546,33 +654,50 @@ document.addEventListener('click', (event) => {
 
     case 'toggle-pause':
       if (!runtime.running) break;
-      runtime.paused = !runtime.paused;
-      syncBodyClasses();
       if (runtime.paused) {
-        stopTickTimer();
-      } else {
+        if (!hasAnyShelfStock(state)) {
+          showToast('棚に在庫がありません。倉庫から補充するか「本日終了」を押してください');
+          break;
+        }
+        runtime.paused = false;
+        runtime.soldOutPaused = false;
+        syncBodyClasses();
         startTickTimer();
+      } else {
+        runtime.paused = true;
+        syncBodyClasses();
+        stopTickTimer();
       }
-      renderOpsBox(dom.opsBox, state, runtime);
+      renderOpsBox(dom.opsBox, state, runtime, uiState);
       break;
 
-    case 'set-speed':
-      runtime.speed = Number(btn.dataset.speed) === 2 ? 2 : 1;
+    case 'set-speed': {
+      const parsed = Number(btn.dataset.speed);
+      runtime.speed = parsed === 4 ? 4 : parsed === 2 ? 2 : 1;
       if (runtime.running && !runtime.paused) {
         startTickTimer();
       }
-      renderOpsBox(dom.opsBox, state, runtime);
+      renderOpsBox(dom.opsBox, state, runtime, uiState);
       break;
+    }
 
     case 'skip-day': {
       if (!runtime.running) break;
       stopTickTimer();
       const summary = skipBusinessDay(state, runtime);
+      if (summary) {
+        uiState.lastDaySummary = summary;
+      }
       saveState(state);
       renderAll();
       showDaySummary(summary);
       break;
     }
+
+    case 'toggle-mute':
+      uiState.muted = toggleMute();
+      renderHeaderTop(dom.headerTop, state, uiState);
+      break;
 
     case 'export-save': {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -617,10 +742,14 @@ dom.saveFile.addEventListener('change', async () => {
     stopTickTimer();
     runtime.running = false;
     runtime.paused = false;
+    runtime.soldOutPaused = false;
     runtime.tick = 0;
     state = imported;
     ensureInitialLogs(state);
     uiState.displayCredits = state.cr;
+    uiState.lastDaySummary = null;
+    uiState.soldFlashUntil = {};
+    dom.fxLayer.innerHTML = '';
     saveState(state);
     renderAll();
     showToast('セーブデータを読み込みました');
@@ -642,10 +771,16 @@ document.addEventListener('keydown', (event) => {
         renderAll();
         startTickTimer();
       }
+    } else if (runtime.paused && hasAnyShelfStock(state)) {
+      runtime.paused = false;
+      runtime.soldOutPaused = false;
+      syncBodyClasses();
+      startTickTimer();
+      renderOpsBox(dom.opsBox, state, runtime, uiState);
     } else {
-      runtime.speed = runtime.speed === 1 ? 2 : 1;
+      runtime.speed = runtime.speed === 1 ? 2 : runtime.speed === 2 ? 4 : 1;
       if (!runtime.paused) startTickTimer();
-      renderOpsBox(dom.opsBox, state, runtime);
+      renderOpsBox(dom.opsBox, state, runtime, uiState);
     }
     return;
   }

@@ -23,7 +23,7 @@ export type ToggleStateKey = 'mutOff' | 'droneOff';
 
 export type LogTone = '' | 'sys' | 'unl' | 'mut' | 'news';
 
-export type GameSpeed = 1 | 2;
+export type GameSpeed = 1 | 2 | 4;
 
 export type CenterTab = 'shelf' | 'dex';
 
@@ -155,6 +155,7 @@ export interface GameState {
 export interface RuntimeState {
   running: boolean;
   paused: boolean;
+  soldOutPaused: boolean;
   tick: number;
   speed: GameSpeed;
   dayFactor: number;
@@ -200,10 +201,19 @@ export interface ItemUnlockNotice {
   readonly lines: readonly string[];
 }
 
+export interface SaleEvent {
+  readonly slotIndex: number;
+  readonly itemId: string;
+  readonly qty: number;
+  readonly revenue: number;
+}
+
 export interface TickStepResult {
   readonly ended: boolean;
   readonly summary?: DaySummary;
   readonly unlocks?: readonly ItemUnlockNotice[];
+  readonly sales?: readonly SaleEvent[];
+  readonly pausedForSoldOut?: boolean;
 }
 
 export interface UiState {
@@ -215,6 +225,9 @@ export interface UiState {
   discardArmedId: string | null;
   displayCredits: number;
   closedSections: Record<string, boolean>;
+  lastDaySummary: DaySummary | null;
+  soldFlashUntil: Record<number, number>;
+  muted: boolean;
 }
 
 export interface StorageLike {

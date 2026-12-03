@@ -14,6 +14,7 @@ import {
 } from '../src/data/registry.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
 import {
+  BUSINESS_DAY_CONFIG,
   CLEAR_PHASE_CONFIG,
   PHASE_CONFIG,
   SALVAGE_CONFIG,
@@ -61,7 +62,9 @@ import {
   processCustomer,
   skipBusinessDay,
   startBusinessDay,
+  stepBusinessTick,
 } from '../src/engine/simulation.ts';
+import type { SaleEvent } from '../src/types.ts';
 import { getByproductChance, tryGenerateByproduct } from '../src/engine/recycling.ts';
 import { rollSalvageReward } from '../src/engine/salvage.ts';
 
@@ -229,9 +232,9 @@ test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut
 test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効率・変異率を検証', () => {
   const state = createDefaultState();
 
-  // v2.0 初期状態: CR 500, 借金 3,500, 棚2枠, 倉庫3枠
-  assert.equal(state.cr, 500);
-  assert.equal(state.debt, 3500);
+  // 初期状態: CR 2,000, 借金 10,000, 棚2枠, 倉庫3枠
+  assert.equal(state.cr, 2000);
+  assert.equal(state.debt, 10000);
   assert.equal(state.shelf.length, 2);
   assert.equal(getMarketDailyCap(state, 'food_r1_base'), 12);
   assert.equal(getMarketStock(state, 'food_r1_base'), 12);
@@ -262,12 +265,14 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(removeShelfSlot(state, 0).ok, true);
   assert.equal(getStorageUsed(state), 3);
 
-  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3
+  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3, efficiencyStepSold = 50
   assert.equal(getRebuildMaxCost('food_r1_base'), 3);
   state.sold.food_r1_base = 10;
   assert.equal(getRebuildCost(state, 'food_r1_base'), 3);
-  state.sold.food_r1_base = 110;
+  state.sold.food_r1_base = 60;
   assert.equal(getRebuildCost(state, 'food_r1_base'), 2);
+  state.sold.food_r1_base = 110;
+  assert.equal(getRebuildCost(state, 'food_r1_base'), 1);
 
   // 変異率とリビルド実行
   state.news = 'interstellar_virus';
@@ -289,8 +294,8 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
 test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易ルート買収→Clear）を検証', () => {
   const state = createDefaultState();
 
-  // Phase 1: print はロック、shelf Lv1 は解放
-  state.cr = 10000;
+  // Phase 1: print はロック、shelf Lv1 は解放 (800 CR)
+  state.cr = 20000;
   assert.equal(upgradeFacility(state, 'print').ok, false);
   assert.equal(upgradeFacility(state, 'shelf').ok, true);
   assert.equal(canBuyFromMarket(state, 'food_sp_base'), false);
@@ -726,5 +731,48 @@ test('在庫0の棚戻しは倉庫枠と自動仕入れ設定を維持し、満�
   assert.equal(full.shelf[0].id, null);
   assert.equal(Object.prototype.hasOwnProperty.call(full.inv, 'gad_r1_base'), false);
   assert.equal(getStorageUsed(full), 3);
+});
+
+test('4倍速設定・完売一時停止・自動営業終了・販売イベント通知を検証', () => {
+  assert.equal(typeof BUSINESS_DAY_CONFIG.tickMsBySpeed[4], 'number');
+  assert.ok(BUSINESS_DAY_CONFIG.tickMsBySpeed[4] > 0);
+
+  // 1. processCustomer の onSale コールバックが slotIndex, qty, revenue を通知する
+  const saleState = createDefaultState();
+  saleState.shelf[1] = { id: 'food_r1_base', q: 3 };
+  const sales: SaleEvent[] = [];
+  const sold = processCustomer(saleState, () => 0, undefined, (sale) => sales.push(sale));
+  assert.equal(sold, true);
+  assert.equal(sales.length, 1);
+  assert.deepEqual(sales[0], {
+    slotIndex: 1,
+    itemId: 'food_r1_base',
+    qty: 1,
+    revenue: 36,
+  });
+
+  // 2. 全棚在庫0かつ倉庫在庫ありの場合、stepBusinessTick が pausedForSoldOut: true で一時停止する
+  const pauseState = createDefaultState();
+  const pauseRuntime = createRuntimeState();
+  pauseState.inv = { med_r1_base: 5 };
+  assert.equal(startBusinessDay(pauseState, pauseRuntime, () => 0), true);
+  const pauseRes = stepBusinessTick(pauseState, pauseRuntime, () => 0);
+  assert.equal(pauseRes.ended, false);
+  assert.equal(pauseRes.pausedForSoldOut, true);
+  assert.equal(pauseRuntime.running, true);
+  assert.equal(pauseRuntime.paused, true);
+  assert.equal(pauseRuntime.soldOutPaused, true);
+
+  // 3. 全棚在庫0かつ倉庫在庫なしの場合、stepBusinessTick が自動で営業終了する
+  const endState = createDefaultState();
+  const endRuntime = createRuntimeState();
+  endState.inv = {};
+  assert.equal(startBusinessDay(endState, endRuntime, () => 0), true);
+  const endRes = stepBusinessTick(endState, endRuntime, () => 0);
+  assert.equal(endRes.ended, true);
+  assert.ok(endRes.summary);
+  assert.equal(endRuntime.running, false);
+  assert.equal(endRuntime.paused, false);
+  assert.equal(endRuntime.soldOutPaused, false);
 });
 

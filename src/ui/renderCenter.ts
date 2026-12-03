@@ -178,13 +178,15 @@ export function renderCenterPane(container: HTMLElement, state: GameState, uiSta
   </div>`;
 
   if (uiState.tab === 'shelf') {
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
     const shelfBody = state.shelf
       .map((slot, index) => {
         const item = slot.id ? getItem(slot.id) : null;
         const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
         const isPriceBoosted = Boolean(item && currentPrice !== item.sellPrice);
+        const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
 
-        return `<div class="slot-card ${item ? '' : 'is-empty'}">
+        return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
           <span class="slot-num mono">#${index + 1}</span>
           <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
             <span>${item ? `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}` : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>

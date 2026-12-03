@@ -372,6 +372,14 @@
     display: flex;
     gap: 6px;
     align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .row.is-affordable {
+    border-left: 3px solid var(--accent);
+    background: rgba(77, 226, 197, 0.06);
+    padding-left: 8px;
+    border-radius: var(--radius-sm);
   }
 
   .card-item {
@@ -432,6 +440,12 @@
     margin-top: 6px;
   }
 
+  .rebuild-meta {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
   /* Tabs & Filters */
   .tabs {
     display: flex;
@@ -476,11 +490,18 @@
     border-radius: 5px;
     padding: 8px;
     margin-bottom: 6px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
   }
 
   .slot-card.is-empty {
     border-style: dashed;
     border-color: var(--line);
+  }
+
+  .slot-card.is-sold-flash {
+    border-color: var(--accent);
+    box-shadow: var(--glow-accent);
+    background: rgba(77, 226, 197, 0.12);
   }
 
   .slot-num {
@@ -563,6 +584,11 @@
     margin-bottom: 10px;
   }
 
+  .ops-box.is-soldout-paused {
+    border-color: var(--warn);
+    border-top-color: var(--warn);
+  }
+
   .clock-row {
     display: flex;
     align-items: center;
@@ -579,16 +605,49 @@
 
   .clock-bar {
     flex: 1;
+    min-width: 0;
+  }
+
+  .live-rev {
+    color: var(--warn);
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   .ops-btns {
     display: flex;
     gap: 6px;
     margin-top: 6px;
+    flex-wrap: wrap;
   }
 
   .ops-btns button {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ops-summary {
+    margin-top: 6px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--text);
+    background: rgba(10, 17, 28, 0.85);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  .ops-alert {
+    margin-top: 6px;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    font-weight: 600;
+    color: var(--warn);
+    background: var(--warn-soft);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius-sm);
   }
 
   .log-box {
@@ -706,6 +765,53 @@
     padding: 8px 10px;
   }
 
+  /* FX Layer & Floating Sale Text */
+  .fx-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 25;
+    overflow: hidden;
+  }
+
+  .sale-float {
+    position: fixed;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 8px rgba(77, 226, 197, 0.45);
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .sale-float {
+      animation: sale-float-up 650ms ease-out forwards;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sale-float {
+      display: none;
+    }
+  }
+
+  @keyframes sale-float-up {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 6px) scale(0.92);
+    }
+    20% {
+      opacity: 1;
+      transform: translate(-50%, -2px) scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -26px) scale(1);
+    }
+  }
+
   /* Toast */
   .toast {
     position: fixed;
@@ -720,10 +826,18 @@
     z-index: 30;
     font-weight: 600;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
-    white-space: nowrap;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.35;
+    width: max-content;
     max-width: calc(100dvw - 24px);
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+
+  .toast.is-unlock {
+    border-color: var(--warn);
+    background: linear-gradient(180deg, rgba(42, 34, 14, 0.96), rgba(22, 26, 38, 0.96));
+    box-shadow: var(--glow-warn), 0 4px 16px rgba(0, 0, 0, 0.6);
+    color: #fff4cc;
   }
 
   .toast:empty {
@@ -1159,5 +1273,38 @@
 
   .dex-wholesale .row-actions {
     flex-wrap: wrap;
+  }
+
+  @media (max-width: 1000px) {
+    .ops-btns {
+      gap: 4px;
+    }
+
+    .ops-btns button {
+      padding: 5px 6px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+  }
+
+  @media (max-width: 440px) {
+    .market-row .row-actions,
+    .rebuild-controls .row-actions {
+      gap: 4px;
+    }
+
+    .market-row .row-actions button,
+    .rebuild-controls .row-actions button {
+      padding: 4px 7px;
+      font-size: 11.5px;
+    }
+
+    .clock-time {
+      font-size: 17px;
+    }
+
+    .live-rev {
+      font-size: 12px;
+    }
   }
 }

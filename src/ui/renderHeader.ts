@@ -43,6 +43,7 @@ export function renderHeaderTop(container: HTMLElement, state: GameState, uiStat
     <div class="header-capacity"><span class="stat-lbl">棚稼働</span><b class="mono">${stockedShelves}/${state.shelf.length}</b><span class="inline-unit">枠</span></div>
     <div class="header-goal">${renderCompactGoal(state)}</div>
     <div class="header-actions">
+      <button type="button" class="btn-sm ${uiState.muted ? '' : 'btn-pri'}" data-action="toggle-mute" aria-pressed="${uiState.muted}" title="効果音のON/OFF">${uiState.muted ? '🔇 消音' : '🔊 音ON'}</button>
       <button type="button" class="btn-sm" data-action="export-save">書き出し</button>
       <button type="button" class="btn-sm" data-action="import-save">読み込み</button>
       <button type="button" class="btn-sm ${uiState.resetArmed ? 'btn-danger is-armed' : ''}" data-action="reset">${uiState.resetArmed ? '確認:初期化' : 'リセット'}</button>

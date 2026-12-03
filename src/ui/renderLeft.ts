@@ -8,6 +8,9 @@ import {
   getInventoryCount,
   getMarketDailyCap,
   getMarketStock,
+  getRebuildCost,
+  getRebuildEnergyCost,
+  getRebuildRemainingToImprove,
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
@@ -36,6 +39,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
   const stock = getMarketStock(state, item);
   const soldOut = stock <= 0;
   const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
+  const maxQty = Math.min(stock, Math.floor(state.cr / item.buyPrice));
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="market-title-line">
@@ -52,6 +56,7 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
     <span class="lock-run row-actions">
       <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
       <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 ? ' disabled' : ''}>+10</button>
+      <button type="button" class="btn-sm" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
     </span>
   </div>`;
 }
@@ -62,6 +67,7 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
   const cap = TRADER_CONFIG.stockByRoute[route].max;
   const soldOut = stock <= 0;
   const stockPct = cap > 0 ? Math.round((stock / cap) * 100) : 0;
+  const maxQty = Math.min(stock, Math.floor(state.cr / item.buyPrice));
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="row-main">
       <div class="market-title-line">
@@ -78,6 +84,7 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
     <span class="lock-run row-actions">
       <button type="button" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut ? ' disabled' : ''}>+1</button>
       <button type="button" class="btn-pri" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${Math.min(5, cap)}"${stock < Math.min(5, cap) ? ' disabled' : ''}>+${Math.min(5, cap)}</button>
+      <button type="button" class="btn-sm" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
     </span>
   </div>`;
 }
@@ -178,12 +185,22 @@ export function renderLeftPane(container: HTMLElement, state: GameState, uiState
         const hasUnknown =
           !state.disc[item.rebuild.to] ||
           (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+        const cost = getRebuildCost(state, item.id);
+        const energy = getRebuildEnergyCost(state, item.id);
+        const remaining = getRebuildRemainingToImprove(state, item.id);
+        const can1 = qty >= cost && state.en >= energy;
+        const can5 = qty >= cost * 5 && state.en >= energy * 5;
+        const canAll = state.lv.print > 0 && can1;
         rebuildHtml = `<div class="rebuild-controls">
           <span class="lock-run row-actions">
-            <button type="button" class="btn-pri" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">リビルド</button>
+            <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>1回</button>
+            <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="5"${can5 ? '' : ' disabled'}>×5</button>
+            <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>全</button>
+            <button type="button" class="btn-sm" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">詳細</button>
           </span>
           ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
-        </div>`;
+        </div>
+        <small class="rebuild-meta">消費 ${cost}個 / ${energy}EN${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
       }
     }
 

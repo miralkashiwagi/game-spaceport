@@ -14,6 +14,7 @@ import type {
   ItemUnlockNotice,
   RngFn,
   RuntimeState,
+  SaleEvent,
   ShelfSlot,
   TickStepResult,
 } from '../types.ts';
@@ -37,10 +38,19 @@ function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
 }
 
+export function hasAnyShelfStock(state: GameState): boolean {
+  return state.shelf.some((slot) => slot.id !== null && slot.q > 0);
+}
+
+export function hasRestockableInventory(state: GameState): boolean {
+  return Object.values(state.inv).some((qty) => qty > 0);
+}
+
 export function createRuntimeState(): RuntimeState {
   return {
     running: false,
     paused: false,
+    soldOutPaused: false,
     tick: 0,
     speed: 1,
     dayFactor: 1,
@@ -55,6 +65,7 @@ export function startBusinessDay(
   if (runtime.running) return false;
   runtime.running = true;
   runtime.paused = false;
+  runtime.soldOutPaused = false;
   runtime.tick = 0;
   runtime.dayFactor =
     BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
@@ -69,7 +80,8 @@ export function startBusinessDay(
 export function processCustomer(
   state: GameState,
   rng: RngFn = Math.random,
-  onUnlock?: (notice: ItemUnlockNotice) => void
+  onUnlock?: (notice: ItemUnlockNotice) => void,
+  onSale?: (sale: SaleEvent) => void
 ): boolean {
   const activeSlots = state.shelf.filter(
     (slot): slot is ShelfSlot & { id: string } => slot.id !== null && slot.q > 0
@@ -115,10 +127,12 @@ export function processCustomer(
   const nextSold = prevSold + qty;
 
   chosenSlot.q -= qty;
+  const slotIndex = state.shelf.indexOf(chosenSlot);
   state.cr += revenue;
   state.total += revenue;
   state.dayRev += revenue;
   state.sold[item.id] = nextSold;
+  onSale?.({ slotIndex, itemId: item.id, qty, revenue });
 
   for (const genre of GENRES) {
     if (genre.id === item.genre) {
@@ -184,6 +198,7 @@ export function finishBusinessDay(
 ): DaySummary {
   runtime.running = false;
   runtime.paused = false;
+  runtime.soldOutPaused = false;
   const energyMax =
     REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
     (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
@@ -235,7 +250,8 @@ export function finishBusinessDay(
 export function stepBusinessTick(
   state: GameState,
   runtime: RuntimeState,
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  options?: { autoPauseOnSoldOut?: boolean }
 ): TickStepResult {
   if (!runtime.running) return { ended: false };
 
@@ -249,17 +265,33 @@ export function stepBusinessTick(
   const ratePerTick = expectedDailyCustomers / BUSINESS_DAY_CONFIG.totalTicks;
   const arrivals = Math.floor(ratePerTick) + (rng() < ratePerTick % 1 ? 1 : 0);
   const unlocks: ItemUnlockNotice[] = [];
+  const sales: SaleEvent[] = [];
 
   for (let i = 0; i < arrivals; i += 1) {
-    processCustomer(state, rng, (notice) => unlocks.push(notice));
+    processCustomer(
+      state,
+      rng,
+      (notice) => unlocks.push(notice),
+      (sale) => sales.push(sale)
+    );
   }
 
   if (runtime.tick >= BUSINESS_DAY_CONFIG.totalTicks) {
     const summary = finishBusinessDay(state, runtime, rng);
-    return { ended: true, summary, unlocks };
+    return { ended: true, summary, unlocks, sales };
   }
 
-  return { ended: false, unlocks };
+  if (!hasAnyShelfStock(state)) {
+    if (options?.autoPauseOnSoldOut !== false && hasRestockableInventory(state)) {
+      runtime.paused = true;
+      runtime.soldOutPaused = true;
+      return { ended: false, pausedForSoldOut: true, unlocks, sales };
+    }
+    const summary = finishBusinessDay(state, runtime, rng);
+    return { ended: true, summary, unlocks, sales };
+  }
+
+  return { ended: false, unlocks, sales };
 }
 
 export function skipBusinessDay(
@@ -269,10 +301,11 @@ export function skipBusinessDay(
 ): DaySummary | null {
   if (!runtime.running) return null;
   runtime.paused = false;
+  runtime.soldOutPaused = false;
   let result: TickStepResult = { ended: false };
   const unlocks: ItemUnlockNotice[] = [];
   while (runtime.running) {
-    result = stepBusinessTick(state, runtime, rng);
+    result = stepBusinessTick(state, runtime, rng, { autoPauseOnSoldOut: false });
     unlocks.push(...(result.unlocks ?? []));
   }
   return result.summary ? { ...result.summary, unlocks } : null;

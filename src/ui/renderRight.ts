@@ -20,15 +20,21 @@ export function setLogFilter(filter: string): void {
 export function renderOpsBox(
   container: HTMLElement,
   state: GameState,
-  runtime: RuntimeState
+  runtime: RuntimeState,
+  uiState: UiState
 ): void {
   if (runtime.running) {
+    container.classList.toggle('is-soldout-paused', runtime.soldOutPaused);
+    const alertHtml = runtime.soldOutPaused
+      ? '<div class="ops-alert">⚠ 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>'
+      : '';
     container.innerHTML = `
       <div class="clock-row">
         <div class="clock-time mono" id="clock-time">${formatClock(runtime.tick)}</div>
         <div class="clock-bar">
           ${renderGauge(runtime.tick, BUSINESS_DAY_CONFIG.totalTicks, '#4de2c5', '営業時間 10:00 - 22:00', 'clock-bar-fill')}
         </div>
+        <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
       </div>
       <div class="ops-btns">
         <button type="button" class="${runtime.paused ? 'btn-pri' : ''}" data-action="toggle-pause">
@@ -36,26 +42,38 @@ export function renderOpsBox(
         </button>
         <button type="button" data-action="set-speed" data-speed="1"${runtime.speed === 1 ? ' disabled' : ''}>×1</button>
         <button type="button" data-action="set-speed" data-speed="2"${runtime.speed === 2 ? ' disabled' : ''}>×2</button>
-        <button type="button" class="btn-warn" data-action="skip-day">⏭ スキップ</button>
+        <button type="button" data-action="set-speed" data-speed="4"${runtime.speed === 4 ? ' disabled' : ''}>×4</button>
+        <button type="button" class="btn-warn" data-action="skip-day">${runtime.soldOutPaused ? '⏭ 本日終了' : '⏭ スキップ'}</button>
       </div>
+      ${alertHtml}
       <small class="hint">${runtime.paused ? '一時停止中：陳列の入れ替えができます' : '停止ボタンを押すと営業中でも陳列を入替可能'}</small>`;
   } else {
+    container.classList.remove('is-soldout-paused');
     const phaseCfg = getPhaseConfig(state.phase);
+    const summary = uiState.lastDaySummary;
+    const summaryHtml = summary
+      ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span></div>`
+      : '';
     container.innerHTML = `
       <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
+      ${summaryHtml}
       <small class="hint">本日支出: ${formatNumber(state.dayExp)} CR ／ 客の購入上限: ${phaseCfg.maxPurchaseQty}個</small>`;
   }
 }
 
-export function updateClockDisplay(runtime: RuntimeState): void {
+export function updateClockDisplay(state: GameState, runtime: RuntimeState): void {
   const clockEl = document.getElementById('clock-time');
   const fillEl = document.getElementById('clock-bar-fill');
+  const liveRevEl = document.getElementById('live-rev');
   if (clockEl) {
     clockEl.textContent = formatClock(runtime.tick);
   }
   if (fillEl) {
     const pct = Math.min(100, (runtime.tick / BUSINESS_DAY_CONFIG.totalTicks) * 100);
     fillEl.style.width = `${pct}%`;
+  }
+  if (liveRevEl) {
+    liveRevEl.textContent = `+${formatNumber(state.dayRev)} CR`;
   }
 }
 
@@ -119,7 +137,9 @@ export function renderFacilityBox(
           </button>
         </span>`;
 
-    return `<div class="row">
+    const affordable = !locked && !isMax && state.cr >= facility.costs[lv];
+
+    return `<div class="row${affordable ? ' is-affordable' : ''}">
       <div class="row-main">
         <b>${escapeHtml(facility.name)}</b>
         <span class="mono qty-accent">Lv${lv}/${maxLv}</span>
