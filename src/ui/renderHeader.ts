@@ -69,23 +69,24 @@ export function renderPrepTabs(
   uiState: UiState,
   isRunning: boolean
 ): void {
-  container.hidden = isRunning;
-  if (isRunning) {
-    return;
-  }
+  container.hidden = false;
+  container.classList?.toggle('is-running', isRunning);
 
   const discoveredCount = getDiscoveredCount(state);
   const hasMarketDot =
-    Boolean(state.trader.route) ||
-    Object.values(state.salvageDock).some((qty) => qty > 0);
-  const hasFacilityDot = FACILITIES.some((facility) => {
-    const lv = state.lv[facility.id] || 0;
-    return (
-      !isFacilityLocked(state, facility) &&
-      lv < facility.costs.length &&
-      state.cr >= facility.costs[lv]
-    );
-  });
+    !isRunning &&
+    (Boolean(state.trader.route) ||
+      Object.values(state.salvageDock).some((qty) => qty > 0));
+  const hasFacilityDot =
+    !isRunning &&
+    FACILITIES.some((facility) => {
+      const lv = state.lv[facility.id] || 0;
+      return (
+        !isFacilityLocked(state, facility) &&
+        lv < facility.costs.length &&
+        state.cr >= facility.costs[lv]
+      );
+    });
 
   const tabs: readonly {
     id: PrepTab;
@@ -102,10 +103,10 @@ export function renderPrepTabs(
 
   container.innerHTML = tabs
     .map((tab) => {
-      const active = uiState.prepTab === tab.id;
-      const dotHtml = tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
+      const active = !isRunning && uiState.prepTab === tab.id;
+      const dotHtml = !isRunning && tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
       const countHtml = tab.count ? `<span class="tab-count mono">${tab.count}</span>` : '';
-      return `<button type="button" class="prep-tab${active ? ' is-active' : ''}" data-action="switch-prep-tab" data-tab="${tab.id}" data-shortcut-tab="${tab.shortcut}"${active ? ' aria-current="page"' : ''}>
+      return `<button type="button" class="prep-tab${active ? ' is-active' : ''}" data-action="switch-prep-tab" data-tab="${tab.id}" data-shortcut-tab="${tab.shortcut}"${active ? ' aria-current="page"' : ''}${isRunning ? ' disabled' : ''}>
         <span class="prep-tab-label">${escapeHtml(tab.label)}</span>${countHtml}${dotHtml}
       </button>`;
     })

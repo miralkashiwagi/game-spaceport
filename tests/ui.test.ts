@@ -9,7 +9,7 @@ import { renderSoldProgress } from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
 import { renderDexViewHtml, renderShelfSlotsHtml } from '../src/ui/renderCenter.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
-import { renderHeaderTop, renderNewsTicker } from '../src/ui/renderHeader.ts';
+import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from '../src/ui/renderHeader.ts';
 import {
   getUnlockedMarketVenues,
   renderMarketViewHtml,
@@ -789,4 +789,88 @@ test('renderOpsBox は完売終了時のみ前日サマリーに終了時刻付�
   );
   assert.doesNotMatch(timeContainer.innerHTML, /ops-end-badge/);
   assert.doesNotMatch(timeContainer.innerHTML, /完売終了/);
+});
+
+test('renderPrepTabs は営業中も非表示にせず全タブを disabled 化し、準備中は従来どおりアクティブとドットを描画する', () => {
+  const createMockTabsContainer = () => {
+    const classes = new Set<string>();
+    return {
+      hidden: true,
+      innerHTML: '',
+      classList: {
+        toggle(name: string, force?: boolean) {
+          if (force === undefined) {
+            if (classes.has(name)) {
+              classes.delete(name);
+              return false;
+            }
+            classes.add(name);
+            return true;
+          }
+          if (force) classes.add(name);
+          else classes.delete(name);
+          return force;
+        },
+        contains(name: string) {
+          return classes.has(name);
+        },
+      },
+    };
+  };
+
+  const state = createDefaultState();
+  state.phase = 2;
+  state.cr = 10000;
+  state.trader.route = 'e1';
+  const uiState = createUiState({ prepTab: 'shop' });
+  const container = createMockTabsContainer();
+
+  renderPrepTabs(container as unknown as HTMLElement, state, uiState, true);
+  assert.equal(container.hidden, false);
+  assert.equal(container.classList.contains('is-running'), true);
+  const runningButtons = container.innerHTML.match(/<button type="button"[^>]*>/g) ?? [];
+  assert.equal(runningButtons.length, 4);
+  for (const btn of runningButtons) {
+    assert.match(btn, /\sdisabled(?:>|\s)/);
+  }
+  assert.doesNotMatch(container.innerHTML, /is-active/);
+  assert.doesNotMatch(container.innerHTML, /aria-current/);
+  assert.doesNotMatch(container.innerHTML, /tab-dot/);
+  assert.match(container.innerHTML, new RegExp(`<span class="tab-count mono">0/${ITEMS.length}</span>`));
+
+  renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
+  assert.equal(container.hidden, false);
+  assert.equal(container.classList.contains('is-running'), false);
+  assert.doesNotMatch(container.innerHTML, /\sdisabled(?:>|\s)/);
+  assert.match(container.innerHTML, /class="prep-tab is-active"[^>]*data-tab="shop"[^>]*aria-current="page"/);
+  assert.match(container.innerHTML, /<span class="tab-dot" aria-hidden="true"><\/span>/);
+});
+
+test('renderMain の店頭タブは shop-status-bar を出さず「保有倉庫（...）」を描画する', () => {
+  const state = createDefaultState();
+  const runtime = createRuntimeState();
+  const container = { innerHTML: '' } as unknown as HTMLElement;
+
+  renderMain(container, state, runtime, createUiState({ prepTab: 'shop' }));
+
+  assert.doesNotMatch(container.innerHTML, /shop-status-bar|status-chip/);
+  assert.match(container.innerHTML, /保有倉庫（0\/\d+）/);
+  assert.doesNotMatch(container.innerHTML, /保有倉庫・リビルド/);
+  assert.match(container.innerHTML, /aria-label="保有倉庫"/);
+});
+
+test('renderWarehouseBodyHtml は WORK EN ゲージとリビルド操作UI（ラベルと ×1 / ×5 / All / 詳細）を描画する', () => {
+  const state = createDefaultState();
+  state.inv.food_r1_base = 10;
+  state.sold.food_r1_base = 10; // unlockSold: 10 (解放済み)
+
+  const html = renderWarehouseBodyHtml(state, createUiState());
+
+  assert.match(html, /WORK EN \d+ \/ \d+/);
+  assert.doesNotMatch(html, /倉庫枠/);
+  assert.match(html, /<span class="rebuild-label">リビルド<\/span>/);
+  assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="1"[^>]*>×1<\/button>/);
+  assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="5"[^>]*>×5<\/button>/);
+  assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="all"[^>]*>All<\/button>/);
+  assert.match(html, /data-action="open-rebuild" data-id="food_r1_base"[^>]*>詳細<\/button>/);
 });

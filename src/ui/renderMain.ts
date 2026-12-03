@@ -3,9 +3,7 @@
  * 準備フェーズ4タブ（店頭 / 市場 / 設備 / 図鑑）と営業フェーズ（ライブビュー）を切り替える。
  */
 import {
-  getDailyEnergyMax,
   getEffectivePhaseConfig,
-  getMasteryLevel,
   getStorageCapacity,
   getStorageUsed,
 } from '../engine/selectors.ts';
@@ -25,18 +23,9 @@ import {
 import { renderFacilityListHtml, renderLogBox, renderLogEntriesHtml } from './renderRight.ts';
 
 function renderShopView(container: HTMLElement, state: GameState, uiState: UiState): void {
-  const energyMax = getDailyEnergyMax(state);
-  const masteryLv = getMasteryLevel(state);
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
-  const stocked = state.shelf.filter((slot) => slot.id && slot.q > 0).length;
   const filledSlots = state.shelf.filter((slot) => slot.id !== null).length;
-
-  const statusBarHtml = `<div class="shop-status-bar">
-    <span class="status-chip">WORK EN <b class="mono">${state.en}/${energyMax}</b><span class="inline-unit">（熟練Lv${masteryLv}）</span></span>
-    <span class="status-chip">倉庫 <b class="mono">${used}/${cap}</b><span class="inline-unit">枠</span></span>
-    <span class="status-chip">棚稼働 <b class="mono">${stocked}/${state.shelf.length}</b><span class="inline-unit">枠</span></span>
-  </div>`;
 
   const shelfSection = renderSection(
     'shelf',
@@ -52,18 +41,17 @@ function renderShopView(container: HTMLElement, state: GameState, uiState: UiSta
   );
   const warehouseSection = renderSection(
     'inv',
-    `保有倉庫・リビルド（${used}/${cap}）`,
+    `保有倉庫（${used}/${cap}）`,
     renderWarehouseBodyHtml(state, uiState),
     uiState.closedSections
   );
 
-  container.innerHTML = `${statusBarHtml}
-    <div class="view-grid-2col view-shop-grid">
+  container.innerHTML = `<div class="view-grid-2col view-shop-grid">
       <section class="pane shop-col-shelf" aria-label="陳列棚と市場飽和度">
         ${shelfSection}
         ${satSection}
       </section>
-      <section class="pane shop-col-warehouse" aria-label="保有倉庫とリビルド">
+      <section class="pane shop-col-warehouse" aria-label="保有倉庫">
         ${warehouseSection}
       </section>
     </div>`;

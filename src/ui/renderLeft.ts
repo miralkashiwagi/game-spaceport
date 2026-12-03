@@ -8,6 +8,7 @@ import {
   getCurrentBuyPrice,
   getCurrentNews,
   getCurrentTraderPrice,
+  getDailyEnergyMax,
   getInventoryCount,
   getMarketStock,
   getPhaseConfig,
@@ -16,8 +17,6 @@ import {
   getRebuildRemainingToImprove,
   getShopItems,
   getSoldCount,
-  getStorageCapacity,
-  getStorageUsed,
   getTraderStock,
   isRebuildUnlocked,
 } from '../engine/selectors.ts';
@@ -390,17 +389,11 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
 }
 
 export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): string {
-  const used = getStorageUsed(state);
-  const cap = getStorageCapacity(state);
+  const energyMax = getDailyEnergyMax(state);
   const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
 
   let invBody =
-    renderGauge(
-      used,
-      cap,
-      used > cap ? '#ff5c6c' : '#4de2c5',
-      `倉庫枠 ${used} / ${cap} 種類`
-    ) +
+    renderGauge(state.en, energyMax, '#4de2c5', `WORK EN ${state.en} / ${energyMax}`) +
     '<small class="hint" style="margin-bottom:8px">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>';
 
   let hasInventory = false;
@@ -422,10 +415,11 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
       const can5 = qty >= cost * 5 && state.en >= energy * 5;
       const canAll = state.lv.print > 0 && can1;
       rebuildHtml = `<div class="rebuild-controls">
+        <span class="rebuild-label">リビルド</span>
         <span class="lock-run row-actions">
-          <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>1回</button>
+          <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>×1</button>
           <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="5"${can5 ? '' : ' disabled'}>×5</button>
-          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>全</button>
+          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>All</button>
           <button type="button" class="btn-sm" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">詳細</button>
         </span>
         ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}

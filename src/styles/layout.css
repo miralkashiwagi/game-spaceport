@@ -10,10 +10,6 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   }
 
-  body.is-running .app-header {
-    padding-bottom: 5px;
-  }
-
   .header-top {
     display: flex;
     align-items: center;
