@@ -196,6 +196,8 @@ export interface RebuildActionResult extends ActionResult {
   readonly mutationCount?: number;
 }
 
+export type DayEndReason = 'time' | 'soldOut';
+
 export interface DaySummary {
   readonly finishedDay: number;
   readonly nextDay: number;
@@ -205,6 +207,8 @@ export interface DaySummary {
   readonly energyRemaining: number;
   readonly energyMax: number;
   readonly xpGained: number;
+  readonly endReason: DayEndReason;
+  readonly endTick: number;
   readonly unlocks?: readonly ItemUnlockNotice[];
 }
 

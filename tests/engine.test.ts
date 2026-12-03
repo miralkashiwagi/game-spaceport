@@ -1350,4 +1350,51 @@ test('getStartDayShelfWarnings は空き棚・在庫0棚と朝自動補充のCR�
   ]);
 });
 
+test('営業終了理由（22:00終了 / 完売自動終了 / スキップ途中完売終了）と終了時刻ログを検証', () => {
+  // 1. 22:00到達時: endReason: 'time', endTick: totalTicks, 従来ログ形式
+  const timeState = createDefaultState();
+  const timeRuntime = createRuntimeState();
+  timeState.shelf[0] = { id: 'food_r1_base', q: 50 };
+  assert.equal(startBusinessDay(timeState, timeRuntime, () => 0.5), true);
+  timeRuntime.tick = BUSINESS_DAY_CONFIG.totalTicks - 1;
+  const timeRes = stepBusinessTick(timeState, timeRuntime, () => 0.99);
+  assert.equal(timeRes.ended, true);
+  assert.ok(timeRes.summary);
+  assert.equal(timeRes.summary.endReason, 'time');
+  assert.equal(timeRes.summary.endTick, BUSINESS_DAY_CONFIG.totalTicks);
+  const timeEndLog = timeState.log.find((entry) => entry.t.startsWith('■ Day 1 終了'));
+  assert.equal(timeEndLog?.t, '■ Day 1 終了 売上 0 CR');
+
+  // 2. 全棚完売＆倉庫在庫なしで自動終了: endReason: 'soldOut', endTick < totalTicks, （HH:MM 完売終了）
+  const soldState = createDefaultState();
+  const soldRuntime = createRuntimeState();
+  soldState.shelf[0] = { id: 'food_r1_base', q: 1 };
+  soldState.inv = {};
+  assert.equal(startBusinessDay(soldState, soldRuntime, () => 0), true);
+  soldRuntime.tick = 10; // 次tick=11 -> 10:00 + 11*6 = 11:06
+  const soldRes = stepBusinessTick(soldState, soldRuntime, () => 0);
+  assert.equal(soldRes.ended, true);
+  assert.ok(soldRes.summary);
+  assert.equal(soldRes.summary.endReason, 'soldOut');
+  assert.equal(soldRes.summary.endTick, 11);
+  assert.ok(soldRes.summary.endTick < BUSINESS_DAY_CONFIG.totalTicks);
+  assert.equal(soldRes.summary.revenue, 36);
+  const soldEndLog = soldState.log.find((entry) => entry.t.startsWith('■ Day 1 終了'));
+  assert.equal(soldEndLog?.t, '■ Day 1 終了（11:06 完売終了） 売上 36 CR');
+
+  // 3. skipBusinessDay で途中完売終了した場合も endReason: 'soldOut' とログ出力が共通
+  const skipState = createDefaultState();
+  const skipRuntime = createRuntimeState();
+  skipState.shelf[0] = { id: 'food_r1_base', q: 1 };
+  skipState.inv = { med_r1_base: 5 }; // 倉庫在庫があってもスキップ時は自動停止せず完売終了する
+  assert.equal(startBusinessDay(skipState, skipRuntime, () => 0), true);
+  const skipSummary = skipBusinessDay(skipState, skipRuntime, () => 0);
+  assert.ok(skipSummary);
+  assert.equal(skipSummary.endReason, 'soldOut');
+  assert.ok(skipSummary.endTick > 0 && skipSummary.endTick < BUSINESS_DAY_CONFIG.totalTicks);
+  const skipEndLog = skipState.log.find((entry) => entry.t.startsWith('■ Day 1 終了'));
+  assert.ok(skipEndLog);
+  assert.match(skipEndLog.t, /^■ Day 1 終了（\d{2}:\d{2} 完売終了） 売上 36 CR$/);
+});
+
 

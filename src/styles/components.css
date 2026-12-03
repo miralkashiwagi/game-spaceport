@@ -919,6 +919,24 @@
     background: rgba(10, 17, 28, 0.85);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .ops-end-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(245, 197, 66, 0.65);
+    background: var(--warn-soft);
+    color: var(--warn);
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.45;
+    white-space: nowrap;
+    max-width: 100%;
+    vertical-align: baseline;
   }
 
   .ops-alert {

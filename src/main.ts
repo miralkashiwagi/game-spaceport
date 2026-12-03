@@ -58,7 +58,7 @@ import {
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
 } from './engine/selectors.ts';
-import { formatNumber } from './ui/format.ts';
+import { formatClock, formatNumber } from './ui/format.ts';
 import {
   openDexDetailDialog,
   openInfoDialog,
@@ -78,6 +78,7 @@ import {
 } from './ui/renderRight.ts';
 import {
   isMuted,
+  playDayEndSound,
   playFanfareSound,
   playMutationSound,
   playRebuildSound,
@@ -306,11 +307,26 @@ function spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void {
   }
 }
 
-function showDaySummary(summary: DaySummary | null | undefined): void {
+function showDaySummary(
+  summary: DaySummary | null | undefined,
+  options?: { isAutoEnd?: boolean; hasStepUnlocks?: boolean }
+): void {
   if (!summary) return;
   uiState.lastDaySummary = summary;
-  for (const notice of summary.unlocks ?? []) {
+  const summaryUnlocks = summary.unlocks ?? [];
+  for (const notice of summaryUnlocks) {
     showUnlockNotice(notice);
+  }
+  const hasUnlocks = Boolean(options?.hasStepUnlocks) || summaryUnlocks.length > 0;
+  if (!hasUnlocks) {
+    playDayEndSound();
+    if (options?.isAutoEnd === true && summary.endReason === 'soldOut') {
+      const message =
+        summary.revenue > 0
+          ? `${formatClock(summary.endTick)} に全在庫が完売したため営業を自動終了しました`
+          : `${formatClock(summary.endTick)} 在庫切れのため営業を自動終了しました`;
+      showToast(message, 'unlock');
+    }
   }
 }
 
@@ -338,7 +354,10 @@ function startTickTimer(): void {
       saveState(state);
       renderAll();
       spawnSaleFeedback(stepResult.sales);
-      showDaySummary(stepResult.summary);
+      showDaySummary(stepResult.summary, {
+        isAutoEnd: true,
+        hasStepUnlocks: (stepResult.unlocks?.length ?? 0) > 0,
+      });
     } else {
       renderTickFrame();
       spawnSaleFeedback(stepResult.sales);
@@ -823,7 +842,7 @@ document.addEventListener('click', (event) => {
       }
       saveState(state);
       renderAll();
-      showDaySummary(summary);
+      showDaySummary(summary, { isAutoEnd: false });
       break;
     }
 

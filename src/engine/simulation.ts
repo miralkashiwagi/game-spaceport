@@ -10,6 +10,7 @@ import {
 } from '../config/balance.ts';
 import { GENRES, getItem } from '../data/registry.ts';
 import type {
+  DayEndReason,
   DaySummary,
   GameState,
   ItemUnlockNotice,
@@ -40,6 +41,13 @@ import { resolveArrivingSalvage } from './salvage.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
+}
+
+function formatTickClock(tick: number): string {
+  const totalMinutes = BUSINESS_DAY_CONFIG.startMinute + tick * BUSINESS_DAY_CONFIG.minutesPerTick;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 export function hasAnyShelfStock(state: GameState): boolean {
@@ -256,8 +264,10 @@ export function selectNextNewsEvent(state: GameState, rng: RngFn = Math.random):
 export function finishBusinessDay(
   state: GameState,
   runtime: RuntimeState,
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  endReason: DayEndReason = 'time'
 ): DaySummary {
+  const endTick = Math.min(BUSINESS_DAY_CONFIG.totalTicks, Math.max(0, runtime.tick));
   runtime.running = false;
   runtime.paused = false;
   runtime.soldOutPaused = false;
@@ -285,7 +295,8 @@ export function finishBusinessDay(
   state.dayExp = 0;
   state.marketStock = createFullMarketStock(state.phase, state.end);
 
-  appendLog(state, `■ Day ${finishedDay} 終了 売上 ${formatCr(revenue)} CR`, 'sys');
+  const endDetail = endReason === 'soldOut' ? `（${formatTickClock(endTick)} 完売終了）` : '';
+  appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');
 
   state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
   if (state.newsDaysLeft <= 0) {
@@ -304,6 +315,8 @@ export function finishBusinessDay(
     energyRemaining,
     energyMax,
     xpGained,
+    endReason,
+    endTick,
   };
 }
 
@@ -338,7 +351,7 @@ export function stepBusinessTick(
   }
 
   if (runtime.tick >= BUSINESS_DAY_CONFIG.totalTicks) {
-    const summary = finishBusinessDay(state, runtime, rng);
+    const summary = finishBusinessDay(state, runtime, rng, 'time');
     return { ended: true, summary, unlocks, sales };
   }
 
@@ -348,7 +361,7 @@ export function stepBusinessTick(
       runtime.soldOutPaused = true;
       return { ended: false, pausedForSoldOut: true, unlocks, sales };
     }
-    const summary = finishBusinessDay(state, runtime, rng);
+    const summary = finishBusinessDay(state, runtime, rng, 'soldOut');
     return { ended: true, summary, unlocks, sales };
   }
 

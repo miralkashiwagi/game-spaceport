@@ -17,7 +17,7 @@ import {
   resolveInitialMarketVenue,
 } from '../src/ui/renderLeft.ts';
 import { renderMain } from '../src/ui/renderMain.ts';
-import { renderFacilityListHtml, renderLogBox } from '../src/ui/renderRight.ts';
+import { renderFacilityListHtml, renderLogBox, renderOpsBox } from '../src/ui/renderRight.ts';
 import { renderSalvageContent } from '../src/ui/renderSalvage.ts';
 import {
   openDexDetailDialog,
@@ -702,4 +702,71 @@ test('renderMain の営業ビューは倉庫補充枠を出さず左ペインに
   assert.match(rightPane, /id="sec-log"/);
   assert.match(rightPane, /営業開始ログ/);
   assert.doesNotMatch(rightPane, /id="sec-live-shelf"|id="sec-live-sat"/);
+});
+
+test('renderOpsBox は完売終了時のみ前日サマリーに終了時刻付き完売バッジを表示する', () => {
+  const createMockContainer = () => {
+    const classes = new Set<string>();
+    return {
+      innerHTML: '',
+      classList: {
+        toggle(name: string, force?: boolean) {
+          if (force) classes.add(name);
+          else classes.delete(name);
+          return Boolean(force);
+        },
+        remove(name: string) {
+          classes.delete(name);
+        },
+      },
+    };
+  };
+
+  const state = createDefaultState();
+  const runtime = createRuntimeState();
+  const soldOutContainer = createMockContainer();
+
+  renderOpsBox(
+    soldOutContainer as unknown as HTMLElement,
+    state,
+    runtime,
+    createUiState({
+      lastDaySummary: {
+        finishedDay: 1,
+        nextDay: 2,
+        revenue: 360,
+        expense: 200,
+        profit: 160,
+        energyRemaining: 50,
+        energyMax: 80,
+        xpGained: 0,
+        endReason: 'soldOut',
+        endTick: 50, // 10:00 + 50 * 6min = 15:00
+      },
+    })
+  );
+  assert.match(soldOutContainer.innerHTML, /<span class="ops-end-badge">15:00 完売終了<\/span>/);
+
+  const timeContainer = createMockContainer();
+  renderOpsBox(
+    timeContainer as unknown as HTMLElement,
+    state,
+    runtime,
+    createUiState({
+      lastDaySummary: {
+        finishedDay: 1,
+        nextDay: 2,
+        revenue: 360,
+        expense: 200,
+        profit: 160,
+        energyRemaining: 50,
+        energyMax: 80,
+        xpGained: 0,
+        endReason: 'time',
+        endTick: 120,
+      },
+    })
+  );
+  assert.doesNotMatch(timeContainer.innerHTML, /ops-end-badge/);
+  assert.doesNotMatch(timeContainer.innerHTML, /完売終了/);
 });

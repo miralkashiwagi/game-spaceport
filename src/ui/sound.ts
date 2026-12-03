@@ -156,3 +156,11 @@ export function playSoldOutPauseSound(): void {
     { freq: 493.88, delay: 0.09, duration: 0.14, type: 'sine', gain: 0.065 },
   ]);
 }
+
+export function playDayEndSound(): void {
+  playSequence([
+    { freq: 659.25, delay: 0, duration: 0.11, type: 'sine', gain: 0.055 },
+    { freq: 523.25, delay: 0.09, duration: 0.12, type: 'sine', gain: 0.055 },
+    { freq: 392.0, delay: 0.18, duration: 0.22, type: 'sine', gain: 0.06 },
+  ]);
+}

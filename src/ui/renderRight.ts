@@ -40,8 +40,12 @@ export function renderOpsBox(
   } else {
     container.classList.remove('is-soldout-paused');
     const summary = uiState.lastDaySummary;
+    const endBadgeHtml =
+      summary?.endReason === 'soldOut'
+        ? ` <span class="ops-end-badge">${escapeHtml(formatClock(summary.endTick))} 完売終了</span>`
+        : '';
     const summaryHtml = summary
-      ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span></div>`
+      ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span>${endBadgeHtml}</div>`
       : '';
     container.innerHTML = `
       <div class="ops-prep-row">
