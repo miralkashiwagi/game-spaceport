@@ -16,7 +16,7 @@ const genreColor = Object.fromEntries(GENRES.map((g) => [g.id, g.color]));
 
 function getTier(item) {
   if (item.isMutation) return 'mut';
-  if (item.id.endsWith('_base')) return 'base';
+  if (/_base\d*$/.test(item.id) || /_by\d+$/.test(item.id)) return 'base';
   if (item.id.endsWith('_mid') || item.id.endsWith('_step1')) return 'step1';
   if (item.id.endsWith('_step2')) return 'step2';
   return 'final';

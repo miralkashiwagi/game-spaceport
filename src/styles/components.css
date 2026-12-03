@@ -1,13 +1,5 @@
 @layer components {
   /* Header stats & ticker */
-  .stat-lbl {
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    display: block;
-  }
-
   .stat-lbl-inline {
     font-size: 10px;
     letter-spacing: 0.08em;
@@ -497,6 +489,11 @@
     font-weight: 700;
   }
 
+  .qty-zero {
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+
   .rebuild-controls {
     display: flex;
     gap: 6px;
@@ -552,25 +549,7 @@
     color: var(--accent);
   }
 
-  /* Tabs & Filters */
-  .tabs {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 8px;
-  }
-
-  .tabs button {
-    flex: 1;
-    font-weight: 700;
-  }
-
-  .tabs button.is-active {
-    background: var(--accent);
-    color: #04201b;
-    border-color: var(--accent);
-    box-shadow: var(--glow-accent);
-  }
-
+  /* Filters */
   .filter-bar {
     display: flex;
     gap: 4px;
@@ -1063,6 +1042,16 @@
     gap: 8px;
   }
 
+  .dialog-stat-row > span {
+    flex-shrink: 0;
+  }
+
+  .dialog-stat-value-wrap {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
   .dialog-lines p {
     margin: 6px 0;
   }
@@ -1195,7 +1184,7 @@
     display: none;
   }
 
-  /* v2.0 Compact Rank Pill & Rank Modal */
+  /* Compact Rank Pill & Rank Modal */
   .rank-pill {
     position: relative;
     overflow: visible;
@@ -1371,7 +1360,7 @@
     min-width: 120px;
   }
 
-  /* v2.0 Market Stock Meter & Item Tags */
+  /* Market Stock Meter & Item Tags */
   .market-row.is-soldout {
     opacity: 0.65;
   }
@@ -1398,11 +1387,6 @@
   .market-price-line.is-news-up {
     color: var(--warn);
     font-weight: 700;
-  }
-
-  .market-price-line .muted {
-    opacity: 0.55;
-    margin: 0 2px;
   }
 
   .stock-meter {
@@ -1434,27 +1418,12 @@
     border: 1px solid currentColor;
   }
 
-  .tag-fast {
-    color: #4de2c5;
-    background: rgba(77, 226, 197, 0.12);
-  }
-
   .tag-high {
     color: #f5c542;
     background: rgba(245, 197, 66, 0.12);
   }
 
-  .tag-low {
-    color: #93a7c4;
-    background: rgba(147, 167, 196, 0.12);
-  }
-
-  .tag-mut {
-    color: #f472ff;
-    background: rgba(244, 114, 255, 0.14);
-  }
-
-  /* v2.0 Auto Restock Dual Toggle & Dex Meta */
+  /* Auto Restock Dual Toggle & Dex Meta */
   .auto-toggle-pair {
     display: flex;
     gap: 4px;
@@ -1629,11 +1598,6 @@
   .bulk-auto-controls .hint {
     flex: 1 1 100%;
     margin: 0;
-  }
-
-  .rebuild-preview {
-    display: block;
-    margin-top: 3px;
   }
 
   .salvage-claim-all {

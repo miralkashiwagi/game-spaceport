@@ -1,32 +1,19 @@
 /**
- * 市場タブ（店舗ロビー＋入店型）・保有倉庫＆リビルド描画。
+ * 市場タブ（商業区ロビー・入店型店舗・定期行商・サルベージ導線）描画。
  */
-import { SALVAGE_CONFIG, SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
+import { SALVAGE_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getCurrentBuyPrice,
-  getCurrentNews,
   getCurrentTraderPrice,
-  getDailyEnergyMax,
-  getInventoryCount,
   getMarketStock,
   getPhaseConfig,
-  getRebuildCost,
-  getRebuildEnergyCost,
-  getRebuildRemainingToImprove,
   getShopItems,
-  getSoldCount,
   getTraderStock,
-  isRebuildUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, PhaseNumber, ShopId, UiState } from '../types.ts';
-import {
-  renderGauge,
-  renderGenreBadge,
-  renderItemLabel,
-  renderSoldProgress,
-} from './components.ts';
+import { renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSalvageContent } from './renderSalvage.ts';
 
@@ -87,7 +74,7 @@ const MARKET_VENUES: readonly VenueMeta[] = [
     name: 'サルベージ管制卓',
     shortName: 'サルベージ',
     flavor: '宙域へ調査機を派遣し希少品を回収',
-    unlockPhase: 2,
+    unlockPhase: 4,
     lockSuffix: '解禁',
   },
 ];
@@ -387,72 +374,3 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
     </section>
   </div>`;
 }
-
-export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): string {
-  const energyMax = getDailyEnergyMax(state);
-  const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-
-  let invBody =
-    renderGauge(state.en, energyMax, '#4de2c5', `WORK EN ${state.en} / ${energyMax}`) +
-    '<small class="hint" style="margin-bottom:8px">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>';
-
-  let hasInventory = false;
-  for (const item of ITEMS) {
-    const qty = getInventoryCount(state, item.id);
-    if (qty < 1 && !Object.prototype.hasOwnProperty.call(state.inv, item.id)) continue;
-    hasInventory = true;
-
-    const sold = getSoldCount(state, item.id);
-    let rebuildHtml = '';
-    if (item.rebuild && isRebuildUnlocked(state, item.id)) {
-      const hasUnknown =
-        !state.disc[item.rebuild.to] ||
-        (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
-      const cost = getRebuildCost(state, item.id);
-      const energy = getRebuildEnergyCost(state, item.id);
-      const remaining = getRebuildRemainingToImprove(state, item.id);
-      const can1 = qty >= cost && state.en >= energy;
-      const can5 = qty >= cost * 5 && state.en >= energy * 5;
-      const canAll = state.lv.print > 0 && can1;
-      rebuildHtml = `<div class="rebuild-controls">
-        <span class="rebuild-label">リビルド</span>
-        <span class="lock-run row-actions">
-          <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>×1</button>
-          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="5"${can5 ? '' : ' disabled'}>×5</button>
-          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>All</button>
-          <button type="button" class="btn-sm" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">詳細</button>
-        </span>
-        ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
-      </div>
-      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span>${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
-    }
-
-    const armed = uiState.discardArmedId === item.id;
-    invBody += `<div class="card-item">
-      <div class="card-top">
-        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
-          ${renderItemLabel(item.id)}
-          <span class="mono qty-accent">×${qty}</span>
-          ${renderGenreBadge(item.genre)}
-        </button>
-        <span class="lock-run row-actions">
-          <button type="button" class="btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
-            ${armed ? '本当に廃棄？' : '廃棄'}
-          </button>
-        </span>
-      </div>
-      <div class="card-meta-line">${renderSoldProgress(sold)}</div>
-      ${rebuildHtml}
-    </div>`;
-  }
-
-  if (!hasInventory) {
-    invBody += '<small class="hint">倉庫は空です。市場タブから調達しましょう。</small>';
-  }
-
-  return invBody;
-}
-
-export const MARKET_SHOP_NAMES: Readonly<Record<ShopId, string>> = Object.fromEntries(
-  SHOP_CONFIG.map((s) => [s.id, s.name])
-) as Record<ShopId, string>;

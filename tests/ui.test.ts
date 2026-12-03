@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createDefaultState } from '../src/engine/state.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
@@ -7,22 +10,26 @@ import { ITEMS, getItem } from '../src/data/registry.ts';
 import { PHASE_CONFIG } from '../src/config/balance.ts';
 import { renderSoldProgress } from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
-import { renderDexViewHtml, renderShelfSlotsHtml } from '../src/ui/renderCenter.ts';
+import { renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
+import { renderFacilityListHtml } from '../src/ui/renderFacilities.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from '../src/ui/renderHeader.ts';
 import {
   getUnlockedMarketVenues,
   renderMarketViewHtml,
-  renderWarehouseBodyHtml,
   resolveInitialMarketVenue,
-} from '../src/ui/renderLeft.ts';
+} from '../src/ui/renderMarket.ts';
 import { renderMain } from '../src/ui/renderMain.ts';
-import { renderFacilityListHtml, renderLogBox, renderOpsBox } from '../src/ui/renderRight.ts';
+import { renderLogBox, renderOpsBox } from '../src/ui/renderOps.ts';
 import { renderSalvageContent } from '../src/ui/renderSalvage.ts';
+import { renderShelfSlotsHtml, renderWarehouseBodyHtml } from '../src/ui/renderShop.ts';
 import {
   openDexDetailDialog,
+  openImportSaveConfirmDialog,
   openLogDialog,
+  openPickDialog,
   openRebuildDialog,
+  openRemoveShelfDiscardDialog,
   openStartDayConfirmDialog,
   renderRankContentHtml,
 } from '../src/ui/modals.ts';
@@ -109,11 +116,25 @@ test('商業区ロビーとジャンク屋ヒントは次ランク解禁分の�
   state.phase = 2;
   const phase2Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
   assert.match(phase2Lobby, /定期行商ドック/);
-  assert.match(phase2Lobby, /サルベージ管制卓/);
   assert.match(phase2Lobby, /未開発区画/);
   assert.match(phase2Lobby, /🔒 ランクFで開店/);
   assert.doesNotMatch(phase2Lobby, /星間バイオ・メディカル商会/);
   assert.doesNotMatch(phase2Lobby, /軌道軍需払い下げデポ/);
+  assert.doesNotMatch(phase2Lobby, /サルベージ管制卓/);
+
+  state.phase = 3;
+  const phase3Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
+  assert.match(phase3Lobby, /星間バイオ・メディカル商会/);
+  assert.match(phase3Lobby, /🔒 ランクEで開店/);
+  assert.match(phase3Lobby, /🔒 ランクEで解禁/);
+  assert.doesNotMatch(phase3Lobby, /軌道軍需払い下げデポ/);
+  assert.doesNotMatch(phase3Lobby, /サルベージ管制卓/);
+  assert.match(renderSalvageContent(state), /宙域サルベージはランクEで解禁されます。/);
+
+  state.phase = 4;
+  const phase4Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
+  assert.match(phase4Lobby, /軌道軍需払い下げデポ/);
+  assert.match(phase4Lobby, /サルベージ管制卓/);
 
   state.phase = 5;
   const phase5Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
@@ -162,6 +183,7 @@ test('リビルド詳細の成果物プレビューは図鑑未開放の通常�
   state.inv.med_r1_mid = 3;
   // med_r1_mid -> to: med_r1_final, mutation: med_r1_mut
   openRebuildDialog(dialog, state, 'med_r1_mid', false);
+  assert.match(dialogState.innerHTML, /<h2 id="info-dialog-title" class="dialog-title">/);
   assert.match(dialogState.innerHTML, /<span>通常成果物<\/span><b>？？？ ×1<\/b>/);
   assert.match(dialogState.innerHTML, /<span>変異<\/span><b>変異発生の可能性あり<\/b>/);
   assert.doesNotMatch(dialogState.innerHTML, /変異発生率/);
@@ -182,7 +204,7 @@ test('リビルド詳細の成果物プレビューは図鑑未開放の通常�
 
   // 店舗ランクモーダルの次ランク特典は具体名のまま維持
   const rankHtml = renderRankContentHtml(state, false);
-  assert.match(rankHtml, /正規ショップ認可\(ランクG\)・特殊素材解禁/);
+  assert.match(rankHtml, /正規ショップ認可\(ランクG\)・特殊素材・定期行商解禁/);
 });
 
 test('市場・行商・サルベージ・リビルドENのニュース価格/消費ハイライトとCR判定を検証', () => {
@@ -603,7 +625,11 @@ test('Phase 1（ジャンク屋のみ解禁時）の初期市場ビュー解決�
   assert.equal(resolveInitialMarketVenue(state), 'junk');
 
   state.phase = 2;
-  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'trader', 'salvage']);
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'trader']);
+  assert.equal(resolveInitialMarketVenue(state), 'lobby');
+
+  state.phase = 4;
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'defense', 'trader', 'salvage']);
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 });
 
@@ -753,13 +779,8 @@ test('renderOpsBox は完売終了時のみ前日サマリーに終了時刻付�
     createUiState({
       lastDaySummary: {
         finishedDay: 1,
-        nextDay: 2,
         revenue: 360,
-        expense: 200,
         profit: 160,
-        energyRemaining: 50,
-        energyMax: 80,
-        xpGained: 0,
         endReason: 'soldOut',
         endTick: 50, // 10:00 + 50 * 6min = 15:00
       },
@@ -775,13 +796,8 @@ test('renderOpsBox は完売終了時のみ前日サマリーに終了時刻付�
     createUiState({
       lastDaySummary: {
         finishedDay: 1,
-        nextDay: 2,
         revenue: 360,
-        expense: 200,
         profit: 160,
-        energyRemaining: 50,
-        energyMax: 80,
-        xpGained: 0,
         endReason: 'time',
         endTick: 120,
       },
@@ -873,4 +889,136 @@ test('renderWarehouseBodyHtml は WORK EN ゲージとリビルド操作UI（ラ
   assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="5"[^>]*>×5<\/button>/);
   assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="all"[^>]*>All<\/button>/);
   assert.match(html, /data-action="open-rebuild" data-id="food_r1_base"[^>]*>詳細<\/button>/);
+});
+
+test('openRemoveShelfDiscardDialog は廃棄理由・商品・在庫数と危険アクション付きモーダルを描画する', () => {
+  const createMockDialog = () => {
+    const dialogState = {
+      open: false,
+      innerHTML: '',
+      dataset: { dexItemId: 'food_r1_base' } as Record<string, string>,
+      showModal() {
+        dialogState.open = true;
+      },
+    };
+    return dialogState;
+  };
+
+  const state = createDefaultState();
+  state.shelf = [
+    { id: 'food_r1_base', q: 12 },
+    { id: null, q: 0 },
+  ];
+
+  // 空スロットでは開かない
+  const emptyDialog = createMockDialog();
+  openRemoveShelfDiscardDialog(emptyDialog as unknown as HTMLDialogElement, state, 1);
+  assert.equal(emptyDialog.open, false);
+  assert.equal(emptyDialog.innerHTML, '');
+
+  const dialogState = createMockDialog();
+  openRemoveShelfDiscardDialog(dialogState as unknown as HTMLDialogElement, state, 0);
+
+  assert.equal(dialogState.open, true);
+  assert.equal(dialogState.dataset.dexItemId, undefined);
+  assert.match(dialogState.innerHTML, /<h2 id="info-dialog-title" class="dialog-title">商品を廃棄しますか？<\/h2>/);
+  assert.match(dialogState.innerHTML, /倉庫に空きがないため、棚から外すと在庫が廃棄されます。/);
+  assert.match(dialogState.innerHTML, new RegExp(`<span>対象商品</span>[\\s\\S]*${getItem('food_r1_base')!.name}`));
+  assert.match(dialogState.innerHTML, /<span>廃棄される在庫<\/span>\s*<b class="mono">12 個<\/b>/);
+  assert.match(dialogState.innerHTML, /<form method="dialog" class="dialog-confirm-form">\s*<button type="submit" class="btn-full" autofocus>キャンセル<\/button>\s*<\/form>/);
+  assert.match(
+    dialogState.innerHTML,
+    /<button type="button" class="btn-danger btn-full" data-action="confirm-remove-slot-discard" data-slot="0">廃棄する<\/button>/
+  );
+});
+
+test('openImportSaveConfirmDialog は上書き警告・エスケープ済みファイル名・日数・所持金を描画する', () => {
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: { dexItemId: 'food_r1_base' } as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  const imported = createDefaultState();
+  imported.day = 24;
+  imported.cr = 123456;
+
+  openImportSaveConfirmDialog(
+    dialogState as unknown as HTMLDialogElement,
+    'save_<test>&"backup".json',
+    imported
+  );
+
+  assert.equal(dialogState.open, true);
+  assert.equal(dialogState.dataset.dexItemId, undefined);
+  assert.match(dialogState.innerHTML, /<h2 id="info-dialog-title" class="dialog-title">セーブデータを読み込みますか？<\/h2>/);
+  assert.match(dialogState.innerHTML, /現在のセーブデータは読み込んだ内容で上書きされます。/);
+  assert.match(
+    dialogState.innerHTML,
+    /<span>ファイル名<\/span>\s*<b class="dialog-stat-value-wrap">save_&lt;test&gt;&amp;&quot;backup&quot;\.json<\/b>/
+  );
+  assert.match(dialogState.innerHTML, /<span>進行日数<\/span>\s*<b class="mono">24 日目<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>所持金<\/span>\s*<b class="mono">123,456 CR<\/b>/);
+  assert.match(dialogState.innerHTML, /<form method="dialog" class="dialog-confirm-form">\s*<button type="submit" class="btn-full" autofocus>キャンセル<\/button>\s*<\/form>/);
+  assert.match(
+    dialogState.innerHTML,
+    /<button type="button" class="btn-danger btn-full" data-action="confirm-import-save">置き換える<\/button>/
+  );
+});
+
+test('src 配下に window.confirm / window.alert / window.prompt が残っていない', () => {
+  const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const collectFiles = (dir: string): string[] => {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    return entries.flatMap((entry) => {
+      const fullPath = join(dir, entry.name);
+      return entry.isDirectory() ? collectFiles(fullPath) : [fullPath];
+    });
+  };
+
+  for (const filePath of collectFiles(srcRoot)) {
+    const content = readFileSync(filePath, 'utf8');
+    assert.doesNotMatch(
+      content,
+      /\bwindow\.(?:confirm|alert|prompt)\b/,
+      `${filePath} にブラウザ標準ダイアログが残っています`
+    );
+  }
+});
+
+test('倉庫の在庫0商品は qty-zero で描画され、棚選択ダイアログでも選択できる', () => {
+  const state = createDefaultState();
+  state.inv = {
+    food_r1_base: 0,
+    med_r1_base: 2,
+  };
+
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState());
+  assert.match(warehouseHtml, new RegExp(`${getItem('food_r1_base')!.name}[\\s\\S]*?<span class="mono qty-zero">×0</span>`));
+  assert.match(warehouseHtml, new RegExp(`${getItem('med_r1_base')!.name}[\\s\\S]*?<span class="mono qty-accent">×2</span>`));
+
+  const createMockDialog = () => {
+    const dialogState = {
+      open: false,
+      innerHTML: '',
+      showModal() {
+        dialogState.open = true;
+      },
+    };
+    return dialogState;
+  };
+
+  const pickDialog = createMockDialog();
+  openPickDialog(pickDialog as unknown as HTMLDialogElement, state, 0);
+  assert.equal(pickDialog.open, true);
+  assert.match(
+    pickDialog.innerHTML,
+    /data-id="food_r1_base"[\s\S]*?<span class="mono qty-zero">在庫 0<\/span>/
+  );
+  assert.match(
+    pickDialog.innerHTML,
+    /data-id="med_r1_base"[\s\S]*?<span class="mono qty-accent">在庫 2<\/span>/
+  );
 });

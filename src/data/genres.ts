@@ -9,24 +9,20 @@ export const GENRES: readonly GenreDef[] = Object.freeze([
     id: 'food',
     name: '食品',
     color: '#f59e0b',
-    shortLabel: 'FOOD',
   }),
   Object.freeze({
     id: 'med',
     name: '薬品',
     color: '#10b981',
-    shortLabel: 'MED',
   }),
   Object.freeze({
     id: 'arm',
     name: '武具',
     color: '#ef4444',
-    shortLabel: 'ARM',
   }),
   Object.freeze({
     id: 'gad',
     name: '機械類',
     color: '#06b6d4',
-    shortLabel: 'GAD',
   }),
 ]);

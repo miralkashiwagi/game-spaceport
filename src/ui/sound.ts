@@ -93,7 +93,7 @@ export function isMuted(): boolean {
   return cachedMuted;
 }
 
-export function setMuted(muted: boolean): void {
+function setMuted(muted: boolean): void {
   cachedMuted = Boolean(muted);
   writeMutedSetting(cachedMuted);
 }

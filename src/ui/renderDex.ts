@@ -1,25 +1,18 @@
 /**
- * 陳列棚・市場飽和度・図鑑/卸ビュー描画ヘルパー。
+ * 図鑑タブ・自動補充トグル・入手元ラベル描画。
  */
 import { SHOP_CONFIG } from '../config/balance.ts';
-import { GENRES, ITEMS, getGenre, getItem } from '../data/registry.ts';
+import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
 import {
-  getCurrentPrice,
   getItemAnalysisProgress,
   getSoldCount,
-  getTurnover,
   isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
 import type { DexAnalysisFilter, GameState, ItemDef, ItemSourceFilter, UiState } from '../types.ts';
-import {
-  renderGauge,
-  renderGenreBadge,
-  renderItemLabel,
-  renderSoldProgress,
-} from './components.ts';
+import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderItemSource(item: ItemDef): string {
@@ -98,7 +91,7 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   );
 
   const chips: string[] = [];
-  if (item.wholesaleEligible && isWholesaleUnlocked(state, item.id)) {
+  if (isWholesaleUnlocked(state, item.id)) {
     chips.push('<span class="dex-chip is-wholesale">卸可</span>');
   }
   if (isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
@@ -112,65 +105,6 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   }
 
   return `${html}</button>`;
-}
-
-export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string {
-  const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  return state.shelf
-    .map((slot, index) => {
-      const item = slot.id ? getItem(slot.id) : null;
-      const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
-      const priceArrow = item
-        ? currentPrice > item.sellPrice
-          ? ' <span class="price-up">▲</span>'
-          : currentPrice < item.sellPrice
-            ? ' <span class="price-down">▼</span>'
-            : ''
-        : '';
-      const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
-
-      return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
-        <span class="slot-num mono">#${index + 1}</span>
-        <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
-          <span>${item ? `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}` : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
-          <span style="font-size:11px;color:var(--accent)">変更 ▾</span>
-        </button>
-        ${
-          item
-            ? `<div class="slot-meta">
-                <div class="slot-stats">
-                  <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
-                  <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  <span>棚在庫 <span class="mono qty-accent">${slot.q}</span></span>
-                  <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  ${renderSoldProgress(getSoldCount(state, item.id))}
-                </div>
-                <div class="row-actions">
-                  ${renderAutoTogglePair(state, item.id, true)}
-                  <button type="button" class="lock-shelf btn-sm" data-action="remove-slot" data-slot="${index}">外す</button>
-                </div>
-              </div>`
-            : ''
-        }
-      </div>`;
-    })
-    .join('');
-}
-
-export function renderSaturationHtml(state: GameState): string {
-  return (
-    GENRES.map((genre) => {
-      const satVal = state.sat[genre.id] || 0;
-      const turnover = getTurnover(state, genre.id);
-      return renderGauge(
-        satVal,
-        100,
-        genre.color,
-        `${genre.name} 飽和 ${Math.round(satVal)}% 回転率 ×${turnover.toFixed(2)}`
-      );
-    }).join('') +
-    '<small class="hint">同ジャンルを売り続けると回転率が低下。別ジャンル販売や日次経過で回復します。</small>'
-  );
 }
 
 export function renderDexViewHtml(state: GameState, uiState: UiState): string {

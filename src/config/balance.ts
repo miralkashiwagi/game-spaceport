@@ -29,14 +29,13 @@ export const WAREHOUSE_CONFIG = Object.freeze({
 export interface ShopConfig {
   readonly id: ShopId;
   readonly name: string;
-  readonly unlockPhase: PhaseNumber;
 }
 
 export const SHOP_CONFIG: readonly ShopConfig[] = Object.freeze([
-  Object.freeze({ id: 'junk', name: '辺境ジャンク屋', unlockPhase: 1 }),
-  Object.freeze({ id: 'bio', name: '星間バイオ・メディカル商会', unlockPhase: 3 }),
-  Object.freeze({ id: 'defense', name: '軌道軍需払い下げデポ', unlockPhase: 4 }),
-  Object.freeze({ id: 'deepSpace', name: '古代遺物・深宇宙ブローカー', unlockPhase: 6 }),
+  Object.freeze({ id: 'junk', name: '辺境ジャンク屋' }),
+  Object.freeze({ id: 'bio', name: '星間バイオ・メディカル商会' }),
+  Object.freeze({ id: 'defense', name: '軌道軍需払い下げデポ' }),
+  Object.freeze({ id: 'deepSpace', name: '古代遺物・深宇宙ブローカー' }),
 ]);
 
 export const TRADER_CONFIG = Object.freeze({
@@ -47,10 +46,6 @@ export const TRADER_CONFIG = Object.freeze({
     e1: Object.freeze({ min: 6, max: 8 }),
     e2: Object.freeze({ min: 4, max: 6 }),
   }),
-  priceByRoute: Object.freeze<Record<TraderRoute, Readonly<{ min: number; max: number }>>>({
-    e1: Object.freeze({ min: 700, max: 1200 }),
-    e2: Object.freeze({ min: 2500, max: 4500 }),
-  }),
 });
 
 export interface SalvageOutcomeWeights {
@@ -60,7 +55,6 @@ export interface SalvageOutcomeWeights {
   readonly processed?: number;
   readonly final?: number;
   readonly mutation?: number;
-  readonly noRecovery?: number;
 }
 
 export interface SalvageZoneConfig {
@@ -82,7 +76,7 @@ export const SALVAGE_CONFIG = Object.freeze({
     derelictResearch: Object.freeze({
       unlockFacilityLevel: 2,
       dispatchCost: 800,
-      outcomes: Object.freeze({ base1: 0.3, base2: 0.4, processed: 0.2, mutation: 0.02, noRecovery: 0.08 }),
+      outcomes: Object.freeze({ base1: 0.3, base2: 0.4, processed: 0.2 }),
     }),
     deepRuin: Object.freeze({
       unlockFacilityLevel: 3,
@@ -175,7 +169,7 @@ export const PHASE_CONFIG: {
     rankLabel: '無認可（見習い）',
     nextRankLabel: 'ランクG',
     title: '開店資金の返済',
-    rewardSummary: '報酬: 正規ショップ認可(ランクG)・特殊素材解禁',
+    rewardSummary: '報酬: 正規ショップ認可(ランクG)・特殊素材・定期行商解禁',
     baseCustomers: 14,
     maxPurchaseQty: 1,
     marketCaps: Object.freeze({ r1: 12, special: 0, r2: 0 }),
@@ -191,7 +185,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクG',
     nextRankLabel: 'ランクF',
     title: 'ランクF 昇格審査',
-    rewardSummary: '報酬: 定期行商解禁',
+    rewardSummary: '報酬: 星間バイオ・メディカル商会・高度な設備を解禁',
     baseCustomers: 20,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 16, special: 6, r2: 0 }),
@@ -206,7 +200,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクF',
     nextRankLabel: 'ランクE',
     title: 'ランクE 昇格審査',
-    rewardSummary: '報酬: 星間バイオ・メディカル商会が開店',
+    rewardSummary: '報酬: 軌道軍需払い下げデポ・サルベージ管制卓解禁',
     baseCustomers: 25,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 20, special: 8, r2: 0 }),
@@ -221,7 +215,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクE',
     nextRankLabel: 'ランクD',
     title: 'ランクD 昇格審査',
-    rewardSummary: '報酬: 軌道軍需払い下げデポ・サルベージ管制卓解禁',
+    rewardSummary: '報酬: 定期行商 E2路線解禁',
     baseCustomers: 30,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 25, special: 10, r2: 0 }),
@@ -236,7 +230,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクD',
     nextRankLabel: 'ランクC',
     title: 'ランクC 昇格審査',
-    rewardSummary: '報酬: 定期行商 E2路線解禁',
+    rewardSummary: '報酬: ランク2素材(R2)・深宇宙ブローカー解禁',
     baseCustomers: 36,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 30, special: 13, r2: 0 }),
@@ -251,7 +245,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクC',
     nextRankLabel: 'ランクB',
     title: 'ランクB 昇格審査',
-    rewardSummary: '報酬: ランク2素材(R2)・深宇宙ブローカー解禁',
+    rewardSummary: '報酬: ランクB昇格・市場規模拡大',
     baseCustomers: 42,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 36, special: 16, r2: 4 }),
@@ -335,7 +329,6 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
     8: 180,
   }),
   reactorBonusPerLevel: 20,
-  maxReactorLevel: 5,
   baseCostPerDifficulty: 8,
   xpPerDifficulty: 10,
   masteryXpPerLevel: 100,

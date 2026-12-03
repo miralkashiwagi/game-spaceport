@@ -5,7 +5,6 @@
 import {
   INITIAL_STATE_CONFIG,
   MARKET_CONFIG,
-  REBUILD_CONFIG,
   SALVAGE_CONFIG,
   WAREHOUSE_CONFIG,
 } from '../config/balance.ts';
@@ -38,7 +37,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'print',
     name: '量子3Dプリンタ',
     costs: Object.freeze([3000]),
-    description: `${REBUILD_CONFIG.bulkBatchSize}個まとめ加工・全加工を解放`,
+    description: '全加工（All）を解放',
     allowPhase1FirstLevel: false,
     toggle: null,
   }),

@@ -41,7 +41,6 @@ export interface GenreDef {
   readonly id: GenreId;
   readonly name: string;
   readonly color: string;
-  readonly shortLabel: string;
 }
 
 export interface MutationDef {
@@ -71,7 +70,6 @@ export interface ItemDef {
   readonly turnoverRate: number;
   readonly unlockPhase: PhaseNumber;
   readonly isMutation: boolean;
-  readonly wholesaleEligible: boolean;
   readonly rebuild: RebuildDef | null;
 }
 
@@ -200,13 +198,8 @@ export type DayEndReason = 'time' | 'soldOut';
 
 export interface DaySummary {
   readonly finishedDay: number;
-  readonly nextDay: number;
   readonly revenue: number;
-  readonly expense: number;
   readonly profit: number;
-  readonly energyRemaining: number;
-  readonly energyMax: number;
-  readonly xpGained: number;
   readonly endReason: DayEndReason;
   readonly endTick: number;
   readonly unlocks?: readonly ItemUnlockNotice[];

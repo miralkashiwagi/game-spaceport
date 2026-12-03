@@ -35,7 +35,6 @@ import {
   getEffectivePhaseConfig,
   getEligibleNewsEvents,
   getItemAnalysisProgress,
-  getItemProfitInfo,
   getMarketDailyCap,
   getMarketStock,
   getNewsCustomerMultiplier,
@@ -47,8 +46,10 @@ import {
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildMaxCost,
+  getStorageCapacity,
   getStorageUsed,
   getTraderStock,
+  hasStorageSlot,
   isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isNewsEligibleForState,
@@ -164,7 +165,7 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
     const expectedPhase =
       (group === 'd1' || group === 'd2') && (item.genre === 'arm' || item.genre === 'gad')
         ? 4
-        : ({ r1: 1, r2: 6, sp: 2, d1: 3, d2: 4, e1: 2, e2: 5, f: 2, g: 1 } as const)[group];
+        : ({ r1: 1, r2: 6, sp: 2, d1: 3, d2: 4, e1: 2, e2: 5, f: 4, g: 1 } as const)[group];
     assert.equal(item.unlockPhase, expectedPhase, `${item.id} unlock phase`);
 
     if (item.isMutation) {
@@ -174,13 +175,11 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
         item.sellPrice > item.autoBuyPrice && item.autoBuyPrice > item.wholesalePrice,
         `${item.id} mutation must retain sell > auto > wholesale prices`
       );
-      assert.equal(item.wholesaleEligible, true, `${item.id} mutation wholesaleEligible`);
     } else {
       assert.ok(
         item.sellPrice > item.autoBuyPrice && item.autoBuyPrice > item.wholesalePrice,
         `${item.id} must satisfy sell > auto > wholesale`
       );
-      assert.equal(item.wholesaleEligible, true, `${item.id} wholesaleEligible`);
     }
 
     if (item.buyPrice > 0) {
@@ -239,7 +238,6 @@ test('系統C（4段階ルート）の最終リビルドが step2 -> final / mut
     assert.equal(s2.rebuild?.mutation?.itemId, mut.id);
     assert.equal(fin.rebuild, null);
     assert.equal(mut.isMutation, true);
-    assert.equal(mut.wholesaleEligible, true);
   }
 });
 
@@ -349,6 +347,26 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
   assert.equal(PHASE_CONFIG[8].routePrice, 3500000);
   assert.equal(PHASE_CONFIG[5].maxPurchaseQty, 3);
   assert.equal(PHASE_CONFIG[8].baseCustomers, 55);
+  assert.equal(
+    PHASE_CONFIG[1].rewardSummary,
+    '報酬: 正規ショップ認可(ランクG)・特殊素材・定期行商解禁'
+  );
+  assert.equal(
+    PHASE_CONFIG[2].rewardSummary,
+    '報酬: 星間バイオ・メディカル商会・高度な設備を解禁'
+  );
+  assert.equal(
+    PHASE_CONFIG[3].rewardSummary,
+    '報酬: 軌道軍需払い下げデポ・サルベージ管制卓解禁'
+  );
+  assert.equal(PHASE_CONFIG[4].rewardSummary, '報酬: 定期行商 E2路線解禁');
+  assert.equal(
+    PHASE_CONFIG[5].rewardSummary,
+    '報酬: ランク2素材(R2)・深宇宙ブローカー解禁'
+  );
+  assert.equal(PHASE_CONFIG[6].rewardSummary, '報酬: ランクB昇格・市場規模拡大');
+  assert.equal(PHASE_CONFIG[7].rewardSummary, '報酬: 星間交易ルート買収の解禁');
+  assert.equal(PHASE_CONFIG[8].rewardSummary, '報酬: クリア＆エンドレス営業解放');
 
   // Phase 8 -> Clear (星間交易オーナー・来客60人)
   state.cr = 3500000;
@@ -660,8 +678,10 @@ test('サルベージ費用・翌朝の報酬・宙域別抽選と設備レベ�
   state.cr = 10000;
   state.lv.salvage = 1;
   assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, false);
+  state.phase = 3;
+  assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, false);
 
-  state.phase = 2;
+  state.phase = 4;
   assert.equal(dispatchSalvage(state, 'derelictResearch').ok, false);
   assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, true);
   assert.equal(state.cr, 9800);
@@ -713,7 +733,7 @@ test('サルベージ費用・翌朝の報酬・宙域別抽選と設備レベ�
   );
 
   const maxDispatchState = createDefaultState();
-  maxDispatchState.phase = 2;
+  maxDispatchState.phase = 4;
   maxDispatchState.cr = 10000;
   maxDispatchState.lv.salvage = 3;
   assert.equal(dispatchSalvage(maxDispatchState, 'deepRuin').ok, true);
@@ -725,7 +745,7 @@ test('サルベージ費用・翌朝の報酬・宙域別抽選と設備レベ�
 
 test('倉庫満杯時は最大10種類の一時保管ドックへ退避し、報酬を失わない', () => {
   const state = createDefaultState();
-  state.phase = 2;
+  state.phase = 4;
   state.cr = 10000;
   state.lv.salvage = 1;
   state.lv.store = 1;
@@ -774,10 +794,11 @@ test('副産物はスキャナLvに応じて抽選し、倉庫満杯でもメイ
 
   const fullState = createDefaultState();
   fullState.sold.food_r1_base = 10;
-  fullState.inv = { food_r1_base: 3, med_r1_base: 1, arm_r1_base: 1 };
+  fullState.inv = { food_r1_base: 3, med_r1_base: 1 };
   const mainResult = rebuildItem(fullState, 'food_r1_base', 1, false, () => 0);
   assert.equal(mainResult.ok, true);
   assert.equal(mainResult.normalCount, 1);
+  assert.equal(fullState.inv.food_r1_base, 0);
   assert.equal(fullState.inv.food_r1_mid, 1);
   assert.equal(fullState.inv.food_g_by1, undefined);
 
@@ -868,7 +889,7 @@ test('現行スキーマ(v1)の normalizeState 正規化と loadState のバー�
     day: 10,
     cr: 5000,
     debt: 0,
-    phase: 2,
+    phase: 4,
     lv: { salvage: 1 },
     salvageMissions: [
       {
@@ -1150,7 +1171,6 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
   shopState.news = 'frontier_supply_surplus'; // food buyPrice * 0.8
   assert.equal(getCurrentBuyPrice(shopState, 'food_r1_base'), 24); // 30 * 0.8 = 24
   assert.equal(getCurrentBuyPrice(shopState, 'arm_r1_base'), 80); // 非対象ジャンル不変
-  assert.equal(getItemProfitInfo(shopState, 'food_r1_base').baseCost, 24);
 
   const crBeforeBuy = shopState.cr;
   assert.equal(buyItem(shopState, 'food_r1_base', 5).ok, true);
@@ -1190,7 +1210,6 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
     stock: { food_e1_base: 5 },
   };
   assert.equal(getCurrentTraderPrice(traderState, 'food_e1_base'), 560); // 700 * 0.8 = 560
-  assert.equal(getItemProfitInfo(traderState, 'food_e1_base').baseCost, 560);
   assert.equal(buyTraderItem(traderState, 'food_e1_base', 2).ok, true);
   assert.equal(traderState.cr, 10000 - 560 * 2);
 
@@ -1341,7 +1360,7 @@ test('getRankProgress はフェーズ別の callout と calloutTone を正しく
   assert.equal(progress.callout, '買収可能!');
   assert.equal(progress.calloutTone, 'default');
 
-  // Phase 9 (clear)
+  // Phase 8 clear (endless)
   state.end = true;
   progress = getRankProgress(state);
   assert.equal(progress.callout, null);
@@ -1449,6 +1468,103 @@ test('営業終了理由（22:00終了 / 完売自動終了 / スキップ途中
   const skipEndLog = skipState.log.find((entry) => entry.t.startsWith('■ Day 1 終了'));
   assert.ok(skipEndLog);
   assert.match(skipEndLog.t, /^■ Day 1 終了（\d{2}:\d{2} 完売終了） 売上 36 CR$/);
+});
+
+test('リビルドで在庫0になっても倉庫枠を維持し、満杯時・既存0枠の受け入れ判定が一貫する', () => {
+  // 1. リビルドで元アイテムが在庫0になっても state.inv にキーが 0 で残り、getStorageUsed(state) が減らない
+  const keepSlotState = createDefaultState();
+  keepSlotState.sold.food_r1_base = 10;
+  keepSlotState.inv = { food_r1_base: 3 };
+  assert.equal(getStorageUsed(keepSlotState), 1);
+
+  const keepRes = rebuildItem(keepSlotState, 'food_r1_base', 1, false, () => 0.99);
+  assert.equal(keepRes.ok, true);
+  assert.equal(hasStorageSlot(keepSlotState, 'food_r1_base'), true);
+  assert.equal(keepSlotState.inv.food_r1_base, 0);
+  assert.equal(keepSlotState.inv.food_r1_mid, 1);
+  assert.equal(getStorageUsed(keepSlotState), 2);
+
+  // 2. 倉庫満杯かつ成果物が未格納のとき、ぴったり在庫0になるリビルドでも倉庫枠不足で実行できない
+  const blockedState = createDefaultState();
+  blockedState.sold.food_r1_base = 10;
+  blockedState.inv = { food_r1_base: 3, med_r1_base: 1, arm_r1_base: 1 };
+  assert.equal(getStorageUsed(blockedState), getStorageCapacity(blockedState));
+
+  const blockedRes = rebuildItem(blockedState, 'food_r1_base', 1, false, () => 0.99);
+  assert.equal(blockedRes.ok, false);
+  assert.match(blockedRes.toast ?? '', /倉庫の枠/);
+  assert.equal(blockedState.inv.food_r1_base, 3);
+  assert.equal(hasStorageSlot(blockedState, 'food_r1_mid'), false);
+
+  // 3. 倉庫満杯でも在庫0で枠を持っている商品であれば、各種入手経路で枠不足にならず受け取れる
+  // 3a. 市場購入・卸購入
+  const marketAndWholesaleState = createDefaultState();
+  marketAndWholesaleState.cr = 100000;
+  marketAndWholesaleState.sold.food_r1_base = 999;
+  marketAndWholesaleState.inv = { food_r1_base: 0, med_r1_base: 1, arm_r1_base: 1 };
+  assert.equal(getStorageUsed(marketAndWholesaleState), getStorageCapacity(marketAndWholesaleState));
+  assert.equal(buyItem(marketAndWholesaleState, 'food_r1_base', 2).ok, true);
+  assert.equal(marketAndWholesaleState.inv.food_r1_base, 2);
+  marketAndWholesaleState.inv.food_r1_base = 0;
+  assert.equal(buyWholesaleItem(marketAndWholesaleState, 'food_r1_base', 5).ok, true);
+  assert.equal(marketAndWholesaleState.inv.food_r1_base, 5);
+
+  // 3b. 行商購入
+  const traderState = createDefaultState();
+  traderState.phase = 2;
+  traderState.cr = 10000;
+  traderState.trader = {
+    nextArrivalDay: 4,
+    arrivalCount: 1,
+    route: 'e1',
+    stock: { food_e1_base: 4 },
+  };
+  traderState.inv = { food_e1_base: 0, med_r1_base: 1, arm_r1_base: 1 };
+  assert.equal(getStorageUsed(traderState), getStorageCapacity(traderState));
+  assert.equal(buyTraderItem(traderState, 'food_e1_base', 2).ok, true);
+  assert.equal(traderState.inv.food_e1_base, 2);
+
+  // 3c. リビルド成果物（および副産物の既存0枠受取）
+  const rebuildAndByproductState = createDefaultState();
+  rebuildAndByproductState.sold.food_r1_base = 10;
+  rebuildAndByproductState.inv = {
+    food_r1_base: 3,
+    food_r1_mid: 0,
+    food_g_by1: 0,
+  };
+  assert.equal(getStorageUsed(rebuildAndByproductState), getStorageCapacity(rebuildAndByproductState));
+  const fullRebuildRes = rebuildItem(rebuildAndByproductState, 'food_r1_base', 1, false, () => 0);
+  assert.equal(fullRebuildRes.ok, true);
+  assert.equal(rebuildAndByproductState.inv.food_r1_base, 0);
+  assert.equal(rebuildAndByproductState.inv.food_r1_mid, 1);
+  assert.equal(rebuildAndByproductState.inv.food_g_by1, 1);
+  assert.equal(tryGenerateByproduct(rebuildAndByproductState, 'food', () => 0), 'gained');
+  assert.equal(rebuildAndByproductState.inv.food_g_by1, 2);
+
+  // 3d. サルベージ回収（ドック受取）
+  const salvageState = createDefaultState();
+  salvageState.phase = 4;
+  salvageState.lv.salvage = 1;
+  salvageState.inv = { food_f_base1: 0, med_r1_base: 1, arm_r1_base: 1 };
+  salvageState.salvageDock = { food_f_base1: 2 };
+  assert.equal(getStorageUsed(salvageState), getStorageCapacity(salvageState));
+  assert.equal(claimSalvageDockItem(salvageState, 'food_f_base1', 2).ok, true);
+  assert.equal(salvageState.inv.food_f_base1, 2);
+  assert.equal(salvageState.salvageDock.food_f_base1, undefined);
+
+  // 4. normalizeState は棚に並んでいる商品が倉庫に在庫0で残っている場合も統合・削除する
+  const normalizedZeroInv = normalizeState({
+    version: SCHEMA_VERSION,
+    inv: { food_r1_base: 0, med_r1_base: 0 },
+    shelf: [
+      { id: 'food_r1_base', q: 5 },
+      { id: null, q: 0 },
+    ],
+  });
+  assert.equal(hasStorageSlot(normalizedZeroInv, 'food_r1_base'), false);
+  assert.equal(normalizedZeroInv.shelf[0].q, 5);
+  assert.equal(hasStorageSlot(normalizedZeroInv, 'med_r1_base'), true);
+  assert.equal(normalizedZeroInv.inv.med_r1_base, 0);
 });
 
 

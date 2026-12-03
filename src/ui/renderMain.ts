@@ -11,16 +11,15 @@ import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderSection } from './components.ts';
 import { escapeHtml } from './format.ts';
 import { renderRankContentHtml } from './modals.ts';
+import { renderDexViewHtml } from './renderDex.ts';
+import { renderFacilityListHtml } from './renderFacilities.ts';
+import { renderMarketViewHtml } from './renderMarket.ts';
+import { renderLogBox, renderLogEntriesHtml } from './renderOps.ts';
 import {
-  renderDexViewHtml,
   renderSaturationHtml,
   renderShelfSlotsHtml,
-} from './renderCenter.ts';
-import {
-  renderMarketViewHtml,
   renderWarehouseBodyHtml,
-} from './renderLeft.ts';
-import { renderFacilityListHtml, renderLogBox, renderLogEntriesHtml } from './renderRight.ts';
+} from './renderShop.ts';
 
 function renderShopView(container: HTMLElement, state: GameState, uiState: UiState): void {
   const used = getStorageUsed(state);

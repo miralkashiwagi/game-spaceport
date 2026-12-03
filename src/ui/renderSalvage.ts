@@ -5,7 +5,7 @@ import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import { getCurrentSalvageDispatchCost } from '../engine/selectors.ts';
 import type { GameState, SalvageZoneId } from '../types.ts';
-import { renderItemLabel, renderSection } from './components.ts';
+import { renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonly short: string }>> = {
@@ -15,8 +15,8 @@ const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonl
 };
 
 export function renderSalvageContent(state: GameState): string {
-  if (state.phase < 2) {
-    return '<small class="hint">宙域サルベージはランクGで解禁されます。</small>';
+  if (state.phase < 4) {
+    return '<small class="hint">宙域サルベージはランクEで解禁されます。</small>';
   }
 
   const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
@@ -58,13 +58,13 @@ export function renderSalvageContent(state: GameState): string {
       const costDiffClass = isDiscounted ? ' is-news-down' : isRaised ? ' is-news-up' : '';
       const costArrow = isDiscounted ? ' ▼' : isRaised ? ' ▲' : '';
       const canDispatch =
-        state.phase >= 2 &&
+        state.phase >= 4 &&
         state.lv.salvage >= zone.unlockFacilityLevel &&
         openSlots > 0 &&
         state.cr >= dispatchCost;
       const lockedText =
-        state.phase < 2
-          ? 'ランクGで解禁'
+        state.phase < 4
+          ? 'ランクEで解禁'
           : state.lv.salvage < zone.unlockFacilityLevel
             ? `管制卓 Lv${zone.unlockFacilityLevel} で解禁`
             : openSlots <= 0
@@ -106,12 +106,4 @@ export function renderSalvageContent(state: GameState): string {
   </div>`;
 
   return body;
-}
-
-export function renderSalvagePanel(
-  state: GameState,
-  closedSections: Record<string, boolean>
-): string {
-  if (state.phase < 2) return '';
-  return renderSection('salvage', '宙域サルベージ', renderSalvageContent(state), closedSections);
 }

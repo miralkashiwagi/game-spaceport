@@ -21,7 +21,6 @@ interface ItemInput {
   turnoverRate?: number;
   unlockPhase?: PhaseNumber;
   isMutation?: boolean;
-  wholesaleEligible?: boolean;
   rebuild?: {
     to: string;
     unlockSold: number;
@@ -72,7 +71,6 @@ function createItem(def: ItemInput): ItemDef {
     turnoverRate: def.turnoverRate ?? 1.0,
     unlockPhase: def.unlockPhase ?? UNLOCK_PHASE_BY_GROUP[group] ?? 1,
     isMutation,
-    wholesaleEligible: def.wholesaleEligible ?? true,
     rebuild: def.rebuild
       ? Object.freeze({
           to: def.rebuild.to,
@@ -99,7 +97,7 @@ const UNLOCK_PHASE_BY_GROUP: Readonly<Record<string, PhaseNumber>> = Object.free
   d2: 4,
   e1: 2,
   e2: 5,
-  f: 2,
+  f: 4,
   g: 1,
 });
 

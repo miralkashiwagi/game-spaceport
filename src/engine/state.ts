@@ -106,14 +106,14 @@ function resolveItemId(rawKey: unknown): string | null {
 
 function normalizeItemRecord<T>(
   rawRecord: unknown,
-  transformValue: (val: unknown, prev: T | undefined) => T | undefined
+  transformValue: (val: unknown) => T | undefined
 ): Record<string, T> {
   const result: Record<string, T> = {};
   if (!rawRecord || typeof rawRecord !== 'object') return result;
   for (const [key, val] of Object.entries(rawRecord as Record<string, unknown>)) {
     const id = resolveItemId(key);
     if (!id) continue;
-    const nextVal = transformValue(val, result[id]);
+    const nextVal = transformValue(val);
     if (nextVal !== undefined) {
       result[id] = nextVal;
     }
@@ -201,14 +201,14 @@ export function normalizeState(raw: unknown): GameState {
     : [state.news];
 
   // アイテム関連マップ
-  state.inv = normalizeItemRecord<number>(r.inv, (v, prev = 0) => {
+  state.inv = normalizeItemRecord<number>(r.inv, (v) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
-    return Number.isFinite(Number(v)) ? prev + n : undefined;
+    return Number.isFinite(Number(v)) ? n : undefined;
   });
   state.disc = normalizeItemRecord<1>(r.disc, (v) => (v ? 1 : undefined));
-  state.sold = normalizeItemRecord<number>(r.sold, (v, prev = 0) => {
+  state.sold = normalizeItemRecord<number>(r.sold, (v) => {
     const n = Math.max(0, Math.floor(Number(v) || 0));
-    return n > 0 ? prev + n : undefined;
+    return n > 0 ? n : undefined;
   });
 
   // 自動仕入れ
@@ -330,7 +330,7 @@ export function normalizeState(raw: unknown): GameState {
 
   // 棚に並んでいる商品が倉庫にも残っていれば棚へ統合
   for (const slot of state.shelf) {
-    if (slot.id && (state.inv[slot.id] || 0) > 0) {
+    if (slot.id && Object.prototype.hasOwnProperty.call(state.inv, slot.id)) {
       slot.q += state.inv[slot.id];
       delete state.inv[slot.id];
     }

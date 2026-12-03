@@ -13,7 +13,6 @@
     --accent-soft: rgba(77, 226, 197, 0.16);
     --warn: #f5c542;
     --warn-soft: rgba(245, 197, 66, 0.14);
-    --mut: #ff5ccf;
     --err: #ff5c6c;
     --err-soft: rgba(255, 92, 108, 0.12);
 
@@ -30,7 +29,6 @@
     --radius-md: 6px;
     --radius-lg: 8px;
     --icon-size: 24px;
-    --dock-height: 82px;
 
     color-scheme: dark;
   }

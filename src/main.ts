@@ -42,6 +42,7 @@ import type {
   DexAnalysisFilter,
   DexFilter,
   FacilityId,
+  GameState,
   InfoModalPayload,
   ItemSourceFilter,
   ItemUnlockNotice,
@@ -61,21 +62,23 @@ import {
 import { formatClock, formatNumber } from './ui/format.ts';
 import {
   openDexDetailDialog,
+  openImportSaveConfirmDialog,
   openInfoDialog,
   openLogDialog,
   openPickDialog,
   openRankDialog,
   openRebuildDialog,
+  openRemoveShelfDiscardDialog,
   openStartDayConfirmDialog,
 } from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
-import { resolveInitialMarketVenue } from './ui/renderLeft.ts';
+import { resolveInitialMarketVenue } from './ui/renderMarket.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import {
   renderOpsBox,
   updateClockDisplay,
-} from './ui/renderRight.ts';
+} from './ui/renderOps.ts';
 import {
   isMuted,
   playDayEndSound,
@@ -133,6 +136,7 @@ let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let discardTimer: ReturnType<typeof setTimeout> | null = null;
 let resetTimer: ReturnType<typeof setTimeout> | null = null;
 let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingImportState: GameState | null = null;
 const infoDialogQueue: InfoModalPayload[] = [];
 
 function showInfoDialog(payload: InfoModalPayload): void {
@@ -154,6 +158,7 @@ function showUnlockNotice(notice: ItemUnlockNotice): void {
 
 dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.dexItemId;
+  pendingImportState = null;
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
 });
@@ -673,18 +678,6 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'stock-to-shelf-confirm': {
-      const id = btn.dataset.id;
-      const slotIndex = Number(btn.dataset.slot);
-      const res = id ? setShelfSlot(state, slotIndex, id, canEditShelf) : { ok: false };
-      dom.pickDialog.close();
-      if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
-        runtime.soldOutPaused = false;
-      }
-      handleActionResult(res);
-      break;
-    }
-
     case 'pick-slot-item': {
       const slotIndex = Number(btn.dataset.slot);
       const nextItemId = btn.dataset.id || null;
@@ -705,13 +698,20 @@ document.addEventListener('click', (event) => {
       const full = !hasStorageEntry && Object.keys(state.inv).length >=
         getStorageCapacity(state);
       if (full) {
-        const qty = slot.q;
-        if (window.confirm(`商品を廃棄しますか？（在庫${qty}個）`)) {
-          handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf, true));
-        }
+        openRemoveShelfDiscardDialog(dom.infoDialog, state, slotIndex);
       } else {
         handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf));
       }
+      break;
+    }
+
+    case 'confirm-remove-slot-discard': {
+      if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
+      const slotIndex = Number(btn.dataset.slot);
+      if (!Number.isInteger(slotIndex)) break;
+      handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf, true));
       break;
     }
 
@@ -871,6 +871,36 @@ document.addEventListener('click', (event) => {
       dom.saveFile.click();
       break;
 
+    case 'confirm-import-save': {
+      const imported = pendingImportState;
+      pendingImportState = null;
+      if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
+      if (!imported) break;
+      stopTickTimer();
+      runtime.running = false;
+      runtime.paused = false;
+      runtime.soldOutPaused = false;
+      runtime.tick = 0;
+      state = imported;
+      ensureInitialLogs(state);
+      uiState.prepTab = 'shop';
+      uiState.marketVenue = 'lobby';
+      uiState.drawerOpen = false;
+      uiState.displayCredits = state.cr;
+      uiState.lastDaySummary = null;
+      uiState.soldFlashUntil = {};
+      dom.fxLayer.innerHTML = '';
+      if (dom.navDrawer.open) {
+        dom.navDrawer.close();
+      }
+      saveState(state);
+      renderAll();
+      showToast('セーブデータを読み込みました');
+      break;
+    }
+
     case 'reset':
       handleReset();
       break;
@@ -891,28 +921,9 @@ dom.saveFile.addEventListener('change', async () => {
       showToast('スキーマv' + SCHEMA_VERSION + 'のセーブデータを選択してください');
       return;
     }
-    if (!window.confirm('現在のセーブデータを読み込んだ内容で置き換えますか？')) return;
     const imported = normalizeState(parsed);
-    stopTickTimer();
-    runtime.running = false;
-    runtime.paused = false;
-    runtime.soldOutPaused = false;
-    runtime.tick = 0;
-    state = imported;
-    ensureInitialLogs(state);
-    uiState.prepTab = 'shop';
-    uiState.marketVenue = 'lobby';
-    uiState.drawerOpen = false;
-    uiState.displayCredits = state.cr;
-    uiState.lastDaySummary = null;
-    uiState.soldFlashUntil = {};
-    dom.fxLayer.innerHTML = '';
-    if (dom.navDrawer.open) {
-      dom.navDrawer.close();
-    }
-    saveState(state);
-    renderAll();
-    showToast('セーブデータを読み込みました');
+    pendingImportState = imported;
+    openImportSaveConfirmDialog(dom.infoDialog, file.name, imported);
   } catch {
     showToast('JSONを読み込めません。ファイル形式を確認してください');
   }

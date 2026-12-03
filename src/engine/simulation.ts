@@ -54,7 +54,7 @@ export function hasAnyShelfStock(state: GameState): boolean {
   return state.shelf.some((slot) => slot.id !== null && slot.q > 0);
 }
 
-export function hasRestockableInventory(state: GameState): boolean {
+function hasRestockableInventory(state: GameState): boolean {
   return Object.values(state.inv).some((qty) => qty > 0);
 }
 
@@ -184,16 +184,10 @@ export function processCustomer(
     nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
     isMastered = true;
-    const autoEligible = isAutoEligibleItem(state, item.id);
     if (item.isMutation) {
-      if (autoEligible) {
-        appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
-        unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
-      } else {
-        appendLog(state, `完全解析完了: ${item.name}（特注量産卸解放）`, 'unl');
-        unlockLines.push('完全解析完了！構造再現により特注量産卸が解放されました。');
-      }
-    } else if (autoEligible) {
+      appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
+      unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
+    } else if (isAutoEligibleItem(state, item.id)) {
       appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・随時自動仕入れ解放）`, 'unl');
       unlockLines.push('完全解析完了！メーカー卸契約・随時自動仕入れが解放されました。');
     } else {
@@ -271,12 +265,9 @@ export function finishBusinessDay(
   runtime.running = false;
   runtime.paused = false;
   runtime.soldOutPaused = false;
-  const energyMax =
+  state.en =
     REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
     (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
-  const energyRemaining = state.en;
-  const xpGained = 0;
-  state.en = energyMax;
 
   for (const genre of GENRES) {
     state.sat[genre.id] = Math.max(
@@ -287,8 +278,7 @@ export function finishBusinessDay(
 
   const finishedDay = state.day;
   const revenue = state.dayRev;
-  const expense = state.dayExp;
-  const profit = revenue - expense;
+  const profit = revenue - state.dayExp;
 
   state.day += 1;
   state.dayRev = 0;
@@ -308,13 +298,8 @@ export function finishBusinessDay(
 
   return {
     finishedDay,
-    nextDay: state.day,
     revenue,
-    expense,
     profit,
-    energyRemaining,
-    energyMax,
-    xpGained,
     endReason,
     endTick,
   };

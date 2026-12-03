@@ -8,6 +8,7 @@ import {
   getCurrentSalvageDispatchCost,
   getStorageCapacity,
   getStorageUsed,
+  hasStorageSlot,
   isOnShelf,
 } from './selectors.ts';
 import { grantItemToInventory } from './inventory.ts';
@@ -27,7 +28,7 @@ interface OutcomeWeight {
 export function dispatchSalvageMission(state: GameState, zoneId: SalvageZoneId): ActionResult {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (
-    state.phase < 2 ||
+    state.phase < 4 ||
     !zone ||
     state.lv.salvage < zone.unlockFacilityLevel ||
     state.salvageMissions.length >= Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage)
@@ -130,7 +131,7 @@ export function rollSalvageReward(
 function canStoreInInventory(state: GameState, itemId: string): boolean {
   return (
     isOnShelf(state, itemId) ||
-    (state.inv[itemId] || 0) > 0 ||
+    hasStorageSlot(state, itemId) ||
     getStorageUsed(state) < getStorageCapacity(state)
   );
 }

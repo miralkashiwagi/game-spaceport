@@ -21,7 +21,6 @@ import {
   getCurrentBuyPrice,
   getCurrentPrice,
   getCurrentTraderPrice,
-  getMarketDailyCap,
   getMarketStock,
   getMutationProbability,
   getPhaseConfig,
@@ -30,6 +29,7 @@ import {
   getStorageCapacity,
   getStorageUsed,
   getTraderStock,
+  hasStorageSlot,
   isFacilityLocked,
   isMorningAutoUnlocked,
   isOnShelf,
@@ -56,10 +56,6 @@ function syncMarketStockAfterRankUp(state: GameState): void {
       state.marketStock[id] = Math.min(cap, state.marketStock[id]);
     }
   }
-}
-
-export function grantItem(state: GameState, itemId: string, qty: number): void {
-  grantItemToInventory(state, itemId, qty);
 }
 
 export function buyItem(
@@ -89,7 +85,7 @@ export function buyItem(
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !((state.inv[itemId] || 0) > 0);
+  const needsNewStorageSlot = !isOnShelf(state, itemId) && !hasStorageSlot(state, itemId);
   if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
   }
@@ -97,7 +93,7 @@ export function buyItem(
   state.cr -= totalCost;
   state.dayExp += totalCost;
   state.marketStock[item.id] = stock - qty;
-  grantItem(state, itemId, qty);
+  grantItemToInventory(state, itemId, qty);
   return { ok: true };
 }
 
@@ -123,7 +119,7 @@ export function buyTraderItem(
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !((state.inv[itemId] || 0) > 0);
+  const needsNewStorageSlot = !isOnShelf(state, itemId) && !hasStorageSlot(state, itemId);
   if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
   }
@@ -131,7 +127,7 @@ export function buyTraderItem(
   if (!purchaseTraderStock(state, itemId, qty)) {
     return { ok: false, toast: '行商在庫が更新されました。もう一度お試しください' };
   }
-  grantItem(state, itemId, qty);
+  grantItemToInventory(state, itemId, qty);
   return { ok: true };
 }
 
@@ -154,14 +150,14 @@ export function buyWholesaleItem(
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !((state.inv[itemId] || 0) > 0);
+  const needsNewStorageSlot = !isOnShelf(state, itemId) && !hasStorageSlot(state, itemId);
   if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
-  grantItem(state, itemId, qty);
+  grantItemToInventory(state, itemId, qty);
   return { ok: true };
 }
 
@@ -191,8 +187,7 @@ export function rebuildItem(
   let xpGained = 0;
 
   while (iterations < maxIterations && (state.inv[itemId] || 0) >= k && state.en >= energyCost) {
-    const willEmptySource = state.inv[itemId] === k;
-    const freeSlots = getStorageCapacity(state) - getStorageUsed(state) + (willEmptySource ? 1 : 0);
+    const freeSlots = getStorageCapacity(state) - getStorageUsed(state);
 
     const candidateOutputs = [recipe.to];
     if (recipe.mutation && recipe.mutation.itemId !== recipe.to) {
@@ -200,7 +195,7 @@ export function rebuildItem(
     }
 
     const neededSlots = candidateOutputs.filter(
-      (outId) => !isOnShelf(state, outId) && !((state.inv[outId] || 0) > 0)
+      (outId) => !isOnShelf(state, outId) && !hasStorageSlot(state, outId)
     ).length;
 
     if (neededSlots > freeSlots) {
@@ -212,17 +207,14 @@ export function rebuildItem(
     energySpent += energyCost;
     xpGained += recipe.difficulty * REBUILD_ENERGY_CONFIG.xpPerDifficulty;
     state.inv[itemId] -= k;
-    if (state.inv[itemId] <= 0) {
-      delete state.inv[itemId];
-    }
     iterations += 1;
 
     const mutProb = getMutationProbability(state, itemId);
     if (recipe.mutation && rng() < mutProb) {
-      grantItem(state, recipe.mutation.itemId, 1);
+      grantItemToInventory(state, recipe.mutation.itemId, 1);
       mutationCount += 1;
     } else {
-      grantItem(state, recipe.to, 1);
+      grantItemToInventory(state, recipe.to, 1);
       normalCount += 1;
     }
     tryGenerateByproduct(state, item.genre, rng);
@@ -317,7 +309,7 @@ export function removeShelfSlot(
   if (!slot || !slot.id) return { ok: false };
 
   const itemId = slot.id;
-  const existingStorageSlot = Object.prototype.hasOwnProperty.call(state.inv, itemId);
+  const existingStorageSlot = hasStorageSlot(state, itemId);
   const needsSlot = !existingStorageSlot;
   if (needsSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     if (!discardWhenFull) {
@@ -343,7 +335,7 @@ export function discardInventoryItem(
 ): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
-  if (!item || !Object.prototype.hasOwnProperty.call(state.inv, itemId)) return { ok: false };
+  if (!item || !hasStorageSlot(state, itemId)) return { ok: false };
   delete state.inv[itemId];
   appendLog(state, `廃棄: ${item.name}`, 'sys');
   return { ok: true };
@@ -590,5 +582,3 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   appendLog(state, `ドローン入替: ${currentItem.name} → ${next.name}`, 'sys');
   return true;
 }
-
-export { getMarketDailyCap };

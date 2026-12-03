@@ -26,19 +26,6 @@ import type {
   TraderRoute,
 } from '../types.ts';
 
-export interface ItemProfitTag {
-  readonly label: string;
-  readonly tone: 'fast' | 'high' | 'low' | 'mut';
-}
-
-export interface ItemProfitInfo {
-  readonly sellPrice: number;
-  readonly baseCost: number;
-  readonly grossProfit: number;
-  readonly marginPct: number;
-  readonly tags: readonly ItemProfitTag[];
-}
-
 export interface RankProgressInfo {
   readonly pct: number;
   readonly ready: boolean;
@@ -72,6 +59,10 @@ export function getSoldCount(state: GameState, itemId: string): number {
 
 export function getInventoryCount(state: GameState, itemId: string): number {
   return state.inv[itemId] || 0;
+}
+
+export function hasStorageSlot(state: GameState, itemId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(state.inv, itemId);
 }
 
 export function getCurrentNews(state: GameState): NewsEventDef {
@@ -151,10 +142,6 @@ export function getStorageCapacity(state: GameState): number {
   return INITIAL_STATE_CONFIG.baseStorageSlots + (state.lv.store || 0);
 }
 
-export function getShelfCapacity(state: GameState): number {
-  return INITIAL_STATE_CONFIG.baseShelfSlots + (state.lv.shelf || 0);
-}
-
 export function isOnShelf(state: GameState, itemId: string): boolean {
   return state.shelf.some((slot) => slot.id === itemId);
 }
@@ -181,10 +168,6 @@ export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): 
 
 export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef[] {
   return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
-}
-
-export function getShopStock(state: GameState, itemOrId: ItemDef | string): number {
-  return getMarketStock(state, itemOrId);
 }
 
 export function getTraderStock(state: GameState, itemOrId: ItemDef | string): number {
@@ -218,7 +201,7 @@ export function getMarketStock(state: GameState, itemOrId: ItemDef | string): nu
 
 export function isWholesaleUnlocked(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
-  if (!item || !item.wholesaleEligible || item.wholesalePrice <= 0) return false;
+  if (!item || item.wholesalePrice <= 0) return false;
   return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
 }
 
@@ -275,12 +258,9 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
   }
 
   if (sold < SUPPLY_CONFIG.wholesaleUnlockSold) {
-    const autoEligible = isItemAutoBuySupported(item);
     const nextGoal = item.isMutation
-      ? autoEligible
-        ? '特注量産卸・自動仕入れ'
-        : '特注量産卸'
-      : autoEligible
+      ? '特注量産卸・自動仕入れ'
+      : isItemAutoBuySupported(item)
         ? 'メーカー卸契約・随時自動仕入れ'
         : 'メーカー卸契約';
     return {
@@ -311,41 +291,6 @@ export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolea
     getSoldCount(state, itemId) >= SUPPLY_CONFIG.realtimeAutoUnlockSold &&
     isAutoEligibleItem(state, itemId)
   );
-}
-
-export function getItemProfitInfo(state: GameState, itemId: string): ItemProfitInfo {
-  const item = getItem(itemId);
-  if (!item) {
-    return { sellPrice: 0, baseCost: 0, grossProfit: 0, marginPct: 0, tags: [] };
-  }
-  const sellPrice = getCurrentPrice(state, itemId);
-  const currentBuyPrice =
-    item.source === 'shop'
-      ? getCurrentBuyPrice(state, itemId)
-      : item.source === 'trader'
-        ? getCurrentTraderPrice(state, itemId)
-        : item.buyPrice;
-  const baseCost = currentBuyPrice > 0 ? currentBuyPrice : item.wholesalePrice;
-  const grossProfit = baseCost > 0 ? sellPrice - baseCost : sellPrice;
-  const marginPct = sellPrice > 0 && baseCost > 0 ? Math.round((grossProfit / sellPrice) * 100) : 0;
-
-  const tags: ItemProfitTag[] = [];
-  if (item.isMutation) {
-    tags.push({ label: '変異', tone: 'mut' });
-  }
-  if (item.turnoverRate >= 1.15) {
-    tags.push({ label: '高回転', tone: 'fast' });
-  } else if (item.turnoverRate <= 0.8) {
-    tags.push({ label: '低回転', tone: 'low' });
-  }
-  if (!item.isMutation && baseCost > 0) {
-    if (marginPct >= 42) {
-      tags.push({ label: '高利益', tone: 'high' });
-    } else if (marginPct <= 22) {
-      tags.push({ label: '薄利', tone: 'low' });
-    }
-  }
-  return { sellPrice, baseCost, grossProfit, marginPct, tags };
 }
 
 export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
@@ -403,15 +348,6 @@ export function getRebuildCost(state: GameState, itemId: string): number {
   const soldOver = Math.max(0, getSoldCount(state, itemId) - item.rebuild.unlockSold);
   const reduction = Math.floor(soldOver / REBUILD_CONFIG.efficiencyStepSold);
   return Math.max(1, kmax - reduction);
-}
-
-export function getRebuildEfficiency(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item?.rebuild) return 0;
-  const target = getItem(item.rebuild.to);
-  if (!target) return 0;
-  const k = getRebuildCost(state, itemId);
-  return target.sellPrice / (k * item.sellPrice);
 }
 
 export function getRebuildRemainingToImprove(state: GameState, itemId: string): number {

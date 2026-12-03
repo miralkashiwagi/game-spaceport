@@ -4,7 +4,7 @@
 import { RECYCLING_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import type { GameState, GenreId, RngFn } from '../types.ts';
-import { getStorageCapacity, getStorageUsed, isOnShelf } from './selectors.ts';
+import { getStorageCapacity, getStorageUsed, hasStorageSlot, isOnShelf } from './selectors.ts';
 import { grantItemToInventory } from './inventory.ts';
 import { appendLog } from './state.ts';
 
@@ -28,7 +28,7 @@ export function tryGenerateByproduct(
   const item = getItem(itemId);
   if (!item) return 'none';
 
-  const alreadyStored = isOnShelf(state, itemId) || (state.inv[itemId] || 0) > 0;
+  const alreadyStored = isOnShelf(state, itemId) || hasStorageSlot(state, itemId);
   if (!alreadyStored && getStorageUsed(state) >= getStorageCapacity(state)) {
     appendLog(state, `副産物: ${item.name} は倉庫満杯のため回収を見送りました`, 'sys');
     return 'skipped';

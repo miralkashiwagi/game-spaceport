@@ -44,10 +44,10 @@ Cloudflare Workersへのデプロイには、対象アカウントのWrangler認
 │   ├── _headers
 │   └── assets/icons/items/
 ├── docs/
-│   ├── base-document.md
-│   └── prototype-v1.html
+│   └── base-document.md
 ├── tests/
-│   └── engine.test.ts
+│   ├── engine.test.ts
+│   └── ui.test.ts
 └── src/
     ├── config/balance.ts       # 初期値、フェーズ、バランス定数
     ├── data/                   # アイテム、設備、ニュース、ジャンルのマスター
@@ -67,4 +67,4 @@ Cloudflare Workersへのデプロイには、対象アカウントのWrangler認
 
 ## セーブデータ
 
-ブラウザの `localStorage` に保存します。保存キーとスキーマバージョンは `src/config/balance.ts` の `STORAGE_KEY` と `SCHEMA_VERSION` が定義元です。旧形式の正規化・移行処理は `src/engine/state.ts` にあります。
+ブラウザの `localStorage` に保存します。保存キーとスキーマバージョンは `src/config/balance.ts` の `STORAGE_KEY` と `SCHEMA_VERSION` が定義元です。`src/engine/state.ts` では `SCHEMA_VERSION = 1` の正規化のみを行い、旧形式からのマイグレーションは持たず、バージョン不一致や不正データは初期状態へフォールバックします。
