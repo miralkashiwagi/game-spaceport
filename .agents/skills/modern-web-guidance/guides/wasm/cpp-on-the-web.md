@@ -161,7 +161,7 @@ unless runtime plugin loading is strictly required.
 
 When integrating C/C++ compilation into a web application project, wire the
 `emcc` / `em++` build into the project's build pipeline (such as the `"build"`
-script in `package.json`) so that building the project compiles the WebAssembly
+script in `../../../../../package.json`) so that building the project compiles the WebAssembly
 artifacts before bundling.
 
 When building third-party C/C++ libraries with existing build systems:

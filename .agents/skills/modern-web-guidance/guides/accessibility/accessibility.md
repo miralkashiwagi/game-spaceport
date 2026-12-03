@@ -114,38 +114,38 @@ Contents:
 ```html
 <!-- Good: Semantic landmarks, heading hierarchy, skip link -->
 <header>
-  <a href="#platform-dashboard" class="skip-link visually-hidden">Skip to content</a>
-  <nav aria-label="Primary">
-    <ul>
-      <li><a href="/">Home</a></li>
-    </ul>
-  </nav>
+    <a href="#platform-dashboard" class="skip-link visually-hidden">Skip to content</a>
+    <nav aria-label="Primary">
+        <ul>
+            <li><a href="/">Home</a></li>
+        </ul>
+    </nav>
 </header>
 <main>
-  <h1 id="platform-dashboard" tabindex="-1">Platform Dashboard</h1>
-  <section>
-    <h2>User Statistics</h2>
-    <table>
-      <caption>Monthly active users</caption>
-      <thead>
-        <tr>
-          <th scope="col">Month</th>
-          <th scope="col">Users</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>January</td>
-          <td>12,000</td>
-        </tr>
-      </tbody>
-    </table>
-    <h3>Notes</h3>
-    <ul>
-      <li>Results do not include users without active subscriptions</li>
-      <li>Results are accurate as of 31 December 2025</li>
-    </ul>
-  </section>
+    <h1 id="platform-dashboard" tabindex="-1">Platform Dashboard</h1>
+    <section>
+        <h2>User Statistics</h2>
+        <table>
+            <caption>Monthly active users</caption>
+            <thead>
+            <tr>
+                <th scope="col">Month</th>
+                <th scope="col">Users</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+                <td>January</td>
+                <td>12,000</td>
+            </tr>
+            </tbody>
+        </table>
+        <h3>Notes</h3>
+        <ul>
+            <li>Results do not include users without active subscriptions</li>
+            <li>Results are accurate as of 31 December 2025</li>
+        </ul>
+    </section>
 </main>
 ```
 

@@ -313,10 +313,10 @@ See `declarative-dialog-popover-control` (via `npx -y modern-web-guidance@latest
 ```html
 <!-- De-tabbing a background app shell while custom drawer is open -->
 <main id="app-shell" inert>
-  <a href="/">Dashboard</a>
+    <a href="/">Dashboard</a>
 </main>
 <aside id="drawer">
-  <button>Close</button>
+    <button>Close</button>
 </aside>
 ```
 
