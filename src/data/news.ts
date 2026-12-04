@@ -8,7 +8,7 @@ import type { NewsEventDef } from '../types.ts';
 export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'cargo_convoy',
-    text: '長距離貨物船団が寄港！【食品・機械類】回転率2倍',
+    text: '長距離貨物船団が寄港！【食品・機器】回転率2倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
     priceMultipliers: Object.freeze({}),
@@ -35,7 +35,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'new_comm_protocol',
-    text: '新通信規格が発表！【機械類】売値1.8倍',
+    text: '新通信規格が発表！【機器】売値1.8倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
     priceMultipliers: Object.freeze({ gad: 1.8 }),
@@ -133,7 +133,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'debris_storm',
-    text: '軌道デブリ帯が接近！サルベージ派遣費30%OFF＆【機械類】市場仕入れ15%OFF',
+    text: '軌道デブリ帯が接近！サルベージ派遣費30%OFF＆【機器】市場仕入れ15%OFF',
     minPhase: 4,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({}),
@@ -174,7 +174,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'arms_embargo_shift',
-    text: '深宇宙航路の関税改定！【機械類】売値1.9倍＆【薬品】回転率1.6倍／【食品】売値0.8倍',
+    text: '深宇宙航路の関税改定！【機器】売値1.9倍＆【薬品】回転率1.6倍／【食品】売値0.8倍',
     minPhase: 6,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({ gad: 1.9, food: 0.8 }),
@@ -183,7 +183,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'ancient_signal',
-    text: '古代遺跡から謎の信号！サルベージ派遣費40%OFF＆【機械類】変異率+12pt',
+    text: '古代遺跡から謎の信号！サルベージ派遣費40%OFF＆【機器】変異率+12pt',
     minPhase: 6,
     durationDays: Object.freeze([2, 2] as const),
     priceMultipliers: Object.freeze({}),

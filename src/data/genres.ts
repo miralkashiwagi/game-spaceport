@@ -22,7 +22,7 @@ export const GENRES: readonly GenreDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gad',
-    name: '機械類',
+    name: '機器',
     color: '#06b6d4',
   }),
 ]);
