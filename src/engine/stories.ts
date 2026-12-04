@@ -4,7 +4,11 @@
 import { ITEMS } from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
 import type { GameState, InfoModalPayload, StoryBeatDef, StoryBeatId } from '../types.ts';
-import { isRebuildUnlocked } from './selectors.ts';
+import {
+  isMorningAutoUnlocked,
+  isRealtimeAutoUnlocked,
+  isRebuildUnlocked,
+} from './selectors.ts';
 
 export function hasSeenStory(state: GameState, id: StoryBeatId): boolean {
   return state.seenStories.includes(id);
@@ -40,6 +44,14 @@ export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
   ) {
     markStorySeen(state, 'first_rebuild_unlock');
     pending.push(getStoryBeat('first_rebuild_unlock'));
+  }
+
+  if (
+    !hasSeenStory(state, 'first_auto_supply') &&
+    ITEMS.some((item) => isMorningAutoUnlocked(state, item.id) || isRealtimeAutoUnlocked(state, item.id))
+  ) {
+    markStorySeen(state, 'first_auto_supply');
+    pending.push(getStoryBeat('first_auto_supply'));
   }
 
   if (!hasSeenStory(state, 'first_trader') && state.trader.route !== null) {

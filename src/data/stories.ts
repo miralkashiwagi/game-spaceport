@@ -47,6 +47,13 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     hint: '倉庫からリビルドして上位品を作り、棚に並べてみる',
   }),
   Object.freeze({
+    id: 'first_auto_supply',
+    title: '自動補充の解放',
+    speaker: 'owner',
+    text: '自動補充の契約が使えるようになったな。市場で買うより少し値は張るが、棚へ自動で補充してくれるから手間が省けるぞ。',
+    hint: '棚の「⋮」メニューや図鑑詳細から自動補充のON/OFFと目標在庫数を設定できる',
+  }),
+  Object.freeze({
     id: 'rank_g',
     title: '正規ショップ認可',
     speaker: 'inspector',
@@ -78,8 +85,8 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'rank_d',
     title: 'ランクD 到達',
     speaker: 'trader',
-    text: 'あんたの店、外縁航路でも評判だ。奥のE2路線の荷も回せるようにしておいた。',
-    hint: 'E2路線の行商品や上位リビルドで売上と図鑑を伸ばす',
+    text: 'あんたの店、外縁航路でも評判だ。奥の深域便の荷も回せるようにしておいた。',
+    hint: '深域便の行商品や上位リビルドで売上と図鑑を伸ばす',
   }),
   Object.freeze({
     id: 'rank_c',

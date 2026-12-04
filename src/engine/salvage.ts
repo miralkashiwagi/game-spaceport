@@ -174,10 +174,14 @@ function flushResolvedMissions(state: GameState): void {
   state.salvageMissions = remaining;
 }
 
-export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): void {
+export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): number {
+  let arrivedRewardCount = 0;
   const missions = state.salvageMissions.map((mission) => {
     if (mission.arrivalDay > state.day || mission.rewardResolved) return mission;
     const rewardItemId = rollSalvageReward(state, mission.zoneId, rng);
+    if (rewardItemId) {
+      arrivedRewardCount += 1;
+    }
     return { ...mission, rewardResolved: true, rewardItemId };
   });
   state.salvageMissions = missions.filter(
@@ -194,6 +198,7 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
     }
   }
   flushResolvedMissions(state);
+  return arrivedRewardCount;
 }
 
 export function receiveSalvageDockItem(

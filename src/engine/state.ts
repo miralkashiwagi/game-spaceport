@@ -10,6 +10,7 @@ import {
   SALVAGE_CONFIG,
   SCHEMA_VERSION,
   STORAGE_KEY,
+  SUPPLY_CONFIG,
   TRADER_CONFIG,
   UI_CONFIG,
 } from '../config/balance.ts';
@@ -93,6 +94,8 @@ export function createDefaultState(): GameState {
     salvageDock: {},
     autoMorning: {},
     autoRealtime: {},
+    autoMorningQty: {},
+    autoRealtimeQty: {},
     mutOff: false,
     droneOff: false,
     dayExp: 0,
@@ -217,6 +220,17 @@ export function normalizeState(raw: unknown): GameState {
   // 自動仕入れ
   state.autoMorning = normalizeItemRecord<boolean>(r.autoMorning, (v) => (v ? true : undefined));
   state.autoRealtime = normalizeItemRecord<boolean>(r.autoRealtime, (v) => (v ? true : undefined));
+  const normalizeAutoQty = (v: unknown): number | undefined => {
+    if (v === null || v === '' || typeof v === 'boolean') return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    return Math.max(
+      SUPPLY_CONFIG.minTargetQty,
+      Math.min(SUPPLY_CONFIG.maxTargetQty, Math.floor(n))
+    );
+  };
+  state.autoMorningQty = normalizeItemRecord<number>(r.autoMorningQty, normalizeAutoQty);
+  state.autoRealtimeQty = normalizeItemRecord<number>(r.autoRealtimeQty, normalizeAutoQty);
 
   // 市場の日次在庫（未設定なら現在ランクの上限で満タン初期化）
   const fullStock = createFullMarketStock(state.phase, state.end);

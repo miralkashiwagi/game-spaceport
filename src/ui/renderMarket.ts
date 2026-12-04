@@ -10,6 +10,7 @@ import {
   getMarketStock,
   getPhaseConfig,
   getShopItems,
+  getTraderRouteLabel,
   getTraderStock,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, PhaseNumber, ShopId, UiState } from '../types.ts';
@@ -94,6 +95,13 @@ export function resolveInitialMarketVenue(state: GameState): MarketVenue {
   return unlocked.length === 1 ? unlocked[0] : 'lobby';
 }
 
+export function enterMarketTab(state: GameState, uiState: UiState): void {
+  if (uiState.lastMarketVisitDay !== state.day) {
+    uiState.marketVenue = resolveInitialMarketVenue(state);
+    uiState.lastMarketVisitDay = state.day;
+  }
+}
+
 function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
   if (state.phase < venue.unlockPhase) {
     const rankLabel = getPhaseConfig(venue.unlockPhase).rankLabel;
@@ -108,7 +116,7 @@ function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
     if (state.trader.route) {
       return {
         unlocked: true,
-        badge: `★ ${state.trader.route.toUpperCase()} 入港中`,
+        badge: `★ ${getTraderRouteLabel(state.trader.route)} 入港中`,
         tone: 'highlight',
       };
     }
@@ -217,7 +225,6 @@ function renderTraderMarketRow(state: GameState, item: ItemDef): string {
       <div class="market-title-line">
         ${renderItemLabel(item.id)}
         ${renderGenreBadge(item.genre)}
-        <span class="item-tag tag-high">行商 ${route.toUpperCase()}</span>
       </div>
       <small class="market-price-line mono${priceDiffClass}">${formatNumber(traderPrice)} CR${priceArrow}</small>
       <div class="stock-meter">

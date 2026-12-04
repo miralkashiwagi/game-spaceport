@@ -467,11 +467,22 @@
   }
 
   .card-title-group.stock-to-shelf {
+    flex: 1;
+    min-width: 0;
     min-height: 34px;
     padding: 0 4px;
     border-color: transparent;
     background: transparent;
     text-align: left;
+  }
+
+  .btn-menu-more {
+    flex-shrink: 0;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 4px;
+    font-size: 16px;
+    line-height: 1;
   }
 
   .card-title-group.stock-to-shelf:hover:not(:disabled) {
@@ -600,7 +611,7 @@
 
   .slot-pick {
     flex: 1;
-    min-width: 150px;
+    min-width: 0;
     text-align: left;
     display: flex;
     align-items: center;
@@ -608,6 +619,94 @@
     gap: 6px;
     background: var(--surface-elevated);
     border-color: #324d78;
+  }
+
+  .slot-auto-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  /* Diverging Turnover Meter */
+  .turnover-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .turnover-row:last-of-type {
+    margin-bottom: 4px;
+  }
+
+  .turnover-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .turnover-status {
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .turnover-row.is-high .turnover-status {
+    color: var(--accent);
+  }
+
+  .turnover-row.is-normal .turnover-status {
+    color: var(--text);
+  }
+
+  .turnover-row.is-low .turnover-status {
+    color: #f5a642;
+  }
+
+  .turnover-row.is-critical .turnover-status {
+    color: var(--err);
+  }
+
+  .turnover-meter {
+    position: relative;
+    height: 12px;
+    background: #070d17;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .turnover-center-line {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    transform: translateX(-50%);
+    background: rgba(220, 232, 245, 0.55);
+    z-index: 2;
+  }
+
+  .turnover-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    transition: width 0.25s ease-out;
+  }
+
+  .turnover-bar.is-positive {
+    background: linear-gradient(90deg, rgba(77, 226, 197, 0.65), #5ce6a0);
+    border-radius: 0 999px 999px 0;
+  }
+
+  .turnover-bar.is-negative {
+    background: linear-gradient(270deg, rgba(245, 166, 66, 0.8), var(--err));
+    border-radius: 999px 0 0 999px;
+  }
+
+  .turnover-row.is-low .turnover-bar.is-negative {
+    background: linear-gradient(270deg, rgba(245, 197, 66, 0.72), #f5a642);
   }
 
   .slot-meta {
@@ -1173,6 +1272,10 @@
     }
   }
 
+  body:not(.has-ops-dock) .toast {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
   .toast.is-unlock {
     border-color: var(--warn);
     background: linear-gradient(180deg, rgba(42, 34, 14, 0.96), rgba(22, 26, 38, 0.96));
@@ -1445,6 +1548,79 @@
     min-width: auto;
     padding: 3px 6px;
     font-size: 10px;
+  }
+
+  .auto-supply-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .auto-supply-block {
+    padding: 8px 10px;
+    background: rgba(7, 13, 23, 0.8);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .auto-supply-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .auto-supply-head > button {
+    flex: 1 1 auto;
+  }
+
+  .auto-qty-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .auto-qty-label {
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .auto-qty-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .auto-qty-input {
+    width: 5.5rem;
+    min-height: 36px;
+    padding: 4px 8px;
+    background: #060b13;
+    color: var(--text);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: max(1rem, 1em);
+    text-align: right;
+  }
+
+  .auto-qty-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .menu-modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
   }
 
   .dex-meta-row {

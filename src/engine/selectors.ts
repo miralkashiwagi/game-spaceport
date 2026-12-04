@@ -170,6 +170,10 @@ export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef
   return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
 }
 
+export function getTraderRouteLabel(route: TraderRoute): string {
+  return route === 'e2' ? '深域便' : '外縁便';
+}
+
 export function getTraderStock(state: GameState, itemOrId: ItemDef | string): number {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
   if (!item || item.source !== 'trader') return 0;
@@ -293,6 +297,22 @@ export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolea
   );
 }
 
+function resolveAutoTargetQty(rawQty: number | undefined, fallback: number): number {
+  if (typeof rawQty !== 'number' || !Number.isFinite(rawQty)) return fallback;
+  return Math.max(
+    SUPPLY_CONFIG.minTargetQty,
+    Math.min(SUPPLY_CONFIG.maxTargetQty, Math.floor(rawQty))
+  );
+}
+
+export function getMorningAutoTargetQty(state: GameState, itemId: string): number {
+  return resolveAutoTargetQty(state.autoMorningQty[itemId], SUPPLY_CONFIG.morningTargetQty);
+}
+
+export function getRealtimeAutoTargetQty(state: GameState, itemId: string): number {
+  return resolveAutoTargetQty(state.autoRealtimeQty[itemId], SUPPLY_CONFIG.realtimeTargetQty);
+}
+
 export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
   if (!item?.rebuild) return false;
@@ -409,7 +429,7 @@ export function getRankProgress(state: GameState): RankProgressInfo {
     const ready = state.cr >= Math.min(cfg.partialRepayStep, state.debt) && state.debt > 0;
     const canShowRepayCallout =
       !canFullRepay &&
-      state.debt > 0 &&
+      state.debt === cfg.debtTotal &&
       state.day >= cfg.repayCalloutMinDay &&
       state.cr >= Math.min(cfg.partialRepayStep, state.debt) + cfg.repayCalloutBuffer;
     const callout = canFullRepay ? '昇格可能!' : canShowRepayCallout ? '返済可能' : null;
@@ -455,7 +475,6 @@ export function getRankProgress(state: GameState): RankProgressInfo {
 export function getStartDayShelfWarnings(state: GameState): StartDayShelfWarnings {
   const emptySlots: number[] = [];
   const zeroStockSlots: ZeroStockShelfSlotWarning[] = [];
-  let simulatedCr = state.cr;
 
   for (let index = 0; index < state.shelf.length; index += 1) {
     const slot = state.shelf[index];
@@ -464,26 +483,8 @@ export function getStartDayShelfWarnings(state: GameState): StartDayShelfWarning
       continue;
     }
 
-    const item = getItem(slot.id);
-    let effectiveQty = slot.q;
-
-    if (
-      state.autoMorning[slot.id] &&
-      isMorningAutoUnlocked(state, slot.id) &&
-      slot.q < SUPPLY_CONFIG.morningTargetQty &&
-      item &&
-      item.autoBuyPrice > 0
-    ) {
-      const needed = SUPPLY_CONFIG.morningTargetQty - slot.q;
-      const affordable = Math.floor(simulatedCr / item.autoBuyPrice);
-      const qty = Math.min(needed, affordable);
-      if (qty >= 1) {
-        simulatedCr -= qty * item.autoBuyPrice;
-        effectiveQty += qty;
-      }
-    }
-
-    if (effectiveQty <= 0) {
+    if (slot.q <= 0) {
+      const item = getItem(slot.id);
       zeroStockSlots.push({
         slotIndex: index,
         itemId: slot.id,

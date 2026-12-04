@@ -2,7 +2,6 @@
  * ネイティブ <dialog> を用いたモーダル管理。
  * showModal() + closedby="any" + <form method="dialog"> でアクセシビリティと背面スクロール防止を保証する。
  */
-import { REBUILD_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { STORY_BEATS, getStorySpeaker } from '../data/stories.ts';
 import {
@@ -20,6 +19,7 @@ import {
   getRebuildEnergyCost,
   getRebuildRemainingToImprove,
   getSoldCount,
+  getTraderRouteLabel,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isOnShelf,
@@ -28,13 +28,31 @@ import {
   isWholesaleUnlocked,
   type StartDayShelfWarnings,
 } from '../engine/selectors.ts';
-import type { GameState, InfoModalPayload, StoryBeatDef } from '../types.ts';
+import { hasSeenStory } from '../engine/stories.ts';
+import type { DaySummary, GameState, InfoModalPayload, StoryBeatDef } from '../types.ts';
 import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
-import { escapeHtml, formatNumber } from './format.ts';
+import { escapeHtml, formatClock, formatNumber } from './format.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 import { getByproductChance } from '../engine/recycling.ts';
-import { renderAutoTogglePair, renderItemSource } from './renderDex.ts';
+import { renderAutoSupplyControlsHtml, renderItemSource } from './renderDex.ts';
 import { renderLogEntriesHtml } from './renderOps.ts';
+
+function clearDialogContext(dialogEl: HTMLDialogElement): void {
+  if (!dialogEl.dataset) return;
+  delete dialogEl.dataset.dexItemId;
+  delete dialogEl.dataset.shelfMenuSlot;
+  delete dialogEl.dataset.warehouseMenuItemId;
+}
+
+function showAndFocusDialog(dialogEl: HTMLDialogElement, focusOnReplace = false): void {
+  const wasOpen = dialogEl.open;
+  if (!wasOpen) {
+    dialogEl.showModal();
+  }
+  if (!wasOpen || focusOnReplace) {
+    dialogEl.querySelector?.<HTMLElement>('[autofocus]')?.focus();
+  }
+}
 
 export function renderStoryCardHtml(beat: StoryBeatDef): string {
   const speaker = getStorySpeaker(beat.speaker);
@@ -52,9 +70,7 @@ export function renderStoryCardHtml(beat: StoryBeatDef): string {
 }
 
 export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
   const storyHtml = payload.story ? renderStoryCardHtml(payload.story) : '';
   const statsHtml = payload.stats?.length
     ? `<div class="dialog-stats">
@@ -83,9 +99,52 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
     </form>
   </div>`;
 
-  if (!dialogEl.open) {
-    dialogEl.showModal();
+  showAndFocusDialog(dialogEl, true);
+}
+
+export function createDayResultModalPayload(
+  summary: DaySummary,
+  state: GameState
+): InfoModalPayload {
+  const stats = [
+    { label: '売上', value: `${formatNumber(summary.revenue)} CR` },
+    {
+      label: '純利益',
+      value: `${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR`,
+      color: summary.profit >= 0 ? 'var(--accent)' : 'var(--err)',
+    },
+  ];
+  if (summary.endReason === 'soldOut') {
+    stats.push({
+      label: '終了時刻',
+      value: `${formatClock(summary.endTick)}（完売終了）`,
+      color: 'var(--warn)',
+    });
   }
+
+  const lines: string[] = [];
+  for (const order of summary.morningAutoOrders ?? []) {
+    lines.push(
+      `朝補充: ${order.itemName} ×${formatNumber(order.qty)}（−${formatNumber(order.cost)} CR）`
+    );
+  }
+
+  const route = summary.traderArrivedRoute ?? state.trader.route;
+  if (route !== null && hasSeenStory(state, 'first_trader')) {
+    lines.push(
+      `「今日は定期行商（${getTraderRouteLabel(route)}）が来る日だな。珍しい品があるか覗いてみるか」`
+    );
+  }
+
+  if (summary.salvageArrivedCount && summary.salvageArrivedCount > 0) {
+    lines.push(`サルベージ回収: 調査機 ${summary.salvageArrivedCount}件が帰還しました`);
+  }
+
+  return {
+    title: `Day ${summary.finishedDay} 営業終了`,
+    stats,
+    ...(lines.length > 0 ? { lines } : {}),
+  };
 }
 
 export function renderRankContentHtml(state: GameState, isRunning: boolean): string {
@@ -173,7 +232,7 @@ export function renderRankContentHtml(state: GameState, isRunning: boolean): str
       next.marketCaps.special > curr.marketCaps.special ||
       next.marketCaps.r2 > curr.marketCaps.r2
     ) {
-      perks.push('市場の仕入れ枠拡大');
+      perks.push('市場の在庫数アップ');
     }
     const perksHtml = perks.length
       ? `<div class="rank-reward-perks">${perks.map((perk) => `<span class="rank-perk-chip">${escapeHtml(perk)}</span>`).join('')}</div>`
@@ -197,9 +256,7 @@ export function openRankDialog(
   state: GameState,
   isRunning: boolean
 ): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
   const curr = getEffectivePhaseConfig(state);
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 id="info-dialog-title" class="dialog-title">店舗ランク: ${escapeHtml(curr.rankLabel)}</h2>
@@ -209,15 +266,11 @@ export function openRankDialog(
     </form>
   </div>`;
 
-  if (!dialogEl.open) {
-    dialogEl.showModal();
-  }
+  showAndFocusDialog(dialogEl);
 }
 
 export function openLogDialog(dialogEl: HTMLDialogElement, state: GameState): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 id="info-dialog-title" class="dialog-title">営業ログ</h2>
     <div class="log-box log-box-modal" aria-live="off">${renderLogEntriesHtml(state)}</div>
@@ -226,15 +279,11 @@ export function openLogDialog(dialogEl: HTMLDialogElement, state: GameState): vo
     </form>
   </div>`;
 
-  if (!dialogEl.open) {
-    dialogEl.showModal();
-  }
+  showAndFocusDialog(dialogEl);
 }
 
 export function openStoryLogDialog(dialogEl: HTMLDialogElement, state: GameState): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
   const seenBeats = STORY_BEATS.filter((beat) => state.seenStories.includes(beat.id));
   const bodyHtml =
     seenBeats.length > 0
@@ -267,9 +316,7 @@ export function openRebuildDialog(
   itemId: string,
   isRunning: boolean
 ): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
   const item = ITEMS.find((candidate) => candidate.id === itemId);
   if (!item?.rebuild) return;
   const count = getInventoryCount(state, itemId);
@@ -300,16 +347,21 @@ export function openRebuildDialog(
       <div class="dialog-stat-row"><span>変異</span><b>なし</b></div>`;
   }
 
-  const batchSize = REBUILD_CONFIG.bulkBatchSize;
   const canRun = !isRunning && count >= cost && state.en >= energy;
-  const canRunBatch = !isRunning && count >= cost * batchSize && state.en >= energy * batchSize;
-  const canRunAll = canRun && state.lv.print > 0;
+  const remainingRowHtml =
+    remaining > 0
+      ? `<div class="dialog-stat-row"><span>消費-1まで</span><b class="mono">あと ${remaining} 個販売</b></div>`
+      : '';
+  const allBtnHtml =
+    state.lv.print > 0
+      ? `<button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全加工</button>`
+      : '';
   dialogEl.innerHTML = `<div class="dialog-inner">
     <h2 id="info-dialog-title" class="dialog-title">${escapeHtml(item.name)} — リビルド詳細</h2>
     <div class="dialog-stats">
       <div class="dialog-stat-row"><span>現在所持数</span><b class="mono">${formatNumber(count)} 個</b></div>
       <div class="dialog-stat-row"><span>1回あたり消費</span><b class="mono">${cost} 個</b></div>
-      <div class="dialog-stat-row"><span>消費-1まで</span><b class="mono">${remaining > 0 ? `あと ${remaining} 個販売` : '最小消費到達'}</b></div>
+      ${remainingRowHtml}
       <div class="dialog-stat-row"><span>消費EN / 回</span><b class="mono${isEnReduced ? ' is-news-down' : ''}">${energy} EN</b></div>
       <div class="dialog-stat-row"><span>現在の残EN</span><b class="mono">${state.en} EN</b></div>
     </div>
@@ -320,12 +372,11 @@ export function openRebuildDialog(
     </section>
     <div class="rank-modal-actions">
       <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（1個）</button>
-      <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="${batchSize}"${canRunBatch ? '' : ' disabled'}>${batchSize}個まとめ加工</button>
-      <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRunAll ? '' : ' disabled'}>全加工</button>
+      ${allBtnHtml}
     </div>
-    <form method="dialog" class="dialog-close-form"><button type="submit" class="btn-full">閉じる</button></form>
+    <form method="dialog" class="dialog-close-form"><button type="submit" class="btn-full" autofocus>閉じる</button></form>
   </div>`;
-  if (!dialogEl.open) dialogEl.showModal();
+  showAndFocusDialog(dialogEl);
 }
 
 export function openPickDialog(
@@ -394,6 +445,7 @@ export function openDexDetailDialog(
   const item = getItem(itemId);
   if (!item || !state.disc[itemId]) return;
 
+  clearDialogContext(dialogEl);
   if (dialogEl.dataset) {
     dialogEl.dataset.dexItemId = itemId;
   }
@@ -471,7 +523,7 @@ export function openDexDetailDialog(
     autoSectionHtml = `<section class="rank-section">
       <div class="rank-section-title">自動補充</div>
       <small class="hint">自動補充単価: <span class="mono">${formatNumber(item.autoBuyPrice)} CR/個</span></small>
-      ${renderAutoTogglePair(state, itemId)}
+      ${renderAutoSupplyControlsHtml(state, itemId, 'dex-auto')}
     </section>`;
   }
 
@@ -533,9 +585,7 @@ export function openStartDayConfirmDialog(
   dialogEl: HTMLDialogElement,
   warnings: StartDayShelfWarnings
 ): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
 
   const rowsHtml: string[] = [];
   if (warnings.emptySlots.length > 0) {
@@ -594,9 +644,7 @@ function openConfirmDialog(
   dialogEl: HTMLDialogElement,
   options: ConfirmDialogOptions
 ): void {
-  if (dialogEl.dataset) {
-    delete dialogEl.dataset.dexItemId;
-  }
+  clearDialogContext(dialogEl);
 
   const linesHtml = options.lines.length
     ? `<div class="dialog-lines">${options.lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>`
@@ -699,6 +747,129 @@ export function openImportSaveConfirmDialog(
     ],
     confirmLabel: '置き換える',
     confirmAction: 'confirm-import-save',
+    variant: 'danger',
+  });
+}
+
+export function openShelfMenuDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  slotIndex: number,
+  isRunning: boolean,
+  isPaused: boolean
+): void {
+  const slot = state.shelf[slotIndex];
+  const item = slot?.id ? getItem(slot.id) : null;
+  if (!slot || !item) return;
+
+  clearDialogContext(dialogEl);
+  if (dialogEl.dataset) {
+    dialogEl.dataset.shelfMenuSlot = String(slotIndex);
+  }
+
+  const canEditShelf = !isRunning || isPaused;
+  const currentPrice = getCurrentPrice(state, item.id);
+  const autoHtml =
+    isMorningAutoUnlocked(state, item.id) || isRealtimeAutoUnlocked(state, item.id)
+      ? `<section class="rank-section">
+          <div class="rank-section-title">自動補充設定</div>
+          <small class="hint">自動補充単価: <span class="mono">${formatNumber(item.autoBuyPrice)} CR/個</span></small>
+          ${renderAutoSupplyControlsHtml(state, item.id, 'shelf-auto')}
+        </section>`
+      : '';
+
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="info-dialog-title" class="dialog-title dex-detail-title">
+      <span class="slot-num mono">#${slotIndex + 1}</span>
+      ${renderItemLabel(item.id)}
+      ${renderGenreBadge(item.genre)}
+    </h2>
+    <div class="dialog-stats">
+      <div class="dialog-stat-row"><span>売値</span><b class="mono">${formatNumber(currentPrice)} CR</b></div>
+      <div class="dialog-stat-row"><span>棚在庫</span><b class="mono qty-accent">${formatNumber(slot.q)} 個</b></div>
+      <div class="dialog-stat-row"><span>累計販売数</span><b class="mono">${formatNumber(getSoldCount(state, item.id))} 個</b></div>
+    </div>
+    ${autoHtml}
+    <div class="menu-modal-actions">
+      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
+      <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>棚から外す</button>
+    </div>
+    <form method="dialog" class="dialog-close-form">
+      <button type="submit" class="btn-full" autofocus>閉じる</button>
+    </form>
+  </div>`;
+
+  showAndFocusDialog(dialogEl);
+}
+
+export function openWarehouseMenuDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  itemId: string,
+  isRunning: boolean
+): void {
+  const item = getItem(itemId);
+  if (!item || !hasStorageSlot(state, itemId)) return;
+
+  clearDialogContext(dialogEl);
+  if (dialogEl.dataset) {
+    dialogEl.dataset.warehouseMenuItemId = itemId;
+  }
+
+  const qty = getInventoryCount(state, itemId);
+  const rebuildBtnHtml =
+    item.rebuild && isRebuildUnlocked(state, itemId)
+      ? `<button type="button" class="btn-pri btn-full" data-action="open-rebuild" data-id="${escapeHtml(itemId)}">リビルド詳細</button>`
+      : '';
+
+  dialogEl.innerHTML = `<div class="dialog-inner">
+    <h2 id="info-dialog-title" class="dialog-title dex-detail-title">
+      ${renderItemLabel(item.id)}
+      ${renderGenreBadge(item.genre)}
+    </h2>
+    <div class="dialog-stats">
+      <div class="dialog-stat-row"><span>倉庫在庫</span><b class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">${formatNumber(qty)} 個</b></div>
+      <div class="dialog-stat-row"><span>累計販売数</span><b class="mono">${formatNumber(getSoldCount(state, itemId))} 個</b></div>
+    </div>
+    <div class="menu-modal-actions">
+      ${rebuildBtnHtml}
+      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapeHtml(itemId)}"${state.disc[itemId] ? '' : ' disabled'}>図鑑詳細を見る</button>
+      <button type="button" class="btn-danger btn-full" data-action="confirm-discard-dialog" data-id="${escapeHtml(itemId)}"${isRunning ? ' disabled' : ''}>廃棄</button>
+    </div>
+    <form method="dialog" class="dialog-close-form">
+      <button type="submit" class="btn-full" autofocus>閉じる</button>
+    </form>
+  </div>`;
+
+  showAndFocusDialog(dialogEl);
+}
+
+export function openDiscardInventoryConfirmDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  itemId: string
+): void {
+  const item = getItem(itemId);
+  if (!item || !hasStorageSlot(state, itemId)) return;
+  const qty = getInventoryCount(state, itemId);
+
+  openConfirmDialog(dialogEl, {
+    title: '商品を廃棄しますか？',
+    lines: ['倉庫からこの商品の枠と在庫を削除します。'],
+    stats: [
+      {
+        label: '対象商品',
+        valueHtml: renderItemLabel(item.id, { small: true }),
+      },
+      {
+        label: '廃棄される在庫',
+        value: `${formatNumber(qty)} 個`,
+        mono: true,
+      },
+    ],
+    confirmLabel: '廃棄する',
+    confirmAction: 'confirm-discard-item',
+    confirmAttrs: { 'data-id': itemId },
     variant: 'danger',
   });
 }

@@ -4,7 +4,12 @@
 import { TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import type { GameState, RngFn, TraderRoute } from '../types.ts';
-import { canBuyFromTrader, getCurrentTraderPrice, getTraderStock } from './selectors.ts';
+import {
+  canBuyFromTrader,
+  getCurrentTraderPrice,
+  getTraderRouteLabel,
+  getTraderStock,
+} from './selectors.ts';
 import { appendLog } from './state.ts';
 
 function formatCr(n: number): string {
@@ -44,7 +49,7 @@ export function refreshTraderForDay(state: GameState, rng: RngFn = Math.random):
   }
 
   trader.route = route;
-  appendLog(state, `系統${route.toUpperCase()}行商が入港しました（${Object.keys(trader.stock).length}品目）`, 'unl');
+  appendLog(state, `定期行商（${getTraderRouteLabel(route)}）が入港しました（${Object.keys(trader.stock).length}品目）`, 'unl');
 }
 
 export function purchaseTraderStock(state: GameState, itemId: string, qty: number): boolean {

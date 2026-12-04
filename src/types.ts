@@ -41,6 +41,7 @@ export type StoryBeatId =
   | 'opening'
   | 'first_day_end'
   | 'first_rebuild_unlock'
+  | 'first_auto_supply'
   | 'rank_g'
   | 'first_trader'
   | 'rank_f'
@@ -185,6 +186,8 @@ export interface GameState {
   salvageDock: Record<string, number>;
   autoMorning: Record<string, boolean>;
   autoRealtime: Record<string, boolean>;
+  autoMorningQty: Record<string, number>;
+  autoRealtimeQty: Record<string, number>;
   mutOff: boolean;
   droneOff: boolean;
   dayExp: number;
@@ -229,6 +232,12 @@ export interface RebuildActionResult extends ActionResult {
 
 export type DayEndReason = 'time' | 'soldOut';
 
+export interface MorningAutoOrderNotice {
+  readonly itemName: string;
+  readonly qty: number;
+  readonly cost: number;
+}
+
 export interface DaySummary {
   readonly finishedDay: number;
   readonly revenue: number;
@@ -236,6 +245,9 @@ export interface DaySummary {
   readonly endReason: DayEndReason;
   readonly endTick: number;
   readonly unlocks?: readonly ItemUnlockNotice[];
+  readonly morningAutoOrders?: readonly MorningAutoOrderNotice[];
+  readonly traderArrivedRoute?: TraderRoute | null;
+  readonly salvageArrivedCount?: number;
 }
 
 export interface ItemUnlockNotice {
@@ -262,12 +274,12 @@ export interface TickStepResult {
 export interface UiState {
   prepTab: PrepTab;
   marketVenue: MarketVenue;
+  lastMarketVisitDay: number | null;
   drawerOpen: boolean;
   dexFilter: DexFilter;
   sourceFilter: ItemSourceFilter;
   analysisFilter: DexAnalysisFilter;
   resetArmed: boolean;
-  discardArmedId: string | null;
   displayCredits: number;
   closedSections: Record<string, boolean>;
   lastDaySummary: DaySummary | null;

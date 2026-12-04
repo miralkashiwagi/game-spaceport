@@ -1,19 +1,22 @@
 /**
- * 店頭タブ（陳列棚・市場飽和度・保有倉庫＆リビルド）描画。
+ * 店頭タブ（陳列棚・ジャンル別売れ行き・保有倉庫＆リビルド）描画。
  */
-import { REBUILD_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import {
   getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
   getInventoryCount,
+  getMorningAutoTargetQty,
+  getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildRemainingToImprove,
   getSoldCount,
   getTurnover,
   hasStorageSlot,
+  isMorningAutoUnlocked,
+  isRealtimeAutoUnlocked,
   isRebuildUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
@@ -24,7 +27,6 @@ import {
   renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
-import { renderAutoTogglePair } from './renderDex.ts';
 
 export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -41,12 +43,29 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
         : '';
       const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
 
+      const autoChips: string[] = [];
+      if (item && isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
+        autoChips.push(
+          `<span class="dex-chip is-auto mono">朝${getMorningAutoTargetQty(state, item.id)}</span>`
+        );
+      }
+      if (item && isRealtimeAutoUnlocked(state, item.id) && state.autoRealtime[item.id]) {
+        autoChips.push(
+          `<span class="dex-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, item.id)}</span>`
+        );
+      }
+
       return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
         <span class="slot-num mono">#${index + 1}</span>
         <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
           <span>${item ? `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}` : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
           <span style="font-size:11px;color:var(--accent)">変更 ▾</span>
         </button>
+        ${
+          item
+            ? `<button type="button" class="btn-icon btn-menu-more" data-action="open-shelf-menu" data-slot="${index}" aria-label="棚 #${index + 1} のメニュー">⋮</button>`
+            : ''
+        }
         ${
           item
             ? `<div class="slot-meta">
@@ -57,10 +76,7 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   ${renderSoldProgress(getSoldCount(state, item.id))}
                 </div>
-                <div class="row-actions">
-                  ${renderAutoTogglePair(state, item.id, true)}
-                  <button type="button" class="lock-shelf btn-sm" data-action="remove-slot" data-slot="${index}">外す</button>
-                </div>
+                ${autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : ''}
               </div>`
             : ''
         }
@@ -69,26 +85,43 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
     .join('');
 }
 
-export function renderSaturationHtml(state: GameState): string {
-  return (
-    GENRES.map((genre) => {
-      const satVal = state.sat[genre.id] || 0;
-      const turnover = getTurnover(state, genre.id);
-      return renderGauge(
-        satVal,
-        100,
-        genre.color,
-        `${genre.name} 飽和 ${Math.round(satVal)}% 回転率 ×${turnover.toFixed(2)}`
-      );
-    }).join('') +
-    '<small class="hint">同ジャンルを売り続けると回転率が低下。別ジャンル販売や日次経過で回復します。</small>'
-  );
+function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
+  if (pct >= 115) return { label: '好調', toneClass: 'is-high' };
+  if (pct >= 85) return { label: '通常', toneClass: 'is-normal' };
+  if (pct >= 60) return { label: 'やや低下', toneClass: 'is-low' };
+  return { label: '低下', toneClass: 'is-critical' };
 }
 
-export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): string {
+export function renderSaturationHtml(state: GameState): string {
+  const rowsHtml = GENRES.map((genre) => {
+    const turnover = getTurnover(state, genre.id);
+    const pct = Math.round(turnover * 100);
+    const { label, toneClass } = getTurnoverStatus(pct);
+    const barHtml =
+      pct > 100
+        ? `<span class="turnover-bar is-positive" style="left:50%;width:${Math.min(50, ((pct - 100) / 100) * 50).toFixed(1)}%"></span>`
+        : pct < 100
+          ? `<span class="turnover-bar is-negative" style="right:50%;width:${Math.min(50, ((100 - pct) / 100) * 50).toFixed(1)}%"></span>`
+          : '<span class="turnover-bar is-neutral" style="left:50%;width:0%"></span>';
+
+    return `<div class="turnover-row ${toneClass}">
+      <div class="turnover-row-head">
+        <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
+        <span class="turnover-status">${escapeHtml(label)}</span>
+      </div>
+      <div class="turnover-meter" aria-label="${escapeHtml(genre.name)} 売れ行き ${escapeHtml(label)}">
+        <span class="turnover-center-line" aria-hidden="true"></span>
+        ${barHtml}
+      </div>
+    </div>`;
+  }).join('');
+
+  return `${rowsHtml}<small class="hint">同ジャンルを売り続けると回転率が低下。別ジャンル販売や日次経過で回復します。</small>`;
+}
+
+export function renderWarehouseBodyHtml(state: GameState, _uiState?: UiState): string {
   const energyMax = getDailyEnergyMax(state);
   const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-  const batchSize = REBUILD_CONFIG.bulkBatchSize;
 
   let invBody =
     renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
@@ -110,22 +143,21 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
       const energy = getRebuildEnergyCost(state, item.id);
       const remaining = getRebuildRemainingToImprove(state, item.id);
       const can1 = qty >= cost && state.en >= energy;
-      const canBatch = qty >= cost * batchSize && state.en >= energy * batchSize;
-      const canAll = state.lv.print > 0 && can1;
+      const allBtnHtml =
+        state.lv.print > 0
+          ? `<button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${can1 ? '' : ' disabled'}>All</button>`
+          : '';
       rebuildHtml = `<div class="rebuild-controls">
         <span class="rebuild-label">リビルド</span>
         <span class="lock-run row-actions">
           <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>×1</button>
-          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="${batchSize}"${canBatch ? '' : ' disabled'}>×${batchSize}</button>
-          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${canAll ? '' : ' disabled'}${state.lv.print > 0 ? '' : ' title="量子3Dプリンタで解放"'}>All</button>
-          <button type="button" class="btn-sm" data-action="open-rebuild" data-id="${escapeHtml(item.id)}">詳細</button>
+          ${allBtnHtml}
         </span>
         ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
       </div>
-      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span>${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1` : ' ・ 最小消費'}</small>`;
+      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span>${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1個` : ''}</small>`;
     }
 
-    const armed = uiState.discardArmedId === item.id;
     invBody += `<div class="card-item">
       <div class="card-top">
         <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
@@ -133,11 +165,7 @@ export function renderWarehouseBodyHtml(state: GameState, uiState: UiState): str
           <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
           ${renderGenreBadge(item.genre)}
         </button>
-        <span class="lock-run row-actions">
-          <button type="button" class="btn-danger ${armed ? 'is-armed' : ''}" data-action="discard" data-id="${escapeHtml(item.id)}">
-            ${armed ? '本当に廃棄？' : '廃棄'}
-          </button>
-        </span>
+        <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
       <div class="card-meta-line">${renderSoldProgress(sold)}</div>
       ${rebuildHtml}

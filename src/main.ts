@@ -15,6 +15,8 @@ import {
   rebuildItem,
   removeShelfSlot,
   repayDebt,
+  setMorningAutoTargetQty,
+  setRealtimeAutoTargetQty,
   setShelfSlot,
   toggleFacilitySwitch,
   toggleMorningAuto,
@@ -67,7 +69,9 @@ import {
 } from './engine/selectors.ts';
 import { formatClock, formatNumber } from './ui/format.ts';
 import {
+  createDayResultModalPayload,
   openDexDetailDialog,
+  openDiscardInventoryConfirmDialog,
   openImportSaveConfirmDialog,
   openInfoDialog,
   openLogDialog,
@@ -75,12 +79,14 @@ import {
   openRankDialog,
   openRebuildDialog,
   openRemoveShelfDiscardDialog,
+  openShelfMenuDialog,
   openStartDayConfirmDialog,
   openStoryLogDialog,
+  openWarehouseMenuDialog,
 } from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
-import { resolveInitialMarketVenue } from './ui/renderMarket.ts';
+import { enterMarketTab } from './ui/renderMarket.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import {
   renderOpsBox,
@@ -111,6 +117,7 @@ const dom = {
   newsTicker: requireElement<HTMLElement>('news-ticker'),
   prepTabs: requireElement<HTMLElement>('prep-tabs'),
   appMain: requireElement<HTMLElement>('app-main'),
+  opsDock: requireElement<HTMLElement>('ops-dock'),
   opsBox: requireElement<HTMLElement>('ops-box'),
   navDrawer: requireElement<HTMLDialogElement>('nav-drawer'),
   infoDialog: requireElement<HTMLDialogElement>('info-dialog'),
@@ -125,12 +132,12 @@ const runtime = createRuntimeState();
 const uiState: UiState = {
   prepTab: 'shop',
   marketVenue: 'lobby',
+  lastMarketVisitDay: null,
   drawerOpen: false,
   dexFilter: 'all',
   sourceFilter: 'all',
   analysisFilter: 'all',
   resetArmed: false,
-  discardArmedId: null,
   displayCredits: state.cr,
   closedSections: {},
   lastDaySummary: null,
@@ -140,7 +147,6 @@ const uiState: UiState = {
 
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
-let discardTimer: ReturnType<typeof setTimeout> | null = null;
 let resetTimer: ReturnType<typeof setTimeout> | null = null;
 let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingImportState: GameState | null = null;
@@ -173,6 +179,8 @@ function showUnlockNotice(notice: ItemUnlockNotice): void {
 
 dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.dexItemId;
+  delete dom.infoDialog.dataset.shelfMenuSlot;
+  delete dom.infoDialog.dataset.warehouseMenuItemId;
   pendingImportState = null;
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
@@ -217,8 +225,19 @@ function showToast(message: string, tone: 'default' | 'unlock' = 'default'): voi
 }
 
 function syncBodyClasses(): void {
+  const showOps = runtime.running || uiState.prepTab === 'shop';
   document.body.classList.toggle('is-running', runtime.running);
   document.body.classList.toggle('is-paused', runtime.paused);
+  document.body.classList.toggle('has-ops-dock', showOps);
+  dom.opsDock.hidden = !showOps;
+}
+
+function scrollToTop(): void {
+  if (typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
 }
 
 function renderAll(): void {
@@ -237,6 +256,18 @@ function renderTickFrame(): void {
   updateClockDisplay(state, runtime);
   renderHeaderTop(dom.headerTop, state, uiState);
   renderMainTickFrame(state, uiState);
+}
+
+function refreshOpenAutoDialog(itemId: string): void {
+  if (!dom.infoDialog.open) return;
+  if (dom.infoDialog.dataset.dexItemId === itemId) {
+    openDexDetailDialog(dom.infoDialog, state, itemId, runtime.running);
+  } else if (dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
+    const slotIndex = Number(dom.infoDialog.dataset.shelfMenuSlot);
+    if (Number.isInteger(slotIndex)) {
+      openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
+    }
+  }
 }
 
 function handleActionResult(
@@ -351,6 +382,9 @@ function showDaySummary(
       showToast(message, 'unlock');
     }
   }
+  const dayResultModal = createDayResultModalPayload(summary, state);
+  showInfoDialog(dayResultModal);
+
   const pendingStories = collectPendingPostDayStories(state);
   if (pendingStories.length > 0) {
     saveState(state);
@@ -424,9 +458,9 @@ function handleReset(): void {
   runtime.soldOutPaused = false;
   runtime.tick = 0;
   uiState.resetArmed = false;
-  uiState.discardArmedId = null;
   uiState.prepTab = 'shop';
   uiState.marketVenue = 'lobby';
+  uiState.lastMarketVisitDay = null;
   uiState.drawerOpen = false;
   uiState.dexFilter = 'all';
   uiState.sourceFilter = 'all';
@@ -447,26 +481,6 @@ function handleReset(): void {
   maybeShowOpeningStory();
 }
 
-function handleDiscard(itemId: string): void {
-  if (runtime.running) return;
-  if (uiState.discardArmedId !== itemId) {
-    uiState.discardArmedId = itemId;
-    renderMain(dom.appMain, state, runtime, uiState);
-    if (discardTimer !== null) clearTimeout(discardTimer);
-    discardTimer = setTimeout(() => {
-      if (uiState.discardArmedId === itemId) {
-        uiState.discardArmedId = null;
-        renderMain(dom.appMain, state, runtime, uiState);
-      }
-    }, UI_CONFIG.confirmArmTimeoutMs);
-    return;
-  }
-
-  if (discardTimer !== null) clearTimeout(discardTimer);
-  uiState.discardArmedId = null;
-  handleActionResult(discardInventoryItem(state, itemId, runtime.running));
-}
-
 function beginStartBusinessDayFlow(): void {
   if (runtime.running) return;
   const warnings = getStartDayShelfWarnings(state);
@@ -476,6 +490,7 @@ function beginStartBusinessDayFlow(): void {
   }
   if (startBusinessDay(state, runtime)) {
     renderAll();
+    scrollToTop();
     startTickTimer();
   }
 }
@@ -506,11 +521,11 @@ document.addEventListener('click', (event) => {
       const nextTab = btn.dataset.tab as PrepTab | undefined;
       if (nextTab === 'shop' || nextTab === 'market' || nextTab === 'facility' || nextTab === 'dex') {
         uiState.prepTab = nextTab;
-        if (nextTab === 'market' && uiState.marketVenue === 'lobby') {
-          uiState.marketVenue = resolveInitialMarketVenue(state);
+        if (nextTab === 'market') {
+          enterMarketTab(state, uiState);
         }
-        renderPrepTabs(dom.prepTabs, state, uiState, runtime.running);
-        renderMain(dom.appMain, state, runtime, uiState);
+        renderAll();
+        scrollToTop();
       }
       break;
     }
@@ -683,10 +698,35 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'discard': {
+    case 'open-shelf-menu': {
+      const slotIndex = Number(btn.dataset.slot);
+      if (Number.isInteger(slotIndex)) {
+        openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
+      }
+      break;
+    }
+
+    case 'open-warehouse-menu': {
+      const id = btn.dataset.id;
+      if (id) openWarehouseMenuDialog(dom.infoDialog, state, id, runtime.running);
+      break;
+    }
+
+    case 'confirm-discard-dialog': {
+      const id = btn.dataset.id;
+      if (!runtime.running && id) {
+        openDiscardInventoryConfirmDialog(dom.infoDialog, state, id);
+      }
+      break;
+    }
+
+    case 'confirm-discard-item': {
+      if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
       const id = btn.dataset.id;
       if (id) {
-        handleDiscard(id);
+        handleActionResult(discardInventoryItem(state, id, runtime.running));
       }
       break;
     }
@@ -736,6 +776,9 @@ document.addEventListener('click', (event) => {
       if (full) {
         openRemoveShelfDiscardDialog(dom.infoDialog, state, slotIndex);
       } else {
+        if (dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
+          dom.infoDialog.close();
+        }
         handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf));
       }
       break;
@@ -755,9 +798,7 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(toggleMorningAuto(state, id));
-        if (dom.infoDialog.open && dom.infoDialog.dataset.dexItemId === id) {
-          openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
-        }
+        refreshOpenAutoDialog(id);
       }
       break;
     }
@@ -766,9 +807,27 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(toggleRealtimeAuto(state, id));
-        if (dom.infoDialog.open && dom.infoDialog.dataset.dexItemId === id) {
-          openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
-        }
+        refreshOpenAutoDialog(id);
+      }
+      break;
+    }
+
+    case 'set-auto-morning-qty': {
+      const id = btn.dataset.id;
+      const qty = Number(btn.dataset.qty);
+      if (id && Number.isFinite(qty)) {
+        handleActionResult(setMorningAutoTargetQty(state, id, qty));
+        refreshOpenAutoDialog(id);
+      }
+      break;
+    }
+
+    case 'set-auto-realtime-qty': {
+      const id = btn.dataset.id;
+      const qty = Number(btn.dataset.qty);
+      if (id && Number.isFinite(qty)) {
+        handleActionResult(setRealtimeAutoTargetQty(state, id, qty));
+        refreshOpenAutoDialog(id);
       }
       break;
     }
@@ -835,6 +894,7 @@ document.addEventListener('click', (event) => {
       }
       if (startBusinessDay(state, runtime)) {
         renderAll();
+        scrollToTop();
         startTickTimer();
       }
       break;
@@ -923,6 +983,7 @@ document.addEventListener('click', (event) => {
       ensureInitialLogs(state);
       uiState.prepTab = 'shop';
       uiState.marketVenue = 'lobby';
+      uiState.lastMarketVisitDay = null;
       uiState.drawerOpen = false;
       uiState.displayCredits = state.cr;
       uiState.lastDaySummary = null;
@@ -944,6 +1005,57 @@ document.addEventListener('click', (event) => {
     default:
       break;
   }
+});
+
+dom.infoDialog.addEventListener('input', (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) return;
+  const mode = target.dataset.autoQtyInput;
+  const id = target.dataset.id;
+  if ((mode !== 'morning' && mode !== 'realtime') || !id) return;
+  if (target.value.trim() === '') return;
+  const val = Number(target.value);
+  if (!Number.isFinite(val)) return;
+  const res =
+    mode === 'morning'
+      ? setMorningAutoTargetQty(state, id, val)
+      : setRealtimeAutoTargetQty(state, id, val);
+  if (res.ok) {
+    saveState(state);
+    if (runtime.running) {
+      renderMainTickFrame(state, uiState);
+    } else {
+      renderMain(dom.appMain, state, runtime, uiState);
+    }
+  }
+});
+
+dom.infoDialog.addEventListener('change', (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) return;
+  const mode = target.dataset.autoQtyInput;
+  const id = target.dataset.id;
+  if ((mode !== 'morning' && mode !== 'realtime') || !id) return;
+  const val = Number(target.value);
+  if (target.value.trim() !== '' && Number.isFinite(val)) {
+    const res =
+      mode === 'morning'
+        ? setMorningAutoTargetQty(state, id, val)
+        : setRealtimeAutoTargetQty(state, id, val);
+    if (res.ok) {
+      saveState(state);
+      renderAll();
+    }
+  }
+  refreshOpenAutoDialog(id);
+});
+
+dom.infoDialog.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.dataset.autoQtyInput) return;
+  event.preventDefault();
+  target.dispatchEvent(new Event('change', { bubbles: true }));
 });
 
 dom.saveFile.addEventListener('change', async () => {

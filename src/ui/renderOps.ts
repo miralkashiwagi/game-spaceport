@@ -12,6 +12,17 @@ export function renderOpsBox(
   runtime: RuntimeState,
   uiState: UiState
 ): void {
+  const showOps = runtime.running || uiState.prepTab === 'shop';
+  container.hidden = !showOps;
+  if (container.parentElement?.classList?.contains('ops-dock')) {
+    container.parentElement.hidden = !showOps;
+  }
+  if (!showOps) {
+    container.classList.remove('is-soldout-paused');
+    container.innerHTML = '';
+    return;
+  }
+
   if (runtime.running) {
     container.classList.toggle('is-soldout-paused', runtime.soldOutPaused);
     const alertHtml = runtime.soldOutPaused

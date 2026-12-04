@@ -14,6 +14,7 @@ import type {
   DaySummary,
   GameState,
   ItemUnlockNotice,
+  MorningAutoOrderNotice,
   NewsEventDef,
   RngFn,
   RuntimeState,
@@ -82,9 +83,6 @@ export function startBusinessDay(
   runtime.dayFactor =
     BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
 
-  for (const slot of state.shelf) {
-    tryMorningAutoOrderSlot(state, slot);
-  }
   appendLog(state, `▶ Day ${state.day} 営業開始`, 'sys');
   return true;
 }
@@ -288,13 +286,21 @@ export function finishBusinessDay(
   const endDetail = endReason === 'soldOut' ? `（${formatTickClock(endTick)} 完売終了）` : '';
   appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');
 
+  const morningAutoOrders: MorningAutoOrderNotice[] = [];
+  for (const slot of state.shelf) {
+    const order = tryMorningAutoOrderSlot(state, slot);
+    if (order) {
+      morningAutoOrders.push(order);
+    }
+  }
+
   state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
   if (state.newsDaysLeft <= 0) {
     selectNextNewsEvent(state, rng);
   }
 
   refreshTraderForDay(state, rng);
-  resolveArrivingSalvage(state, rng);
+  const salvageArrivedCount = resolveArrivingSalvage(state, rng);
 
   return {
     finishedDay,
@@ -302,6 +308,9 @@ export function finishBusinessDay(
     profit,
     endReason,
     endTick,
+    ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
+    traderArrivedRoute: state.trader.route,
+    ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
   };
 }
 

@@ -1,17 +1,20 @@
 /**
  * 図鑑タブ・自動補充トグル・入手元ラベル描画。
  */
-import { SHOP_CONFIG } from '../config/balance.ts';
+import { SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
 import {
   getItemAnalysisProgress,
+  getMorningAutoTargetQty,
+  getRealtimeAutoTargetQty,
   getSoldCount,
+  getTraderRouteLabel,
   isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
-import type { DexAnalysisFilter, GameState, ItemDef, ItemSourceFilter, UiState } from '../types.ts';
+import type { DexAnalysisFilter, GameState, ItemDef, ItemSourceFilter, TraderRoute, UiState } from '../types.ts';
 import { renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
@@ -20,7 +23,8 @@ export function renderItemSource(item: ItemDef): string {
     return SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
   }
   if (item.source === 'trader') {
-    return `定期行商 ${item.id.split('_')[1]?.toUpperCase() ?? ''}`;
+    const route: TraderRoute = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
+    return `定期行商（${getTraderRouteLabel(route)}）`;
   }
   if (item.source === 'salvage') return '宙域サルベージ';
   if (item.source === 'byproduct') return 'リビルド副産物';
@@ -48,6 +52,71 @@ export function renderAutoTogglePair(state: GameState, itemId: string, compact =
     : '';
 
   return `<div class="${cls}">${mBtn}${rBtn}</div>`;
+}
+
+export function renderAutoSupplyControlsHtml(
+  state: GameState,
+  itemId: string,
+  idPrefix = 'auto'
+): string {
+  const morningUnlocked = isMorningAutoUnlocked(state, itemId);
+  const realtimeUnlocked = isRealtimeAutoUnlocked(state, itemId);
+  if (!morningUnlocked && !realtimeUnlocked) return '';
+
+  const blocks: string[] = [];
+  const escapedId = escapeHtml(itemId);
+
+  if (morningUnlocked) {
+    const mOn = Boolean(state.autoMorning[itemId]);
+    const mQty = getMorningAutoTargetQty(state, itemId);
+    const inputId = `${escapeHtml(idPrefix)}-morning-qty`;
+    const presetsHtml = SUPPLY_CONFIG.targetQtyPresets
+      .map(
+        (preset) =>
+          `<button type="button" class="btn-sm ${mQty === preset ? 'btn-pri' : ''}" data-action="set-auto-morning-qty" data-id="${escapedId}" data-qty="${preset}">${preset}</button>`
+      )
+      .join('');
+    blocks.push(`<div class="auto-supply-block">
+      <div class="auto-supply-head">
+        <button type="button" class="btn-sm ${mOn ? 'btn-pri' : ''}" data-action="toggle-auto-morning" data-id="${escapedId}">朝補充 ${mOn ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="auto-qty-row">
+        <label class="auto-qty-label" for="${inputId}">目標在庫</label>
+        <div class="auto-qty-controls">
+          ${presetsHtml}
+          <input type="number" id="${inputId}" class="auto-qty-input mono" min="${SUPPLY_CONFIG.minTargetQty}" max="${SUPPLY_CONFIG.maxTargetQty}" step="1" inputmode="numeric" value="${mQty}" data-auto-qty-input="morning" data-id="${escapedId}">
+        </div>
+      </div>
+    </div>`);
+  }
+
+  if (realtimeUnlocked) {
+    const rOn = Boolean(state.autoRealtime[itemId]);
+    const rQty = getRealtimeAutoTargetQty(state, itemId);
+    const trigger = Math.max(1, Math.floor(rQty / 2));
+    const inputId = `${escapeHtml(idPrefix)}-realtime-qty`;
+    const presetsHtml = SUPPLY_CONFIG.targetQtyPresets
+      .map(
+        (preset) =>
+          `<button type="button" class="btn-sm ${rQty === preset ? 'btn-pri' : ''}" data-action="set-auto-realtime-qty" data-id="${escapedId}" data-qty="${preset}">${preset}</button>`
+      )
+      .join('');
+    blocks.push(`<div class="auto-supply-block">
+      <div class="auto-supply-head">
+        <button type="button" class="btn-sm ${rOn ? 'btn-pri' : ''}" data-action="toggle-auto-realtime" data-id="${escapedId}">随時補充 ${rOn ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="auto-qty-row">
+        <label class="auto-qty-label" for="${inputId}">目標在庫</label>
+        <div class="auto-qty-controls">
+          ${presetsHtml}
+          <input type="number" id="${inputId}" class="auto-qty-input mono" min="${SUPPLY_CONFIG.minTargetQty}" max="${SUPPLY_CONFIG.maxTargetQty}" step="1" inputmode="numeric" value="${rQty}" data-auto-qty-input="realtime" data-id="${escapedId}">
+        </div>
+      </div>
+      <small class="hint">在庫 ${trigger}個未満で目標数まで自動補充</small>
+    </div>`);
+  }
+
+  return `<div class="auto-supply-list">${blocks.join('')}</div>`;
 }
 
 function renderDexCard(state: GameState, item: ItemDef): string {

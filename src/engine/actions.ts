@@ -9,6 +9,7 @@ import type {
   ActionResult,
   FacilityId,
   GameState,
+  MorningAutoOrderNotice,
   PhaseNumber,
   RebuildActionResult,
   RngFn,
@@ -24,8 +25,10 @@ import {
   getCurrentPrice,
   getCurrentTraderPrice,
   getMarketStock,
+  getMorningAutoTargetQty,
   getMutationProbability,
   getPhaseConfig,
+  getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
   getStorageCapacity,
@@ -175,6 +178,9 @@ export function rebuildItem(
   const item = getItem(itemId);
   if (!item?.rebuild || !isRebuildUnlocked(state, itemId)) {
     return { ok: false };
+  }
+  if (count === 'all' && !(state.lv.print > 0)) {
+    return { ok: false, toast: '全加工（All）は量子3Dプリンタで解放されます' };
   }
 
   const recipe = item.rebuild;
@@ -356,6 +362,38 @@ export function toggleRealtimeAuto(state: GameState, itemId: string): ActionResu
   return { ok: true };
 }
 
+function normalizeAutoTargetQty(qty: number): number | null {
+  if (typeof qty !== 'number' || !Number.isFinite(qty)) return null;
+  return Math.max(
+    SUPPLY_CONFIG.minTargetQty,
+    Math.min(SUPPLY_CONFIG.maxTargetQty, Math.round(qty))
+  );
+}
+
+export function setMorningAutoTargetQty(
+  state: GameState,
+  itemId: string,
+  qty: number
+): ActionResult {
+  if (!isMorningAutoUnlocked(state, itemId)) return { ok: false };
+  const normalized = normalizeAutoTargetQty(qty);
+  if (normalized === null) return { ok: false };
+  state.autoMorningQty[itemId] = normalized;
+  return { ok: true };
+}
+
+export function setRealtimeAutoTargetQty(
+  state: GameState,
+  itemId: string,
+  qty: number
+): ActionResult {
+  if (!isRealtimeAutoUnlocked(state, itemId)) return { ok: false };
+  const normalized = normalizeAutoTargetQty(qty);
+  if (normalized === null) return { ok: false };
+  state.autoRealtimeQty[itemId] = normalized;
+  return { ok: true };
+}
+
 export function toggleFacilitySwitch(state: GameState, facilityId: FacilityId): ActionResult {
   const facility = getFacility(facilityId);
   if (!facility?.toggle) return { ok: false };
@@ -423,7 +461,7 @@ export function repayDebt(
         title: '借金完済 ― 正規ショップ認可（ランクG）',
         story: getStoryBeat('rank_g'),
         lines: [
-          '来客数やお客様のまとめ買いが増え、市場の仕入れ枠も広がりました。設備投資はランクに応じて順次解禁されます。',
+          '来客数やお客様のまとめ買いが増え、市場の在庫数も増えました。設備投資はランクに応じて順次解禁されます。',
           '特殊規格ジャンク（4段階ルート）の市場仕入れが開通しました。',
           '次の目標：ランクF 昇格審査。',
         ],
@@ -459,7 +497,7 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     nextCfg.marketCaps.special > currCfg.marketCaps.special ||
     nextCfg.marketCaps.r2 > currCfg.marketCaps.r2
   ) {
-    perks.push('市場の仕入れ枠拡大');
+    perks.push('市場の在庫数アップ');
   }
 
   const lines: string[] = [`${nextCfg.rankLabel} に昇格しました！`];
@@ -472,7 +510,7 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     lines.push('軌道軍需払い下げデポが開店しました。');
     lines.push('サルベージ管制卓が解禁されました。');
   } else if (nextPhase === 5) {
-    lines.push('定期行商にE2路線が加わりました。');
+    lines.push('定期行商に深域便が加わりました。');
   } else if (nextPhase === 6) {
     lines.push('古代遺物・深宇宙ブローカーとランク2素材の仕入れが解禁されました。');
   } else if (nextPhase === 8) {
@@ -539,36 +577,42 @@ export function claimSalvageDockItem(
   return receiveSalvageDockItem(state, itemId, qty);
 }
 
-export function tryMorningAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
-  if (!slot.id) return false;
-  if (!state.autoMorning[slot.id] || !isMorningAutoUnlocked(state, slot.id)) return false;
-  if (slot.q >= SUPPLY_CONFIG.morningTargetQty) return false;
+export function tryMorningAutoOrderSlot(
+  state: GameState,
+  slot: ShelfSlot
+): MorningAutoOrderNotice | null {
+  if (!slot.id) return null;
+  if (!state.autoMorning[slot.id] || !isMorningAutoUnlocked(state, slot.id)) return null;
+  const target = getMorningAutoTargetQty(state, slot.id);
+  if (slot.q >= target) return null;
 
   const item = getItem(slot.id);
-  if (!item || item.autoBuyPrice <= 0) return false;
+  if (!item || item.autoBuyPrice <= 0) return null;
 
-  const needed = SUPPLY_CONFIG.morningTargetQty - slot.q;
+  const needed = target - slot.q;
   const affordable = Math.floor(state.cr / item.autoBuyPrice);
   const qty = Math.min(needed, affordable);
-  if (qty < 1) return false;
+  if (qty < 1) return null;
 
   const spend = qty * item.autoBuyPrice;
   state.cr -= spend;
   state.dayExp += spend;
   slot.q += qty;
   appendLog(state, `朝補充: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
-  return true;
+  return { itemName: item.name, qty, cost: spend };
 }
 
 export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
   if (!slot.id) return false;
   if (!state.autoRealtime[slot.id] || !isRealtimeAutoUnlocked(state, slot.id)) return false;
-  if (slot.q >= SUPPLY_CONFIG.realtimeTriggerBelow) return false;
+  const target = getRealtimeAutoTargetQty(state, slot.id);
+  const trigger = Math.max(1, Math.floor(target / 2));
+  if (slot.q >= trigger) return false;
 
   const item = getItem(slot.id);
   if (!item || item.autoBuyPrice <= 0) return false;
 
-  const needed = SUPPLY_CONFIG.realtimeTargetQty - slot.q;
+  const needed = target - slot.q;
   const affordable = Math.floor(state.cr / item.autoBuyPrice);
   const qty = Math.min(needed, affordable);
   if (qty < 1) return false;

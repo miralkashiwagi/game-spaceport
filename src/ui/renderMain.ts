@@ -1,6 +1,6 @@
 /**
  * メイン領域（#app-main）のフェーズ連動オーケストレーション。
- * 準備フェーズ4タブ（店頭 / 市場 / 設備 / 図鑑）と営業フェーズ（ライブビュー）を切り替える。
+ * 準備フェーズ4タブ（店頭 / 市場 / 設備 / 図鑑）と営業中の店頭ビューを切り替える。
  */
 import {
   getEffectivePhaseConfig,
@@ -14,7 +14,6 @@ import { renderRankContentHtml } from './modals.ts';
 import { renderDexViewHtml } from './renderDex.ts';
 import { renderFacilityListHtml } from './renderFacilities.ts';
 import { renderMarketViewHtml } from './renderMarket.ts';
-import { renderLogBox, renderLogEntriesHtml } from './renderOps.ts';
 import {
   renderSaturationHtml,
   renderShelfSlotsHtml,
@@ -29,24 +28,24 @@ function renderShopView(container: HTMLElement, state: GameState, uiState: UiSta
   const shelfSection = renderSection(
     'shelf',
     `陳列棚（${filledSlots}/${state.shelf.length}）`,
-    renderShelfSlotsHtml(state, uiState),
+    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState)}</div>`,
     uiState.closedSections
   );
   const satSection = renderSection(
     'sat',
-    'ジャンル別 市場飽和度',
-    renderSaturationHtml(state),
+    'ジャンル別 売れ行き（回転率）',
+    `<div id="sat-body">${renderSaturationHtml(state)}</div>`,
     uiState.closedSections
   );
   const warehouseSection = renderSection(
     'inv',
     `保有倉庫（${used}/${cap}）`,
-    renderWarehouseBodyHtml(state, uiState),
+    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, uiState)}</div>`,
     uiState.closedSections
   );
 
   container.innerHTML = `<div class="view-grid-2col view-shop-grid">
-      <section class="pane shop-col-shelf" aria-label="陳列棚と市場飽和度">
+      <section class="pane shop-col-shelf" aria-label="陳列棚とジャンル別売れ行き">
         ${shelfSection}
         ${satSection}
       </section>
@@ -79,46 +78,6 @@ function renderFacilityView(
   </div>`;
 }
 
-function renderLiveView(
-  container: HTMLElement,
-  state: GameState,
-  uiState: UiState
-): void {
-  const filledSlots = state.shelf.filter((slot) => slot.id !== null).length;
-  const shelfSec = renderSection(
-    'live-shelf',
-    `陳列棚（${filledSlots}/${state.shelf.length}）`,
-    `<div id="live-shelf-body">${renderShelfSlotsHtml(state, uiState)}</div>`,
-    uiState.closedSections
-  );
-  const satSec = renderSection(
-    'live-sat',
-    'ジャンル別 市場飽和度',
-    `<div id="live-sat-body">${renderSaturationHtml(state)}</div>`,
-    uiState.closedSections
-  );
-  const logOpenAttr = uiState.closedSections.log ? '' : ' open';
-  const logSec = `<details class="sec" id="sec-log" data-sec="log"${logOpenAttr}>
-    <summary class="sec-hd">
-      <span class="sec-title">営業ログ</span>
-      <span class="sec-caret" aria-hidden="true">▼</span>
-    </summary>
-    <div class="sec-body">
-      <div id="log-box" class="log-box" aria-live="off">${renderLogEntriesHtml(state)}</div>
-    </div>
-  </details>`;
-
-  container.innerHTML = `<div class="view-grid-2col view-live-grid">
-    <section class="pane" aria-label="陳列棚と市場飽和度">
-      ${shelfSec}
-      ${satSec}
-    </section>
-    <section class="pane" aria-label="営業ログ">
-      ${logSec}
-    </section>
-  </div>`;
-}
-
 export function renderMain(
   container: HTMLElement,
   state: GameState,
@@ -126,7 +85,7 @@ export function renderMain(
   uiState: UiState
 ): void {
   if (runtime.running) {
-    renderLiveView(container, state, uiState);
+    renderShopView(container, state, uiState);
     return;
   }
 
@@ -148,21 +107,25 @@ export function renderMain(
 }
 
 export function renderMainTickFrame(state: GameState, uiState: UiState): void {
-  const shelfBody = document.getElementById('live-shelf-body');
+  const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
     shelfBody.innerHTML = renderShelfSlotsHtml(state, uiState);
-    const shelfSecTitle = document.querySelector('#sec-live-shelf .sec-title');
+    const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
       const filled = state.shelf.filter((slot) => slot.id !== null).length;
       shelfSecTitle.textContent = `陳列棚（${filled}/${state.shelf.length}）`;
     }
   }
-  const logBox = document.getElementById('log-box');
-  if (logBox) {
-    renderLogBox(logBox, state);
-  }
-  const satBody = document.getElementById('live-sat-body');
+  const satBody = document.getElementById('sat-body');
   if (satBody) {
     satBody.innerHTML = renderSaturationHtml(state);
+  }
+  const warehouseBody = document.getElementById('warehouse-body');
+  if (warehouseBody) {
+    warehouseBody.innerHTML = renderWarehouseBodyHtml(state, uiState);
+    const invSecTitle = document.querySelector('#sec-inv .sec-title');
+    if (invSecTitle) {
+      invSecTitle.textContent = `保有倉庫（${getStorageUsed(state)}/${getStorageCapacity(state)}）`;
+    }
   }
 }
