@@ -791,36 +791,6 @@ function openConfirmDialog(
   });
 }
 
-export function openRemoveShelfDiscardDialog(
-  dialogEl: HTMLDialogElement,
-  state: GameState,
-  slotIndex: number
-): void {
-  const slot = state.shelf[slotIndex];
-  if (!slot || !slot.id) return;
-  const item = getItem(slot.id);
-
-  openConfirmDialog(dialogEl, {
-    title: '商品を廃棄しますか？',
-    lines: ['倉庫に空きがないため、棚から外すと在庫が廃棄されます。'],
-    stats: [
-      {
-        label: '対象商品',
-        valueHtml: item ? renderItemLabel(item.id, { small: true }) : escapeHtml(slot.id),
-      },
-      {
-        label: '廃棄される在庫',
-        value: `${formatNumber(slot.q)} 個`,
-        mono: true,
-      },
-    ],
-    confirmLabel: '廃棄する',
-    confirmAction: 'confirm-remove-slot-discard',
-    confirmAttrs: { 'data-slot': slotIndex },
-    variant: 'danger',
-  });
-}
-
 export function openImportSaveConfirmDialog(
   dialogEl: HTMLDialogElement,
   fileName: string,

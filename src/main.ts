@@ -66,7 +66,6 @@ import { ITEMS, getItem } from './data/registry.ts';
 import {
   getInventoryCount,
   getStartDayShelfWarnings,
-  getStorageCapacity,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
 } from './engine/selectors.ts';
@@ -81,7 +80,6 @@ import {
   openPickDialog,
   openRankDialog,
   openRebuildDialog,
-  openRemoveShelfDiscardDialog,
   openShelfMenuDialog,
   openStartDayConfirmDialog,
   openStoryLogDialog,
@@ -608,7 +606,7 @@ document.addEventListener('click', (event) => {
     case 'dispatch-salvage': {
       const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
       if (zoneId) {
-        handleActionResult(dispatchSalvage(state, zoneId));
+        handleActionResult(dispatchSalvage(state, zoneId, runtime.running));
       }
       break;
     }
@@ -616,17 +614,18 @@ document.addEventListener('click', (event) => {
     case 'claim-salvage-item': {
       const id = btn.dataset.id;
       if (id) {
-        handleActionResult(claimSalvageDockItem(state, id, Number(btn.dataset.qty)));
+        handleActionResult(claimSalvageDockItem(state, id, Number(btn.dataset.qty), runtime.running));
       }
       break;
     }
 
     case 'claim-salvage-all': {
+      if (runtime.running) break;
       let claimed = 0;
       let firstFailure = '';
       for (const [id, qty] of Object.entries({ ...state.salvageDock })) {
         if (qty <= 0) continue;
-        const result = claimSalvageDockItem(state, id, qty);
+        const result = claimSalvageDockItem(state, id, qty, runtime.running);
         if (result.ok) claimed += qty;
         else if (!firstFailure && result.toast) firstFailure = result.toast;
       }
@@ -839,29 +838,11 @@ document.addEventListener('click', (event) => {
 
     case 'remove-slot': {
       const slotIndex = Number(btn.dataset.slot);
-      const slot = state.shelf[slotIndex];
-      if (!slot?.id) break;
-      const hasStorageEntry = Object.prototype.hasOwnProperty.call(state.inv, slot.id);
-      const full = !hasStorageEntry && Object.keys(state.inv).length >=
-        getStorageCapacity(state);
-      if (full && slot.q > 0) {
-        openRemoveShelfDiscardDialog(dom.infoDialog, state, slotIndex);
-      } else {
-        if (dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
-          dom.infoDialog.close();
-        }
-        handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf, full));
-      }
-      break;
-    }
-
-    case 'confirm-remove-slot-discard': {
-      if (dom.infoDialog.open) {
+      const res = removeShelfSlot(state, slotIndex, canEditShelf);
+      if (res.ok && dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
         dom.infoDialog.close();
       }
-      const slotIndex = Number(btn.dataset.slot);
-      if (!Number.isInteger(slotIndex)) break;
-      handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf, true));
+      handleActionResult(res);
       break;
     }
 
@@ -1159,16 +1140,20 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (!runtime.running) {
       beginStartBusinessDayFlow();
-    } else if (runtime.paused && hasAnyShelfStock(state)) {
-      runtime.paused = false;
-      runtime.soldOutPaused = false;
-      syncBodyClasses();
-      startTickTimer();
-      renderOpsBox(dom.opsBox, state, runtime, uiState);
-      renderMain(dom.appMain, state, runtime, uiState);
+    } else if (runtime.paused) {
+      if (hasAnyShelfStock(state)) {
+        runtime.paused = false;
+        runtime.soldOutPaused = false;
+        syncBodyClasses();
+        startTickTimer();
+        renderOpsBox(dom.opsBox, state, runtime, uiState);
+        renderMain(dom.appMain, state, runtime, uiState);
+      } else {
+        showToast('棚に在庫がありません。倉庫から補充するか「本日終了」を押してください');
+      }
     } else {
       runtime.speed = runtime.speed === 1 ? 2 : 1;
-      if (!runtime.paused) startTickTimer();
+      startTickTimer();
       renderOpsBox(dom.opsBox, state, runtime, uiState);
     }
     return;

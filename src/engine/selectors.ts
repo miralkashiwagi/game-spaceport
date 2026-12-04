@@ -280,9 +280,11 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
   if (sold < SUPPLY_CONFIG.wholesaleUnlockSold) {
     const nextGoal = item.isMutation
       ? '特注量産卸・自動仕入れ'
-      : isItemAutoBuySupported(item)
+      : isItemAutoBuySupported(item) && item.source === 'shop'
         ? 'メーカー卸契約・随時自動仕入れ'
-        : 'メーカー卸契約';
+        : isItemAutoBuySupported(item)
+          ? 'メーカー卸契約・自動仕入れ'
+          : 'メーカー卸契約';
     return {
       current: sold,
       target: SUPPLY_CONFIG.wholesaleUnlockSold,

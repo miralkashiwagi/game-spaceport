@@ -254,9 +254,13 @@ export function normalizeState(raw: unknown): GameState {
   }
 
   const rawTrader = r.trader && typeof r.trader === 'object' ? (r.trader as Record<string, unknown>) : null;
+  const maxTraderStock = Math.max(
+    TRADER_CONFIG.stockByRoute.e1.max,
+    TRADER_CONFIG.stockByRoute.e2.max
+  );
   const traderStock = normalizeItemRecord<number>(rawTrader?.stock, (v) => {
     const n = Math.floor(Number(v));
-    return Number.isFinite(n) ? Math.max(0, Math.min(8, n)) || undefined : undefined;
+    return Number.isFinite(n) ? Math.max(0, Math.min(maxTraderStock, n)) || undefined : undefined;
   });
   const traderRoute: TraderRoute | null =
     rawTrader?.route === 'e1' || rawTrader?.route === 'e2'

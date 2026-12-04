@@ -190,8 +190,12 @@ export function processCustomer(
       appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
       unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
     } else if (isAutoEligibleItem(state, item.id)) {
-      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・随時自動仕入れ解放）`, 'unl');
-      unlockLines.push('完全解析完了！メーカー卸契約・随時自動仕入れが解放されました。');
+      const unlockLabel =
+        item.source === 'shop'
+          ? 'メーカー卸契約・随時自動仕入れ'
+          : 'メーカー卸契約・自動仕入れ';
+      appendLog(state, `完全解析完了: ${item.name}（${unlockLabel}解放）`, 'unl');
+      unlockLines.push(`完全解析完了！${unlockLabel}が解放されました。`);
     } else {
       appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約解放）`, 'unl');
       unlockLines.push('完全解析完了！メーカー卸契約が解放されました。');

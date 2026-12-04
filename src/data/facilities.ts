@@ -45,7 +45,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'scan',
     name: '高精度スキャナ',
     costs: Object.freeze([2000, 6000, 20000]),
-    description: '変異率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本5%に戻せる',
+    description: '変異率の倍率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本値に戻せる',
     allowPhase1FirstLevel: false,
     toggle: Object.freeze({
       stateKey: 'mutOff',
@@ -83,7 +83,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'salvage',
     name: 'サルベージ管制卓',
     costs: Object.freeze([2000, 7000, 22000]),
-    description: `宙域サルベージの派遣枠を+1（最大${salvageMaxSlots}枠）`,
+    description: `宙域サルベージの派遣枠を+1（最大${salvageMaxSlots}枠）。Lv2・Lv3で上位宙域も解禁`,
     allowPhase1FirstLevel: false,
     toggle: null,
   }),

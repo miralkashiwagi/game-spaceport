@@ -25,7 +25,12 @@ interface OutcomeWeight {
   readonly weight: number;
 }
 
-export function dispatchSalvageMission(state: GameState, zoneId: SalvageZoneId): ActionResult {
+export function dispatchSalvageMission(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (
     state.phase < SALVAGE_CONFIG.unlockPhase ||
@@ -207,7 +212,7 @@ function deliverReward(state: GameState, itemId: string, qty: number): boolean {
   return storeInDock(state, itemId, safeQty);
 }
 
-function flushResolvedMissions(state: GameState): void {
+export function flushResolvedMissions(state: GameState): void {
   const remaining: SalvageMission[] = [];
   for (const mission of state.salvageMissions) {
     if (
@@ -258,8 +263,10 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
 export function receiveSalvageDockItem(
   state: GameState,
   itemId: string,
-  qty: number
+  qty: number,
+  isRunning = false
 ): ActionResult {
+  if (isRunning) return { ok: false };
   const item = getItem(itemId);
   const available = state.salvageDock[itemId] || 0;
   if (!item || !Number.isInteger(qty) || qty <= 0 || qty > available) {

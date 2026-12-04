@@ -59,14 +59,16 @@ function createItem(def: ItemInput): ItemDef {
   const buyPrice = def.buyPrice ?? 0;
   const wholesalePrice = def.wholesalePrice ?? 0;
   const autoBuyPrice =
-    def.autoBuyPrice ??
-    (buyPrice > 0
-      ? Math.round(buyPrice + (def.sellPrice - buyPrice) * SUPPLY_CONFIG.autoBuyMarketMarginFeeRate)
-      : wholesalePrice > 0
-        ? Math.round(
-            wholesalePrice + (def.sellPrice - wholesalePrice) * SUPPLY_CONFIG.autoBuyWholesaleMarginFeeRate
-          )
-        : 0);
+    source === 'trader' || source === 'salvage'
+      ? 0
+      : (def.autoBuyPrice ??
+        (buyPrice > 0
+          ? Math.round(buyPrice + (def.sellPrice - buyPrice) * SUPPLY_CONFIG.autoBuyMarketMarginFeeRate)
+          : wholesalePrice > 0
+            ? Math.round(
+                wholesalePrice + (def.sellPrice - wholesalePrice) * SUPPLY_CONFIG.autoBuyWholesaleMarginFeeRate
+              )
+            : 0));
   return Object.freeze({
     id: def.id,
     genre: def.genre,
@@ -1205,8 +1207,8 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
   createCatalogItem('arm', {
     id: 'arm_g_mut',
     name: '高出力エネルギー塊',
-    wholesalePrice: 1300,
-    sellPrice: 2200,
+    wholesalePrice: 1500,
+    sellPrice: 2800,
     turnoverRate: 1.55,
     isMutation: true,
   }),

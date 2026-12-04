@@ -104,7 +104,7 @@ export const SALVAGE_CONFIG = Object.freeze({
 });
 
 export const RECYCLING_CONFIG = Object.freeze({
-  byproductChanceByScannerLevel: Object.freeze([0.2, 0.23, 0.27, 0.3] as const),
+  byproductChance: 0.25,
   gMutationUnlockSold: 35,
 });
 

@@ -10,10 +10,8 @@ import { appendLog } from './state.ts';
 
 export type ByproductResult = 'none' | 'gained' | 'skipped';
 
-export function getByproductChance(state: GameState): number {
-  const rates = RECYCLING_CONFIG.byproductChanceByScannerLevel;
-  const level = Math.max(0, Math.min(rates.length - 1, state.lv.scan || 0));
-  return rates[level];
+export function getByproductChance(_state?: GameState): number {
+  return RECYCLING_CONFIG.byproductChance;
 }
 
 export function tryGenerateByproduct(
@@ -30,7 +28,8 @@ export function tryGenerateByproduct(
 
   const alreadyStored = isOnShelf(state, itemId) || hasStorageSlot(state, itemId);
   if (!alreadyStored && getStorageUsed(state) >= getStorageCapacity(state)) {
-    appendLog(state, `副産物: ${item.name} は倉庫満杯のため回収を見送りました`, 'sys');
+    const displayName = state.disc[itemId] ? item.name : '？？？';
+    appendLog(state, `副産物: ${displayName} は倉庫満杯のため回収を見送りました`, 'sys');
     return 'skipped';
   }
 

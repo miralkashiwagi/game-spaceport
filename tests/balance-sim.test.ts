@@ -147,9 +147,9 @@ function countFreeStorage(state: GameState): number {
 function removeFromShelfIfPresent(state: GameState, itemId: string): boolean {
   const idx = state.shelf.findIndex((s) => s.id === itemId);
   if (idx < 0) return true;
-  if (removeShelfSlot(state, idx, true, false).ok) return true;
+  if (removeShelfSlot(state, idx, true).ok) return true;
   cleanupZeroInventory(state);
-  return removeShelfSlot(state, idx, true, false).ok;
+  return removeShelfSlot(state, idx, true).ok;
 }
 
 function tryBuyShopItem(state: GameState, itemId: string, desiredQty: number): number {
@@ -360,7 +360,7 @@ function prepCasual(state: GameState, rng: RngFn): void {
     const item = getItem(slot.id);
     if (item?.rebuild && isRebuildUnlocked(state, item.id) && slot.q >= getRebuildCost(state, item.id)) {
       if (getStorageUsed(state) < getStorageCapacity(state) || item.id in state.inv) {
-        removeShelfSlot(state, i, true, false);
+        removeShelfSlot(state, i, true);
       }
     }
   }
@@ -515,7 +515,7 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
     const item = getItem(slot.id);
     if (item?.rebuild && isRebuildUnlocked(state, item.id)) {
       if (getStorageUsed(state) < getStorageCapacity(state) || item.id in state.inv) {
-        removeShelfSlot(state, i, true, false);
+        removeShelfSlot(state, i, true);
       }
     }
   }
@@ -625,7 +625,7 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
   // 在庫0の棚を整理
   for (let i = 0; i < state.shelf.length; i += 1) {
     if (state.shelf[i].id && state.shelf[i].q <= 0) {
-      removeShelfSlot(state, i, true, false);
+      removeShelfSlot(state, i, true);
     }
   }
 
@@ -1066,7 +1066,7 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
   // 11. 棚最適化: ジャンル分散と期待売上を両立
   for (let i = 0; i < state.shelf.length; i += 1) {
     if (state.shelf[i].id && state.shelf[i].q <= 0) {
-      removeShelfSlot(state, i, true, false);
+      removeShelfSlot(state, i, true);
     }
   }
 
@@ -1102,7 +1102,7 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
   if (picked.length > 0) {
     for (let i = 0; i < state.shelf.length; i += 1) {
       if (state.shelf[i].id && !picked.includes(state.shelf[i].id!)) {
-        removeShelfSlot(state, i, true, false);
+        removeShelfSlot(state, i, true);
       }
     }
     for (let i = 0; i < state.shelf.length; i += 1) {

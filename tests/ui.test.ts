@@ -37,7 +37,6 @@ import {
   openLogDialog,
   openPickDialog,
   openRebuildDialog,
-  openRemoveShelfDiscardDialog,
   openShelfMenuDialog,
   openStartDayConfirmDialog,
   openStoryLogDialog,
@@ -524,7 +523,7 @@ test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品�
   assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>朝イチ自動仕入れ<\/b>/);
 
   openDexDetailDialog(dialog, state, 'food_r1_final', false);
-  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約・随時自動仕入れ<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約・自動仕入れ<\/b>/);
 
   state.sold.food_r1_mut = 100;
   openDexDetailDialog(dialog, state, 'food_r1_mut', false);
@@ -950,45 +949,38 @@ test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、�
   assert.doesNotMatch(printHtml, /最小消費|消費-1/);
 });
 
-test('openRemoveShelfDiscardDialog は廃棄理由・商品・在庫数と危険アクション付きモーダルを描画する', () => {
-  const createMockDialog = () => {
-    const dialogState = {
-      open: false,
-      innerHTML: '',
-      dataset: { dexItemId: 'food_r1_base' } as Record<string, string>,
-      showModal() {
-        dialogState.open = true;
-      },
-    };
-    return dialogState;
-  };
-
+test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の自動補充単価非表示・設備説明文を検証する', () => {
   const state = createDefaultState();
-  state.shelf = [
-    { id: 'food_r1_base', q: 12 },
-    { id: null, q: 0 },
-  ];
-
-  // 空スロットでは開かない
-  const emptyDialog = createMockDialog();
-  openRemoveShelfDiscardDialog(emptyDialog as unknown as HTMLDialogElement, state, 1);
-  assert.equal(emptyDialog.open, false);
-  assert.equal(emptyDialog.innerHTML, '');
-
-  const dialogState = createMockDialog();
-  openRemoveShelfDiscardDialog(dialogState as unknown as HTMLDialogElement, state, 0);
-
-  assert.equal(dialogState.open, true);
-  assert.equal(dialogState.dataset.dexItemId, undefined);
-  assert.match(dialogState.innerHTML, /<h2 id="info-dialog-title" class="dialog-title">商品を廃棄しますか？<\/h2>/);
-  assert.match(dialogState.innerHTML, /倉庫に空きがないため、棚から外すと在庫が廃棄されます。/);
-  assert.match(dialogState.innerHTML, new RegExp(`<span>対象商品</span>[\\s\\S]*${getItem('food_r1_base')!.name}`));
-  assert.match(dialogState.innerHTML, /<span>廃棄される在庫<\/span>\s*<b class="mono">12 個<\/b>/);
-  assert.match(dialogState.innerHTML, /<form method="dialog" class="dialog-confirm-form">\s*<button type="submit" class="btn-full" autofocus>キャンセル<\/button>\s*<\/form>/);
+  const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex' }));
   assert.match(
-    dialogState.innerHTML,
-    /<button type="button" class="btn-danger btn-full" data-action="confirm-remove-slot-discard" data-slot="0">廃棄する<\/button>/
+    dexHtml,
+    /常設店品は累計150個（その他は999個）販売で自動補充が解放されます/
   );
+  assert.doesNotMatch(dexHtml, /累計100個販売で自動補充が解放されます/);
+
+  // 行商・サルベージ品は図鑑詳細で自動補充単価が「—」になる
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  const dialog = dialogState as unknown as HTMLDialogElement;
+  state.disc.food_e1_base = 1;
+  openDexDetailDialog(dialog, state, 'food_e1_base', false);
+  assert.match(dialogState.innerHTML, /<span>自動補充単価<\/span>\s*<b class="mono">—<\/b>/);
+
+  state.disc.food_f_base1 = 1;
+  openDexDetailDialog(dialog, state, 'food_f_base1', false);
+  assert.match(dialogState.innerHTML, /<span>自動補充単価<\/span>\s*<b class="mono">—<\/b>/);
+
+  // 高精度スキャナ・サルベージ管制卓の説明文
+  state.phase = 3;
+  const facHtml = renderFacilityListHtml(state);
+  assert.match(facHtml, /変異率の倍率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本値に戻せる/);
+  assert.match(facHtml, /宙域サルベージの派遣枠を\+1（最大3枠）。Lv2・Lv3で上位宙域も解禁/);
 });
 
 test('openImportSaveConfirmDialog は上書き警告・エスケープ済みファイル名・日数・所持金を描画する', () => {
@@ -1134,7 +1126,7 @@ test('openStoryLogDialog は seenStories の項目のみを表示し未到達を
   assert.match(dialogState.innerHTML, /開店初日/);
   assert.match(dialogState.innerHTML, /ボロい店だが、工具はまだ生きてる。/);
   assert.match(dialogState.innerHTML, /定期行商の入港/);
-  assert.match(dialogState.innerHTML, /辺境に新しい修理屋ができたってな。/);
+  assert.match(dialogState.innerHTML, /こっちの港にも顔を出すことにした。珍しい品も積んである、気が向いたら覗きな。/);
   // 未到達のストーリーは表示されない
   const unseenRankA = getStoryBeat('rank_a');
   const unseenClear = getStoryBeat('clear');

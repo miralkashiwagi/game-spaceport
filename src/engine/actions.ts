@@ -30,6 +30,7 @@ import {
   getCurrentBuyPrice,
   getCurrentPrice,
   getCurrentTraderPrice,
+  getDailyEnergyMax,
   getMarketStock,
   getMassProdBonusChance,
   getMorningAutoTargetQty,
@@ -56,22 +57,35 @@ import { appendLog, createFullMarketStock } from './state.ts';
 import { markStorySeen } from './stories.ts';
 import { grantItemToInventory } from './inventory.ts';
 import { purchaseTraderStock } from './shops.ts';
-import { dispatchSalvageMission, receiveSalvageDockItem } from './salvage.ts';
+import { dispatchSalvageMission, flushResolvedMissions, receiveSalvageDockItem } from './salvage.ts';
 import { tryGenerateByproduct } from './recycling.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
 }
 
-function syncMarketStockAfterRankUp(state: GameState): void {
+function syncMarketStockAfterRankUp(state: GameState, prevPhase: PhaseNumber): void {
+  const prevFull = createFullMarketStock(prevPhase, false);
   const nextFull = createFullMarketStock(state.phase, state.end);
   for (const [id, cap] of Object.entries(nextFull)) {
     if (!(id in state.marketStock)) {
       state.marketStock[id] = cap;
     } else {
-      state.marketStock[id] = Math.min(cap, state.marketStock[id]);
+      const prevCap = prevFull[id] ?? 0;
+      const diff = Math.max(0, cap - prevCap);
+      state.marketStock[id] = Math.min(cap, state.marketStock[id] + diff);
     }
   }
+}
+
+function applyPhaseRankUp(state: GameState, nextPhase: PhaseNumber): void {
+  const prevPhase = state.phase;
+  const prevMaxEn = getDailyEnergyMax(state);
+  state.phase = nextPhase;
+  const nextMaxEn = getDailyEnergyMax(state);
+  const enDiff = Math.max(0, nextMaxEn - prevMaxEn);
+  state.en = Math.min(nextMaxEn, state.en + enDiff);
+  syncMarketStockAfterRankUp(state, prevPhase);
 }
 
 export function buyItem(
@@ -196,38 +210,46 @@ export function rebuildItem(
   const recipe = item.rebuild;
   const k = getRebuildCost(state, itemId);
   const maxIterations = count === 'all' ? 9999 : Math.max(1, Number(count) || 1);
-
-  let normalCount = 0;
-  let normalIterations = 0;
-  let mutationCount = 0;
-  let bonusCount = 0;
-  let iterations = 0;
-  let stoppedByStorage = false;
   const energyCost = getRebuildEnergyCost(state, itemId);
   const bonusChance = getMassProdBonusChance(state);
   const shelfSlot = getShelfSlotByItemId(state, itemId);
   const getAvailableStock = (): number =>
     shelfSlot ? shelfSlot.q : state.inv[itemId] || 0;
+
+  const candidateOutputs = [recipe.to];
+  if (recipe.mutation && recipe.mutation.itemId !== recipe.to) {
+    candidateOutputs.push(recipe.mutation.itemId);
+  }
+  const hasUnstoredCandidate = candidateOutputs.some(
+    (outId) => !isOnShelf(state, outId) && !hasStorageSlot(state, outId)
+  );
+  const neededSlots = hasUnstoredCandidate ? 1 : 0;
+  const freeSlots = getStorageCapacity(state) - getStorageUsed(state);
+
+  if (getAvailableStock() < k) {
+    return { ok: false, toast: `素材が不足しています（必要: ${k}個）` };
+  }
+  if (state.en < energyCost) {
+    return { ok: false, toast: `ENが不足しています（必要: ${energyCost} EN）` };
+  }
+  if (freeSlots < neededSlots) {
+    return { ok: false, toast: '倉庫の枠が足りません（成果物の保管先が必要）' };
+  }
+
+  const isMut = Boolean(recipe.mutation && rng() < getMutationProbability(state, itemId));
+  const outputId = isMut && recipe.mutation ? recipe.mutation.itemId : recipe.to;
+
+  let normalCount = 0;
+  let normalIterations = 0;
+  let mutationCount = 0;
+  let bonusCount = 0;
+  let byproductSkippedCount = 0;
+  let iterations = 0;
+  const stoppedByStorage = false;
   let energySpent = 0;
   let xpGained = 0;
 
   while (iterations < maxIterations && getAvailableStock() >= k && state.en >= energyCost) {
-    const freeSlots = getStorageCapacity(state) - getStorageUsed(state);
-
-    const candidateOutputs = [recipe.to];
-    if (recipe.mutation && recipe.mutation.itemId !== recipe.to) {
-      candidateOutputs.push(recipe.mutation.itemId);
-    }
-
-    const neededSlots = candidateOutputs.filter(
-      (outId) => !isOnShelf(state, outId) && !hasStorageSlot(state, outId)
-    ).length;
-
-    if (neededSlots > freeSlots) {
-      stoppedByStorage = true;
-      break;
-    }
-
     state.en -= energyCost;
     energySpent += energyCost;
     xpGained += recipe.difficulty * REBUILD_ENERGY_CONFIG.xpPerDifficulty;
@@ -238,34 +260,22 @@ export function rebuildItem(
     }
     iterations += 1;
 
-    const mutProb = getMutationProbability(state, itemId);
-    const isMut = Boolean(recipe.mutation && rng() < mutProb);
     const gotBonus = bonusChance > 0 && rng() < bonusChance;
     const qty = gotBonus ? 2 : 1;
+    grantItemToInventory(state, outputId, qty);
 
     if (isMut && recipe.mutation) {
-      grantItemToInventory(state, recipe.mutation.itemId, qty);
       mutationCount += qty;
     } else {
-      grantItemToInventory(state, recipe.to, qty);
       normalCount += qty;
       normalIterations += 1;
     }
     if (gotBonus) {
       bonusCount += 1;
     }
-    tryGenerateByproduct(state, item.genre, rng);
-  }
-
-  if (iterations === 0) {
-    return {
-      ok: false,
-      toast: stoppedByStorage
-        ? '倉庫の枠が足りません（成果物の保管先が必要）'
-        : state.en < energyCost
-          ? `ENが不足しています（必要: ${energyCost} EN）`
-          : `素材が不足しています（必要: ${k}個）`,
-    };
+    if (tryGenerateByproduct(state, item.genre, rng) === 'skipped') {
+      byproductSkippedCount += 1;
+    }
   }
 
   state.xp += xpGained;
@@ -287,18 +297,25 @@ export function rebuildItem(
     appendLog(state, `量子量産ボーナス発動！ 追加生産 +${bonusCount}個`, 'unl');
   }
 
+  const stoppedByEnergy =
+    iterations < maxIterations && getAvailableStock() >= k && state.en < energyCost;
   const baseToast = stoppedByStorage
     ? '倉庫の枠が足りず途中で停止しました'
-    : state.en < energyCost
+    : stoppedByEnergy
       ? 'ENが不足したため途中で停止しました'
       : `EN −${energySpent} / XP +${xpGained}`;
+
+  let toast = bonusCount > 0 ? `量産ボーナス +${bonusCount}！ ${baseToast}` : baseToast;
+  if (byproductSkippedCount > 0) {
+    toast += '（倉庫満杯で副産物を見送り）';
+  }
 
   return {
     ok: true,
     normalCount,
     mutationCount,
     bonusCount,
-    toast: bonusCount > 0 ? `量産ボーナス +${bonusCount}！ ${baseToast}` : baseToast,
+    toast,
   };
 }
 
@@ -408,8 +425,7 @@ export function setShelfSlot(
 export function removeShelfSlot(
   state: GameState,
   slotIndex: number,
-  canEditShelf = true,
-  discardWhenFull = false
+  canEditShelf = true
 ): ActionResult {
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
@@ -417,16 +433,8 @@ export function removeShelfSlot(
 
   const itemId = slot.id;
   const existingStorageSlot = hasStorageSlot(state, itemId);
-  const needsSlot = !existingStorageSlot;
-  if (needsSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
-    if (!discardWhenFull) {
-      return { ok: false, toast: '倉庫が満杯のため廃棄確認が必要です' };
-    }
-    const discardedQty = slot.q;
-    slot.id = null;
-    slot.q = 0;
-    appendLog(state, `廃棄: ${getItem(itemId)?.name ?? itemId}（在庫${discardedQty}個）`, 'sys');
-    return { ok: true };
+  if (!existingStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
+    return { ok: false, toast: '倉庫の枠が足りません' };
   }
 
   state.inv[itemId] = (state.inv[itemId] || 0) + slot.q;
@@ -445,6 +453,7 @@ export function discardInventoryItem(
   if (!item || !hasStorageSlot(state, itemId)) return { ok: false };
   delete state.inv[itemId];
   appendLog(state, `廃棄: ${item.name}`, 'sys');
+  flushResolvedMissions(state);
   return { ok: true };
 }
 
@@ -459,6 +468,7 @@ export function discardZeroStockItems(state: GameState, isRunning = false): Acti
   }
   const count = emptyIds.length;
   appendLog(state, `空枠整理: ${count}件の空枠を削除`, 'sys');
+  flushResolvedMissions(state);
   return { ok: true, toast: `在庫0の空枠を${count}件整理しました` };
 }
 
@@ -540,6 +550,11 @@ export function upgradeFacility(
   state.lv[facilityId] = lv + 1;
   if (facilityId === 'shelf') {
     state.shelf.push({ id: null, q: 0 });
+  } else if (facilityId === 'store') {
+    flushResolvedMissions(state);
+  } else if (facilityId === 'reactor') {
+    const nextMaxEn = getDailyEnergyMax(state);
+    state.en = Math.min(nextMaxEn, state.en + REBUILD_ENERGY_CONFIG.reactorBonusPerLevel);
   }
   appendLog(state, `設備投資: ${facility.name} Lv${state.lv[facilityId]}`, 'unl');
   return { ok: true };
@@ -563,8 +578,7 @@ export function repayDebt(
   state.debt = Math.max(0, state.debt - amount);
 
   if (state.debt === 0) {
-    state.phase = 2;
-    syncMarketStockAfterRankUp(state);
+    applyPhaseRankUp(state, 2);
     markStorySeen(state, 'rank_g');
     appendLog(state, '借金完済！正規ショップ認可（ランクG）＆特殊規格素材解禁', 'unl');
     return {
@@ -591,8 +605,7 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
 
   state.cr -= currCfg.examFee;
   const nextPhase = (state.phase + 1) as PhaseNumber;
-  state.phase = nextPhase;
-  syncMarketStockAfterRankUp(state);
+  applyPhaseRankUp(state, nextPhase);
 
   const nextCfg = getPhaseConfig(nextPhase);
   appendLog(state, `${nextCfg.rankLabel} 昇格！${currCfg.rewardSummary.replace('報酬: ', '')}`, 'unl');
@@ -680,16 +693,21 @@ export function purchaseInterstellarRoute(state: GameState, isRunning = false): 
   };
 }
 
-export function dispatchSalvage(state: GameState, zoneId: Parameters<typeof dispatchSalvageMission>[1]): ActionResult {
-  return dispatchSalvageMission(state, zoneId);
+export function dispatchSalvage(
+  state: GameState,
+  zoneId: Parameters<typeof dispatchSalvageMission>[1],
+  isRunning = false
+): ActionResult {
+  return dispatchSalvageMission(state, zoneId, isRunning);
 }
 
 export function claimSalvageDockItem(
   state: GameState,
   itemId: string,
-  qty: number
+  qty: number,
+  isRunning = false
 ): ActionResult {
-  return receiveSalvageDockItem(state, itemId, qty);
+  return receiveSalvageDockItem(state, itemId, qty, isRunning);
 }
 
 export function tryMorningAutoOrderSlot(
