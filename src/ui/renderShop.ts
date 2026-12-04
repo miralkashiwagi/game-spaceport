@@ -131,11 +131,15 @@ export function renderWarehouseBodyHtml(
     </div>` +
     '<small class="hint" style="margin-bottom:8px">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>';
 
+  const hasEmptyShelf = state.shelf.some((slot) => !slot.id);
   let hasInventory = false;
   for (const item of ITEMS) {
     const qty = getInventoryCount(state, item.id);
     if (!hasStorageSlot(state, item.id)) continue;
     hasInventory = true;
+    const stockActionLabel = hasEmptyShelf
+      ? `${item.name}を陳列`
+      : `${item.name}を棚と入れ替え`;
 
     const sold = getSoldCount(state, item.id);
     let rebuildHtml = '';
@@ -163,7 +167,7 @@ export function renderWarehouseBodyHtml(
 
     invBody += `<div class="card-item">
       <div class="card-top">
-        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
+        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(stockActionLabel)}">
           ${renderItemLabel(item.id)}
           <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
         </button>

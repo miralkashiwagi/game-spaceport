@@ -1278,6 +1278,28 @@
     flex-wrap: wrap;
   }
 
+  .pick-opt-shelf-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pick-opt-shelf-row .slot-num {
+    flex-shrink: 0;
+  }
+
+  .pick-opt-shelf-row .item-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pick-opt-shelf-row .item-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .pick-opt-qty {
     white-space: nowrap;
     flex-shrink: 0;

@@ -509,6 +509,59 @@ export function openPickDialog(
   });
 }
 
+export function openSwapShelfDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  itemId: string
+): void {
+  const item = getItem(itemId);
+  if (!item || !hasStorageSlot(state, itemId)) return;
+
+  const occupiedSlots = state.shelf
+    .map((slot, slotIndex) => ({
+      slot,
+      slotIndex,
+      shelfItem: slot.id ? getItem(slot.id) : null,
+    }))
+    .filter(
+      (entry): entry is { slot: (typeof state.shelf)[number]; slotIndex: number; shelfItem: ItemDef } =>
+        Boolean(entry.slot.id && entry.shelfItem)
+    )
+    .sort((a, b) => {
+      const aEmpty = a.slot.q === 0 ? 0 : 1;
+      const bEmpty = b.slot.q === 0 ? 0 : 1;
+      if (aEmpty !== bEmpty) return aEmpty - bEmpty;
+      return a.slotIndex - b.slotIndex;
+    });
+
+  const listHtml =
+    occupiedSlots.length > 0
+      ? occupiedSlots
+          .map(({ slot, slotIndex, shelfItem }) => {
+            const qtyClass = slot.q > 0 ? 'qty-accent' : 'qty-zero';
+            return `<button type="button" class="pick-opt" data-action="swap-shelf-slot" data-slot="${slotIndex}" data-id="${escapeHtml(itemId)}">
+              <span class="pick-opt-main">
+                <span class="pick-opt-shelf-row">
+                  <span class="slot-num mono">#${slotIndex + 1}</span>
+                  ${renderItemLabel(shelfItem.id, { small: true })}
+                </span>
+              </span>
+              <span class="mono ${qtyClass} pick-opt-qty">在庫 ${slot.q}</span>
+            </button>`;
+          })
+          .join('')
+      : '<small class="hint" style="padding:10px 0">入れ替え可能な棚がありません。</small>';
+
+  openModal(dialogEl, {
+    titleId: 'pick-dialog-title',
+    titleClass: 'dialog-title--item',
+    titleHtml: `${renderItemLabel(item.id, { small: true })} と入れ替える棚を選択`,
+    bodyHtml: `<small class="hint">選んだ棚の商品は倉庫へ戻ります</small>
+      <div class="pick-list">${listHtml}</div>`,
+    closeLabel: 'キャンセル',
+  });
+}
+
 export function openDexDetailDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,

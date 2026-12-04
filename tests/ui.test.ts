@@ -41,11 +41,13 @@ import {
   openShelfMenuDialog,
   openStartDayConfirmDialog,
   openStoryLogDialog,
+  openSwapShelfDialog,
   openWarehouseMenuDialog,
   renderRankContentHtml,
 } from '../src/ui/modals.ts';
 import { getStoryBeat } from '../src/data/stories.ts';
-import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
+import { setShelfSlot } from '../src/engine/actions.ts';
+import { getStartDayShelfWarnings, getStorageCapacity } from '../src/engine/selectors.ts';
 import type { UiState } from '../src/types.ts';
 
 function createUiState(overrides: Partial<UiState> = {}): UiState {
@@ -1474,4 +1476,101 @@ test('設備一覧の量子量産モジュールはPhase 6で伏せカード、P
   state.phase = 7;
   const phase7Html = renderFacilityListHtml(state);
   assert.match(phase7Html, /量子量産モジュール/);
+});
+
+test('棚が満杯でも倉庫のワンタップ品出しボタンが有効で、入れ替え用aria-labelになる', () => {
+  const state = createDefaultState();
+  state.inv = { med_r1_base: 4 };
+
+  // 空き棚があるときは「陳列」
+  state.shelf = [
+    { id: 'food_r1_base', q: 3 },
+    { id: null, q: 0 },
+  ];
+  const emptyShelfHtml = renderWarehouseBodyHtml(state, createUiState());
+  assert.match(
+    emptyShelfHtml,
+    /<button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="med_r1_base" aria-label="期限切れアンプルを陳列">/
+  );
+
+  // 棚が満杯のときも disabled にならず「棚と入れ替え」
+  state.shelf = [
+    { id: 'food_r1_base', q: 3 },
+    { id: 'food_r1_mid', q: 1 },
+  ];
+  const fullShelfHtml = renderWarehouseBodyHtml(state, createUiState());
+  const btnMatch = fullShelfHtml.match(
+    /<button type="button" class="card-title-group stock-to-shelf"[^>]*>/
+  );
+  assert.ok(btnMatch);
+  assert.doesNotMatch(btnMatch[0], /\bdisabled\b/);
+  assert.match(btnMatch[0], /aria-label="期限切れアンプルを棚と入れ替え"/);
+});
+
+test('openSwapShelfDialog は在庫0の棚を先頭に優先ソートし、倉庫在庫0個の商品でも開ける', () => {
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  const dialog = dialogState as unknown as HTMLDialogElement;
+
+  const state = createDefaultState();
+  state.inv = { med_r1_base: 0 };
+  state.shelf = [
+    { id: 'food_r1_base', q: 5 },
+    { id: 'food_r1_mid', q: 0 },
+    { id: 'med_r1_mid', q: 2 },
+    { id: 'arm_r1_base', q: 0 },
+  ];
+
+  openSwapShelfDialog(dialog, state, 'med_r1_base');
+  assert.equal(dialogState.open, true);
+  assert.match(dialogState.innerHTML, /<h2 id="pick-dialog-title" class="dialog-title dialog-title--item">/);
+  assert.match(dialogState.innerHTML, /期限切れアンプル[\s\S]*と入れ替える棚を選択/);
+  assert.match(dialogState.innerHTML, /選んだ棚の商品は倉庫へ戻ります/);
+  assert.match(dialogState.innerHTML, /キャンセル/);
+
+  // 並び順: #2 (q=0), #4 (q=0), #1 (q=5), #3 (q=2)
+  const slotMatches = [...dialogState.innerHTML.matchAll(
+    /<button type="button" class="pick-opt" data-action="swap-shelf-slot" data-slot="(\d+)" data-id="med_r1_base">[\s\S]*?<\/button>/g
+  )];
+  assert.deepEqual(
+    slotMatches.map((m) => Number(m[1])),
+    [1, 3, 0, 2]
+  );
+
+  // 各行の表示: 棚番号・商品名・在庫数 (0は qty-zero, 1以上は qty-accent)
+  assert.match(slotMatches[0][0], /#2<\/span>/);
+  assert.match(slotMatches[0][0], /合成ステーキ/);
+  assert.match(slotMatches[0][0], /qty-zero pick-opt-qty">在庫 0<\/span>/);
+
+  assert.match(slotMatches[2][0], /#1<\/span>/);
+  assert.match(slotMatches[2][0], /圧縮栄養ブロック/);
+  assert.match(slotMatches[2][0], /qty-accent pick-opt-qty">在庫 5<\/span>/);
+});
+
+test('倉庫が満杯の状態でも setShelfSlot で棚と倉庫の商品を正しく入れ替えられる', () => {
+  const state = createDefaultState();
+  const cap = getStorageCapacity(state);
+  const invIds = ITEMS.slice(0, cap).map((item) => item.id);
+  state.inv = Object.fromEntries(invIds.map((id, idx) => [id, idx === 0 ? 7 : 1]));
+  assert.equal(Object.keys(state.inv).length, cap);
+
+  const incomingId = invIds[0];
+  const shelfTargetItem = ITEMS[cap].id;
+  state.shelf = [
+    { id: shelfTargetItem, q: 4 },
+    { id: ITEMS[cap + 1].id, q: 2 },
+  ];
+
+  const res = setShelfSlot(state, 0, incomingId, true);
+  assert.equal(res.ok, true);
+  assert.deepEqual(state.shelf[0], { id: incomingId, q: 7 });
+  assert.equal(state.inv[shelfTargetItem], 4);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, incomingId), false);
+  assert.equal(Object.keys(state.inv).length, cap);
 });

@@ -61,7 +61,7 @@ import type {
   SalvageZoneId,
   UiState,
 } from './types.ts';
-import { ITEMS } from './data/registry.ts';
+import { ITEMS, getItem } from './data/registry.ts';
 import {
   getStartDayShelfWarnings,
   getStorageCapacity,
@@ -83,6 +83,7 @@ import {
   openShelfMenuDialog,
   openStartDayConfirmDialog,
   openStoryLogDialog,
+  openSwapShelfDialog,
   openWarehouseMenuDialog,
 } from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
@@ -758,8 +759,30 @@ document.addEventListener('click', (event) => {
           runtime.soldOutPaused = false;
         }
         handleActionResult(res);
-      } else if (slotIndex < 0) {
-        showToast('空き棚がありません。棚を増設するか商品を外してください');
+      } else if (id && slotIndex < 0) {
+        openSwapShelfDialog(dom.pickDialog, state, id);
+      }
+      break;
+    }
+
+    case 'swap-shelf-slot': {
+      const rawSlot = btn.dataset.slot;
+      const slotIndex = rawSlot !== undefined && rawSlot !== '' ? Number(rawSlot) : Number.NaN;
+      const nextItemId = btn.dataset.id || null;
+      if (!Number.isInteger(slotIndex) || !nextItemId) break;
+      const res = setShelfSlot(state, slotIndex, nextItemId, canEditShelf);
+      dom.pickDialog.close();
+      if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
+        runtime.soldOutPaused = false;
+      }
+      if (res.ok && !res.toast) {
+        const item = getItem(nextItemId);
+        handleActionResult({
+          ...res,
+          toast: `棚 #${slotIndex + 1} を「${item?.name ?? nextItemId}」に入れ替えました`,
+        });
+      } else {
+        handleActionResult(res);
       }
       break;
     }
