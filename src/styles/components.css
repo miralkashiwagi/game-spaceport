@@ -353,6 +353,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
     vertical-align: middle;
   }
 
@@ -382,6 +383,8 @@
     border-radius: 3px;
     font-size: 10px;
     font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
     background: color-mix(in srgb, var(--c) 20%, transparent);
     color: var(--c);
     border: 1px solid color-mix(in srgb, var(--c) 70%, transparent);
@@ -464,6 +467,11 @@
     gap: 6px;
     flex-wrap: wrap;
     min-width: 0;
+  }
+
+  .card-title-group > .mono {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .card-title-group.stock-to-shelf {
@@ -580,7 +588,7 @@
   .slot-card {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
     background: rgba(10, 17, 28, 0.85);
     border: 1px solid var(--line-strong);
@@ -613,6 +621,7 @@
   .slot-pick {
     flex: 1;
     min-width: 0;
+    padding: 5px 8px;
     text-align: left;
     display: flex;
     align-items: center;
@@ -620,6 +629,18 @@
     gap: 6px;
     background: var(--surface-elevated);
     border-color: #324d78;
+  }
+
+  .slot-pick-main {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .slot-pick-action {
+    font-size: 11px;
+    color: var(--accent);
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .slot-auto-chips {
@@ -717,7 +738,7 @@
 
   .slot-stats {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
     gap: 2px 6px;
     min-width: 0;
@@ -816,7 +837,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
   .dex-status-chips {
@@ -1181,6 +1202,26 @@
     padding: 8px 10px;
   }
 
+  .pick-opt-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .pick-opt-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .pick-opt-qty {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   /* FX Layer & Floating Sale Text */
   .fx-layer {
     position: fixed;
@@ -1454,8 +1495,9 @@
   .market-title-line {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
     width: 100%;
   }
 
@@ -2037,9 +2079,13 @@
 
   .venue-nav-bar {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
     margin-bottom: 8px;
+  }
+
+  .venue-nav-bar > button {
+    white-space: nowrap;
   }
 
   .venue-nav-bar .supplier-chips {

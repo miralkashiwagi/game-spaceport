@@ -1045,11 +1045,11 @@ test('倉庫の在庫0商品は qty-zero で描画され、棚選択ダイアロ
   assert.equal(pickDialog.open, true);
   assert.match(
     pickDialog.innerHTML,
-    /data-id="food_r1_base"[\s\S]*?<span class="mono qty-zero">在庫 0<\/span>/
+    /data-id="food_r1_base"[\s\S]*?<span class="pick-opt-main">[\s\S]*?<small class="pick-opt-meta"><span class="badge"[\s\S]*?<span class="mono qty-zero pick-opt-qty">在庫 0<\/span>/
   );
   assert.match(
     pickDialog.innerHTML,
-    /data-id="med_r1_base"[\s\S]*?<span class="mono qty-accent">在庫 2<\/span>/
+    /data-id="med_r1_base"[\s\S]*?<span class="pick-opt-main">[\s\S]*?<small class="pick-opt-meta"><span class="badge"[\s\S]*?<span class="mono qty-accent pick-opt-qty">在庫 2<\/span>/
   );
 });
 
@@ -1331,4 +1331,38 @@ test('行商市場行は重複タグを出さず、ロビーバッジ・図鑑�
   state.lv.print = 1;
   openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   assert.match(rbDialog.innerHTML, /data-count="all"/);
+});
+
+test('陳列棚カードと倉庫カードは狭いモバイル幅向けに棚番号を省きジャンルバッジを2行目へ配置する', () => {
+  const state = createDefaultState();
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  state.shelf[1] = { id: null, q: 0 };
+  state.inv.med_r1_base = 3;
+
+  const shelfHtml = renderShelfSlotsHtml(state, createUiState());
+  assert.doesNotMatch(shelfHtml, /slot-num/);
+  assert.match(shelfHtml, /aria-label="棚 #1 のメニュー"/);
+  assert.match(shelfHtml, /<span class="slot-pick-main"><span class="item-label">/);
+  assert.match(shelfHtml, /<span class="slot-pick-main"><span style="color:var\(--text-dim\)">＋ 商品をセット<\/span><\/span>/);
+  assert.match(shelfHtml, /<span class="slot-pick-action">変更 ▾<\/span>/);
+  const slotPickMatches = shelfHtml.match(/<button type="button" class="lock-shelf slot-pick"[\s\S]*?<\/button>/g) ?? [];
+  assert.equal(slotPickMatches.length, state.shelf.length);
+  for (const slotPick of slotPickMatches) {
+    assert.doesNotMatch(slotPick, /class="badge"/);
+  }
+  assert.match(
+    shelfHtml,
+    /<div class="slot-meta">\s*<div class="slot-stats">\s*<span class="badge"[^>]*>食品<\/span>/
+  );
+
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState());
+  const titleGroupMatch = warehouseHtml.match(
+    /<button type="button" class="card-title-group stock-to-shelf"[\s\S]*?<\/button>/
+  );
+  assert.ok(titleGroupMatch);
+  assert.doesNotMatch(titleGroupMatch[0], /class="badge"/);
+  assert.match(
+    warehouseHtml,
+    /<div class="card-meta-line"><span class="badge"[^>]*>薬品<\/span><span class="sold-progress/
+  );
 });

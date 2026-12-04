@@ -459,11 +459,11 @@ export function openPickDialog(
         const currentPrice = getCurrentPrice(state, item.id);
         const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
         return `<button type="button" class="pick-opt" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="${escapeHtml(item.id)}">
-          <span>
-            ${renderItemLabel(item.id, { small: true })} ${renderGenreBadge(item.genre)}
-            <small>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</small>
+          <span class="pick-opt-main">
+            ${renderItemLabel(item.id, { small: true })}
+            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span></small>
           </span>
-          <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">在庫 ${qty}</span>
+          <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'} pick-opt-qty">在庫 ${qty}</span>
         </button>`;
       })
       .join('');

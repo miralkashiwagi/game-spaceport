@@ -51,10 +51,9 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
       }
 
       return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
-        <span class="slot-num mono">#${index + 1}</span>
         <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
-          <span>${item ? `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}` : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
-          <span style="font-size:11px;color:var(--accent)">変更 ▾</span>
+          <span class="slot-pick-main">${item ? renderItemLabel(item.id) : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
+          <span class="slot-pick-action">変更 ▾</span>
         </button>
         ${
           item
@@ -65,6 +64,7 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
           item
             ? `<div class="slot-meta">
                 <div class="slot-stats">
+                  ${renderGenreBadge(item.genre)}
                   <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   <span>棚在庫 <span class="mono qty-accent">${slot.q}</span></span>
@@ -156,11 +156,10 @@ export function renderWarehouseBodyHtml(state: GameState, _uiState?: UiState): s
         <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}を陳列" ${state.shelf.some((slot) => !slot.id) ? '' : 'disabled'}>
           ${renderItemLabel(item.id)}
           <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
-          ${renderGenreBadge(item.genre)}
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
-      <div class="card-meta-line">${renderSoldProgress(sold)}</div>
+      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderSoldProgress(sold)}</div>
       ${rebuildHtml}
     </div>`;
   }
