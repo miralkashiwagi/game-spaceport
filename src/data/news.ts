@@ -8,7 +8,7 @@ import type { NewsEventDef } from '../types.ts';
 export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'cargo_convoy',
-    text: '長距離貨物船団が寄港！【食品・機器】回転率2倍',
+    text: '長距離貨物船団が寄港！【食品・機器】需要2倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
     priceMultipliers: Object.freeze({}),
@@ -44,7 +44,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'medical_corps',
-    text: '巡回医療団が来港！【薬品】回転率2倍',
+    text: '巡回医療団が来港！【薬品】需要2倍',
     minPhase: 1,
     durationDays: Object.freeze([3, 3] as const),
     priceMultipliers: Object.freeze({}),
@@ -64,7 +64,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'dock_festival',
-    text: '港湾バザー開催！来客数アップ＆【食品】回転率1.4倍',
+    text: '港湾バザー開催！来客数アップ＆【食品】需要1.4倍',
     minPhase: 1,
     maxPhase: 5,
     durationDays: Object.freeze([2, 3] as const),
@@ -75,7 +75,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'frontier_conflict',
-    text: '辺境で紛争勃発！【武具】回転率2倍＆【薬品】売値1.5倍',
+    text: '辺境で紛争勃発！【武具】需要2倍＆【薬品】売値1.5倍',
     minPhase: 2,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({ med: 1.5 }),
@@ -94,7 +94,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'luxury_banquet',
-    text: '富裕層クルーズ船が寄港！【食品】売値1.7倍／【武具】回転率ダウン',
+    text: '富裕層クルーズ船が寄港！【食品】売値1.7倍／【武具】需要ダウン',
     minPhase: 2,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({ food: 1.7 }),
@@ -144,7 +144,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'military_inspection',
-    text: '艦隊の補給査察！【武具】売値1.7倍＆回転率1.5倍／【武具】市場仕入れ1.2倍',
+    text: '艦隊の補給査察！【武具】売値1.7倍＆需要1.5倍／【武具】市場仕入れ1.2倍',
     minPhase: 4,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({ arm: 1.7 }),
@@ -174,7 +174,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'arms_embargo_shift',
-    text: '深宇宙航路の関税改定！【機器】売値1.9倍＆【薬品】回転率1.6倍／【食品】売値0.8倍',
+    text: '深宇宙航路の関税改定！【機器】売値1.9倍＆【薬品】需要1.6倍／【食品】売値0.8倍',
     minPhase: 6,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({ gad: 1.9, food: 0.8 }),
@@ -217,7 +217,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'galactic_golden_age',
-    text: '【特報】銀河好景気到来！全ジャンル売値1.4倍＆回転率1.5倍',
+    text: '【特報】銀河好景気到来！全ジャンル売値1.4倍＆需要1.5倍',
     minPhase: 6,
     weight: NEWS_CONFIG.rareWeight,
     durationDays: Object.freeze([2, 2] as const),

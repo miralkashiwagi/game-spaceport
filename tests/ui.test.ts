@@ -741,7 +741,7 @@ test('renderDrawer は営業ログ確認ボタンを含み、openLogDialog が�
   assert.ok(dialogState.innerHTML.indexOf('新しいイベント') < dialogState.innerHTML.indexOf('古いログ'));
 });
 
-test('renderMain の営業中は店頭画面を統合描画し、営業ログパネルを出さず棚・回転率・倉庫を配置する', () => {
+test('renderMain の営業中は店頭画面を統合描画し、営業ログパネルを出さず棚・需要動向・倉庫を配置する', () => {
   const state = createDefaultState();
   state.log = [{ t: '営業開始ログ', c: 'sys' }];
   const runtime = createRuntimeState();
@@ -763,7 +763,7 @@ test('renderMain の営業中は店頭画面を統合描画し、営業ログパ
   assert.match(leftPane, /id="shelf-body"/);
   assert.match(leftPane, /id="sec-sat"/);
   assert.match(leftPane, /id="sat-body"/);
-  assert.match(leftPane, /ジャンル別 売れ行き（回転率）/);
+  assert.match(leftPane, /港の需要動向/);
   assert.ok(leftPane.indexOf('id="sec-shelf"') < leftPane.indexOf('id="sec-sat"'));
 
   assert.match(rightPane, /id="sec-inv"/);
@@ -1190,26 +1190,39 @@ test('陳列棚カードは⋮メニューと稼働中自動補充チップを�
   assert.match(dexDialog.innerHTML, /data-auto-qty-input="realtime" data-id="food_r1_base"/);
 });
 
-test('renderSaturationHtml は数値や%を出さず、100%基準の左右ダイバージングバーと定性ラベルを表示する', () => {
+test('renderSaturationHtml は数値や%を出さず、100%基準の左右ダイバージングバーと5段階の需要ラベルを表示する', () => {
   const state = createDefaultState();
-  state.news = 'cargo_convoy'; // food 2.0x -> 好調, gad 2.0x -> 好調
-  state.sat.med = 25; // 1 - 25*0.007 = 0.825 -> やや低下
-  state.sat.arm = 70; // 1 - 70*0.007 = 0.51 -> 低下
+  state.news = 'cargo_convoy'; // food 2.0x -> 特需, gad 2.0x -> 特需
+  state.sat.med = 25; // 1 - 25*0.007 = 0.825 -> 飽和気味
+  state.sat.arm = 70; // 1 - 70*0.007 = 0.51 -> 飽和
 
   const html = renderSaturationHtml(state);
-  assert.match(html, /好調/);
-  assert.match(html, /やや低下/);
-  assert.match(html, /低下/);
+  assert.match(html, /turnover-row is-boom/);
+  assert.match(html, /特需/);
+  assert.match(html, /turnover-row is-low/);
+  assert.match(html, /飽和気味/);
+  assert.match(html, /turnover-row is-critical/);
+  assert.match(html, /class="turnover-status">飽和</);
   assert.match(html, /turnover-center-line/);
   assert.match(html, /turnover-bar is-positive/);
   assert.match(html, /turnover-bar is-negative/);
   const visibleText = html.replace(/<[^>]+>/g, ' ');
-  assert.doesNotMatch(visibleText, /飽和|×\d|\d+%/);
+  assert.doesNotMatch(visibleText, /×\d|\d+%/);
 
-  state.news = 'gourmet_fest'; // 倍率なし
+  state.news = 'dock_festival'; // food 1.4x -> 高需要
+  state.sat = { food: 0, med: 0, arm: 0, gad: 0 };
+  const highHtml = renderSaturationHtml(state);
+  assert.match(highHtml, /turnover-row is-high/);
+  assert.match(highHtml, /高需要/);
+  assert.match(highHtml, /turnover-row is-normal/);
+  assert.match(highHtml, /安定/);
+  const highVisibleText = highHtml.replace(/<[^>]+>/g, ' ');
+  assert.doesNotMatch(highVisibleText, /×\d|\d+%/);
+
+  state.news = 'gourmet_fest'; // 需要倍率なし
   state.sat = { food: 0, med: 0, arm: 0, gad: 0 };
   const normalHtml = renderSaturationHtml(state);
-  assert.match(normalHtml, /通常/);
+  assert.match(normalHtml, /安定/);
 });
 
 test('renderOpsBox は店頭タブ・営業中のみ表示し、市場・設備・図鑑タブでは非表示にする', () => {

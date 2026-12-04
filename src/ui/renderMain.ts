@@ -33,7 +33,7 @@ function renderShopView(container: HTMLElement, state: GameState, uiState: UiSta
   );
   const satSection = renderSection(
     'sat',
-    'ジャンル別 売れ行き（回転率）',
+    '港の需要動向',
     `<div id="sat-body">${renderSaturationHtml(state)}</div>`,
     uiState.closedSections
   );
@@ -45,7 +45,7 @@ function renderShopView(container: HTMLElement, state: GameState, uiState: UiSta
   );
 
   container.innerHTML = `<div class="view-grid-2col view-shop-grid">
-      <section class="pane shop-col-shelf" aria-label="陳列棚とジャンル別売れ行き">
+      <section class="pane shop-col-shelf" aria-label="陳列棚と港の需要動向">
         ${shelfSection}
         ${satSection}
       </section>

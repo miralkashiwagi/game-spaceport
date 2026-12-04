@@ -666,6 +666,14 @@
   .turnover-status {
     font-size: 11.5px;
     font-weight: 700;
+    white-space: nowrap;
+    text-align: right;
+    min-width: 4em;
+  }
+
+  .turnover-row.is-boom .turnover-status {
+    color: #ffd666;
+    text-shadow: var(--glow-warn);
   }
 
   .turnover-row.is-high .turnover-status {
@@ -714,6 +722,10 @@
   .turnover-bar.is-positive {
     background: linear-gradient(90deg, rgba(77, 226, 197, 0.65), #5ce6a0);
     border-radius: 0 999px 999px 0;
+  }
+
+  .turnover-row.is-boom .turnover-bar.is-positive {
+    background: linear-gradient(90deg, rgba(245, 197, 66, 0.78), #ffe27a);
   }
 
   .turnover-bar.is-negative {

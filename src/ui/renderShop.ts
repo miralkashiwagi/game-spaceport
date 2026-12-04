@@ -1,5 +1,5 @@
 /**
- * 店頭タブ（陳列棚・ジャンル別売れ行き・保有倉庫＆リビルド）描画。
+ * 店頭タブ（陳列棚・港の需要動向・保有倉庫＆リビルド）描画。
  */
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import {
@@ -81,10 +81,11 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
 }
 
 function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
-  if (pct >= 115) return { label: '好調', toneClass: 'is-high' };
-  if (pct >= 85) return { label: '通常', toneClass: 'is-normal' };
-  if (pct >= 60) return { label: 'やや低下', toneClass: 'is-low' };
-  return { label: '低下', toneClass: 'is-critical' };
+  if (pct >= 150) return { label: '特需', toneClass: 'is-boom' };
+  if (pct >= 115) return { label: '高需要', toneClass: 'is-high' };
+  if (pct >= 85) return { label: '安定', toneClass: 'is-normal' };
+  if (pct >= 60) return { label: '飽和気味', toneClass: 'is-low' };
+  return { label: '飽和', toneClass: 'is-critical' };
 }
 
 export function renderSaturationHtml(state: GameState): string {
@@ -101,7 +102,7 @@ export function renderSaturationHtml(state: GameState): string {
 
     return `<div class="turnover-row ${toneClass}">
       <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>   
-      <div class="turnover-meter" aria-label="${escapeHtml(genre.name)} 売れ行き ${escapeHtml(label)}">
+      <div class="turnover-meter" aria-label="${escapeHtml(genre.name)} 需要 ${escapeHtml(label)}">
         <span class="turnover-center-line" aria-hidden="true"></span>
         ${barHtml}
       </div>
@@ -109,7 +110,7 @@ export function renderSaturationHtml(state: GameState): string {
     </div>`;
   }).join('');
 
-  return `${rowsHtml}<small class="hint">同ジャンルを売り続けると回転率が低下。別ジャンル販売や日次経過で回復します。</small>`;
+  return `${rowsHtml}<small class="hint">同ジャンルを売り続けると市場が飽和して売れにくくなります。別ジャンルの販売や日次経過で需要が回復します。</small>`;
 }
 
 export function renderWarehouseBodyHtml(state: GameState, _uiState?: UiState): string {
