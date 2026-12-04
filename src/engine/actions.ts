@@ -2,8 +2,14 @@
  * プレイヤー操作および自動化アクション（DOM非依存）。
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
-import { PHASE_CONFIG, REBUILD_ENERGY_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
-import { ITEMS, getFacility, getItem } from '../data/registry.ts';
+import {
+  MARKET_CONFIG,
+  PHASE_CONFIG,
+  REBUILD_ENERGY_CONFIG,
+  SCAVENGE_CONFIG,
+  SUPPLY_CONFIG,
+} from '../config/balance.ts';
+import { GENRES, ITEMS, getFacility, getItem } from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
 import type {
   ActionResult,
@@ -25,6 +31,7 @@ import {
   getCurrentPrice,
   getCurrentTraderPrice,
   getMarketStock,
+  getMassProdBonusChance,
   getMorningAutoTargetQty,
   getMutationProbability,
   getPhaseConfig,
@@ -34,6 +41,7 @@ import {
   getStorageCapacity,
   getStorageUsed,
   getTraderStock,
+  getTurnover,
   hasStorageSlot,
   isFacilityLocked,
   isMorningAutoUnlocked,
@@ -188,10 +196,13 @@ export function rebuildItem(
   const maxIterations = count === 'all' ? 9999 : Math.max(1, Number(count) || 1);
 
   let normalCount = 0;
+  let normalIterations = 0;
   let mutationCount = 0;
+  let bonusCount = 0;
   let iterations = 0;
   let stoppedByStorage = false;
   const energyCost = getRebuildEnergyCost(state, itemId);
+  const bonusChance = getMassProdBonusChance(state);
   let energySpent = 0;
   let xpGained = 0;
 
@@ -219,12 +230,20 @@ export function rebuildItem(
     iterations += 1;
 
     const mutProb = getMutationProbability(state, itemId);
-    if (recipe.mutation && rng() < mutProb) {
-      grantItemToInventory(state, recipe.mutation.itemId, 1);
-      mutationCount += 1;
+    const isMut = Boolean(recipe.mutation && rng() < mutProb);
+    const gotBonus = bonusChance > 0 && rng() < bonusChance;
+    const qty = gotBonus ? 2 : 1;
+
+    if (isMut && recipe.mutation) {
+      grantItemToInventory(state, recipe.mutation.itemId, qty);
+      mutationCount += qty;
     } else {
-      grantItemToInventory(state, recipe.to, 1);
-      normalCount += 1;
+      grantItemToInventory(state, recipe.to, qty);
+      normalCount += qty;
+      normalIterations += 1;
+    }
+    if (gotBonus) {
+      bonusCount += 1;
     }
     tryGenerateByproduct(state, item.genre, rng);
   }
@@ -251,20 +270,78 @@ export function rebuildItem(
   if (normalCount > 0 && targetItem) {
     appendLog(
       state,
-      `リビルド: ${item.name} ×${k * normalCount} → ${targetItem.name} ×${normalCount}`,
+      `リビルド: ${item.name} ×${k * normalIterations} → ${targetItem.name} ×${normalCount}`,
       'sys'
     );
   }
+  if (bonusCount > 0) {
+    appendLog(state, `量子量産ボーナス発動！ 追加生産 +${bonusCount}個`, 'unl');
+  }
+
+  const baseToast = stoppedByStorage
+    ? '倉庫の枠が足りず途中で停止しました'
+    : state.en < energyCost
+      ? 'ENが不足したため途中で停止しました'
+      : `EN −${energySpent} / XP +${xpGained}`;
 
   return {
     ok: true,
     normalCount,
     mutationCount,
-    toast: stoppedByStorage
-      ? '倉庫の枠が足りず途中で停止しました'
-      : state.en < energyCost
-        ? 'ENが不足したため途中で停止しました'
-        : `EN −${energySpent} / XP +${xpGained}`,
+    bonusCount,
+    toast: bonusCount > 0 ? `量産ボーナス +${bonusCount}！ ${baseToast}` : baseToast,
+  };
+}
+
+export function scavengeJunk(
+  state: GameState,
+  isRunning = false,
+  rng: RngFn = Math.random
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const cost = SCAVENGE_CONFIG.energyCost;
+  if (state.en < cost) {
+    return { ok: false, toast: `ENが不足しています（必要: ${cost} EN）` };
+  }
+
+  const r1BaseCandidates = GENRES.map((genre) => getItem(`${genre.id}_r1_base`)).filter(
+    (item): item is NonNullable<typeof item> => Boolean(item)
+  );
+  const byproductCandidates = GENRES.flatMap((genre) => [
+    getItem(`${genre.id}_g_by1`),
+    getItem(`${genre.id}_g_by2`),
+  ]).filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  const isStorageFull = getStorageUsed(state) >= getStorageCapacity(state);
+  const hasSlotForItem = (id: string) => isOnShelf(state, id) || hasStorageSlot(state, id);
+
+  const validR1 = isStorageFull
+    ? r1BaseCandidates.filter((item) => hasSlotForItem(item.id))
+    : r1BaseCandidates;
+  const validByproduct = isStorageFull
+    ? byproductCandidates.filter((item) => hasSlotForItem(item.id))
+    : byproductCandidates;
+
+  if (validR1.length === 0 && validByproduct.length === 0) {
+    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+  }
+
+  let pool = validR1;
+  if (validR1.length === 0) {
+    pool = validByproduct;
+  } else if (validByproduct.length > 0 && rng() < SCAVENGE_CONFIG.byproductChance) {
+    pool = validByproduct;
+  }
+
+  const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
+  const chosen = pool[idx];
+
+  state.en -= cost;
+  grantItemToInventory(state, chosen.id, 1);
+  appendLog(state, `ゴミ回収: ${chosen.name} ×1 (−${cost} EN)`, 'sys');
+  return {
+    ok: true,
+    toast: `ゴミ回収: ${chosen.name} ×1（残 ${state.en} EN）`,
   };
 }
 
@@ -513,6 +590,8 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     lines.push('定期行商に深域便が加わりました。');
   } else if (nextPhase === 6) {
     lines.push('古代遺物・深宇宙ブローカーとランク2素材の仕入れが解禁されました。');
+  } else if (nextPhase === 7) {
+    lines.push('量子量産モジュールが解禁されました。');
   } else if (nextPhase === 8) {
     lines.push(`最終目標：星間交易ルート買収（${formatCr(PHASE_CONFIG[8].routePrice)} CR）が解禁されました！`);
   }
@@ -630,15 +709,35 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   const currentItem = getItem(slot.id);
   if (!currentItem) return false;
 
-  const candidates = ITEMS.filter(
+  const threshold = MARKET_CONFIG.droneSaturationSwitchThreshold;
+  const currentGenreTurnover = getTurnover(state, currentItem.genre);
+
+  const inWarehouse = ITEMS.filter(
     (item) =>
-      item.genre === currentItem.genre &&
       item.id !== currentItem.id &&
       (state.inv[item.id] || 0) > 0 &&
       !isOnShelf(state, item.id)
-  ).sort((a, b) => getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id));
+  );
 
-  const next = candidates[0];
+  let next = undefined;
+  if (currentGenreTurnover < threshold) {
+    const highDemandCandidates = inWarehouse
+      .filter((item) => getTurnover(state, item.genre) >= threshold)
+      .sort((a, b) => {
+        const turnoverDiff = getTurnover(state, b.genre) - getTurnover(state, a.genre);
+        if (Math.abs(turnoverDiff) > 1e-9) return turnoverDiff;
+        return getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id);
+      });
+    next = highDemandCandidates[0];
+  }
+
+  if (!next) {
+    const sameGenreCandidates = inWarehouse
+      .filter((item) => item.genre === currentItem.genre)
+      .sort((a, b) => getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id));
+    next = sameGenreCandidates[0];
+  }
+
   if (!next) return false;
 
   slot.id = next.id;

@@ -555,6 +555,25 @@
     color: var(--accent);
   }
 
+  .warehouse-energy-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+
+  .warehouse-energy-row .gauge {
+    flex: 1 1 150px;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .warehouse-scavenge-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
   /* Filters */
   .filter-bar {
     display: flex;
@@ -1500,10 +1519,43 @@
     width: 100%;
   }
 
-  .market-price-line {
-    display: block;
+  .market-meta-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 10px;
     margin-top: 2px;
+  }
+
+  .market-price-wrap {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .market-price-label {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .market-price-line {
+    display: inline;
+    margin-top: 0;
     color: var(--text);
+  }
+
+  .market-sell-line {
+    display: inline;
+    margin-top: 0;
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .market-sell-line .mono {
+    color: var(--text);
+    font-weight: 600;
   }
 
   .market-price-line.is-news-down {
@@ -1519,7 +1571,8 @@
   .stock-meter {
     display: flex;
     align-items: center;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 6px 10px;
     margin-top: 4px;
   }
 
@@ -1527,7 +1580,17 @@
     font-size: 10px;
     color: var(--text-dim);
     white-space: nowrap;
-    min-width: 62px;
+    min-width: 56px;
+  }
+
+  .owned-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .owned-label.qty-accent {
+    color: var(--accent);
   }
 
   .stock-label.is-empty {

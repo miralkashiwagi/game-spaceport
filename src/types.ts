@@ -17,7 +17,7 @@ export type SalvageZoneId = 'nearbyDebris' | 'derelictResearch' | 'deepRuin';
 
 export type PhaseNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor' | 'salvage';
+export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor' | 'salvage' | 'massProd';
 
 export type ToggleStateKey = 'mutOff' | 'droneOff';
 
@@ -155,6 +155,7 @@ export interface SalvageMission {
   readonly arrivalDay: number;
   rewardResolved: boolean;
   rewardItemId: string | null;
+  rewardQty?: number;
 }
 
 export interface LogEntry {
@@ -194,6 +195,7 @@ export interface GameState {
   dayRev: number;
   en: number;
   xp: number;
+  bestDayRev: number;
   seenStories: StoryBeatId[];
 }
 
@@ -204,12 +206,15 @@ export interface RuntimeState {
   tick: number;
   speed: GameSpeed;
   dayFactor: number;
+  dayItemRevenue: Record<string, number>;
+  dayItemQty: Record<string, number>;
 }
 
 export interface ModalStatRow {
   readonly label: string;
   readonly value: string;
   readonly color?: string;
+  readonly wrap?: boolean;
 }
 
 export interface InfoModalPayload {
@@ -228,6 +233,7 @@ export interface ActionResult {
 export interface RebuildActionResult extends ActionResult {
   readonly normalCount?: number;
   readonly mutationCount?: number;
+  readonly bonusCount?: number;
 }
 
 export type DayEndReason = 'time' | 'soldOut';
@@ -238,12 +244,21 @@ export interface MorningAutoOrderNotice {
   readonly cost: number;
 }
 
+export interface DayTopItem {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly qty: number;
+  readonly revenue: number;
+}
+
 export interface DaySummary {
   readonly finishedDay: number;
   readonly revenue: number;
   readonly profit: number;
   readonly endReason: DayEndReason;
   readonly endTick: number;
+  readonly isNewRecord?: boolean;
+  readonly topItem?: DayTopItem | null;
   readonly unlocks?: readonly ItemUnlockNotice[];
   readonly morningAutoOrders?: readonly MorningAutoOrderNotice[];
   readonly traderArrivedRoute?: TraderRoute | null;

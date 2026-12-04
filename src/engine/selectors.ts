@@ -393,6 +393,12 @@ export function getMutationProbability(state: GameState, itemId: string): number
   return Math.min(1, item.rebuild.mutation.baseRate * scannerMult + newsBonus);
 }
 
+export function getMassProdBonusChance(state: GameState): number {
+  const rates = REBUILD_CONFIG.massProdBonusChanceByLevel;
+  const level = Math.max(0, Math.min(rates.length - 1, state.lv.massProd || 0));
+  return rates[level];
+}
+
 export function canPromoteToNextRank(state: GameState): boolean {
   if (state.end) return false;
   const cfg = getPhaseConfig(state.phase);
@@ -505,6 +511,7 @@ export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {
     drone: 3,
     mkt: 3,
     salvage: 4,
+    massProd: 7,
   };
   return unlockPhase[facility.id] ?? 2;
 }

@@ -6,7 +6,9 @@ import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
   getCurrentBuyPrice,
+  getCurrentPrice,
   getCurrentTraderPrice,
+  getInventoryCount,
   getMarketStock,
   getPhaseConfig,
   getShopItems,
@@ -14,7 +16,12 @@ import {
   getTraderStock,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, PhaseNumber, ShopId, UiState } from '../types.ts';
-import { getCostDiffMeta, renderGenreBadge, renderItemLabel } from './components.ts';
+import {
+  getCostDiffMeta,
+  renderGenreBadge,
+  renderItemLabel,
+  renderSellPriceArrow,
+} from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSalvageContent } from './renderSalvage.ts';
 
@@ -192,6 +199,12 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
   const maxQty = Math.min(stock, Math.floor(state.cr / price));
   const { diffClass, arrow } = getCostDiffMeta(price, basePrice);
   const escapedId = escapeHtml(item.id);
+  const ownedQty =
+    getInventoryCount(state, item.id) +
+    state.shelf.reduce((sum, slot) => (slot.id === item.id ? sum + slot.q : sum), 0);
+  const isDiscovered = Boolean(state.disc[item.id]);
+  const sellPrice = isDiscovered ? getCurrentPrice(state, item.id) : 0;
+  const sellArrow = isDiscovered ? renderSellPriceArrow(sellPrice, item.sellPrice) : '';
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="market-title-line">
@@ -199,9 +212,20 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
       ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
+      <div class="market-meta-line">
+        <span class="market-price-wrap">
+          <span class="market-price-label">仕入</span>
+          <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
+        </span>
+        ${
+          isDiscovered
+            ? `<small class="market-sell-line">売値 <span class="mono">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>`
+            : ''
+        }
+      </div>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
+        <span class="owned-label mono ${ownedQty > 0 ? 'qty-accent' : ''}">所持 ${formatNumber(ownedQty)}</span>
       </div>
     </div>
     <span class="lock-run row-actions">

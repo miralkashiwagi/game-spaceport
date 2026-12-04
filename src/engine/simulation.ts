@@ -67,6 +67,8 @@ export function createRuntimeState(): RuntimeState {
     tick: 0,
     speed: 1,
     dayFactor: 1,
+    dayItemRevenue: {},
+    dayItemQty: {},
   };
 }
 
@@ -82,6 +84,8 @@ export function startBusinessDay(
   runtime.tick = 0;
   runtime.dayFactor =
     BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
+  runtime.dayItemRevenue = {};
+  runtime.dayItemQty = {};
 
   appendLog(state, `▶ Day ${state.day} 営業開始`, 'sys');
   return true;
@@ -277,6 +281,29 @@ export function finishBusinessDay(
   const finishedDay = state.day;
   const revenue = state.dayRev;
   const profit = revenue - state.dayExp;
+  const isNewRecord = revenue > 0 && state.bestDayRev > 0 && revenue > state.bestDayRev;
+  if (revenue > state.bestDayRev) {
+    state.bestDayRev = revenue;
+  }
+
+  let topItem: DaySummary['topItem'] = null;
+  for (const [itemId, itemRev] of Object.entries(runtime.dayItemRevenue)) {
+    if (itemRev <= 0) continue;
+    const itemQty = runtime.dayItemQty[itemId] || 0;
+    if (
+      !topItem ||
+      itemRev > topItem.revenue ||
+      (itemRev === topItem.revenue && itemQty > topItem.qty)
+    ) {
+      const item = getItem(itemId);
+      topItem = {
+        itemId,
+        itemName: item?.name ?? itemId,
+        qty: itemQty,
+        revenue: itemRev,
+      };
+    }
+  }
 
   state.day += 1;
   state.dayRev = 0;
@@ -308,6 +335,8 @@ export function finishBusinessDay(
     profit,
     endReason,
     endTick,
+    isNewRecord,
+    topItem,
     ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
     traderArrivedRoute: state.trader.route,
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
@@ -340,7 +369,13 @@ export function stepBusinessTick(
       state,
       rng,
       (notice) => unlocks.push(notice),
-      (sale) => sales.push(sale)
+      (sale) => {
+        sales.push(sale);
+        runtime.dayItemRevenue[sale.itemId] =
+          (runtime.dayItemRevenue[sale.itemId] || 0) + sale.revenue;
+        runtime.dayItemQty[sale.itemId] =
+          (runtime.dayItemQty[sale.itemId] || 0) + sale.qty;
+      }
     );
   }
 

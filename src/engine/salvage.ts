@@ -1,7 +1,7 @@
 /**
  * 宙域派遣と回収品の受け取り処理。
  */
-import { SALVAGE_CONFIG } from '../config/balance.ts';
+import { SALVAGE_CONFIG, type SalvageOutcomeId } from '../config/balance.ts';
 import { GENRES, getItem } from '../data/registry.ts';
 import type { ActionResult, GameState, RngFn, SalvageMission, SalvageZoneId } from '../types.ts';
 import {
@@ -48,6 +48,7 @@ export function dispatchSalvageMission(state: GameState, zoneId: SalvageZoneId):
     arrivalDay: state.day + 1,
     rewardResolved: false,
     rewardItemId: null,
+    rewardQty: 1,
   };
   state.salvageMissions.push(mission);
   appendLog(
@@ -70,11 +71,16 @@ function rollOutcome(weights: readonly OutcomeWeight[], rng: RngFn): string | nu
   return weights[weights.length - 1]?.outcome ?? null;
 }
 
-export function rollSalvageReward(
+export interface SalvageRewardRoll {
+  readonly itemId: string;
+  readonly qty: number;
+}
+
+function rollSalvageOutcomeAndGenre(
   state: GameState,
   zoneId: SalvageZoneId,
   rng: RngFn = Math.random
-): string | null {
+): { outcome: SalvageOutcomeId; itemId: string } | null {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (!zone) return null;
 
@@ -91,25 +97,41 @@ export function rollSalvageReward(
           )
         ]
       : (outcomes.mutation ?? 0);
-  const fixedWeight =
-    (outcomes.base1 ?? 0) +
-    (outcomes.base2 ?? 0) +
-    (outcomes.legacyJunk ?? 0) +
-    (outcomes.processed ?? 0) +
-    (outcomes.final ?? 0) +
-    mutationChance;
-  const weights: OutcomeWeight[] = [
+
+  const rawEntries: { outcome: SalvageOutcomeId; weight: number }[] = [
     { outcome: 'base1', weight: outcomes.base1 ?? 0 },
     { outcome: 'base2', weight: outcomes.base2 ?? 0 },
     { outcome: 'legacyJunk', weight: outcomes.legacyJunk ?? 0 },
     { outcome: 'processed', weight: outcomes.processed ?? 0 },
     { outcome: 'final', weight: outcomes.final ?? 0 },
-    { outcome: 'mutation', weight: mutationChance },
-    { outcome: 'noRecovery', weight: Math.max(0, 1 - fixedWeight) },
-  ].filter((entry) => entry.weight > 0);
+  ];
 
-  const outcome = rollOutcome(weights, rng);
-  if (!outcome || outcome === 'noRecovery') return null;
+  const weights: OutcomeWeight[] = [];
+  if (zoneId === 'derelictResearch') {
+    const nonMutationSum = rawEntries.reduce((sum, entry) => sum + entry.weight, 0);
+    const scale = nonMutationSum > 0 ? Math.max(0, 1 - mutationChance) / nonMutationSum : 0;
+    for (const entry of rawEntries) {
+      const weight = entry.weight * scale;
+      if (weight > 0) {
+        weights.push({ outcome: entry.outcome, weight });
+      }
+    }
+    if (mutationChance > 0) {
+      weights.push({ outcome: 'mutation', weight: mutationChance });
+    }
+  } else {
+    for (const entry of rawEntries) {
+      if (entry.weight > 0) {
+        weights.push(entry);
+      }
+    }
+    if (mutationChance > 0) {
+      weights.push({ outcome: 'mutation', weight: mutationChance });
+    }
+  }
+
+  const outcome = rollOutcome(weights, rng) as SalvageOutcomeId | null;
+  if (!outcome) return null;
   const genreIndex = Math.min(GENRES.length - 1, Math.max(0, Math.floor(rng() * GENRES.length)));
   const genre = GENRES[genreIndex].id;
   const suffix =
@@ -125,7 +147,32 @@ export function rollSalvageReward(
               ? 'f_final'
               : 'f_mut';
   const itemId = `${genre}_${suffix}`;
-  return getItem(itemId) ? itemId : null;
+  if (!getItem(itemId)) return null;
+  return { outcome, itemId };
+}
+
+export function rollSalvageReward(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  rng: RngFn = Math.random
+): string | null {
+  return rollSalvageOutcomeAndGenre(state, zoneId, rng)?.itemId ?? null;
+}
+
+export function rollSalvageRewardWithQty(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  rng: RngFn = Math.random
+): SalvageRewardRoll | null {
+  const rolled = rollSalvageOutcomeAndGenre(state, zoneId, rng);
+  if (!rolled) return null;
+  const [minQty, maxQty] = SALVAGE_CONFIG.rewardQtyByOutcome[rolled.outcome];
+  let qty = minQty;
+  if (maxQty > minQty) {
+    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+    qty = minQty + Math.floor(clampedRoll * (maxQty - minQty + 1));
+  }
+  return { itemId: rolled.itemId, qty };
 }
 
 function canStoreInInventory(state: GameState, itemId: string): boolean {
@@ -136,26 +183,28 @@ function canStoreInInventory(state: GameState, itemId: string): boolean {
   );
 }
 
-function storeInDock(state: GameState, itemId: string): boolean {
+function storeInDock(state: GameState, itemId: string, qty: number): boolean {
+  const safeQty = Math.max(1, Math.floor(qty));
   const current = state.salvageDock[itemId] || 0;
   if (current <= 0 && Object.keys(state.salvageDock).length >= SALVAGE_CONFIG.dockCapacity) {
     return false;
   }
-  state.salvageDock[itemId] = current + 1;
+  state.salvageDock[itemId] = current + safeQty;
   const item = getItem(itemId);
-  if (item) appendLog(state, `一時保管ドック: ${item.name} ×1`, 'sys');
+  if (item) appendLog(state, `一時保管ドック: ${item.name} ×${safeQty}`, 'sys');
   return true;
 }
 
-function deliverReward(state: GameState, itemId: string): boolean {
+function deliverReward(state: GameState, itemId: string, qty: number): boolean {
+  const safeQty = Math.max(1, Math.floor(qty));
   const item = getItem(itemId);
   if (!item) return false;
   if (canStoreInInventory(state, itemId)) {
-    grantItemToInventory(state, itemId, 1);
-    appendLog(state, `サルベージ回収: ${item.name} ×1`, 'unl');
+    grantItemToInventory(state, itemId, safeQty);
+    appendLog(state, `サルベージ回収: ${item.name} ×${safeQty}`, 'unl');
     return true;
   }
-  return storeInDock(state, itemId);
+  return storeInDock(state, itemId, safeQty);
 }
 
 function flushResolvedMissions(state: GameState): void {
@@ -165,7 +214,7 @@ function flushResolvedMissions(state: GameState): void {
       mission.arrivalDay <= state.day &&
       mission.rewardResolved &&
       mission.rewardItemId &&
-      deliverReward(state, mission.rewardItemId)
+      deliverReward(state, mission.rewardItemId, mission.rewardQty ?? 1)
     ) {
       continue;
     }
@@ -178,11 +227,16 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
   let arrivedRewardCount = 0;
   const missions = state.salvageMissions.map((mission) => {
     if (mission.arrivalDay > state.day || mission.rewardResolved) return mission;
-    const rewardItemId = rollSalvageReward(state, mission.zoneId, rng);
-    if (rewardItemId) {
+    const rolled = rollSalvageRewardWithQty(state, mission.zoneId, rng);
+    if (rolled) {
       arrivedRewardCount += 1;
     }
-    return { ...mission, rewardResolved: true, rewardItemId };
+    return {
+      ...mission,
+      rewardResolved: true,
+      rewardItemId: rolled?.itemId ?? null,
+      rewardQty: rolled?.qty ?? 1,
+    };
   });
   state.salvageMissions = missions.filter(
     (mission) =>

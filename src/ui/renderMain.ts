@@ -20,7 +20,12 @@ import {
   renderWarehouseBodyHtml,
 } from './renderShop.ts';
 
-function renderShopView(container: HTMLElement, state: GameState, uiState: UiState): void {
+function renderShopView(
+  container: HTMLElement,
+  state: GameState,
+  uiState: UiState,
+  isRunning = false
+): void {
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
   const filledSlots = state.shelf.filter((slot) => slot.id !== null).length;
@@ -40,7 +45,7 @@ function renderShopView(container: HTMLElement, state: GameState, uiState: UiSta
   const warehouseSection = renderSection(
     'inv',
     `保有倉庫（${used}/${cap}）`,
-    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, uiState)}</div>`,
+    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, uiState, isRunning)}</div>`,
     uiState.closedSections
   );
 
@@ -85,7 +90,7 @@ export function renderMain(
   uiState: UiState
 ): void {
   if (runtime.running) {
-    renderShopView(container, state, uiState);
+    renderShopView(container, state, uiState, true);
     return;
   }
 
@@ -101,7 +106,7 @@ export function renderMain(
       break;
     case 'shop':
     default:
-      renderShopView(container, state, uiState);
+      renderShopView(container, state, uiState, false);
       break;
   }
 }
@@ -122,7 +127,7 @@ export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   }
   const warehouseBody = document.getElementById('warehouse-body');
   if (warehouseBody) {
-    warehouseBody.innerHTML = renderWarehouseBodyHtml(state, uiState);
+    warehouseBody.innerHTML = renderWarehouseBodyHtml(state, uiState, true);
     const invSecTitle = document.querySelector('#sec-inv .sec-title');
     if (invSecTitle) {
       invSecTitle.textContent = `保有倉庫（${getStorageUsed(state)}/${getStorageCapacity(state)}）`;

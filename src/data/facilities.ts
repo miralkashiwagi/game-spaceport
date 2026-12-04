@@ -56,7 +56,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'drone',
     name: '自動陳列ドローン',
     costs: Object.freeze([4000]),
-    description: '営業中、棚が売り切れたら同ジャンルの倉庫内最高額品を自動陳列（ON/OFF可）',
+    description: '営業中、棚が売り切れたら同ジャンルの倉庫内最高額品を自動陳列（飽和気味なら需要の高い別ジャンルを優先・ON/OFF可）',
     allowPhase1FirstLevel: false,
     toggle: Object.freeze({
       stateKey: 'droneOff',
@@ -84,6 +84,14 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: 'サルベージ管制卓',
     costs: Object.freeze([2000, 7000, 22000]),
     description: `宙域サルベージの派遣枠を+1（最大${salvageMaxSlots}枠）`,
+    allowPhase1FirstLevel: false,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'massProd',
+    name: '量子量産モジュール',
+    costs: Object.freeze([30000, 80000, 180000]),
+    description: 'リビルド時に確率で成果物+1個ボーナス（Lv1:10%／Lv2:20%／Lv3:30%）',
     allowPhase1FirstLevel: false,
     toggle: null,
   }),

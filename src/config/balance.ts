@@ -57,6 +57,14 @@ export interface SalvageOutcomeWeights {
   readonly mutation?: number;
 }
 
+export type SalvageOutcomeId =
+  | 'base1'
+  | 'base2'
+  | 'legacyJunk'
+  | 'processed'
+  | 'final'
+  | 'mutation';
+
 export interface SalvageZoneConfig {
   readonly unlockFacilityLevel: number;
   readonly dispatchCost: number;
@@ -67,6 +75,14 @@ export const SALVAGE_CONFIG = Object.freeze({
   maxMissionSlots: 3,
   dockCapacity: 10,
   mutationChanceByFacilityLevel: Object.freeze([0, 0, 0.02, 0.05] as const),
+  rewardQtyByOutcome: Object.freeze<Record<SalvageOutcomeId, readonly [number, number]>>({
+    base1: Object.freeze([2, 3] as const),
+    base2: Object.freeze([2, 3] as const),
+    legacyJunk: Object.freeze([2, 3] as const),
+    processed: Object.freeze([1, 2] as const),
+    final: Object.freeze([1, 1] as const),
+    mutation: Object.freeze([1, 1] as const),
+  }),
   zones: Object.freeze<Record<SalvageZoneId, SalvageZoneConfig>>({
     nearbyDebris: Object.freeze({
       unlockFacilityLevel: 1,
@@ -76,7 +92,7 @@ export const SALVAGE_CONFIG = Object.freeze({
     derelictResearch: Object.freeze({
       unlockFacilityLevel: 2,
       dispatchCost: 800,
-      outcomes: Object.freeze({ base1: 0.3, base2: 0.4, processed: 0.2 }),
+      outcomes: Object.freeze({ base1: 0.3, base2: 0.4, processed: 0.3 }),
     }),
     deepRuin: Object.freeze({
       unlockFacilityLevel: 3,
@@ -88,7 +104,12 @@ export const SALVAGE_CONFIG = Object.freeze({
 
 export const RECYCLING_CONFIG = Object.freeze({
   byproductChanceByScannerLevel: Object.freeze([0.2, 0.23, 0.27, 0.3] as const),
-  gMutationUnlockSold: 20,
+  gMutationUnlockSold: 35,
+});
+
+export const SCAVENGE_CONFIG = Object.freeze({
+  energyCost: 15,
+  byproductChance: 0.35,
 });
 
 export const BUSINESS_DAY_CONFIG = Object.freeze({
@@ -245,7 +266,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクC',
     nextRankLabel: 'ランクB',
     title: 'ランクB 昇格審査',
-    rewardSummary: '報酬: ランクB昇格・市場規模拡大',
+    rewardSummary: '報酬: 量子量産モジュール解禁・市場規模拡大',
     baseCustomers: 42,
     maxPurchaseQty: 3,
     marketCaps: Object.freeze({ r1: 36, special: 16, r2: 4 }),
@@ -304,9 +325,10 @@ export const MARKET_CONFIG = Object.freeze({
   saturationDailyRecovery: 30,
   turnoverMin: 0.3,
   turnoverSaturationFactor: 0.007,
-  baseBuyProbability: 0.9,
+  baseBuyProbability: 0.8,
   marketingCustomerBonusPerLv: 0.15,
-  marketingBuyProbBonusPerLv: 0.04,
+  marketingBuyProbBonusPerLv: 0.05,
+  droneSaturationSwitchThreshold: 0.85,
 });
 
 export const NEWS_CONFIG = Object.freeze({
@@ -340,10 +362,11 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
 export const REBUILD_CONFIG = Object.freeze({
   efficiencyStepSold: 50,
   scannerMultipliers: Object.freeze([0.05, 0.5, 0.8, 1.0] as const),
+  massProdBonusChanceByLevel: Object.freeze([0, 0.1, 0.2, 0.3] as const),
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  morningAutoUnlockSold: 100,
+  morningAutoUnlockSold: 150,
   wholesaleUnlockSold: 999,
   realtimeAutoUnlockSold: 999,
   morningTargetQty: 20,

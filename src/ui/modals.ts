@@ -13,6 +13,7 @@ import {
   getEffectivePhaseConfig,
   getInventoryCount,
   getItemAnalysisProgress,
+  getMassProdBonusChance,
   getNextPhaseConfig,
   getMutationProbability,
   getRebuildCost,
@@ -29,7 +30,14 @@ import {
   type StartDayShelfWarnings,
 } from '../engine/selectors.ts';
 import { hasSeenStory } from '../engine/stories.ts';
-import type { DaySummary, GameState, InfoModalPayload, ItemDef, StoryBeatDef } from '../types.ts';
+import type {
+  DaySummary,
+  GameState,
+  InfoModalPayload,
+  ItemDef,
+  ModalStatRow,
+  StoryBeatDef,
+} from '../types.ts';
 import {
   renderDetailSection,
   renderGauge,
@@ -143,6 +151,7 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
           value: row.value,
           mono: true,
           color: row.color,
+          wrap: row.wrap,
         }))
       )
     : '';
@@ -163,8 +172,12 @@ export function createDayResultModalPayload(
   summary: DaySummary,
   state: GameState
 ): InfoModalPayload {
-  const stats = [
-    { label: '売上', value: `${formatNumber(summary.revenue)} CR` },
+  const stats: ModalStatRow[] = [
+    {
+      label: '売上',
+      value: `${formatNumber(summary.revenue)} CR`,
+      ...(summary.isNewRecord ? { color: 'var(--warn)' } : {}),
+    },
     {
       label: '純利益',
       value: `${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR`,
@@ -178,8 +191,18 @@ export function createDayResultModalPayload(
       color: 'var(--warn)',
     });
   }
+  if (summary.topItem) {
+    stats.push({
+      label: '本日の売れ筋No.1',
+      value: `${summary.topItem.itemName} ×${formatNumber(summary.topItem.qty)} (${formatNumber(summary.topItem.revenue)} CR)`,
+      wrap: true,
+    });
+  }
 
   const lines: string[] = [];
+  if (summary.isNewRecord) {
+    lines.push('★ 最高売上更新！（NEW RECORD!）');
+  }
   for (const order of summary.morningAutoOrders ?? []) {
     lines.push(
       `朝補充: ${order.itemName} ×${formatNumber(order.qty)}（−${formatNumber(order.cost)} CR）`
@@ -413,6 +436,14 @@ export function openRebuildDialog(
     value: `${(getByproductChance(state) * 100).toFixed(1)}%`,
     mono: true,
   });
+  const massProdChance = getMassProdBonusChance(state);
+  if (massProdChance > 0) {
+    previewRows.push({
+      label: '量産ボーナス(+1個)',
+      value: `${Math.round(massProdChance * 100)}%`,
+      mono: true,
+    });
+  }
 
   const canRun = !isRunning && count >= cost && state.en >= energy;
   const allBtnHtml =

@@ -102,6 +102,7 @@ export function createDefaultState(): GameState {
     dayRev: 0,
     en: REBUILD_ENERGY_CONFIG.baseByPhase[INITIAL_STATE_CONFIG.phase],
     xp: 0,
+    bestDayRev: 0,
     seenStories: [],
   };
 }
@@ -167,6 +168,10 @@ export function normalizeState(raw: unknown): GameState {
     dayRev: typeof r.dayRev === 'number' && Number.isFinite(r.dayRev) ? Math.max(0, Math.round(r.dayRev)) : 0,
     en: typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : defaultEn,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : 0,
+    bestDayRev:
+      typeof r.bestDayRev === 'number' && Number.isFinite(r.bestDayRev)
+        ? Math.max(0, Math.round(r.bestDayRev))
+        : 0,
   };
 
   // 設備レベル
@@ -305,16 +310,25 @@ export function normalizeState(raw: unknown): GameState {
         SALVAGE_CONFIG.zones[zoneId].unlockFacilityLevel <= state.lv.salvage
       );
     })
-    .map((mission) => ({
-      zoneId: mission.zoneId as SalvageZoneId,
-      launchedDay: Number(mission.launchedDay),
-      arrivalDay: Number(mission.arrivalDay),
-      rewardResolved: Boolean(mission.rewardResolved && resolveItemId(mission.rewardItemId)),
-      rewardItemId:
+    .map((mission) => {
+      const resolvedId =
         mission.rewardResolved && resolveItemId(mission.rewardItemId)
           ? resolveItemId(mission.rewardItemId)
-          : null,
-    }))
+          : null;
+      const rawQty = Number(mission.rewardQty);
+      const rewardQty =
+        Number.isFinite(rawQty) && rawQty >= 1
+          ? Math.min(999999, Math.floor(rawQty))
+          : 1;
+      return {
+        zoneId: mission.zoneId as SalvageZoneId,
+        launchedDay: Number(mission.launchedDay),
+        arrivalDay: Number(mission.arrivalDay),
+        rewardResolved: Boolean(resolvedId),
+        rewardItemId: resolvedId,
+        rewardQty,
+      };
+    })
     .slice(0, Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage || 0));
 
   const normalizedDock = normalizeItemRecord<number>(r.salvageDock, (v) => {

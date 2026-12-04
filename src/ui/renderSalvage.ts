@@ -32,9 +32,10 @@ export function renderSalvageContent(state: GameState): string {
       .map((mission) => {
         const info = ZONE_INFO[mission.zoneId];
         const reward = mission.rewardItemId ? getItem(mission.rewardItemId) : null;
+        const qtySuffix = (mission.rewardQty ?? 1) > 1 ? ` ×${mission.rewardQty}` : '';
         const status = mission.rewardResolved
           ? reward
-            ? `回収済・保管先待ち: ${escapeHtml(reward.name)}`
+            ? `回収済・保管先待ち: ${escapeHtml(reward.name)}${qtySuffix}`
             : '到着処理待ち'
           : mission.arrivalDay <= state.day
             ? '到着処理待ち'

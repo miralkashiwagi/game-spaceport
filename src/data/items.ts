@@ -141,7 +141,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 36,
     turnoverRate: 1.2,
     unlockPhase: 1,
-    rebuild: { to: 'food_r1_mid', unlockSold: 10 },
+    rebuild: { to: 'food_r1_mid', unlockSold: 15 },
   }),
   createItem({
     id: 'food_r1_mid',
@@ -153,7 +153,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 1.05,
     rebuild: {
       to: 'food_r1_final',
-      unlockSold: 15,
+      unlockSold: 25,
       mutation: { itemId: 'food_r1_mut', baseRate: 0.2 },
     },
   }),
@@ -189,7 +189,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     unlockPhase: 6,
     rebuild: {
       to: 'food_r2_final',
-      unlockSold: 10,
+      unlockSold: 15,
       mutation: { itemId: 'food_r2_mut', baseRate: 0.2 },
     },
   }),
@@ -223,7 +223,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 600,
     turnoverRate: 1.05,
     unlockPhase: 2,
-    rebuild: { to: 'food_sp_step1', unlockSold: 10 },
+    rebuild: { to: 'food_sp_step1', unlockSold: 15 },
   }),
   createItem({
     id: 'food_sp_step1',
@@ -233,7 +233,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 800,
     sellPrice: 1400,
     turnoverRate: 1.0,
-    rebuild: { to: 'food_sp_step2', unlockSold: 15 },
+    rebuild: { to: 'food_sp_step2', unlockSold: 25 },
   }),
   createItem({
     id: 'food_sp_step2',
@@ -245,7 +245,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 0.95,
     rebuild: {
       to: 'food_sp_final',
-      unlockSold: 20,
+      unlockSold: 35,
       mutation: { itemId: 'food_sp_mut', baseRate: 0.18 },
     },
   }),
@@ -282,7 +282,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 60,
     turnoverRate: 1.1,
     unlockPhase: 1,
-    rebuild: { to: 'med_r1_mid', unlockSold: 10 },
+    rebuild: { to: 'med_r1_mid', unlockSold: 15 },
   }),
   createItem({
     id: 'med_r1_mid',
@@ -294,7 +294,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 1.0,
     rebuild: {
       to: 'med_r1_final',
-      unlockSold: 15,
+      unlockSold: 25,
       mutation: { itemId: 'med_r1_mut', baseRate: 0.15 },
     },
   }),
@@ -329,7 +329,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     unlockPhase: 6,
     rebuild: {
       to: 'med_r2_final',
-      unlockSold: 10,
+      unlockSold: 15,
       mutation: { itemId: 'med_r2_mut', baseRate: 0.15 },
     },
   }),
@@ -362,7 +362,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 700,
     turnoverRate: 1.0,
     unlockPhase: 2,
-    rebuild: { to: 'med_sp_step1', unlockSold: 10 },
+    rebuild: { to: 'med_sp_step1', unlockSold: 15 },
   }),
   createItem({
     id: 'med_sp_step1',
@@ -372,7 +372,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 950,
     sellPrice: 1650,
     turnoverRate: 0.95,
-    rebuild: { to: 'med_sp_step2', unlockSold: 15 },
+    rebuild: { to: 'med_sp_step2', unlockSold: 25 },
   }),
   createItem({
     id: 'med_sp_step2',
@@ -384,7 +384,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 0.9,
     rebuild: {
       to: 'med_sp_final',
-      unlockSold: 20,
+      unlockSold: 35,
       mutation: { itemId: 'med_sp_mut', baseRate: 0.15 },
     },
   }),
@@ -421,7 +421,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 95,
     turnoverRate: 1.0,
     unlockPhase: 1,
-    rebuild: { to: 'arm_r1_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_r1_mid', unlockSold: 15 },
   }),
   createItem({
     id: 'arm_r1_mid',
@@ -433,7 +433,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 0.95,
     rebuild: {
       to: 'arm_r1_final',
-      unlockSold: 15,
+      unlockSold: 25,
       mutation: { itemId: 'arm_r1_mut', baseRate: 0.15 },
     },
   }),
@@ -468,7 +468,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     unlockPhase: 6,
     rebuild: {
       to: 'arm_r2_final',
-      unlockSold: 10,
+      unlockSold: 15,
       mutation: { itemId: 'arm_r2_mut', baseRate: 0.15 },
     },
   }),
@@ -501,7 +501,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 850,
     turnoverRate: 0.95,
     unlockPhase: 2,
-    rebuild: { to: 'arm_sp_step1', unlockSold: 10 },
+    rebuild: { to: 'arm_sp_step1', unlockSold: 15 },
   }),
   createItem({
     id: 'arm_sp_step1',
@@ -511,7 +511,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1150,
     sellPrice: 2000,
     turnoverRate: 0.9,
-    rebuild: { to: 'arm_sp_step2', unlockSold: 15 },
+    rebuild: { to: 'arm_sp_step2', unlockSold: 25 },
   }),
   createItem({
     id: 'arm_sp_step2',
@@ -523,7 +523,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 0.85,
     rebuild: {
       to: 'arm_sp_final',
-      unlockSold: 20,
+      unlockSold: 35,
       mutation: { itemId: 'arm_sp_mut', baseRate: 0.15 },
     },
   }),
@@ -560,7 +560,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 48,
     turnoverRate: 1.15,
     unlockPhase: 1,
-    rebuild: { to: 'gad_r1_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_r1_mid', unlockSold: 15 },
   }),
   createItem({
     id: 'gad_r1_mid',
@@ -572,7 +572,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 1.05,
     rebuild: {
       to: 'gad_r1_final',
-      unlockSold: 15,
+      unlockSold: 25,
       mutation: { itemId: 'gad_r1_mut', baseRate: 0.2 },
     },
   }),
@@ -607,7 +607,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     unlockPhase: 6,
     rebuild: {
       to: 'gad_r2_final',
-      unlockSold: 10,
+      unlockSold: 15,
       mutation: { itemId: 'gad_r2_mut', baseRate: 0.2 },
     },
   }),
@@ -640,7 +640,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 650,
     turnoverRate: 1.05,
     unlockPhase: 2,
-    rebuild: { to: 'gad_sp_step1', unlockSold: 10 },
+    rebuild: { to: 'gad_sp_step1', unlockSold: 15 },
   }),
   createItem({
     id: 'gad_sp_step1',
@@ -650,7 +650,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 880,
     sellPrice: 1550,
     turnoverRate: 1.0,
-    rebuild: { to: 'gad_sp_step2', unlockSold: 15 },
+    rebuild: { to: 'gad_sp_step2', unlockSold: 25 },
   }),
   createItem({
     id: 'gad_sp_step2',
@@ -662,7 +662,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     turnoverRate: 0.95,
     rebuild: {
       to: 'gad_sp_final',
-      unlockSold: 20,
+      unlockSold: 35,
       mutation: { itemId: 'gad_sp_mut', baseRate: 0.18 },
     },
   }),
@@ -692,7 +692,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 135,
     sellPrice: 225,
     turnoverRate: 1.35,
-    rebuild: { to: 'food_d1_mid', unlockSold: 10 },
+    rebuild: { to: 'food_d1_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_d1_mid',
@@ -700,7 +700,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 340,
     sellPrice: 560,
     turnoverRate: 1.3,
-    rebuild: { to: 'food_d1_final', unlockSold: 15 },
+    rebuild: { to: 'food_d1_final', unlockSold: 25 },
   }),
   createCatalogItem('food', {
     id: 'food_d1_final',
@@ -716,7 +716,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 710,
     sellPrice: 1180,
     turnoverRate: 1.0,
-    rebuild: { to: 'food_d2_mid', unlockSold: 10 },
+    rebuild: { to: 'food_d2_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_d2_mid',
@@ -724,7 +724,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1750,
     sellPrice: 3200,
     turnoverRate: 0.95,
-    rebuild: { to: 'food_d2_final', unlockSold: 15 },
+    rebuild: { to: 'food_d2_final', unlockSold: 25 },
   }),
   createCatalogItem('food', {
     id: 'food_d2_final',
@@ -740,7 +740,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 525,
     sellPrice: 880,
     turnoverRate: 1.05,
-    rebuild: { to: 'food_e1_mid', unlockSold: 10 },
+    rebuild: { to: 'food_e1_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_e1_mid',
@@ -748,7 +748,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1300,
     sellPrice: 2350,
     turnoverRate: 0.95,
-    rebuild: { to: 'food_e1_final', unlockSold: 15 },
+    rebuild: { to: 'food_e1_final', unlockSold: 25 },
   }),
   createCatalogItem('food', {
     id: 'food_e1_final',
@@ -764,7 +764,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1950,
     sellPrice: 3250,
     turnoverRate: 0.95,
-    rebuild: { to: 'food_e2_mid', unlockSold: 10 },
+    rebuild: { to: 'food_e2_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_e2_mid',
@@ -772,7 +772,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 4600,
     sellPrice: 8400,
     turnoverRate: 0.9,
-    rebuild: { to: 'food_e2_final', unlockSold: 15 },
+    rebuild: { to: 'food_e2_final', unlockSold: 25 },
   }),
   createCatalogItem('food', {
     id: 'food_e2_final',
@@ -787,7 +787,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 180,
     sellPrice: 350,
     turnoverRate: 1.1,
-    rebuild: { to: 'food_f_mid', unlockSold: 10 },
+    rebuild: { to: 'food_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_f_base2',
@@ -795,7 +795,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 350,
     sellPrice: 680,
     turnoverRate: 1.0,
-    rebuild: { to: 'food_f_mid', unlockSold: 10 },
+    rebuild: { to: 'food_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_f_mid',
@@ -803,7 +803,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1100,
     sellPrice: 2050,
     turnoverRate: 0.95,
-    rebuild: { to: 'food_f_final', unlockSold: 15 },
+    rebuild: { to: 'food_f_final', unlockSold: 25 },
   }),
   createCatalogItem('food', {
     id: 'food_f_final',
@@ -826,7 +826,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 18,
     sellPrice: 36,
     turnoverRate: 1.2,
-    rebuild: { to: 'food_g_mid', unlockSold: 10 },
+    rebuild: { to: 'food_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_g_by2',
@@ -834,7 +834,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 45,
     sellPrice: 90,
     turnoverRate: 1.15,
-    rebuild: { to: 'food_g_mid', unlockSold: 10 },
+    rebuild: { to: 'food_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('food', {
     id: 'food_g_mid',
@@ -842,7 +842,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 220,
     sellPrice: 410,
     turnoverRate: 1.1,
-    rebuild: { to: 'food_g_final', unlockSold: 15 },
+    rebuild: { to: 'food_g_final', unlockSold: 25 },
   }),
   createCatalogItem('food', {
     id: 'food_g_final',
@@ -867,7 +867,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 180,
     sellPrice: 300,
     turnoverRate: 1.25,
-    rebuild: { to: 'med_d1_mid', unlockSold: 10 },
+    rebuild: { to: 'med_d1_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_d1_mid',
@@ -875,7 +875,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 430,
     sellPrice: 740,
     turnoverRate: 1.2,
-    rebuild: { to: 'med_d1_final', unlockSold: 15 },
+    rebuild: { to: 'med_d1_final', unlockSold: 25 },
   }),
   createCatalogItem('med', {
     id: 'med_d1_final',
@@ -891,7 +891,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 900,
     sellPrice: 1500,
     turnoverRate: 0.95,
-    rebuild: { to: 'med_d2_mid', unlockSold: 10 },
+    rebuild: { to: 'med_d2_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_d2_mid',
@@ -899,7 +899,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 2100,
     sellPrice: 3900,
     turnoverRate: 0.9,
-    rebuild: { to: 'med_d2_final', unlockSold: 15 },
+    rebuild: { to: 'med_d2_final', unlockSold: 25 },
   }),
   createCatalogItem('med', {
     id: 'med_d2_final',
@@ -915,7 +915,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 638,
     sellPrice: 1080,
     turnoverRate: 1.0,
-    rebuild: { to: 'med_e1_mid', unlockSold: 10 },
+    rebuild: { to: 'med_e1_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_e1_mid',
@@ -923,7 +923,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1550,
     sellPrice: 2800,
     turnoverRate: 0.95,
-    rebuild: { to: 'med_e1_final', unlockSold: 15 },
+    rebuild: { to: 'med_e1_final', unlockSold: 25 },
   }),
   createCatalogItem('med', {
     id: 'med_e1_final',
@@ -939,7 +939,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 2400,
     sellPrice: 4000,
     turnoverRate: 0.9,
-    rebuild: { to: 'med_e2_mid', unlockSold: 10 },
+    rebuild: { to: 'med_e2_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_e2_mid',
@@ -947,7 +947,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 5600,
     sellPrice: 10200,
     turnoverRate: 0.85,
-    rebuild: { to: 'med_e2_final', unlockSold: 15 },
+    rebuild: { to: 'med_e2_final', unlockSold: 25 },
   }),
   createCatalogItem('med', {
     id: 'med_e2_final',
@@ -962,7 +962,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 240,
     sellPrice: 460,
     turnoverRate: 1.05,
-    rebuild: { to: 'med_f_mid', unlockSold: 10 },
+    rebuild: { to: 'med_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_f_base2',
@@ -970,7 +970,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 450,
     sellPrice: 860,
     turnoverRate: 0.95,
-    rebuild: { to: 'med_f_mid', unlockSold: 10 },
+    rebuild: { to: 'med_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_f_mid',
@@ -978,7 +978,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1400,
     sellPrice: 2600,
     turnoverRate: 0.9,
-    rebuild: { to: 'med_f_final', unlockSold: 15 },
+    rebuild: { to: 'med_f_final', unlockSold: 25 },
   }),
   createCatalogItem('med', {
     id: 'med_f_final',
@@ -1001,7 +1001,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 25,
     sellPrice: 50,
     turnoverRate: 1.1,
-    rebuild: { to: 'med_g_mid', unlockSold: 10 },
+    rebuild: { to: 'med_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_g_by2',
@@ -1009,7 +1009,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 60,
     sellPrice: 118,
     turnoverRate: 1.05,
-    rebuild: { to: 'med_g_mid', unlockSold: 10 },
+    rebuild: { to: 'med_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('med', {
     id: 'med_g_mid',
@@ -1017,7 +1017,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 290,
     sellPrice: 540,
     turnoverRate: 1.0,
-    rebuild: { to: 'med_g_final', unlockSold: 15 },
+    rebuild: { to: 'med_g_final', unlockSold: 25 },
   }),
   createCatalogItem('med', {
     id: 'med_g_final',
@@ -1042,7 +1042,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 315,
     sellPrice: 525,
     turnoverRate: 1.1,
-    rebuild: { to: 'arm_d1_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_d1_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_d1_mid',
@@ -1050,7 +1050,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 780,
     sellPrice: 1380,
     turnoverRate: 1.0,
-    rebuild: { to: 'arm_d1_final', unlockSold: 15 },
+    rebuild: { to: 'arm_d1_final', unlockSold: 25 },
   }),
   createCatalogItem('arm', {
     id: 'arm_d1_final',
@@ -1066,7 +1066,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1125,
     sellPrice: 1860,
     turnoverRate: 0.9,
-    rebuild: { to: 'arm_d2_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_d2_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_d2_mid',
@@ -1074,7 +1074,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 2700,
     sellPrice: 4950,
     turnoverRate: 0.85,
-    rebuild: { to: 'arm_d2_final', unlockSold: 15 },
+    rebuild: { to: 'arm_d2_final', unlockSold: 25 },
   }),
   createCatalogItem('arm', {
     id: 'arm_d2_final',
@@ -1090,7 +1090,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 675,
     sellPrice: 1140,
     turnoverRate: 0.95,
-    rebuild: { to: 'arm_e1_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_e1_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_e1_mid',
@@ -1098,7 +1098,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1750,
     sellPrice: 3200,
     turnoverRate: 0.88,
-    rebuild: { to: 'arm_e1_final', unlockSold: 15 },
+    rebuild: { to: 'arm_e1_final', unlockSold: 25 },
   }),
   createCatalogItem('arm', {
     id: 'arm_e1_final',
@@ -1114,7 +1114,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 2850,
     sellPrice: 4750,
     turnoverRate: 0.85,
-    rebuild: { to: 'arm_e2_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_e2_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_e2_mid',
@@ -1122,7 +1122,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 6800,
     sellPrice: 12400,
     turnoverRate: 0.8,
-    rebuild: { to: 'arm_e2_final', unlockSold: 15 },
+    rebuild: { to: 'arm_e2_final', unlockSold: 25 },
   }),
   createCatalogItem('arm', {
     id: 'arm_e2_final',
@@ -1137,7 +1137,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 280,
     sellPrice: 540,
     turnoverRate: 0.95,
-    rebuild: { to: 'arm_f_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_f_base2',
@@ -1145,7 +1145,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 520,
     sellPrice: 980,
     turnoverRate: 0.9,
-    rebuild: { to: 'arm_f_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_f_mid',
@@ -1153,7 +1153,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1650,
     sellPrice: 3000,
     turnoverRate: 0.85,
-    rebuild: { to: 'arm_f_final', unlockSold: 15 },
+    rebuild: { to: 'arm_f_final', unlockSold: 25 },
   }),
   createCatalogItem('arm', {
     id: 'arm_f_final',
@@ -1176,7 +1176,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 30,
     sellPrice: 58,
     turnoverRate: 1.1,
-    rebuild: { to: 'arm_g_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_g_by2',
@@ -1184,7 +1184,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 75,
     sellPrice: 145,
     turnoverRate: 1.0,
-    rebuild: { to: 'arm_g_mid', unlockSold: 10 },
+    rebuild: { to: 'arm_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('arm', {
     id: 'arm_g_mid',
@@ -1192,7 +1192,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 360,
     sellPrice: 660,
     turnoverRate: 0.95,
-    rebuild: { to: 'arm_g_final', unlockSold: 15 },
+    rebuild: { to: 'arm_g_final', unlockSold: 25 },
   }),
   createCatalogItem('arm', {
     id: 'arm_g_final',
@@ -1217,7 +1217,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 165,
     sellPrice: 275,
     turnoverRate: 1.3,
-    rebuild: { to: 'gad_d1_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_d1_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_d1_mid',
@@ -1225,7 +1225,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 400,
     sellPrice: 690,
     turnoverRate: 1.22,
-    rebuild: { to: 'gad_d1_final', unlockSold: 15 },
+    rebuild: { to: 'gad_d1_final', unlockSold: 25 },
   }),
   createCatalogItem('gad', {
     id: 'gad_d1_final',
@@ -1241,7 +1241,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 825,
     sellPrice: 1360,
     turnoverRate: 0.95,
-    rebuild: { to: 'gad_d2_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_d2_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_d2_mid',
@@ -1249,7 +1249,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1950,
     sellPrice: 3600,
     turnoverRate: 0.9,
-    rebuild: { to: 'gad_d2_final', unlockSold: 15 },
+    rebuild: { to: 'gad_d2_final', unlockSold: 25 },
   }),
   createCatalogItem('gad', {
     id: 'gad_d2_final',
@@ -1265,7 +1265,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 585,
     sellPrice: 980,
     turnoverRate: 1.05,
-    rebuild: { to: 'gad_e1_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_e1_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_e1_mid',
@@ -1273,7 +1273,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1450,
     sellPrice: 2650,
     turnoverRate: 0.98,
-    rebuild: { to: 'gad_e1_final', unlockSold: 15 },
+    rebuild: { to: 'gad_e1_final', unlockSold: 25 },
   }),
   createCatalogItem('gad', {
     id: 'gad_e1_final',
@@ -1289,7 +1289,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 2175,
     sellPrice: 3600,
     turnoverRate: 0.95,
-    rebuild: { to: 'gad_e2_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_e2_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_e2_mid',
@@ -1297,7 +1297,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 5100,
     sellPrice: 9300,
     turnoverRate: 0.88,
-    rebuild: { to: 'gad_e2_final', unlockSold: 15 },
+    rebuild: { to: 'gad_e2_final', unlockSold: 25 },
   }),
   createCatalogItem('gad', {
     id: 'gad_e2_final',
@@ -1312,7 +1312,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 210,
     sellPrice: 400,
     turnoverRate: 1.1,
-    rebuild: { to: 'gad_f_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_f_base2',
@@ -1320,7 +1320,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 400,
     sellPrice: 770,
     turnoverRate: 1.0,
-    rebuild: { to: 'gad_f_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_f_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_f_mid',
@@ -1328,7 +1328,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 1250,
     sellPrice: 2300,
     turnoverRate: 0.95,
-    rebuild: { to: 'gad_f_final', unlockSold: 15 },
+    rebuild: { to: 'gad_f_final', unlockSold: 25 },
   }),
   createCatalogItem('gad', {
     id: 'gad_f_final',
@@ -1351,7 +1351,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 22,
     sellPrice: 44,
     turnoverRate: 1.15,
-    rebuild: { to: 'gad_g_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_g_by2',
@@ -1359,7 +1359,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 52,
     sellPrice: 102,
     turnoverRate: 1.1,
-    rebuild: { to: 'gad_g_mid', unlockSold: 10 },
+    rebuild: { to: 'gad_g_mid', unlockSold: 15 },
   }),
   createCatalogItem('gad', {
     id: 'gad_g_mid',
@@ -1367,7 +1367,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     wholesalePrice: 250,
     sellPrice: 470,
     turnoverRate: 1.05,
-    rebuild: { to: 'gad_g_final', unlockSold: 15 },
+    rebuild: { to: 'gad_g_final', unlockSold: 25 },
   }),
   createCatalogItem('gad', {
     id: 'gad_g_final',

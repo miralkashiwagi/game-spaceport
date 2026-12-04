@@ -15,6 +15,7 @@ import {
   rebuildItem,
   removeShelfSlot,
   repayDebt,
+  scavengeJunk,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
@@ -695,6 +696,15 @@ document.addEventListener('click', (event) => {
           else playRebuildSound();
         }
       }
+      break;
+    }
+
+    case 'scavenge-junk': {
+      const res = scavengeJunk(state, runtime.running);
+      if (res.ok) {
+        playRebuildSound();
+      }
+      handleActionResult(res);
       break;
     }
 

@@ -81,7 +81,7 @@ test('renderSoldProgress は999未満と999以上で表示を切り替える', (
 test('倉庫カードはリビルド解放前の解析ゲージを隠し、全アイテムに総販売個数を表示する', () => {
   const state = createDefaultState();
   state.inv = {
-    food_r1_base: 5, // unlockSold: 10 (未解放)
+    food_r1_base: 5, // unlockSold: 15 (未解放)
     food_r1_final: 2, // rebuildなし
   };
   state.sold.food_r1_base = 3;
@@ -92,11 +92,11 @@ test('倉庫カードはリビルド解放前の解析ゲージを隠し、全�
   assert.match(html, /販売 <span class="mono">3\/999<\/span>/);
   assert.match(html, /is-mastered">販売 <span class="mono">999\/999<\/span>/);
 
-  state.sold.food_r1_base = 10;
+  state.sold.food_r1_base = 15;
   const unlockedHtml = renderWarehouseBodyHtml(state, createUiState());
   assert.match(unlockedHtml, /data-action="open-warehouse-menu"/);
   assert.match(unlockedHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
-  assert.match(unlockedHtml, /販売 <span class="mono">10\/999<\/span>/);
+  assert.match(unlockedHtml, /販売 <span class="mono">15\/999<\/span>/);
 });
 
 test('陳列棚カードに総販売個数を表示し、図鑑カードの解析ゲージは維持する', () => {
@@ -110,7 +110,7 @@ test('陳列棚カードに総販売個数を表示し、図鑑カードの解�
   assert.match(shelfHtml, /販売 <span class="mono">7\/999<\/span>/);
 
   const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex' }));
-  assert.match(dexHtml, /解析 7 \/ 10/);
+  assert.match(dexHtml, /解析 7 \/ 15/);
 });
 
 test('商業区ロビーとジャンク屋ヒントは次ランク解禁分のみ段階的にほのめかす', () => {
@@ -283,7 +283,7 @@ test('市場・行商・サルベージ・リビルドENのニュース価格/�
   const enState = createDefaultState();
   enState.phase = 2;
   enState.news = 'power_grid_surplus';
-  enState.sold.med_r1_mid = 15;
+  enState.sold.med_r1_mid = 25;
   enState.inv.med_r1_mid = 3;
   const warehouseHtml = renderWarehouseBodyHtml(enState, createUiState());
   assert.match(warehouseHtml, /<span class="mono is-news-down">12EN<\/span>/);
@@ -467,7 +467,7 @@ test('図鑑詳細モーダルは未発見で開かず、詳細情報・ネタ�
 test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品詳細モーダルを検証', () => {
   const state = createDefaultState();
   state.disc.food_r1_base = 1;
-  state.sold.food_r1_base = 45; // 段階2: 45 / 100
+  state.sold.food_r1_base = 45; // 段階2: 45 / 150
   state.disc.food_r1_final = 1;
   state.sold.food_r1_final = 320; // リビルドなし品: 320 / 999
   state.disc.food_r1_mut = 1;
@@ -477,7 +477,7 @@ test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品�
     state,
     createUiState({ prepTab: 'dex', dexFilter: 'food', analysisFilter: 'all' })
   );
-  assert.match(allHtml, /解析 45 \/ 100/);
+  assert.match(allHtml, /解析 45 \/ 150/);
   assert.match(allHtml, /解析 320 \/ 999/);
   assert.match(allHtml, /★ 解析完了/);
   assert.match(allHtml, /data-action="set-analysis-filter" data-analysis="all"[^>]*>[\s\S]*すべて（34）/);
@@ -899,7 +899,7 @@ test('renderMain の店頭タブは shop-status-bar を出さず「保有倉庫�
 test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、⋮メニューとリビルド（消費数→1）・プリンタ導入後全リビルドを描画する', () => {
   const state = createDefaultState();
   state.inv.food_r1_base = 10;
-  state.sold.food_r1_base = 10; // unlockSold: 10 (解放済み)
+  state.sold.food_r1_base = 15; // unlockSold: 15 (解放済み)
 
   const html = renderWarehouseBodyHtml(state, createUiState());
 
@@ -915,7 +915,7 @@ test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、�
 
   // 量子3Dプリンタ導入後は 全リビルド が表示され、最小消費到達時は「最小消費」表記を出さない
   state.lv.print = 1;
-  state.sold.food_r1_base = 110;
+  state.sold.food_r1_base = 115;
   const printHtml = renderWarehouseBodyHtml(state, createUiState());
   assert.match(printHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"[^>]*>リビルド（1→1）<\/button>/);
   assert.match(printHtml, /data-action="rebuild" data-id="food_r1_base" data-count="all"[^>]*>全リビルド<\/button>/);
@@ -1144,7 +1144,7 @@ test('陳列棚カードは⋮メニューと稼働中自動補充チップを�
   state.shelf[0] = { id: 'food_r1_base', q: 12 };
   state.inv.med_r1_base = 4;
   state.disc.med_r1_base = 1;
-  state.sold.med_r1_base = 10;
+  state.sold.med_r1_base = 15;
 
   const shelfHtml = renderShelfSlotsHtml(state, createUiState());
   assert.match(shelfHtml, /data-action="open-shelf-menu" data-slot="0"/);
@@ -1336,7 +1336,7 @@ test('行商市場行は重複タグを出さず、ロビーバッジ・図鑑�
   assert.doesNotMatch(rankGHtml, /市場の仕入れ枠拡大|星間バイオ/);
 
   // openRebuildDialog: ×5 と 最小消費到達 を出さず、全リビルド は量子3Dプリンタ導入時のみ
-  state.sold.food_r1_base = 110; // 最小消費到達
+  state.sold.food_r1_base = 115; // 最小消費到達
   state.inv.food_r1_base = 10;
   const rbDialog = { open: false, innerHTML: '', dataset: {}, showModal() { this.open = true; } };
   openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
@@ -1381,4 +1381,92 @@ test('陳列棚カードと倉庫カードは狭いモバイル幅向けに棚�
     warehouseHtml,
     /<div class="card-meta-line"><span class="badge"[^>]*>薬品<\/span><span class="sold-progress/
   );
+});
+
+test('renderWarehouseBodyHtml はゴミ回収（15 EN）ボタンを描画し、EN不足・営業中は disabled にする', () => {
+  const state = createDefaultState();
+  state.en = 15;
+  const readyHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(readyHtml, /data-action="scavenge-junk">ゴミ回収（15 EN）<\/button>/);
+
+  const runningHtml = renderWarehouseBodyHtml(state, createUiState(), true);
+  assert.match(runningHtml, /data-action="scavenge-junk" disabled>ゴミ回収（15 EN）<\/button>/);
+
+  state.en = 14;
+  const lowEnHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(lowEnHtml, /data-action="scavenge-junk" disabled>ゴミ回収（15 EN）<\/button>/);
+});
+
+test('市場UIは全行に所持数（棚+倉庫）を表示し、売値は発見済み商品のみ表示する', () => {
+  const state = createDefaultState();
+  state.news = 'gourmet_fest';
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  state.inv.food_r1_base = 7; // 合計 12
+  state.disc.food_r1_base = 1; // 発見済み
+  // med_r1_base は未発見 (所持 0)
+
+  const html = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'junk' })
+  );
+
+  // food_r1_base: 所持 12 & 売値 54 CR ▲（gourmet_fest 1.5倍・発見済み）
+  assert.match(
+    html,
+    /圧縮栄養ブロック[\s\S]*?売値 <span class="mono">54 CR<\/span> <span class="price-up">▲<\/span>[\s\S]*?所持 12<\/span>/
+  );
+
+  // med_r1_base: 所持 0、未発見なので売値 (60 CR) は出さない
+  const medRowMatch = html.match(/期限切れアンプル[\s\S]*?data-id="med_r1_base"/);
+  assert.ok(medRowMatch);
+  assert.match(medRowMatch[0], /所持 0<\/span>/);
+  assert.doesNotMatch(medRowMatch[0], /売値/);
+  assert.doesNotMatch(medRowMatch[0], /60 CR/);
+});
+
+test('createDayResultModalPayload は最高売上更新(NEW RECORD!)と本日の売れ筋No.1を描画する', () => {
+  const state = createDefaultState();
+  const payload = createDayResultModalPayload(
+    {
+      finishedDay: 5,
+      revenue: 4200,
+      profit: 2100,
+      endReason: 'time',
+      endTick: 120,
+      isNewRecord: true,
+      topItem: {
+        itemId: 'food_r1_mid',
+        itemName: '合成ステーキ',
+        qty: 20,
+        revenue: 2400,
+      },
+    },
+    state
+  );
+
+  assert.ok(payload.lines?.includes('★ 最高売上更新！（NEW RECORD!）'));
+  assert.ok(
+    payload.stats?.some(
+      (row) =>
+        row.label === '本日の売れ筋No.1' &&
+        row.value === '合成ステーキ ×20 (2,400 CR)'
+    )
+  );
+  const revRow = payload.stats?.find((row) => row.label === '売上');
+  assert.equal(revRow?.color, 'var(--warn)');
+});
+
+test('設備一覧の量子量産モジュールはPhase 6で伏せカード、Phase 7で導入可能になる', () => {
+  const state = createDefaultState();
+  state.phase = 5;
+  assert.doesNotMatch(renderFacilityListHtml(state), /要ランクB/);
+
+  state.phase = 6;
+  const phase6Html = renderFacilityListHtml(state);
+  assert.match(phase6Html, /ランクBへ昇格すると導入可能になります/);
+  assert.doesNotMatch(phase6Html, /量子量産モジュール/);
+
+  state.phase = 7;
+  const phase7Html = renderFacilityListHtml(state);
+  assert.match(phase7Html, /量子量産モジュール/);
 });
