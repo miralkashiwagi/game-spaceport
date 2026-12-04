@@ -1288,7 +1288,7 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
     profit: 500,
     endReason: 'soldOut' as const,
     endTick: 40,
-    morningAutoOrders: [{ itemName: '圧縮栄養ブロック', qty: 10, cost: 350 }],
+    morningAutoOrders: [{ itemName: '圧縮栄養ブロック', qty: 10, cost: 320 }],
     traderArrivedRoute: 'e1' as const,
     salvageArrivedCount: 2,
   };
@@ -1299,7 +1299,7 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
   assert.ok(firstTraderModal.stats?.some((s) => s.label === '売上' && s.value === '1,200 CR'));
   assert.ok(firstTraderModal.stats?.some((s) => s.label === '純利益' && s.value === '+500 CR'));
   assert.ok(firstTraderModal.stats?.some((s) => s.label === '終了時刻' && s.value.includes('完売終了')));
-  assert.ok(firstTraderModal.lines?.some((l) => l.includes('朝補充: 圧縮栄養ブロック ×10（−350 CR）')));
+  assert.ok(firstTraderModal.lines?.some((l) => l.includes('朝補充: 圧縮栄養ブロック ×10（−320 CR）')));
   assert.ok(firstTraderModal.lines?.some((l) => l.includes('サルベージ回収: 調査機 2件が帰還しました')));
   assert.equal(firstTraderModal.lines?.some((l) => l.includes('定期行商')), false);
 

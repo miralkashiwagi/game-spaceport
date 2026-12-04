@@ -22,6 +22,7 @@ import {
   SALVAGE_CONFIG,
   SCHEMA_VERSION,
   STORAGE_KEY,
+  SUPPLY_CONFIG,
   WAREHOUSE_CONFIG,
 } from '../src/config/balance.ts';
 import {
@@ -215,10 +216,10 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
     byproduct: 8,
   });
   for (const [id, expected] of Object.entries({
-    food_r1_base: [30, 23, 35, 36, 1.2],
-    food_g_mut: [0, 1100, 1650, 1850, 1.6],
-    arm_g_mut: [0, 1300, 1950, 2200, 1.55],
-    gad_sp_base: [450, 338, 531, 650, 1.05],
+    food_r1_base: [30, 23, 32, 36, 1.2],
+    food_g_mut: [0, 1100, 1438, 1850, 1.6],
+    arm_g_mut: [0, 1300, 1705, 2200, 1.55],
+    gad_sp_base: [450, 338, 520, 650, 1.05],
   })) {
     const item = getItem(id);
     assert.ok(item, `${id} must exist`);
@@ -227,6 +228,40 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
       expected,
       `${id} listed prices and turnover`
     );
+  }
+});
+
+test('自動補充単価がSUPPLY_CONFIGの係数に基づき算出され、食品の市場外補充品が0.80倍売値でも黒字を維持する', () => {
+  const autoItems = ITEMS.filter(
+    (item) => item.source !== 'trader' && item.source !== 'salvage'
+  );
+  assert.ok(autoItems.length > 0);
+
+  for (const item of autoItems) {
+    const expectedAutoBuyPrice =
+      item.buyPrice > 0
+        ? Math.round(
+            item.buyPrice +
+              (item.sellPrice - item.buyPrice) * SUPPLY_CONFIG.autoBuyMarketMarginFeeRate
+          )
+        : Math.round(
+            item.wholesalePrice +
+              (item.sellPrice - item.wholesalePrice) * SUPPLY_CONFIG.autoBuyWholesaleMarginFeeRate
+          );
+    assert.ok(item.autoBuyPrice > 0, `${item.id} must have autoBuyPrice > 0`);
+    assert.equal(
+      item.autoBuyPrice,
+      expectedAutoBuyPrice,
+      `${item.id} autoBuyPrice must follow SUPPLY_CONFIG`
+    );
+
+    if (item.genre === 'food' && item.source !== 'shop') {
+      const sellPrice80 = Math.round(item.sellPrice * 0.8);
+      assert.ok(
+        item.autoBuyPrice < sellPrice80,
+        `${item.id} must remain profitable at 0.80x sellPrice (${item.autoBuyPrice} < ${sellPrice80})`
+      );
+    }
   }
 });
 
@@ -407,16 +442,16 @@ test('2段階自動仕入れ（朝イチ100個 / 卸＆随時999個）と市場�
   assert.equal(state.shelf[0].q, 5);
   assert.equal(state.cr, crBeforeStart);
 
-  // 営業終了で市場在庫が全回復し、翌朝分の朝補充（目標20個まで autoBuyPrice 35 CR）が発動する
+  // 営業終了で市場在庫が全回復し、翌朝分の朝補充（目標20個まで autoBuyPrice 32 CR）が発動する
   state.marketStock.food_r1_base = 0;
   const summary = finishBusinessDay(state, runtime, () => 0.99);
   assert.ok(summary);
   assert.equal(getMarketStock(state, 'food_r1_base'), getMarketDailyCap(state, 'food_r1_base'));
   assert.equal(state.shelf[0].q, 20);
-  assert.equal(state.cr, crBeforeStart - 15 * 35);
-  assert.equal(state.dayExp, 15 * 35);
+  assert.equal(state.cr, crBeforeStart - 15 * 32);
+  assert.equal(state.dayExp, 15 * 32);
   assert.deepEqual(summary.morningAutoOrders, [
-    { itemName: getItem('food_r1_base')!.name, qty: 15, cost: 15 * 35 },
+    { itemName: getItem('food_r1_base')!.name, qty: 15, cost: 15 * 32 },
   ]);
 
   // 累計999個で図鑑卸発注（市場在庫非消費・wholesalePrice）＆随時自動仕入れ解放
@@ -429,12 +464,12 @@ test('2段階自動仕入れ（朝イチ100個 / 卸＆随時999個）と市場�
   assert.equal(buyWholesaleItem(state, 'food_r1_mid', 10).ok, true);
   assert.equal(state.cr, crBeforeWholesale - 10 * 75);
 
-  // 随時自動仕入れ: 棚在庫が10未満になったら20まで autoBuyPrice (102 CR) で補充
+  // 随時自動仕入れ: 棚在庫が10未満になったら20まで autoBuyPrice (95 CR) で補充
   state.shelf[1] = { id: 'food_r1_mid', q: 9 };
   const crBeforeRt = state.cr;
   assert.equal(tryRealtimeAutoOrderSlot(state, state.shelf[1]), true);
   assert.equal(state.shelf[1].q, 20);
-  assert.equal(state.cr, crBeforeRt - 11 * 102);
+  assert.equal(state.cr, crBeforeRt - 11 * 95);
 
   // 変異品は998個までは卸・自動仕入れ未開放、999個で特注量産卸＆自動仕入れ（朝・随時）が解放
   state.sold.food_r1_mut = 998;
@@ -1203,7 +1238,7 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
   assert.equal(buyWholesaleItem(shopState, 'food_r1_base', 10).ok, true);
   assert.equal(shopState.cr, crBeforeWholesale - 23 * 10);
 
-  // 朝補充・随時補充は影響を受けない (autoBuyPrice = 35)
+  // 朝補充・随時補充は影響を受けない (autoBuyPrice = 32)
   shopState.autoMorning.food_r1_base = true;
   shopState.autoRealtime.food_r1_base = true;
   shopState.shelf[0] = { id: 'food_r1_base', q: 5 };
@@ -1211,13 +1246,13 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
   assert.deepEqual(tryMorningAutoOrderSlot(shopState, shopState.shelf[0]), {
     itemName: getItem('food_r1_base')!.name,
     qty: 15,
-    cost: 15 * 35,
+    cost: 15 * 32,
   });
-  assert.equal(shopState.cr, crBeforeMorning - 15 * 35);
+  assert.equal(shopState.cr, crBeforeMorning - 15 * 32);
   shopState.shelf[0].q = 5;
   const crBeforeRealtime = shopState.cr;
   assert.equal(tryRealtimeAutoOrderSlot(shopState, shopState.shelf[0]), true);
-  assert.equal(shopState.cr, crBeforeRealtime - 15 * 35);
+  assert.equal(shopState.cr, crBeforeRealtime - 15 * 32);
 
   // 仕入れ高騰 (military_inspection: arm buyPrice * 1.2)
   shopState.news = 'military_inspection';

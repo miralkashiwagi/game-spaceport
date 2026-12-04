@@ -352,6 +352,8 @@ export const SUPPLY_CONFIG = Object.freeze({
   minTargetQty: 1,
   maxTargetQty: 999,
   targetQtyPresets: Object.freeze([20, 50] as const),
+  autoBuyMarketMarginFeeRate: 0.35,
+  autoBuyWholesaleMarginFeeRate: 0.45,
 });
 
 export const UI_CONFIG = Object.freeze({
