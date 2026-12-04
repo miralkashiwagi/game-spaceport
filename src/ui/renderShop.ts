@@ -15,6 +15,7 @@ import {
   getRebuildRemainingToImprove,
   getSoldCount,
   getTurnover,
+  getZeroStockStorageItemIds,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
@@ -123,13 +124,21 @@ export function renderWarehouseBodyHtml(
   const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
   const scavengeCost = SCAVENGE_CONFIG.energyCost;
   const canScavenge = !isRunning && state.en >= scavengeCost;
+  const emptySlotIds = getZeroStockStorageItemIds(state);
+  const cleanupBtnHtml =
+    emptySlotIds.length > 0
+      ? `<button type="button" class="btn-sm lock-run warehouse-cleanup-btn" data-action="discard-zero-stock"${isRunning ? ' disabled' : ''}>空枠を一括整理（${emptySlotIds.length}件）</button>`
+      : '';
 
   let invBody =
     `<div class="warehouse-energy-row">
       ${renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`)}
       <button type="button" class="btn-sm lock-run warehouse-scavenge-btn" data-action="scavenge-junk"${canScavenge ? '' : ' disabled'}>ゴミ回収（${scavengeCost} EN）</button>
     </div>` +
-    '<small class="hint" style="margin-bottom:8px">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>';
+    `<div class="warehouse-toolbar">
+      <small class="hint">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>
+      ${cleanupBtnHtml}
+    </div>`;
 
   const hasEmptyShelf = state.shelf.some((slot) => !slot.id);
   let hasInventory = false;

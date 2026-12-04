@@ -3,7 +3,7 @@
  */
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
-import { getCurrentSalvageDispatchCost } from '../engine/selectors.ts';
+import { getCurrentSalvageDispatchCost, getPhaseConfig } from '../engine/selectors.ts';
 import type { GameState, SalvageZoneId } from '../types.ts';
 import { getCostDiffMeta, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -15,8 +15,10 @@ const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonl
 };
 
 export function renderSalvageContent(state: GameState): string {
-  if (state.phase < 4) {
-    return '<small class="hint">宙域サルベージはランクEで解禁されます。</small>';
+  const unlockPhase = SALVAGE_CONFIG.unlockPhase;
+  const unlockRankLabel = getPhaseConfig(unlockPhase).rankLabel;
+  if (state.phase < unlockPhase) {
+    return `<small class="hint">宙域サルベージは${escapeHtml(unlockRankLabel)}で解禁されます。</small>`;
   }
 
   const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
@@ -59,13 +61,13 @@ export function renderSalvageContent(state: GameState): string {
         zone.dispatchCost
       );
       const canDispatch =
-        state.phase >= 4 &&
+        state.phase >= unlockPhase &&
         state.lv.salvage >= zone.unlockFacilityLevel &&
         openSlots > 0 &&
         state.cr >= dispatchCost;
       const lockedText =
-        state.phase < 4
-          ? 'ランクEで解禁'
+        state.phase < unlockPhase
+          ? `${unlockRankLabel}で解禁`
           : state.lv.salvage < zone.unlockFacilityLevel
             ? `管制卓 Lv${zone.unlockFacilityLevel} で解禁`
             : openSlots <= 0

@@ -28,7 +28,7 @@ interface OutcomeWeight {
 export function dispatchSalvageMission(state: GameState, zoneId: SalvageZoneId): ActionResult {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (
-    state.phase < 4 ||
+    state.phase < SALVAGE_CONFIG.unlockPhase ||
     !zone ||
     state.lv.salvage < zone.unlockFacilityLevel ||
     state.salvageMissions.length >= Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage)

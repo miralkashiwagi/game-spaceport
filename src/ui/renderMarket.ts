@@ -50,7 +50,7 @@ const MARKET_VENUES: readonly VenueMeta[] = [
     name: '星間バイオ・メディカル商会',
     shortName: 'バイオ商会',
     flavor: '食料・医療系の中位素材を専門取扱い',
-    unlockPhase: 3,
+    unlockPhase: 4,
     lockSuffix: '開店',
   },
   {
@@ -58,7 +58,7 @@ const MARKET_VENUES: readonly VenueMeta[] = [
     name: '軌道軍需払い下げデポ',
     shortName: '軍需デポ',
     flavor: '武装・ガジェット系の軍需払い下げ品',
-    unlockPhase: 4,
+    unlockPhase: 5,
     lockSuffix: '開店',
   },
   {
@@ -82,7 +82,7 @@ const MARKET_VENUES: readonly VenueMeta[] = [
     name: 'サルベージ管制卓',
     shortName: 'サルベージ',
     flavor: '宙域へ調査機を派遣し希少品を回収',
-    unlockPhase: 4,
+    unlockPhase: SALVAGE_CONFIG.unlockPhase,
     lockSuffix: '解禁',
   },
 ];
@@ -93,13 +93,24 @@ interface VenueStatus {
   readonly tone: 'default' | 'available' | 'soldout' | 'highlight' | 'locked';
 }
 
+function isVenueAvailableToday(state: GameState, venue: VenueMeta): boolean {
+  if (state.phase < venue.unlockPhase) return false;
+  if (venue.id === 'trader') {
+    return state.trader.route !== null;
+  }
+  if (venue.id === 'salvage') {
+    return state.lv.salvage > 0 || Object.values(state.salvageDock).some((qty) => qty > 0);
+  }
+  return true;
+}
+
 export function getUnlockedMarketVenues(state: GameState): readonly ActiveMarketVenue[] {
   return MARKET_VENUES.filter((venue) => state.phase >= venue.unlockPhase).map((venue) => venue.id);
 }
 
 export function resolveInitialMarketVenue(state: GameState): MarketVenue {
-  const unlocked = getUnlockedMarketVenues(state);
-  return unlocked.length === 1 ? unlocked[0] : 'lobby';
+  const available = MARKET_VENUES.filter((venue) => isVenueAvailableToday(state, venue));
+  return available.length === 1 ? available[0].id : 'lobby';
 }
 
 export function enterMarketTab(state: GameState, uiState: UiState): void {

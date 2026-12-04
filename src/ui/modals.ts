@@ -16,6 +16,7 @@ import {
   getMassProdBonusChance,
   getNextPhaseConfig,
   getMutationProbability,
+  getOwnedStockForRebuild,
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildRemainingToImprove,
@@ -37,6 +38,7 @@ import type {
   ItemDef,
   ModalStatRow,
   StoryBeatDef,
+  StorySpeakerId,
 } from '../types.ts';
 import {
   renderDetailSection,
@@ -142,6 +144,23 @@ export function renderStoryCardHtml(beat: StoryBeatDef): string {
   </div>`;
 }
 
+export function renderDialogueCardHtml(dialogue: {
+  readonly speaker: StorySpeakerId;
+  readonly text: string;
+}): string {
+  const speaker = getStorySpeaker(dialogue.speaker);
+  const toneClass = speaker.tone === 'owner' ? 'is-owner' : 'is-visitor';
+  return `<div class="story-card is-compact ${toneClass}">
+    <div class="story-card-main">
+      <div class="story-portrait">${renderSpeakerPortraitSvg(dialogue.speaker)}</div>
+      <div class="story-body">
+        <div class="story-speaker">${escapeHtml(speaker.name)}<span class="story-role">${escapeHtml(speaker.role)}</span></div>
+        <p class="story-text">${escapeHtml(dialogue.text)}</p>
+      </div>
+    </div>
+  </div>`;
+}
+
 export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
   const storyHtml = payload.story ? renderStoryCardHtml(payload.story) : '';
   const statsHtml = payload.stats?.length
@@ -160,9 +179,11 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
     ? `<div class="dialog-lines">${payload.lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>`
     : '';
 
+  const dialogueHtml = payload.dialogue ? renderDialogueCardHtml(payload.dialogue) : '';
+
   openModal(dialogEl, {
     titleHtml: escapeHtml(payload.title),
-    bodyHtml: `${storyHtml}${statsHtml}${linesHtml}`,
+    bodyHtml: `${storyHtml}${statsHtml}${linesHtml}${dialogueHtml}`,
     closeClass: 'btn-pri btn-full',
     focusOnReplace: true,
   });
@@ -210,11 +231,13 @@ export function createDayResultModalPayload(
   }
 
   const route = summary.traderArrivedRoute ?? state.trader.route;
-  if (route !== null && hasSeenStory(state, 'first_trader')) {
-    lines.push(
-      `「今日は定期行商（${getTraderRouteLabel(route)}）が来る日だな。珍しい品があるか覗いてみるか」`
-    );
-  }
+  const dialogue =
+    route !== null && hasSeenStory(state, 'first_trader')
+      ? {
+          speaker: 'owner' as const,
+          text: `明日は定期行商（${getTraderRouteLabel(route)}）が来る日だな。珍しい品があるか覗いてみるか。`,
+        }
+      : undefined;
 
   if (summary.salvageArrivedCount && summary.salvageArrivedCount > 0) {
     lines.push(`サルベージ回収: 調査機 ${summary.salvageArrivedCount}件が帰還しました`);
@@ -224,6 +247,7 @@ export function createDayResultModalPayload(
     title: `Day ${summary.finishedDay} 営業終了`,
     stats,
     ...(lines.length > 0 ? { lines } : {}),
+    ...(dialogue ? { dialogue } : {}),
   };
 }
 
@@ -387,7 +411,7 @@ export function openRebuildDialog(
     clearDialogContext(dialogEl);
     return;
   }
-  const count = getInventoryCount(state, itemId);
+  const count = getOwnedStockForRebuild(state, itemId);
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
   const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
@@ -841,6 +865,41 @@ export function openShelfMenuDialog(
 
   const canEditShelf = !isRunning || isPaused;
   const currentPrice = getCurrentPrice(state, item.id);
+  const escapedId = escapeHtml(item.id);
+  const hasRebuild = Boolean(item.rebuild && isRebuildUnlocked(state, item.id));
+  let rebuildSectionHtml = '';
+  if (hasRebuild && item.rebuild) {
+    const cost = getRebuildCost(state, item.id);
+    const energy = getRebuildEnergyCost(state, item.id);
+    const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
+    const remaining = getRebuildRemainingToImprove(state, item.id);
+    const hasUnknown =
+      !state.disc[item.rebuild.to] ||
+      (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+    const canRun = !isRunning && slot.q >= cost && state.en >= energy;
+    const allBtnHtml =
+      state.lv.print > 0
+        ? `<button type="button" class="btn-sm" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>`
+        : '';
+    const unknownTagHtml = hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
+    const remainingText = remaining > 0 ? ` ・ あと${remaining}個販売で消費-1個` : '';
+    rebuildSectionHtml = renderDetailSection(
+      'リビルド',
+      `<div class="shelf-rebuild-box">
+        <div class="rebuild-controls">
+          <span class="lock-run row-actions">
+            <button type="button" class="btn-sm btn-pri" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
+            ${allBtnHtml}
+          </span>
+          ${unknownTagHtml}
+        </div>
+        <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 残EN <span class="mono">${state.en}</span>${remainingText}</small>
+      </div>`
+    );
+  }
+  const rebuildDetailBtnHtml = hasRebuild
+    ? `<button type="button" class="btn-pri btn-full" data-action="open-rebuild" data-id="${escapedId}">リビルド詳細</button>`
+    : '';
   const autoHtml = renderAutoSupplySectionHtml(state, item, 'shelf-auto', '自動補充設定');
 
   openModal(dialogEl, {
@@ -853,9 +912,11 @@ export function openShelfMenuDialog(
       { label: '棚在庫', value: `${formatNumber(slot.q)} 個`, mono: true, className: 'qty-accent' },
       { label: '累計販売数', value: `${formatNumber(getSoldCount(state, item.id))} 個`, mono: true },
     ])}
+    ${rebuildSectionHtml}
     ${autoHtml}
     <div class="menu-modal-actions">
-      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
+      ${rebuildDetailBtnHtml}
+      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
       <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>棚から外す</button>
     </div>`,
     onBeforeShow: () => {

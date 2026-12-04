@@ -26,6 +26,7 @@ import {
   SCHEMA_VERSION,
   STORAGE_KEY,
   SUPPLY_CONFIG,
+  TRADER_CONFIG,
   WAREHOUSE_CONFIG,
 } from '../src/config/balance.ts';
 import {
@@ -58,6 +59,7 @@ import {
   getTraderRouteLabel,
   getTraderStock,
   hasStorageSlot,
+  isFacilityLocked,
   isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isNewsEligibleForState,
@@ -69,6 +71,7 @@ import {
   buyTraderItem,
   claimSalvageDockItem,
   dispatchSalvage,
+  discardZeroStockItems,
   buyWholesaleItem,
   promoteRank,
   purchaseInterstellarRoute,
@@ -178,8 +181,8 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
     const [, group] = item.id.split('_');
     const expectedPhase =
       (group === 'd1' || group === 'd2') && (item.genre === 'arm' || item.genre === 'gad')
-        ? 4
-        : ({ r1: 1, r2: 6, sp: 2, d1: 3, d2: 4, e1: 2, e2: 5, f: 4, g: 1 } as const)[group];
+        ? 5
+        : ({ r1: 1, r2: 6, sp: 2, d1: 4, d2: 4, e1: 2, e2: 5, f: 3, g: 1 } as const)[group];
     assert.equal(item.unlockPhase, expectedPhase, `${item.id} unlock phase`);
 
     if (item.isMutation) {
@@ -386,10 +389,11 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
     }
   }
 
-  assert.equal(PHASE_CONFIG[2].requiredTotalSales, 60000);
+  assert.equal(PHASE_CONFIG[2].requiredTotalSales, 100000);
   assert.equal(PHASE_CONFIG[2].requiredDiscovered, 14);
-  assert.equal(PHASE_CONFIG[2].examFee, 5000);
-  assert.equal(PHASE_CONFIG[3].requiredTotalSales, 145000);
+  assert.equal(PHASE_CONFIG[2].examFee, 10000);
+  assert.equal(PHASE_CONFIG[3].requiredTotalSales, 200000);
+  assert.equal(PHASE_CONFIG[3].examFee, 20000);
   assert.equal(PHASE_CONFIG[4].requiredTotalSales, 330000);
   assert.equal(PHASE_CONFIG[5].requiredTotalSales, 750000);
   assert.equal(PHASE_CONFIG[6].requiredTotalSales, 1650000);
@@ -405,13 +409,16 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
   );
   assert.equal(
     PHASE_CONFIG[2].rewardSummary,
-    '報酬: 新たな店舗・高度な設備を解禁'
+    '報酬: サルベージ管制卓・高精度スキャナ解禁'
   );
   assert.equal(
     PHASE_CONFIG[3].rewardSummary,
-    '報酬: 新たな店舗・サルベージ管制卓解禁'
+    '報酬: 新たな店舗・自動陳列ドローン解禁'
   );
-  assert.equal(PHASE_CONFIG[4].rewardSummary, '報酬: 定期行商 深域便解禁');
+  assert.equal(
+    PHASE_CONFIG[4].rewardSummary,
+    '報酬: 新たな店舗・定期行商 深域便・亜空間マーケティング解禁'
+  );
   assert.equal(
     PHASE_CONFIG[5].rewardSummary,
     '報酬: ランク2素材(R2)・新たな店舗解禁'
@@ -704,14 +711,18 @@ test('常設専門店とE1/E2行商の購入・周期在庫リセット・自動
 
   const phaseThree = createDefaultState();
   phaseThree.phase = 3;
-  phaseThree.cr = 1000;
+  assert.deepEqual(getShopItems(phaseThree, 'bio'), []);
+
+  const phaseFour = createDefaultState();
+  phaseFour.phase = 4;
+  phaseFour.cr = 1000;
   assert.deepEqual(
-    getShopItems(phaseThree, 'bio').map((item) => item.id).sort(),
-    ['food_d1_base', 'med_d1_base']
+    getShopItems(phaseFour, 'bio').map((item) => item.id).sort(),
+    ['food_d1_base', 'food_d2_base', 'med_d1_base', 'med_d2_base']
   );
-  assert.equal(canBuyFromMarket(phaseThree, 'food_d1_base'), true);
-  assert.equal(buyItem(phaseThree, 'food_d1_base', 1).ok, true);
-  assert.equal(phaseThree.cr, 820);
+  assert.equal(canBuyFromMarket(phaseFour, 'food_d1_base'), true);
+  assert.equal(buyItem(phaseFour, 'food_d1_base', 1).ok, true);
+  assert.equal(phaseFour.cr, 680);
 
   state.phase = 5;
   for (let day = 0; day < 3; day += 1) {
@@ -740,10 +751,10 @@ test('サルベージ費用・翌朝の報酬・宙域別抽選と設備レベ�
   state.cr = 10000;
   state.lv.salvage = 1;
   assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, false);
-  state.phase = 3;
+  state.phase = 2;
   assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, false);
 
-  state.phase = 4;
+  state.phase = 3;
   assert.equal(dispatchSalvage(state, 'derelictResearch').ok, false);
   assert.equal(dispatchSalvage(state, 'nearbyDebris').ok, true);
   assert.equal(state.cr, 9800);
@@ -1145,12 +1156,17 @@ test('銀河ニュース22種の定義・フェーズ別プール・履歴重複
   assert.equal(p1Ids.has('power_grid_surplus'), false);
   assert.equal(p1Ids.has('meteor_market_rush'), false);
 
+  const p2 = createDefaultState();
+  p2.phase = 2;
+  const p2Ids = new Set(getEligibleNewsEvents(p2).map((n) => n.id));
+  assert.equal(p2Ids.has('debris_storm'), false);
+
   const p3 = createDefaultState();
   p3.phase = 3;
   const p3Ids = new Set(getEligibleNewsEvents(p3).map((n) => n.id));
   assert.equal(p3Ids.has('interstellar_virus'), true);
   assert.equal(p3Ids.has('frontier_supply_surplus'), true);
-  assert.equal(p3Ids.has('debris_storm'), false);
+  assert.equal(p3Ids.has('debris_storm'), true);
 
   const p6 = createDefaultState();
   p6.phase = 6;
@@ -1863,7 +1879,7 @@ test('行商路線ラベルと昇格文言の日本語化・市場の在庫数�
   state.cr = 5000000;
   const res = promoteRank(state);
   assert.equal(res.ok, true);
-  assert.ok(res.modal?.lines?.some((line) => line.includes('定期行商に深域便が加わりました')));
+  assert.ok(res.modal?.lines?.some((line) => line.includes('定期行商に深域便が加わり')));
   assert.ok(res.modal?.lines?.some((line) => line.includes('市場の在庫数アップ')));
   assert.equal(res.modal?.lines?.some((line) => line.includes('仕入れ枠拡大')), false);
 });
@@ -2066,6 +2082,150 @@ test('営業終了の最高売上記録(bestDayRev / isNewRecord)と売れ筋No.
   assert.equal(day3.isNewRecord, false);
   assert.equal(state.bestDayRev, day2.revenue);
   assert.equal(day3.topItem, null);
+});
+
+test('陳列棚にあるアイテムの直接リビルドは棚在庫を消費し、0になっても棚から外れない', () => {
+  const state = createDefaultState();
+  state.sold.food_r1_base = 15; // k=3
+  state.en = 50;
+  state.shelf = [
+    { id: 'food_r1_base', q: 6 },
+    { id: null, q: 0 },
+  ];
+
+  // 1回実行: 棚在庫 6 -> 3、成果物は倉庫へ
+  const res1 = rebuildItem(state, 'food_r1_base', 1, false, () => 0.99);
+  assert.equal(res1.ok, true);
+  assert.deepEqual(state.shelf[0], { id: 'food_r1_base', q: 3 });
+  assert.equal(state.inv.food_r1_mid, 1);
+
+  // 残り3個を消費して0になっても棚から外れない
+  const res2 = rebuildItem(state, 'food_r1_base', 1, false, () => 0.99);
+  assert.equal(res2.ok, true);
+  assert.deepEqual(state.shelf[0], { id: 'food_r1_base', q: 0 });
+  assert.equal(state.inv.food_r1_mid, 2);
+});
+
+test('discardZeroStockItems は在庫0の空枠のみ削除し、在庫1以上の枠は維持する', () => {
+  const state = createDefaultState();
+  state.inv = {
+    food_r1_base: 0,
+    med_r1_base: 3,
+    arm_r1_base: 0,
+  };
+
+  // 営業中は実行できない
+  assert.equal(discardZeroStockItems(state, true).ok, false);
+  assert.deepEqual(state.inv, { food_r1_base: 0, med_r1_base: 3, arm_r1_base: 0 });
+
+  const res = discardZeroStockItems(state, false);
+  assert.equal(res.ok, true);
+  assert.equal(res.toast, '在庫0の空枠を2件整理しました');
+  assert.deepEqual(state.inv, { med_r1_base: 3 });
+
+  // 空枠がない場合は失敗を返す
+  const emptyRes = discardZeroStockItems(state, false);
+  assert.equal(emptyRes.ok, false);
+  assert.equal(emptyRes.toast, '整理できる空枠はありません');
+});
+
+test('tryDroneRestockSlot は入れ替え元の商品を state.inv に在庫0枠として戻す', () => {
+  const state = createDefaultState();
+  state.lv.drone = 1;
+  state.shelf[0] = { id: 'food_r1_base', q: 0 };
+  state.inv = { food_r1_mid: 3 };
+
+  assert.equal(tryDroneRestockSlot(state, state.shelf[0]), true);
+  assert.deepEqual(state.shelf[0], { id: 'food_r1_mid', q: 3 });
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, 'food_r1_base'), true);
+  assert.equal(state.inv.food_r1_base, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, 'food_r1_mid'), false);
+});
+
+test('getRankProgress は審査フェーズで所持CRに左右されず、審査費未達なら最大99%、3条件達成で100%を返す', () => {
+  const state = createDefaultState();
+  state.phase = 2;
+  state.debt = 0;
+  const cfg = PHASE_CONFIG[2];
+
+  // 売上・図鑑を達成していても審査費未達なら 99% かつ ready: false
+  state.total = cfg.requiredTotalSales;
+  for (let i = 0; i < cfg.requiredDiscovered; i += 1) {
+    state.disc[ITEMS[i].id] = 1;
+  }
+  state.cr = 0;
+  const zeroCr = getRankProgress(state);
+  assert.equal(zeroCr.pct, 99);
+  assert.equal(zeroCr.ready, false);
+
+  state.cr = cfg.examFee - 1;
+  const nearCr = getRankProgress(state);
+  assert.equal(nearCr.pct, 99);
+  assert.equal(nearCr.ready, false);
+
+  // 売上・図鑑の進捗率も所持CR増減で変わらない
+  state.total = cfg.requiredTotalSales / 2;
+  state.cr = 0;
+  const halfLowCr = getRankProgress(state);
+  state.cr = 999999;
+  const halfHighCr = getRankProgress(state);
+  assert.equal(halfLowCr.pct, 75);
+  assert.equal(halfHighCr.pct, 75);
+  assert.equal(halfHighCr.ready, false);
+
+  // 3条件達成で 100% かつ ready: true
+  state.total = cfg.requiredTotalSales;
+  state.cr = cfg.examFee;
+  const full = getRankProgress(state);
+  assert.equal(full.pct, 100);
+  assert.equal(full.ready, true);
+});
+
+test('新解禁スケジュール（F:サルベージ・スキャナ / E:バイオ4種・ドローン / D:軍需4種・マーケ・深域便）と改名済みアイテム名を検証', () => {
+  // 改名済みアイテム名
+  assert.equal(getItem('arm_r2_base')?.name, '古代機構の動力コア');
+  assert.equal(getItem('med_d2_base')?.name, '神経鎮静ベース剤');
+  assert.equal(getItem('arm_d1_base')?.name, '軍用徹甲弾薬筒');
+  assert.equal(getItem('arm_d2_base')?.name, '軍用偏向コイル');
+  assert.equal(getItem('gad_d1_base')?.name, '軍用光学レンズ');
+
+  // 設備解禁フェーズ: F(3)=salvage,scan / E(4)=drone / D(5)=mkt
+  const byFac = (id: string) => FACILITIES.find((f) => f.id === id)!;
+  const p2 = createDefaultState();
+  p2.phase = 2;
+  assert.equal(isFacilityLocked(p2, byFac('salvage')), true);
+  assert.equal(isFacilityLocked(p2, byFac('scan')), true);
+  assert.equal(isFacilityLocked(p2, byFac('drone')), true);
+  assert.equal(isFacilityLocked(p2, byFac('mkt')), true);
+
+  const p3 = createDefaultState();
+  p3.phase = 3; // ランクF
+  assert.equal(SALVAGE_CONFIG.unlockPhase, 3);
+  assert.equal(isFacilityLocked(p3, byFac('salvage')), false);
+  assert.equal(isFacilityLocked(p3, byFac('scan')), false);
+  assert.equal(isFacilityLocked(p3, byFac('drone')), true);
+  assert.equal(isFacilityLocked(p3, byFac('mkt')), true);
+  assert.deepEqual(getShopItems(p3, 'bio'), []);
+  assert.deepEqual(getShopItems(p3, 'defense'), []);
+
+  const p4 = createDefaultState();
+  p4.phase = 4; // ランクE
+  assert.equal(isFacilityLocked(p4, byFac('drone')), false);
+  assert.equal(isFacilityLocked(p4, byFac('mkt')), true);
+  assert.deepEqual(
+    getShopItems(p4, 'bio').map((item) => item.id).sort(),
+    ['food_d1_base', 'food_d2_base', 'med_d1_base', 'med_d2_base']
+  );
+  assert.deepEqual(getShopItems(p4, 'defense'), []);
+
+  const p5 = createDefaultState();
+  p5.phase = 5; // ランクD
+  assert.equal(isFacilityLocked(p5, byFac('mkt')), false);
+  assert.equal(TRADER_CONFIG.e2UnlockPhase, 5);
+  assert.deepEqual(
+    getShopItems(p5, 'defense').map((item) => item.id).sort(),
+    ['arm_d1_base', 'arm_d2_base', 'gad_d1_base', 'gad_d2_base']
+  );
 });
 
 

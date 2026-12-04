@@ -527,6 +527,26 @@
     margin-top: 2px;
   }
 
+  .shelf-rebuild-box {
+    padding: 8px 10px;
+    background: rgba(7, 13, 23, 0.8);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  .shelf-rebuild-box .rebuild-controls {
+    margin-top: 0;
+  }
+
+  .shelf-rebuild-box .rebuild-meta {
+    margin-top: 5px;
+    line-height: 1.45;
+  }
+
+  .shelf-rebuild-box .row-actions button {
+    min-height: 34px;
+  }
+
   .card-meta-line {
     display: flex;
     align-items: center;
@@ -571,6 +591,26 @@
 
   .warehouse-scavenge-btn {
     flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .warehouse-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 8px;
+  }
+
+  .warehouse-toolbar .hint {
+    flex: 1 1 180px;
+    margin: 0;
+  }
+
+  .warehouse-cleanup-btn {
+    flex: 0 0 auto;
+    min-height: 32px;
     white-space: nowrap;
   }
 
@@ -2352,6 +2392,22 @@
   .story-log-empty {
     margin: 12px 0;
     text-align: center;
+  }
+
+  .story-card.is-compact {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+  }
+
+  .story-card.is-compact .story-portrait {
+    flex-basis: 40px;
+    inline-size: 40px;
+    block-size: 40px;
+  }
+
+  .story-card.is-compact .story-text {
+    font-size: 12.5px;
+    line-height: 1.45;
   }
 
   @media (max-width: 400px) {

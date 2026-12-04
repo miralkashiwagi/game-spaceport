@@ -38,10 +38,12 @@ import {
   getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
+  getShelfSlotByItemId,
   getStorageCapacity,
   getStorageUsed,
   getTraderStock,
   getTurnover,
+  getZeroStockStorageItemIds,
   hasStorageSlot,
   isFacilityLocked,
   isMorningAutoUnlocked,
@@ -203,10 +205,13 @@ export function rebuildItem(
   let stoppedByStorage = false;
   const energyCost = getRebuildEnergyCost(state, itemId);
   const bonusChance = getMassProdBonusChance(state);
+  const shelfSlot = getShelfSlotByItemId(state, itemId);
+  const getAvailableStock = (): number =>
+    shelfSlot ? shelfSlot.q : state.inv[itemId] || 0;
   let energySpent = 0;
   let xpGained = 0;
 
-  while (iterations < maxIterations && (state.inv[itemId] || 0) >= k && state.en >= energyCost) {
+  while (iterations < maxIterations && getAvailableStock() >= k && state.en >= energyCost) {
     const freeSlots = getStorageCapacity(state) - getStorageUsed(state);
 
     const candidateOutputs = [recipe.to];
@@ -226,7 +231,11 @@ export function rebuildItem(
     state.en -= energyCost;
     energySpent += energyCost;
     xpGained += recipe.difficulty * REBUILD_ENERGY_CONFIG.xpPerDifficulty;
-    state.inv[itemId] -= k;
+    if (shelfSlot) {
+      shelfSlot.q -= k;
+    } else {
+      state.inv[itemId] -= k;
+    }
     iterations += 1;
 
     const mutProb = getMutationProbability(state, itemId);
@@ -439,6 +448,20 @@ export function discardInventoryItem(
   return { ok: true };
 }
 
+export function discardZeroStockItems(state: GameState, isRunning = false): ActionResult {
+  if (isRunning) return { ok: false };
+  const emptyIds = getZeroStockStorageItemIds(state);
+  if (emptyIds.length === 0) {
+    return { ok: false, toast: '整理できる空枠はありません' };
+  }
+  for (const itemId of emptyIds) {
+    delete state.inv[itemId];
+  }
+  const count = emptyIds.length;
+  appendLog(state, `空枠整理: ${count}件の空枠を削除`, 'sys');
+  return { ok: true, toast: `在庫0の空枠を${count}件整理しました` };
+}
+
 export function toggleMorningAuto(state: GameState, itemId: string): ActionResult {
   if (!isMorningAutoUnlocked(state, itemId)) return { ok: false };
   state.autoMorning[itemId] = !state.autoMorning[itemId];
@@ -594,12 +617,13 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     lines.push(`特典: ${perks.join('・')}`);
   }
   if (nextPhase === 3) {
-    lines.push('星間バイオ・メディカル商会が開店しました。');
+    lines.push('サルベージ管制卓と高精度スキャナが解禁されました。');
   } else if (nextPhase === 4) {
-    lines.push('軌道軍需払い下げデポが開店しました。');
-    lines.push('サルベージ管制卓が解禁されました。');
+    lines.push('星間バイオ・メディカル商会が開店しました。');
+    lines.push('自動陳列ドローンが解禁されました。');
   } else if (nextPhase === 5) {
-    lines.push('定期行商に深域便が加わりました。');
+    lines.push('軌道軍需払い下げデポが開店しました。');
+    lines.push('定期行商に深域便が加わり、亜空間マーケティングが解禁されました。');
   } else if (nextPhase === 6) {
     lines.push('古代遺物・深宇宙ブローカーとランク2素材の仕入れが解禁されました。');
   } else if (nextPhase === 7) {
@@ -752,6 +776,7 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
 
   if (!next) return false;
 
+  state.inv[currentItem.id] = (state.inv[currentItem.id] || 0) + slot.q;
   slot.id = next.id;
   slot.q = state.inv[next.id];
   delete state.inv[next.id];

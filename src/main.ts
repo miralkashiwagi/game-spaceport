@@ -10,6 +10,7 @@ import {
   claimSalvageDockItem,
   dispatchSalvage,
   discardInventoryItem,
+  discardZeroStockItems,
   promoteRank,
   purchaseInterstellarRoute,
   rebuildItem,
@@ -63,6 +64,7 @@ import type {
 } from './types.ts';
 import { ITEMS, getItem } from './data/registry.ts';
 import {
+  getInventoryCount,
   getStartDayShelfWarnings,
   getStorageCapacity,
   isMorningAutoUnlocked,
@@ -700,6 +702,24 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'shelf-rebuild': {
+      const id = btn.dataset.id;
+      const slotIndex = Number(btn.dataset.slot);
+      if (id) {
+        const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
+        const res = rebuildItem(state, id, count, runtime.running);
+        handleActionResult(res);
+        if (res.ok) {
+          if (res.mutationCount && res.mutationCount > 0) playMutationSound();
+          else playRebuildSound();
+        }
+        if (dom.infoDialog.open && Number.isInteger(slotIndex)) {
+          openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
+        }
+      }
+      break;
+    }
+
     case 'scavenge-junk': {
       const res = scavengeJunk(state, runtime.running);
       if (res.ok) {
@@ -726,8 +746,26 @@ document.addEventListener('click', (event) => {
     case 'confirm-discard-dialog': {
       const id = btn.dataset.id;
       if (!runtime.running && id) {
-        openDiscardInventoryConfirmDialog(dom.infoDialog, state, id);
+        if (getInventoryCount(state, id) <= 0) {
+          if (dom.infoDialog.open) {
+            dom.infoDialog.close();
+          }
+          const item = getItem(id);
+          const res = discardInventoryItem(state, id, runtime.running);
+          handleActionResult(
+            res.ok && !res.toast
+              ? { ...res, toast: `${item?.name ?? id} の空枠を削除しました` }
+              : res
+          );
+        } else {
+          openDiscardInventoryConfirmDialog(dom.infoDialog, state, id);
+        }
       }
+      break;
+    }
+
+    case 'discard-zero-stock': {
+      handleActionResult(discardZeroStockItems(state, runtime.running));
       break;
     }
 
@@ -806,13 +844,13 @@ document.addEventListener('click', (event) => {
       const hasStorageEntry = Object.prototype.hasOwnProperty.call(state.inv, slot.id);
       const full = !hasStorageEntry && Object.keys(state.inv).length >=
         getStorageCapacity(state);
-      if (full) {
+      if (full && slot.q > 0) {
         openRemoveShelfDiscardDialog(dom.infoDialog, state, slotIndex);
       } else {
         if (dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
           dom.infoDialog.close();
         }
-        handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf));
+        handleActionResult(removeShelfSlot(state, slotIndex, canEditShelf, full));
       }
       break;
     }

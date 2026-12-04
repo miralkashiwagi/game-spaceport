@@ -22,6 +22,7 @@ import type {
   NewsEventDef,
   PhaseNumber,
   SalvageZoneId,
+  ShelfSlot,
   ShopId,
   TraderRoute,
 } from '../types.ts';
@@ -144,6 +145,21 @@ export function getStorageCapacity(state: GameState): number {
 
 export function isOnShelf(state: GameState, itemId: string): boolean {
   return state.shelf.some((slot) => slot.id === itemId);
+}
+
+export function getShelfSlotByItemId(state: GameState, itemId: string): ShelfSlot | undefined {
+  return state.shelf.find((slot) => slot.id === itemId);
+}
+
+export function getOwnedStockForRebuild(state: GameState, itemId: string): number {
+  const shelfSlot = getShelfSlotByItemId(state, itemId);
+  return shelfSlot ? shelfSlot.q : getInventoryCount(state, itemId);
+}
+
+export function getZeroStockStorageItemIds(state: GameState): string[] {
+  return Object.entries(state.inv)
+    .filter(([, qty]) => qty <= 0)
+    .map(([itemId]) => itemId);
 }
 
 export function getPhaseConfig(phase: PhaseNumber): PhaseConfig {
@@ -452,9 +468,9 @@ export function getRankProgress(state: GameState): RankProgressInfo {
   if (cfg.kind === 'exam') {
     const salesRatio = Math.min(1, state.total / cfg.requiredTotalSales);
     const discRatio = Math.min(1, getDiscoveredCount(state) / cfg.requiredDiscovered);
-    const feeRatio = Math.min(1, state.cr / cfg.examFee);
-    const pct = Math.round(((salesRatio + discRatio + feeRatio) / 3) * 100);
     const ready = canPromoteToNextRank(state);
+    const rawPct = Math.round(((salesRatio + discRatio) / 2) * 100);
+    const pct = ready ? 100 : Math.min(99, rawPct);
     const nextShort = cfg.nextRankLabel?.replace('ランク', '') ?? '';
     return {
       pct,
@@ -507,10 +523,10 @@ export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {
   const unlockPhase: Partial<Record<FacilityDef['id'], PhaseNumber>> = {
     print: 2,
     reactor: 2,
+    salvage: SALVAGE_CONFIG.unlockPhase,
     scan: 3,
-    drone: 3,
-    mkt: 3,
-    salvage: 4,
+    drone: 4,
+    mkt: 5,
     massProd: 7,
   };
   return unlockPhase[facility.id] ?? 2;

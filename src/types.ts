@@ -220,6 +220,7 @@ export interface ModalStatRow {
 export interface InfoModalPayload {
   readonly title: string;
   readonly story?: StoryBeatDef;
+  readonly dialogue?: { readonly speaker: StorySpeakerId; readonly text: string };
   readonly stats?: readonly ModalStatRow[];
   readonly lines?: readonly string[];
 }

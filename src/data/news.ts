@@ -134,7 +134,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'debris_storm',
     text: '軌道デブリ帯が接近！サルベージ派遣費30%OFF＆【機器】市場仕入れ15%OFF',
-    minPhase: 4,
+    minPhase: 3,
     durationDays: Object.freeze([2, 3] as const),
     priceMultipliers: Object.freeze({}),
     turnoverMultipliers: Object.freeze({}),

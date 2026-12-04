@@ -431,11 +431,11 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
     { id: 'store', maxLv: 3, minPhase: 1 },
     { id: 'print', maxLv: 1, minPhase: 2 },
     { id: 'reactor', maxLv: 2, minPhase: 2 },
-    { id: 'mkt', maxLv: 2, minPhase: 3 },
-    { id: 'drone', maxLv: 1, minPhase: 3 },
+    { id: 'mkt', maxLv: 2, minPhase: 5 },
+    { id: 'drone', maxLv: 1, minPhase: 4 },
     { id: 'scan', maxLv: 2, minPhase: 3 },
     { id: 'shelf', maxLv: 4, minPhase: 3 },
-    { id: 'salvage', maxLv: 2, minPhase: 4 },
+    { id: 'salvage', maxLv: 2, minPhase: 3 },
     { id: 'store', maxLv: 10, minPhase: 3 },
     { id: 'mkt', maxLv: 3, minPhase: 5 },
     { id: 'scan', maxLv: 3, minPhase: 5 },
@@ -458,8 +458,8 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
     }
   }
 
-  // 4. サルベージ派遣 (Phase 4+)
-  if (state.phase >= 4 && state.lv.salvage > 0) {
+  // 4. サルベージ派遣 (Phase 3+)
+  if (state.phase >= SALVAGE_CONFIG.unlockPhase && state.lv.salvage > 0) {
     const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
     const preferredZones: SalvageZoneId[] = ['deepRuin', 'derelictResearch', 'nearbyDebris'];
     while (state.salvageMissions.length < maxSlots) {
@@ -773,13 +773,13 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
     { id: 'print', maxLv: 1, minPhase: 2, minCrMult: 1.15 },
     { id: 'shelf', maxLv: 3, minPhase: 2, minCrMult: 1.2 },
     { id: 'store', maxLv: 4, minPhase: 2, minCrMult: 1.4 },
-    { id: 'mkt', maxLv: 2, minPhase: 3, minCrMult: 1.2 },
-    { id: 'drone', maxLv: 1, minPhase: 3, minCrMult: 1.2 },
+    { id: 'mkt', maxLv: 2, minPhase: 5, minCrMult: 1.2 },
+    { id: 'drone', maxLv: 1, minPhase: 4, minCrMult: 1.2 },
     { id: 'scan', maxLv: 2, minPhase: 3, minCrMult: 1.25 },
     { id: 'reactor', maxLv: 3, minPhase: 2, minCrMult: 1.3 },
     { id: 'shelf', maxLv: 4, minPhase: 3, minCrMult: 1.2 },
-    { id: 'salvage', maxLv: 2, minPhase: 4, minCrMult: 1.3 },
-    { id: 'mkt', maxLv: 3, minPhase: 4, minCrMult: 1.2 },
+    { id: 'salvage', maxLv: 2, minPhase: 3, minCrMult: 1.3 },
+    { id: 'mkt', maxLv: 3, minPhase: 5, minCrMult: 1.2 },
     { id: 'scan', maxLv: 3, minPhase: 5, minCrMult: 1.2 },
     { id: 'reactor', maxLv: 5, minPhase: 5, minCrMult: 1.3 },
     { id: 'salvage', maxLv: 3, minPhase: 5, minCrMult: 1.3 },
@@ -808,8 +808,8 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
     toggleFacilitySwitch(state, 'scan');
   }
 
-  // 4. サルベージフル活用 (Phase 4+)
-  if (state.phase >= 4 && state.lv.salvage > 0) {
+  // 4. サルベージフル活用 (Phase 3+)
+  if (state.phase >= SALVAGE_CONFIG.unlockPhase && state.lv.salvage > 0) {
     const news = getCurrentNews(state);
     const isDiscount = (news.salvageCostMultiplier ?? 1) < 1;
     const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);

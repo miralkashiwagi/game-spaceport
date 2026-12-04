@@ -131,28 +131,32 @@ test('商業区ロビーとジャンク屋ヒントは次ランク解禁分の�
   state.phase = 2;
   const phase2Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
   assert.match(phase2Lobby, /定期行商ドック/);
-  assert.match(phase2Lobby, /未開発区画/);
-  assert.match(phase2Lobby, /🔒 ランクFで開店/);
+  assert.match(phase2Lobby, /未開放施設/);
+  assert.match(phase2Lobby, /🔒 ランクFで解禁/);
+  assert.doesNotMatch(phase2Lobby, /未開発区画/);
   assert.doesNotMatch(phase2Lobby, /星間バイオ・メディカル商会/);
   assert.doesNotMatch(phase2Lobby, /軌道軍需払い下げデポ/);
   assert.doesNotMatch(phase2Lobby, /サルベージ管制卓/);
+  assert.match(renderSalvageContent(state), /宙域サルベージはランクFで解禁されます。/);
 
   state.phase = 3;
   const phase3Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
-  assert.match(phase3Lobby, /星間バイオ・メディカル商会/);
+  assert.match(phase3Lobby, /サルベージ管制卓/);
+  assert.match(phase3Lobby, /未開発区画/);
   assert.match(phase3Lobby, /🔒 ランクEで開店/);
-  assert.match(phase3Lobby, /🔒 ランクEで解禁/);
+  assert.doesNotMatch(phase3Lobby, /星間バイオ・メディカル商会/);
   assert.doesNotMatch(phase3Lobby, /軌道軍需払い下げデポ/);
-  assert.doesNotMatch(phase3Lobby, /サルベージ管制卓/);
-  assert.match(renderSalvageContent(state), /宙域サルベージはランクEで解禁されます。/);
 
   state.phase = 4;
   const phase4Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
-  assert.match(phase4Lobby, /軌道軍需払い下げデポ/);
-  assert.match(phase4Lobby, /サルベージ管制卓/);
+  assert.match(phase4Lobby, /星間バイオ・メディカル商会/);
+  assert.match(phase4Lobby, /未開発区画/);
+  assert.match(phase4Lobby, /🔒 ランクDで開店/);
+  assert.doesNotMatch(phase4Lobby, /軌道軍需払い下げデポ/);
 
   state.phase = 5;
   const phase5Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
+  assert.match(phase5Lobby, /軌道軍需払い下げデポ/);
   assert.match(phase5Lobby, /ランクCで上位素材の取扱いが解禁されます/);
   assert.doesNotMatch(phase5Lobby, /古代遺物・深宇宙ブローカー/);
   assert.match(phase5Lobby, /🔒 ランクCで開店/);
@@ -640,16 +644,38 @@ test('市場の常設店舗は在庫あり時に店舗バッジを非表示に�
   assert.match(soldOutHtml, /<span class="stock-label mono is-empty">SOLD OUT<\/span>/);
 });
 
-test('Phase 1（ジャンク屋のみ解禁時）の初期市場ビュー解決は junk、Phase 2以降は lobby を返す', () => {
+test('resolveInitialMarketVenue は本日実際に利用できる施設数に応じて junk または lobby を返す', () => {
   const state = createDefaultState();
   assert.deepEqual(getUnlockedMarketVenues(state), ['junk']);
   assert.equal(resolveInitialMarketVenue(state), 'junk');
 
+  // Phase 2: 行商不在なら junk、入港中なら lobby
   state.phase = 2;
   assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'trader']);
+  assert.equal(resolveInitialMarketVenue(state), 'junk');
+  state.trader.route = 'e1';
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 
+  // Phase 3: 行商不在＆サルベージ未導入・ドック空なら junk、サルベージ稼働で lobby
+  state.phase = 3;
+  state.trader.route = null;
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'trader', 'salvage']);
+  assert.equal(resolveInitialMarketVenue(state), 'junk');
+  state.lv.salvage = 1;
+  assert.equal(resolveInitialMarketVenue(state), 'lobby');
+
+  state.lv.salvage = 0;
+  state.salvageDock = { food_f_base1: 1 };
+  assert.equal(resolveInitialMarketVenue(state), 'lobby');
+
+  // Phase 4: バイオ商会開店後は行商不在・サルベージ未導入でも lobby
   state.phase = 4;
+  state.salvageDock = {};
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'trader', 'salvage']);
+  assert.equal(resolveInitialMarketVenue(state), 'lobby');
+
+  // Phase 5: 軍需デポも解禁
+  state.phase = 5;
   assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'defense', 'trader', 'salvage']);
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 });
@@ -1267,7 +1293,7 @@ test('renderOpsBox は店頭タブ・営業中のみ表示し、市場・設備�
 
 test('enterMarketTab は1日の初回訪問時のみ初期ロビーを解決し、同日再訪問時は直前の店舗を保持する', () => {
   const state = createDefaultState();
-  state.phase = 3; // junk, bio, trader unlocked -> lobby
+  state.phase = 4; // junk, bio, trader, salvage unlocked -> lobby
   state.day = 5;
   const uiState = createUiState({ marketVenue: 'bio', lastMarketVisitDay: null });
 
@@ -1309,14 +1335,37 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
   assert.ok(firstTraderModal.lines?.some((l) => l.includes('朝補充: 圧縮栄養ブロック ×10（−320 CR）')));
   assert.ok(firstTraderModal.lines?.some((l) => l.includes('サルベージ回収: 調査機 2件が帰還しました')));
   assert.equal(firstTraderModal.lines?.some((l) => l.includes('定期行商')), false);
+  assert.equal(firstTraderModal.dialogue, undefined);
 
-  // 2回目以降の行商入港日（first_trader 既読済み）は外縁便/深域便付きで予告
+  // 2回目以降の行商入港日（first_trader 既読済み）は dialogue として営業結果の下に描画する
   state.seenStories.push('first_trader');
   const secondTraderModal = createDayResultModalPayload(
     { ...summary, traderArrivedRoute: 'e2' },
     state
   );
-  assert.ok(secondTraderModal.lines?.some((l) => l.includes('定期行商（深域便）')));
+  assert.equal(secondTraderModal.lines?.some((l) => l.includes('定期行商')), false);
+  assert.deepEqual(secondTraderModal.dialogue, {
+    speaker: 'owner',
+    text: '明日は定期行商（深域便）が来る日だな。珍しい品があるか覗いてみるか。',
+  });
+
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  openInfoDialog(dialogState as unknown as HTMLDialogElement, secondTraderModal);
+  assert.match(dialogState.innerHTML, /class="story-card is-compact is-owner"/);
+  assert.doesNotMatch(dialogState.innerHTML, /story-hint/);
+  assert.match(dialogState.innerHTML, /明日は定期行商（深域便）が来る日だな。珍しい品があるか覗いてみるか。/);
+  assert.doesNotMatch(dialogState.innerHTML, /「明日は定期行商/);
+  const statsIdx = dialogState.innerHTML.indexOf('dialog-stats');
+  const linesIdx = dialogState.innerHTML.indexOf('dialog-lines');
+  const dialogueIdx = dialogState.innerHTML.indexOf('story-card is-compact is-owner');
+  assert.ok(statsIdx >= 0 && linesIdx > statsIdx && dialogueIdx > linesIdx);
 });
 
 test('行商市場行は重複タグを出さず、ロビーバッジ・図鑑入手元・昇格特典表記が日本語化・新ルールに準拠する', () => {
@@ -1338,7 +1387,7 @@ test('行商市場行は重複タグを出さず、ロビーバッジ・図鑑�
   // ランク特典表記：次店舗名を伏せ「新たな店舗」「市場の在庫数アップ」「深域便」を使う
   state.phase = 2;
   const rankGHtml = renderRankContentHtml(state, false);
-  assert.match(rankGHtml, /新たな店舗・高度な設備を解禁/);
+  assert.match(rankGHtml, /サルベージ管制卓・高精度スキャナ解禁/);
   assert.match(rankGHtml, /市場の在庫数アップ/);
   assert.doesNotMatch(rankGHtml, /市場の仕入れ枠拡大|星間バイオ/);
 
@@ -1573,4 +1622,51 @@ test('倉庫が満杯の状態でも setShelfSlot で棚と倉庫の商品を正
   assert.equal(state.inv[shelfTargetItem], 4);
   assert.equal(Object.prototype.hasOwnProperty.call(state.inv, incomingId), false);
   assert.equal(Object.keys(state.inv).length, cap);
+});
+
+test('倉庫の空枠整理ボタンと棚メニューの直接リビルド・棚在庫対応リビルド詳細を検証する', () => {
+  // 1. renderWarehouseBodyHtml の空枠一括整理ボタン
+  const whState = createDefaultState();
+  whState.inv = { food_r1_base: 2 };
+  assert.doesNotMatch(renderWarehouseBodyHtml(whState, createUiState(), false), /data-action="discard-zero-stock"/);
+
+  whState.inv = { food_r1_base: 0, med_r1_base: 0, arm_r1_base: 1 };
+  const readyWhHtml = renderWarehouseBodyHtml(whState, createUiState(), false);
+  assert.match(readyWhHtml, /data-action="discard-zero-stock">空枠を一括整理（2件）<\/button>/);
+
+  const runningWhHtml = renderWarehouseBodyHtml(whState, createUiState(), true);
+  assert.match(runningWhHtml, /data-action="discard-zero-stock" disabled>空枠を一括整理（2件）<\/button>/);
+
+  // 2. openShelfMenuDialog の直接リビルド & openRebuildDialog の棚在庫対応
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+  };
+  const dialog = dialogState as unknown as HTMLDialogElement;
+
+  const rbState = createDefaultState();
+  rbState.sold.food_r1_base = 15; // k=3, unlockSold=15
+  rbState.en = 50;
+  rbState.shelf[0] = { id: 'food_r1_base', q: 6 };
+  rbState.lv.print = 1;
+
+  openShelfMenuDialog(dialog, rbState, 0, false, false);
+  assert.match(dialogState.innerHTML, /<div class="detail-section-title">リビルド<\/div>/);
+  assert.match(dialogState.innerHTML, /data-action="shelf-rebuild" data-id="food_r1_base" data-slot="0" data-count="1">リビルド（3→1）<\/button>/);
+  assert.match(dialogState.innerHTML, /data-action="shelf-rebuild" data-id="food_r1_base" data-slot="0" data-count="all">全リビルド<\/button>/);
+  assert.match(dialogState.innerHTML, /data-action="open-rebuild" data-id="food_r1_base">リビルド詳細<\/button>/);
+  assert.match(dialogState.innerHTML, /未知の成果物あり/);
+
+  // 営業中は直接リビルドボタンが disabled
+  openShelfMenuDialog(dialog, rbState, 0, true, true);
+  assert.match(dialogState.innerHTML, /data-action="shelf-rebuild" data-id="food_r1_base" data-slot="0" data-count="1" disabled>/);
+
+  // openRebuildDialog は棚在庫 6個を現在所持数として表示しボタンを有効化する
+  openRebuildDialog(dialog, rbState, 'food_r1_base', false);
+  assert.match(dialogState.innerHTML, /<span>現在所持数<\/span><b class="mono">6 個<\/b>/);
+  assert.match(dialogState.innerHTML, /data-action="rebuild-dialog-run" data-id="food_r1_base" data-count="1">リビルド（3→1）<\/button>/);
 });
