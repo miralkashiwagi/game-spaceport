@@ -631,21 +631,14 @@
 
   /* Diverging Turnover Meter */
   .turnover-row {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
     gap: 4px;
     margin-bottom: 8px;
   }
 
   .turnover-row:last-of-type {
     margin-bottom: 4px;
-  }
-
-  .turnover-row-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
   }
 
   .turnover-status {

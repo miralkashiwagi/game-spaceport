@@ -100,14 +100,12 @@ export function renderSaturationHtml(state: GameState): string {
           : '<span class="turnover-bar is-neutral" style="left:50%;width:0%"></span>';
 
     return `<div class="turnover-row ${toneClass}">
-      <div class="turnover-row-head">
-        <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
-        <span class="turnover-status">${escapeHtml(label)}</span>
-      </div>
+      <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>   
       <div class="turnover-meter" aria-label="${escapeHtml(genre.name)} 売れ行き ${escapeHtml(label)}">
         <span class="turnover-center-line" aria-hidden="true"></span>
         ${barHtml}
       </div>
+      <span class="turnover-status">${escapeHtml(label)}</span>
     </div>`;
   }).join('');
 
