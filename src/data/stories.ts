@@ -36,21 +36,21 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'first_day_end',
     title: 'はじめての売上',
     speaker: 'owner',
-    text: '……悪くない。売った記録が溜まれば、中身も読めてくるはずだ。',
+    text: '初日はこんなところか。扱っているうちに様子もわかってくるだろう。',
     hint: '販売実績を貯めつつ、借金返済や棚・倉庫の拡張を目指す',
   }),
   Object.freeze({
     id: 'first_rebuild_unlock',
     title: '構造が見えた',
     speaker: 'owner',
-    text: 'ほう、こいつの仕組みが掴めたぞ。組み直せば、もっといい値がつく。',
+    text: 'しばらく扱ってみたがこいつの仕組みが掴めたぞ。組み直せば、もっといい値がつく。',
     hint: '倉庫からリビルドして上位品を作り、棚に並べてみる',
   }),
   Object.freeze({
     id: 'first_auto_supply',
     title: '自動補充の解放',
     speaker: 'owner',
-    text: '自動補充の契約が使えるようになったな。市場で買うより少し値は張るが、棚へ自動で補充してくれるから手間が省けるぞ。',
+    text: '販売実績を上げたおかげで自動補充の契約が使えるようになったな。市場で買うより少し値は張るが、手間が省けるぞ。',
     hint: '棚の「⋮」メニューや図鑑詳細から自動補充のON/OFFと目標在庫数を設定できる',
   }),
   Object.freeze({
@@ -64,7 +64,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'first_trader',
     title: '定期行商の入港',
     speaker: 'trader',
-    text: '辺境に新しい修理屋ができたってな。珍しい品も積んである、気が向いたら覗きな。',
+    text: 'こっちの港にも顔を出すことにした。珍しい品も積んである、気が向いたら覗きな。',
     hint: '市場タブの定期行商から、限定品を仕入れてみる',
   }),
   Object.freeze({
