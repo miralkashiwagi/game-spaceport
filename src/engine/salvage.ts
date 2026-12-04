@@ -212,7 +212,8 @@ function deliverReward(state: GameState, itemId: string, qty: number): boolean {
   return storeInDock(state, itemId, safeQty);
 }
 
-export function flushResolvedMissions(state: GameState): void {
+export function flushResolvedMissions(state: GameState): number {
+  let flushedCount = 0;
   const remaining: SalvageMission[] = [];
   for (const mission of state.salvageMissions) {
     if (
@@ -221,11 +222,13 @@ export function flushResolvedMissions(state: GameState): void {
       mission.rewardItemId &&
       deliverReward(state, mission.rewardItemId, mission.rewardQty ?? 1)
     ) {
+      flushedCount += 1;
       continue;
     }
     remaining.push(mission);
   }
   state.salvageMissions = remaining;
+  return flushedCount;
 }
 
 export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): number {

@@ -245,7 +245,6 @@ export function rebuildItem(
   let bonusCount = 0;
   let byproductSkippedCount = 0;
   let iterations = 0;
-  const stoppedByStorage = false;
   let energySpent = 0;
   let xpGained = 0;
 
@@ -299,11 +298,9 @@ export function rebuildItem(
 
   const stoppedByEnergy =
     iterations < maxIterations && getAvailableStock() >= k && state.en < energyCost;
-  const baseToast = stoppedByStorage
-    ? '倉庫の枠が足りず途中で停止しました'
-    : stoppedByEnergy
-      ? 'ENが不足したため途中で停止しました'
-      : `EN −${energySpent} / XP +${xpGained}`;
+  const baseToast = stoppedByEnergy
+    ? 'ENが不足したため途中で停止しました'
+    : `EN −${energySpent} / XP +${xpGained}`;
 
   let toast = bonusCount > 0 ? `量産ボーナス +${bonusCount}！ ${baseToast}` : baseToast;
   if (byproductSkippedCount > 0) {
@@ -453,7 +450,10 @@ export function discardInventoryItem(
   if (!item || !hasStorageSlot(state, itemId)) return { ok: false };
   delete state.inv[itemId];
   appendLog(state, `廃棄: ${item.name}`, 'sys');
-  flushResolvedMissions(state);
+  const flushed = flushResolvedMissions(state);
+  if (flushed > 0) {
+    return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
+  }
   return { ok: true };
 }
 
@@ -468,8 +468,12 @@ export function discardZeroStockItems(state: GameState, isRunning = false): Acti
   }
   const count = emptyIds.length;
   appendLog(state, `空枠整理: ${count}件の空枠を削除`, 'sys');
-  flushResolvedMissions(state);
-  return { ok: true, toast: `在庫0の空枠を${count}件整理しました` };
+  const flushed = flushResolvedMissions(state);
+  const toast =
+    flushed > 0
+      ? `在庫0の空枠を${count}件整理しました（サルベージ待機報酬 ${flushed}件を回収）`
+      : `在庫0の空枠を${count}件整理しました`;
+  return { ok: true, toast };
 }
 
 export function toggleMorningAuto(state: GameState, itemId: string): ActionResult {
@@ -548,15 +552,19 @@ export function upgradeFacility(
 
   state.cr -= cost;
   state.lv[facilityId] = lv + 1;
+  let flushed = 0;
   if (facilityId === 'shelf') {
     state.shelf.push({ id: null, q: 0 });
   } else if (facilityId === 'store') {
-    flushResolvedMissions(state);
+    flushed = flushResolvedMissions(state);
   } else if (facilityId === 'reactor') {
     const nextMaxEn = getDailyEnergyMax(state);
     state.en = Math.min(nextMaxEn, state.en + REBUILD_ENERGY_CONFIG.reactorBonusPerLevel);
   }
   appendLog(state, `設備投資: ${facility.name} Lv${state.lv[facilityId]}`, 'unl');
+  if (flushed > 0) {
+    return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
+  }
   return { ok: true };
 }
 

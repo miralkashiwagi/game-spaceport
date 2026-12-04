@@ -2425,19 +2425,31 @@ test('サルベージの営業中ガードと保管先待ちミッションの�
   };
 
   const sDiscard = createBlockedMissionState();
-  assert.equal(discardInventoryItem(sDiscard, 'med_r1_base', false).ok, true);
+  const discardRes = discardInventoryItem(sDiscard, 'med_r1_base', false);
+  assert.equal(discardRes.ok, true);
+  assert.equal(discardRes.toast, 'サルベージ待機報酬 1件を回収しました');
   assert.equal(sDiscard.salvageMissions.length, 0);
   assert.equal(sDiscard.inv.food_f_base1, 2);
 
+  // 待機報酬がない通常の廃棄ではトーストなし
+  assert.equal(discardInventoryItem(sDiscard, 'arm_r1_base', false).toast, undefined);
+
   const sZero = createBlockedMissionState();
-  assert.equal(discardZeroStockItems(sZero, false).ok, true);
+  const zeroRes = discardZeroStockItems(sZero, false);
+  assert.equal(zeroRes.ok, true);
+  assert.equal(zeroRes.toast, '在庫0の空枠を1件整理しました（サルベージ待機報酬 1件を回収）');
   assert.equal(sZero.salvageMissions.length, 0);
   assert.equal(sZero.inv.food_f_base1, 2);
 
   const sStore = createBlockedMissionState();
-  assert.equal(upgradeFacility(sStore, 'store', false).ok, true);
+  const storeRes = upgradeFacility(sStore, 'store', false);
+  assert.equal(storeRes.ok, true);
+  assert.equal(storeRes.toast, 'サルベージ待機報酬 1件を回収しました');
   assert.equal(sStore.salvageMissions.length, 0);
   assert.equal(sStore.inv.food_f_base1, 2);
+
+  // 待機報酬がない通常の倉庫拡張ではトーストなし
+  assert.equal(upgradeFacility(sStore, 'store', false).toast, undefined);
 });
 
 
