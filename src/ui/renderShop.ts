@@ -24,6 +24,7 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderSellPriceArrow,
   renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -34,24 +35,18 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
     .map((slot, index) => {
       const item = slot.id ? getItem(slot.id) : null;
       const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
-      const priceArrow = item
-        ? currentPrice > item.sellPrice
-          ? ' <span class="price-up">▲</span>'
-          : currentPrice < item.sellPrice
-            ? ' <span class="price-down">▼</span>'
-            : ''
-        : '';
+      const priceArrow = item ? renderSellPriceArrow(currentPrice, item.sellPrice) : '';
       const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
 
       const autoChips: string[] = [];
       if (item && isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
         autoChips.push(
-          `<span class="dex-chip is-auto mono">朝${getMorningAutoTargetQty(state, item.id)}</span>`
+          `<span class="status-chip is-auto mono">朝${getMorningAutoTargetQty(state, item.id)}</span>`
         );
       }
       if (item && isRealtimeAutoUnlocked(state, item.id) && state.autoRealtime[item.id]) {
         autoChips.push(
-          `<span class="dex-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, item.id)}</span>`
+          `<span class="status-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, item.id)}</span>`
         );
       }
 

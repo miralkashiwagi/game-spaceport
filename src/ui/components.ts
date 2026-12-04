@@ -63,3 +63,101 @@ export function renderSection(
     <div class="sec-body">${bodyHtml}</div>
   </details>`;
 }
+
+export interface StatRow {
+  readonly label: string;
+  readonly value?: string | number;
+  readonly valueHtml?: string;
+  readonly mono?: boolean;
+  readonly color?: string;
+  readonly className?: string;
+  readonly wrap?: boolean;
+}
+
+/** ステータス行リスト（ラベル＋値）を描画する。 */
+export function renderStatList(rows: readonly StatRow[]): string {
+  if (rows.length === 0) return '';
+  const rowsHtml = rows
+    .map((row) => {
+      const classes = [
+        row.mono ? 'mono' : '',
+        row.wrap ? 'dialog-stat-value-wrap' : '',
+        row.className ?? '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const classAttr = classes ? ` class="${escapeHtml(classes)}"` : '';
+      const styleAttr = row.color ? ` style="color:${escapeHtml(row.color)}"` : '';
+      const valueHtml = row.valueHtml ?? escapeHtml(row.value ?? '');
+      return `<div class="dialog-stat-row"><span>${escapeHtml(row.label)}</span><b${classAttr}${styleAttr}>${valueHtml}</b></div>`;
+    })
+    .join('');
+  return `<div class="dialog-stats">${rowsHtml}</div>`;
+}
+
+/** モーダルや詳細ペイン内の見出し付きセクションを描画する。 */
+export function renderDetailSection(
+  title: string,
+  bodyHtml: string,
+  { tag = 'section' }: { tag?: 'section' | 'div' } = {}
+): string {
+  return `<${tag} class="detail-section">
+    <div class="detail-section-title">${escapeHtml(title)}</div>
+    ${bodyHtml}
+  </${tag}>`;
+}
+
+/** 売値変動の矢印HTMLを返す（高い=良 / 安い=悪）。 */
+export function renderSellPriceArrow(currentPrice: number, basePrice: number): string {
+  if (currentPrice > basePrice) return ' <span class="price-up">▲</span>';
+  if (currentPrice < basePrice) return ' <span class="price-down">▼</span>';
+  return '';
+}
+
+export interface CostDiffMeta {
+  readonly diffClass: string;
+  readonly arrow: string;
+}
+
+/** 仕入れ・派遣コストの変動クラスと矢印を返す（安い=良 / 高い=悪）。 */
+export function getCostDiffMeta(currentCost: number, baseCost: number): CostDiffMeta {
+  if (currentCost < baseCost) {
+    return { diffClass: ' is-news-down', arrow: ' ▼' };
+  }
+  if (currentCost > baseCost) {
+    return { diffClass: ' is-news-up', arrow: ' ▲' };
+  }
+  return { diffClass: '', arrow: '' };
+}
+
+export interface FilterBarItem {
+  readonly label: string;
+  readonly active: boolean;
+  readonly attrs: Readonly<Record<string, string | number>>;
+  readonly ariaPressed?: boolean;
+}
+
+export interface FilterBarOptions {
+  readonly className?: string;
+  readonly role?: string;
+  readonly ariaLabel?: string;
+  readonly items: readonly FilterBarItem[];
+}
+
+/** フィルタボタン列を描画する。 */
+export function renderFilterBar(options: FilterBarOptions): string {
+  const cls = options.className ? `filter-bar ${options.className}` : 'filter-bar';
+  const roleAttr = options.role ? ` role="${escapeHtml(options.role)}"` : '';
+  const ariaLabelAttr = options.ariaLabel ? ` aria-label="${escapeHtml(options.ariaLabel)}"` : '';
+  const itemsHtml = options.items
+    .map((item) => {
+      const attrsHtml = Object.entries(item.attrs)
+        .map(([key, val]) => ` ${escapeHtml(key)}="${escapeHtml(val)}"`)
+        .join('');
+      const pressedAttr =
+        item.ariaPressed !== undefined ? ` aria-pressed="${item.ariaPressed}"` : '';
+      return `<button type="button" class="btn-sm${item.active ? ' is-active' : ''}"${attrsHtml}${pressedAttr}>${escapeHtml(item.label)}</button>`;
+    })
+    .join('');
+  return `<div class="${escapeHtml(cls)}"${roleAttr}${ariaLabelAttr}>${itemsHtml}</div>`;
+}

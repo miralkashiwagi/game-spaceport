@@ -364,9 +364,9 @@ test('図鑑一覧は発見済みカードをシンプル化し、未発見カ�
   assert.match(dexHtml, new RegExp(`売値 <span class="mono">${formatNumber(baseItem.sellPrice)} CR</span>`));
   assert.match(dexHtml, /販売 <span class="mono">999<\/span>個/);
   assert.match(dexHtml, /★ 解析完了/);
-  assert.match(dexHtml, /<span class="dex-chip is-wholesale">卸可<\/span>/);
-  assert.match(dexHtml, /<span class="dex-chip is-auto">朝ON<\/span>/);
-  assert.match(dexHtml, /<span class="dex-chip is-auto">随時ON<\/span>/);
+  assert.match(dexHtml, /<span class="status-chip is-wholesale">卸可<\/span>/);
+  assert.match(dexHtml, /<span class="status-chip is-auto">朝ON<\/span>/);
+  assert.match(dexHtml, /<span class="status-chip is-auto">随時ON<\/span>/);
 
   assert.doesNotMatch(dexHtml, /dex-prices/);
   assert.doesNotMatch(dexHtml, /入手元:/);

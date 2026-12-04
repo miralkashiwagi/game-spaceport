@@ -14,6 +14,7 @@ import {
   getStorageUsed,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
+import { renderStatList } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderDrawer(
@@ -42,36 +43,15 @@ export function renderDrawer(
 
     <section class="drawer-section" aria-label="経営ステータス">
       <div class="drawer-section-title">経営ステータス</div>
-      <div class="dialog-stats">
-        <div class="dialog-stat-row">
-          <span>店舗ランク</span>
-          <b class="mono">${escapeHtml(rankCfg.rankLabel)}</b>
-        </div>
-        <div class="dialog-stat-row">
-          <span>累計売上</span>
-          <b class="mono">${formatNumber(state.total)} CR</b>
-        </div>
-        <div class="dialog-stat-row">
-          <span>熟練Lv / XP</span>
-          <b class="mono">Lv${masteryLv} / ${formatNumber(state.xp)} XP</b>
-        </div>
-        <div class="dialog-stat-row">
-          <span>工房エネルギー</span>
-          <b class="mono">${state.en} / ${energyMax}</b>
-        </div>
-        <div class="dialog-stat-row">
-          <span>倉庫枠</span>
-          <b class="mono">${storageUsed} / ${storageCap} 枠</b>
-        </div>
-        <div class="dialog-stat-row">
-          <span>棚稼働</span>
-          <b class="mono">${stockedShelves} / ${state.shelf.length} 枠</b>
-        </div>
-        <div class="dialog-stat-row">
-          <span>図鑑達成率</span>
-          <b class="mono">${discovered} / ${ITEMS.length} (${discPct}%)</b>
-        </div>
-      </div>
+      ${renderStatList([
+        { label: '店舗ランク', value: rankCfg.rankLabel, mono: true },
+        { label: '累計売上', value: `${formatNumber(state.total)} CR`, mono: true },
+        { label: '熟練Lv / XP', value: `Lv${masteryLv} / ${formatNumber(state.xp)} XP`, mono: true },
+        { label: '工房エネルギー', value: `${state.en} / ${energyMax}`, mono: true },
+        { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠`, mono: true },
+        { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠`, mono: true },
+        { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)`, mono: true },
+      ])}
       <div class="drawer-actions-col">
         <button type="button" class="btn-sm btn-full" data-action="open-rank-modal">店舗ランク・昇格条件を確認</button>
         <button type="button" class="btn-sm btn-full" data-action="open-log-modal">営業ログを確認</button>

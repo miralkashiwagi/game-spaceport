@@ -5,7 +5,7 @@ import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import { getCurrentSalvageDispatchCost } from '../engine/selectors.ts';
 import type { GameState, SalvageZoneId } from '../types.ts';
-import { renderItemLabel } from './components.ts';
+import { getCostDiffMeta, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonly short: string }>> = {
@@ -53,10 +53,10 @@ export function renderSalvageContent(state: GameState): string {
     .map(([zoneId, zone]) => {
       const info = ZONE_INFO[zoneId];
       const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
-      const isDiscounted = dispatchCost < zone.dispatchCost;
-      const isRaised = dispatchCost > zone.dispatchCost;
-      const costDiffClass = isDiscounted ? ' is-news-down' : isRaised ? ' is-news-up' : '';
-      const costArrow = isDiscounted ? ' ▼' : isRaised ? ' ▲' : '';
+      const { diffClass: costDiffClass, arrow: costArrow } = getCostDiffMeta(
+        dispatchCost,
+        zone.dispatchCost
+      );
       const canDispatch =
         state.phase >= 4 &&
         state.lv.salvage >= zone.unlockFacilityLevel &&

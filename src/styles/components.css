@@ -568,7 +568,8 @@
     margin-bottom: 8px;
   }
 
-  .filter-bar button.is-active {
+  .filter-bar button.is-active,
+  .supplier-chips > button.is-active {
     border-color: var(--accent);
     background: rgba(77, 226, 197, 0.18);
     color: var(--accent);
@@ -838,7 +839,7 @@
     margin-top: 2px;
   }
 
-  .dex-chip {
+  .status-chip {
     display: inline-flex;
     align-items: center;
     padding: 1px 6px;
@@ -851,23 +852,16 @@
     color: var(--text-dim);
   }
 
-  .dex-chip.is-wholesale {
+  .status-chip.is-wholesale {
     color: var(--warn);
     border-color: rgba(245, 197, 66, 0.55);
     background: rgba(245, 197, 66, 0.12);
   }
 
-  .dex-chip.is-auto {
+  .status-chip.is-auto {
     color: var(--accent);
     border-color: rgba(77, 226, 197, 0.5);
     background: rgba(77, 226, 197, 0.12);
-  }
-
-  .dex-detail-title {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
   }
 
   .dex-wholesale-meta {
@@ -1125,6 +1119,13 @@
     font-size: 15px;
   }
 
+  .dialog-title--item {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
   .dialog-stats {
     display: grid;
     gap: 6px;
@@ -1157,12 +1158,6 @@
 
   .dialog-close-form {
     margin-top: 12px;
-  }
-
-  .dialog-warning-row {
-    font-size: 12.5px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
   }
 
   .dialog-confirm-actions {
@@ -1407,11 +1402,11 @@
     transition: width 0.25s ease-out;
   }
 
-  .rank-section {
+  .detail-section {
     margin-top: 10px;
   }
 
-  .rank-section-title {
+  .detail-section-title {
     font-size: 12px;
     font-weight: 700;
     color: var(--accent);
@@ -1451,14 +1446,14 @@
     line-height: 1.4;
   }
 
-  .rank-modal-actions {
+  .dialog-actions {
     display: flex;
     gap: 8px;
     margin-top: 10px;
     flex-wrap: wrap;
   }
 
-  .rank-modal-actions > button {
+  .dialog-actions > button {
     flex: 1;
     min-width: 120px;
   }
@@ -1511,45 +1506,7 @@
     font-weight: 700;
   }
 
-  .item-tag {
-    display: inline-block;
-    padding: 0 5px;
-    border-radius: 3px;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 16px;
-    border: 1px solid currentColor;
-  }
-
-  .tag-high {
-    color: #f5c542;
-    background: rgba(245, 197, 66, 0.12);
-  }
-
-  /* Auto Restock Dual Toggle & Dex Meta */
-  .auto-toggle-pair {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-    margin-top: 6px;
-  }
-
-  .auto-toggle-pair.is-compact {
-    margin-top: 0;
-  }
-
-  .auto-toggle-pair > button {
-    flex: 1;
-    min-width: 78px;
-  }
-
-  .auto-toggle-pair.is-compact > button {
-    flex: 0 0 auto;
-    min-width: auto;
-    padding: 3px 6px;
-    font-size: 10px;
-  }
-
+  /* Auto Restock Controls & Dex Meta */
   .auto-supply-list {
     display: flex;
     flex-direction: column;
@@ -1636,14 +1593,18 @@
     margin-top: 0;
   }
 
-  .supplier-chips {
-    display: flex;
-    gap: 5px;
+  .supplier-chips,
+  .source-filter-bar {
     overflow-x: auto;
-    margin-bottom: 8px;
     padding-bottom: 4px;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .supplier-chips {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 8px;
   }
 
   .supplier-chips > button,
@@ -1652,23 +1613,12 @@
     white-space: nowrap;
   }
 
-  .supplier-chips > button.is-active {
-    border-color: var(--accent);
-    background: rgba(77, 226, 197, 0.18);
-    color: var(--accent);
-    font-weight: 700;
-  }
-
   .supplier-chips > button:disabled {
     opacity: 0.55;
   }
 
   .source-filter-bar {
     flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
   }
 
   .analysis-filter-bar > button {

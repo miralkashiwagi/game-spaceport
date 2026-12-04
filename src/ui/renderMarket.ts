@@ -14,7 +14,7 @@ import {
   getTraderStock,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, PhaseNumber, ShopId, UiState } from '../types.ts';
-import { renderGenreBadge, renderItemLabel } from './components.ts';
+import { getCostDiffMeta, renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSalvageContent } from './renderSalvage.ts';
 
@@ -177,14 +177,21 @@ function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
   };
 }
 
-function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
-  const stock = getMarketStock(state, item);
+interface MarketItemRowOptions {
+  readonly item: ItemDef;
+  readonly stock: number;
+  readonly price: number;
+  readonly basePrice: number;
+  readonly action: 'buy' | 'buy-trader';
+  readonly bulkQty: number;
+}
+
+function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): string {
+  const { item, stock, price, basePrice, action, bulkQty } = options;
   const soldOut = stock <= 0;
-  const buyPrice = getCurrentBuyPrice(state, item.id);
-  const maxQty = Math.min(stock, Math.floor(state.cr / buyPrice));
-  const priceDiffClass =
-    buyPrice < item.buyPrice ? ' is-news-down' : buyPrice > item.buyPrice ? ' is-news-up' : '';
-  const priceArrow = buyPrice < item.buyPrice ? ' ▼' : buyPrice > item.buyPrice ? ' ▲' : '';
+  const maxQty = Math.min(stock, Math.floor(state.cr / price));
+  const { diffClass, arrow } = getCostDiffMeta(price, basePrice);
+  const escapedId = escapeHtml(item.id);
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="market-title-line">
@@ -192,49 +199,15 @@ function renderPermanentMarketRow(state: GameState, item: ItemDef): string {
       ${renderGenreBadge(item.genre)}
     </div>
     <div class="row-main">
-      <small class="market-price-line mono${priceDiffClass}">${formatNumber(buyPrice)} CR${priceArrow}</small>
+      <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
       </div>
     </div>
     <span class="lock-run row-actions">
-      <button type="button" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut || state.cr < buyPrice ? ' disabled' : ''}>+1</button>
-      <button type="button" class="btn-pri" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="10"${stock < 10 || state.cr < buyPrice * 10 ? ' disabled' : ''}>+10</button>
-      <button type="button" class="btn-sm" data-action="buy" data-id="${escapeHtml(item.id)}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
-    </span>
-  </div>`;
-}
-
-function renderTraderMarketRow(state: GameState, item: ItemDef): string {
-  const route = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
-  const stock = getTraderStock(state, item);
-  const cap = TRADER_CONFIG.stockByRoute[route].max;
-  const bulkQty = Math.min(5, cap);
-  const soldOut = stock <= 0;
-  const traderPrice = getCurrentTraderPrice(state, item.id);
-  const maxQty = Math.min(stock, Math.floor(state.cr / traderPrice));
-  const priceDiffClass =
-    traderPrice < item.buyPrice
-      ? ' is-news-down'
-      : traderPrice > item.buyPrice
-        ? ' is-news-up'
-        : '';
-  const priceArrow = traderPrice < item.buyPrice ? ' ▼' : traderPrice > item.buyPrice ? ' ▲' : '';
-  return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
-    <div class="row-main">
-      <div class="market-title-line">
-        ${renderItemLabel(item.id)}
-        ${renderGenreBadge(item.genre)}
-      </div>
-      <small class="market-price-line mono${priceDiffClass}">${formatNumber(traderPrice)} CR${priceArrow}</small>
-      <div class="stock-meter">
-        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
-      </div>
-    </div>
-    <span class="lock-run row-actions">
-      <button type="button" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="1"${soldOut || state.cr < traderPrice ? ' disabled' : ''}>+1</button>
-      <button type="button" class="btn-pri" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${bulkQty}"${stock < bulkQty || state.cr < traderPrice * bulkQty ? ' disabled' : ''}>+${bulkQty}</button>
-      <button type="button" class="btn-sm" data-action="buy-trader" data-id="${escapeHtml(item.id)}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
+      <button type="button" data-action="${action}" data-id="${escapedId}" data-qty="1"${soldOut || state.cr < price ? ' disabled' : ''}>+1</button>
+      <button type="button" class="btn-pri" data-action="${action}" data-id="${escapedId}" data-qty="${bulkQty}"${stock < bulkQty || state.cr < price * bulkQty ? ' disabled' : ''}>+${bulkQty}</button>
+      <button type="button" class="btn-sm" data-action="${action}" data-id="${escapedId}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
     </span>
   </div>`;
 }
@@ -258,7 +231,20 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     if (traderItems.length === 0) {
       return '<small class="hint">この路線の取扱商品はまだありません。</small>';
     }
-    return traderItems.map((item) => renderTraderMarketRow(state, item)).join('');
+    return traderItems
+      .map((item) => {
+        const route = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
+        const cap = TRADER_CONFIG.stockByRoute[route].max;
+        return renderMarketItemRow(state, {
+          item,
+          stock: getTraderStock(state, item),
+          price: getCurrentTraderPrice(state, item.id),
+          basePrice: item.buyPrice,
+          action: 'buy-trader',
+          bulkQty: Math.min(5, cap),
+        });
+      })
+      .join('');
   }
 
   const shopId = venueId as ShopId;
@@ -266,7 +252,18 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     (item) => canBuyFromMarket(state, item) && item.shopId === shopId
   );
   let html = shopItems.length
-    ? shopItems.map((item) => renderPermanentMarketRow(state, item)).join('')
+    ? shopItems
+        .map((item) =>
+          renderMarketItemRow(state, {
+            item,
+            stock: getMarketStock(state, item),
+            price: getCurrentBuyPrice(state, item.id),
+            basePrice: item.buyPrice,
+            action: 'buy',
+            bulkQty: 10,
+          })
+        )
+        .join('')
     : '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
 
   if (shopId === 'junk') {
