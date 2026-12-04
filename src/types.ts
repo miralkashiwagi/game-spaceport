@@ -23,7 +23,7 @@ export type ToggleStateKey = 'mutOff' | 'droneOff';
 
 export type LogTone = '' | 'sys' | 'unl' | 'mut' | 'news';
 
-export type GameSpeed = 1 | 2 | 4;
+export type GameSpeed = 1 | 2;
 
 export type PrepTab = 'shop' | 'market' | 'facility' | 'dex';
 

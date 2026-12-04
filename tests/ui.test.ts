@@ -1256,6 +1256,11 @@ test('renderOpsBox は店頭タブ・営業中のみ表示し、市場・設備�
   renderOpsBox(runBox as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'market' }));
   assert.equal(runBox.hidden, false);
   assert.equal(runBox.parentElement.hidden, false);
+  assert.match(runBox.innerHTML, /class="ops-run-row"/);
+  assert.match(runBox.innerHTML, /class="ops-speed-btn" data-action="set-speed" data-speed="1"/);
+  assert.match(runBox.innerHTML, /class="ops-speed-btn" data-action="set-speed" data-speed="2"/);
+  assert.match(runBox.innerHTML, /class="btn-warn ops-skip-btn" data-action="skip-day"/);
+  assert.doesNotMatch(runBox.innerHTML, /data-speed="4"/);
 });
 
 test('enterMarketTab は1日の初回訪問時のみ初期ロビーを解決し、同日再訪問時は直前の店舗を保持する', () => {

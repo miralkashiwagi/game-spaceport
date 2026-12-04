@@ -1077,9 +1077,10 @@ test('在庫0の棚戻しは倉庫枠と自動仕入れ設定を維持し、満�
   assert.equal(getStorageUsed(full), 3);
 });
 
-test('4倍速設定・完売一時停止・自動営業終了・販売イベント通知を検証', () => {
-  assert.equal(typeof BUSINESS_DAY_CONFIG.tickMsBySpeed[4], 'number');
-  assert.ok(BUSINESS_DAY_CONFIG.tickMsBySpeed[4] > 0);
+test('倍速設定・完売一時停止・自動営業終了・販売イベント通知を検証', () => {
+  assert.equal(BUSINESS_DAY_CONFIG.tickMsBySpeed[1], 42);
+  assert.equal(BUSINESS_DAY_CONFIG.tickMsBySpeed[2], 21);
+  assert.ok(BUSINESS_DAY_CONFIG.tickMsBySpeed[2] < BUSINESS_DAY_CONFIG.tickMsBySpeed[1]);
 
   // 1. processCustomer の onSale コールバックが slotIndex, qty, revenue を通知する
   const saleState = createDefaultState();

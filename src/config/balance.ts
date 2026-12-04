@@ -117,9 +117,8 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
   totalTicks: 120,
   minutesPerTick: 6, // 120 * 6 = 720分 (10:00 - 22:00)
   tickMsBySpeed: Object.freeze<Record<GameSpeed, number>>({
-    1: 85,
-    2: 42,
-    4: 18,
+    1: 42,
+    2: 21,
   }),
   customerVarianceMin: 0.8,
   customerVarianceRange: 0.4, // 0.8 .. 1.2

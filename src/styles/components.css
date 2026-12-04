@@ -984,6 +984,12 @@
     border-top-color: var(--warn);
   }
 
+  .ops-run-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .clock-row {
     display: flex;
     align-items: center;
@@ -1013,13 +1019,50 @@
   .ops-btns {
     display: flex;
     gap: 6px;
-    margin-top: 6px;
     flex-wrap: wrap;
   }
 
   .ops-btns button {
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  @media (min-width: 840px) {
+    .ops-run-row {
+      flex-direction: row;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .ops-run-row .clock-row {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .ops-run-row .clock-bar {
+      min-width: 140px;
+    }
+
+    .ops-run-row .ops-btns {
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+
+    .ops-run-row .ops-btns button {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      padding: 5px 12px;
+    }
+
+    .ops-run-row .ops-btns .ops-speed-btn {
+      min-width: 48px;
+      padding: 5px 10px;
+    }
+
+    .ops-run-row .ops-btns .ops-skip-btn {
+      margin-left: 6px;
+    }
   }
 
   .ops-summary {
@@ -1335,6 +1378,7 @@
     overflow: visible;
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: 4px;
     width: auto;
     padding: 5px 9px;
@@ -1822,7 +1866,7 @@
     margin: 0 0 6px;
   }
 
-  @media (max-width: 1000px) {
+  @media (max-width: 839px) {
     .ops-btns {
       gap: 4px;
     }

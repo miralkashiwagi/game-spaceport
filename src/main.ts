@@ -400,7 +400,7 @@ function showDaySummary(
 
 function startTickTimer(): void {
   stopTickTimer();
-  const intervalMs = BUSINESS_DAY_CONFIG.tickMsBySpeed[runtime.speed] ?? 85;
+  const intervalMs = BUSINESS_DAY_CONFIG.tickMsBySpeed[runtime.speed] ?? 42;
   tickTimer = setInterval(() => {
     const stepResult = stepBusinessTick(state, runtime);
     markSaleFlash(stepResult.sales);
@@ -931,7 +931,7 @@ document.addEventListener('click', (event) => {
 
     case 'set-speed': {
       const parsed = Number(btn.dataset.speed);
-      runtime.speed = parsed === 4 ? 4 : parsed === 2 ? 2 : 1;
+      runtime.speed = parsed === 2 ? 2 : 1;
       if (runtime.running && !runtime.paused) {
         startTickTimer();
       }
@@ -1106,7 +1106,7 @@ document.addEventListener('keydown', (event) => {
       renderOpsBox(dom.opsBox, state, runtime, uiState);
       renderMain(dom.appMain, state, runtime, uiState);
     } else {
-      runtime.speed = runtime.speed === 1 ? 2 : runtime.speed === 2 ? 4 : 1;
+      runtime.speed = runtime.speed === 1 ? 2 : 1;
       if (!runtime.paused) startTickTimer();
       renderOpsBox(dom.opsBox, state, runtime, uiState);
     }

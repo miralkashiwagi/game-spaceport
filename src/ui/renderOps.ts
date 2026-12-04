@@ -29,21 +29,22 @@ export function renderOpsBox(
       ? '<div class="ops-alert">⚠ 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>'
       : '';
     container.innerHTML = `
-      <div class="clock-row">
-        <div class="clock-time mono" id="clock-time">${formatClock(runtime.tick)}</div>
-        <div class="clock-bar">
-          ${renderGauge(runtime.tick, BUSINESS_DAY_CONFIG.totalTicks, '#4de2c5', '営業時間 10:00 - 22:00', 'clock-bar-fill')}
+      <div class="ops-run-row">
+        <div class="clock-row">
+          <div class="clock-time mono" id="clock-time">${formatClock(runtime.tick)}</div>
+          <div class="clock-bar">
+            ${renderGauge(runtime.tick, BUSINESS_DAY_CONFIG.totalTicks, '#4de2c5', '営業時間 10:00 - 22:00', 'clock-bar-fill')}
+          </div>
+          <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
         </div>
-        <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
-      </div>
-      <div class="ops-btns">
-        <button type="button" class="${runtime.paused ? 'btn-pri' : ''}" data-action="toggle-pause">
-          ${runtime.paused ? '▶ 再開' : '⏸ 停止'}
-        </button>
-        <button type="button" data-action="set-speed" data-speed="1"${runtime.speed === 1 ? ' disabled' : ''}>×1</button>
-        <button type="button" data-action="set-speed" data-speed="2"${runtime.speed === 2 ? ' disabled' : ''}>×2</button>
-        <button type="button" data-action="set-speed" data-speed="4"${runtime.speed === 4 ? ' disabled' : ''}>×4</button>
-        <button type="button" class="btn-warn" data-action="skip-day">${runtime.soldOutPaused ? '⏭ 本日終了' : '⏭ スキップ'}</button>
+        <div class="ops-btns">
+          <button type="button" class="${runtime.paused ? 'btn-pri' : ''}" data-action="toggle-pause">
+            ${runtime.paused ? '▶ 再開' : '⏸ 停止'}
+          </button>
+          <button type="button" class="ops-speed-btn" data-action="set-speed" data-speed="1"${runtime.speed === 1 ? ' disabled' : ''}>×1</button>
+          <button type="button" class="ops-speed-btn" data-action="set-speed" data-speed="2"${runtime.speed === 2 ? ' disabled' : ''}>×2</button>
+          <button type="button" class="btn-warn ops-skip-btn" data-action="skip-day">${runtime.soldOutPaused ? '⏭ 本日終了' : '⏭ スキップ'}</button>
+        </div>
       </div>
       ${alertHtml}`;
   } else {
