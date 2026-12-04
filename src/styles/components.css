@@ -1029,7 +1029,7 @@
 
   @media (min-width: 840px) {
     .ops-run-row {
-      flex-direction: row;
+      flex-direction: row-reverse;
       align-items: center;
       gap: 16px;
     }

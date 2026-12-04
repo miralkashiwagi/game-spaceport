@@ -1507,7 +1507,7 @@ test('棚が満杯でも倉庫のワンタップ品出しボタンが有効で�
   assert.match(btnMatch[0], /aria-label="期限切れアンプルを棚と入れ替え"/);
 });
 
-test('openSwapShelfDialog は在庫0の棚を先頭に優先ソートし、倉庫在庫0個の商品でも開ける', () => {
+test('openSwapShelfDialog は在庫0の棚があっても棚番号順で表示し、倉庫在庫0個の商品でも開ける', () => {
   const dialogState = {
     open: false,
     innerHTML: '',
@@ -1534,23 +1534,23 @@ test('openSwapShelfDialog は在庫0の棚を先頭に優先ソートし、倉�
   assert.match(dialogState.innerHTML, /選んだ棚の商品は倉庫へ戻ります/);
   assert.match(dialogState.innerHTML, /キャンセル/);
 
-  // 並び順: #2 (q=0), #4 (q=0), #1 (q=5), #3 (q=2)
+  // 並び順: 棚番号順 #1, #2, #3, #4 (index 0, 1, 2, 3)
   const slotMatches = [...dialogState.innerHTML.matchAll(
     /<button type="button" class="pick-opt" data-action="swap-shelf-slot" data-slot="(\d+)" data-id="med_r1_base">[\s\S]*?<\/button>/g
   )];
   assert.deepEqual(
     slotMatches.map((m) => Number(m[1])),
-    [1, 3, 0, 2]
+    [0, 1, 2, 3]
   );
 
-  // 各行の表示: 棚番号・商品名・在庫数 (0は qty-zero, 1以上は qty-accent)
-  assert.match(slotMatches[0][0], /#2<\/span>/);
-  assert.match(slotMatches[0][0], /合成ステーキ/);
-  assert.match(slotMatches[0][0], /qty-zero pick-opt-qty">在庫 0<\/span>/);
+  // 各行の表示: 棚番号・商品名・在庫数 (1以上は qty-accent, 0は qty-zero)
+  assert.match(slotMatches[0][0], /#1<\/span>/);
+  assert.match(slotMatches[0][0], /圧縮栄養ブロック/);
+  assert.match(slotMatches[0][0], /qty-accent pick-opt-qty">在庫 5<\/span>/);
 
-  assert.match(slotMatches[2][0], /#1<\/span>/);
-  assert.match(slotMatches[2][0], /圧縮栄養ブロック/);
-  assert.match(slotMatches[2][0], /qty-accent pick-opt-qty">在庫 5<\/span>/);
+  assert.match(slotMatches[1][0], /#2<\/span>/);
+  assert.match(slotMatches[1][0], /合成ステーキ/);
+  assert.match(slotMatches[1][0], /qty-zero pick-opt-qty">在庫 0<\/span>/);
 });
 
 test('倉庫が満杯の状態でも setShelfSlot で棚と倉庫の商品を正しく入れ替えられる', () => {

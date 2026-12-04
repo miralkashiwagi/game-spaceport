@@ -526,13 +526,7 @@ export function openSwapShelfDialog(
     .filter(
       (entry): entry is { slot: (typeof state.shelf)[number]; slotIndex: number; shelfItem: ItemDef } =>
         Boolean(entry.slot.id && entry.shelfItem)
-    )
-    .sort((a, b) => {
-      const aEmpty = a.slot.q === 0 ? 0 : 1;
-      const bEmpty = b.slot.q === 0 ? 0 : 1;
-      if (aEmpty !== bEmpty) return aEmpty - bEmpty;
-      return a.slotIndex - b.slotIndex;
-    });
+    );
 
   const listHtml =
     occupiedSlots.length > 0
