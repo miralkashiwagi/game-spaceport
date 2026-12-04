@@ -417,7 +417,7 @@ export function openRebuildDialog(
   const canRun = !isRunning && count >= cost && state.en >= energy;
   const allBtnHtml =
     state.lv.print > 0
-      ? `<button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全加工</button>`
+      ? `<button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>`
       : '';
 
   openModal(dialogEl, {
@@ -425,7 +425,7 @@ export function openRebuildDialog(
     bodyHtml: `${renderStatList(topStats)}
       ${renderDetailSection('成果物プレビュー', renderStatList(previewRows))}
       <div class="dialog-actions">
-        <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（1個）</button>
+        <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
         ${allBtnHtml}
       </div>`,
   });

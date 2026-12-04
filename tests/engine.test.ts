@@ -1745,14 +1745,14 @@ test('自動補充目標個数（1〜999）の設定・正規化・動的トリ�
   assert.deepEqual(normalized.autoRealtimeQty, { food_r1_base: 42 });
 });
 
-test('リビルドのAllは量子3Dプリンタ未導入時に拒否され、導入後は実行できる', () => {
+test('リビルドの全リビルドは量子3Dプリンタ未導入時に拒否され、導入後は実行できる', () => {
   const state = createDefaultState();
   state.sold.food_r1_base = 10;
   state.inv = { food_r1_base: 6 };
 
   const blocked = rebuildItem(state, 'food_r1_base', 'all', false, () => 0.99);
   assert.equal(blocked.ok, false);
-  assert.match(blocked.toast ?? '', /量子3Dプリンタ/);
+  assert.equal(blocked.toast, '全リビルドは量子3Dプリンタで解放されます');
   assert.equal(state.inv.food_r1_base, 6);
 
   state.lv.print = 1;

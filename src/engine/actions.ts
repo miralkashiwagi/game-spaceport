@@ -180,7 +180,7 @@ export function rebuildItem(
     return { ok: false };
   }
   if (count === 'all' && !(state.lv.print > 0)) {
-    return { ok: false, toast: '全加工（All）は量子3Dプリンタで解放されます' };
+    return { ok: false, toast: '全リビルドは量子3Dプリンタで解放されます' };
   }
 
   const recipe = item.rebuild;

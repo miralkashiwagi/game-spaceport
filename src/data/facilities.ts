@@ -37,7 +37,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'print',
     name: '量子3Dプリンタ',
     costs: Object.freeze([3000]),
-    description: '全加工（All）を解放',
+    description: '全リビルドを解放',
     allowPhase1FirstLevel: false,
     toggle: null,
   }),
