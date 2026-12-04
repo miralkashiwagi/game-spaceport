@@ -749,15 +749,9 @@
   /* Dex Grid (Container-aware) */
   .dex-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 8px;
     margin-top: 6px;
-  }
-
-  @container (max-width: 440px) {
-    .dex-grid {
-      grid-template-columns: 1fr;
-    }
   }
 
   .dex-card {
