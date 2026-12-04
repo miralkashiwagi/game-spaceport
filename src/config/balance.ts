@@ -108,8 +108,10 @@ export const RECYCLING_CONFIG = Object.freeze({
 });
 
 export const SCAVENGE_CONFIG = Object.freeze({
-  energyCost: 15,
+  energyCost: 30,
   byproductChance: 0.15,
+  r1BaseQtyRange: Object.freeze([2, 3] as const),
+  byproductQtyRange: Object.freeze([1, 2] as const),
 });
 
 export const BUSINESS_DAY_CONFIG = Object.freeze({

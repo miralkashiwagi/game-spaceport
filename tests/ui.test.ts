@@ -1390,18 +1390,18 @@ test('陳列棚カードと倉庫カードは狭いモバイル幅向けに棚�
   );
 });
 
-test('renderWarehouseBodyHtml はゴミ回収（15 EN）ボタンを描画し、EN不足・営業中は disabled にする', () => {
+test('renderWarehouseBodyHtml はゴミ回収（30 EN）ボタンを描画し、EN不足・営業中は disabled にする', () => {
   const state = createDefaultState();
-  state.en = 15;
+  state.en = 30;
   const readyHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(readyHtml, /data-action="scavenge-junk">ゴミ回収（15 EN）<\/button>/);
+  assert.match(readyHtml, /data-action="scavenge-junk">ゴミ回収（30 EN）<\/button>/);
 
   const runningHtml = renderWarehouseBodyHtml(state, createUiState(), true);
-  assert.match(runningHtml, /data-action="scavenge-junk" disabled>ゴミ回収（15 EN）<\/button>/);
+  assert.match(runningHtml, /data-action="scavenge-junk" disabled>ゴミ回収（30 EN）<\/button>/);
 
-  state.en = 14;
+  state.en = 29;
   const lowEnHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(lowEnHtml, /data-action="scavenge-junk" disabled>ゴミ回収（15 EN）<\/button>/);
+  assert.match(lowEnHtml, /data-action="scavenge-junk" disabled>ゴミ回収（30 EN）<\/button>/);
 });
 
 test('市場UIは全行に所持数（棚+倉庫）を表示し、売値は発見済み商品のみ表示する', () => {

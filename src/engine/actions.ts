@@ -327,21 +327,33 @@ export function scavengeJunk(
   }
 
   let pool = validR1;
+  let isByproduct = false;
   if (validR1.length === 0) {
     pool = validByproduct;
+    isByproduct = true;
   } else if (validByproduct.length > 0 && rng() < SCAVENGE_CONFIG.byproductChance) {
     pool = validByproduct;
+    isByproduct = true;
   }
 
   const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
   const chosen = pool[idx];
 
+  const [minQty, maxQty] = isByproduct
+    ? SCAVENGE_CONFIG.byproductQtyRange
+    : SCAVENGE_CONFIG.r1BaseQtyRange;
+  let qty = minQty;
+  if (maxQty > minQty) {
+    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+    qty = minQty + Math.floor(clampedRoll * (maxQty - minQty + 1));
+  }
+
   state.en -= cost;
-  grantItemToInventory(state, chosen.id, 1);
-  appendLog(state, `ゴミ回収: ${chosen.name} ×1 (−${cost} EN)`, 'sys');
+  grantItemToInventory(state, chosen.id, qty);
+  appendLog(state, `ゴミ回収: ${chosen.name} ×${qty} (−${cost} EN)`, 'sys');
   return {
     ok: true,
-    toast: `ゴミ回収: ${chosen.name} ×1（残 ${state.en} EN）`,
+    toast: `ゴミ回収: ${chosen.name} ×${qty}（残 ${state.en} EN）`,
   };
 }
 

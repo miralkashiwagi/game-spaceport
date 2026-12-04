@@ -1916,29 +1916,44 @@ test('量子量産モジュール（Phase 7解禁）とリビルド+1個ボー�
   assert.equal(state.inv.med_r1_mut, 2);
 });
 
-test('無料のゴミ回収（15 EN）と倉庫満杯時の既存枠フォールバックを検証する', () => {
+test('無料のゴミ回収（30 EN）と個数抽選・倉庫満杯時の既存枠フォールバックを検証する', () => {
   const state = createDefaultState();
-  state.en = 30;
+  state.en = 120;
 
   // 営業中は不可
   assert.equal(scavengeJunk(state, true).ok, false);
-  assert.equal(state.en, 30);
+  assert.equal(state.en, 120);
 
-  // 副産物抽選 (rng < 0.35 -> byproduct)
-  const seqBy = [0.1, 0]; // food_g_by1
-  const byRes = scavengeJunk(state, false, () => seqBy.shift() ?? 0);
-  assert.equal(byRes.ok, true);
-  assert.equal(state.en, 15);
+  // 副産物抽選 (rng < 0.15 -> byproduct, 1〜2個)
+  const seqByMin = [0.1, 0, 0]; // food_g_by1 ×1
+  const byMinRes = scavengeJunk(state, false, () => seqByMin.shift() ?? 0);
+  assert.equal(byMinRes.ok, true);
+  assert.equal(state.en, 90);
   assert.equal(state.inv.food_g_by1, 1);
   assert.equal(state.disc.food_g_by1, 1);
-  assert.match(byRes.toast ?? '', /ゴミ回収: .* ×1（残 15 EN）/);
+  assert.match(byMinRes.toast ?? '', /ゴミ回収: .* ×1（残 90 EN）/);
 
-  // R1基本素材抽選 (rng >= 0.35 -> r1_base)
-  const seqR1 = [0.5, 0]; // food_r1_base
-  const r1Res = scavengeJunk(state, false, () => seqR1.shift() ?? 0);
-  assert.equal(r1Res.ok, true);
+  const seqByMax = [0.1, 0, 0.99]; // food_g_by1 ×2
+  const byMaxRes = scavengeJunk(state, false, () => seqByMax.shift() ?? 0);
+  assert.equal(byMaxRes.ok, true);
+  assert.equal(state.en, 60);
+  assert.equal(state.inv.food_g_by1, 3);
+  assert.match(byMaxRes.toast ?? '', /ゴミ回収: .* ×2（残 60 EN）/);
+
+  // R1基本素材抽選 (rng >= 0.15 -> r1_base, 2〜3個)
+  const seqR1Min = [0.5, 0, 0]; // food_r1_base ×2
+  const r1MinRes = scavengeJunk(state, false, () => seqR1Min.shift() ?? 0);
+  assert.equal(r1MinRes.ok, true);
+  assert.equal(state.en, 30);
+  assert.equal(state.inv.food_r1_base, 2);
+  assert.match(r1MinRes.toast ?? '', /ゴミ回収: .* ×2（残 30 EN）/);
+
+  const seqR1Max = [0.5, 0, 0.99]; // food_r1_base ×3
+  const r1MaxRes = scavengeJunk(state, false, () => seqR1Max.shift() ?? 0);
+  assert.equal(r1MaxRes.ok, true);
   assert.equal(state.en, 0);
-  assert.equal(state.inv.food_r1_base, 1);
+  assert.equal(state.inv.food_r1_base, 5);
+  assert.match(r1MaxRes.toast ?? '', /ゴミ回収: .* ×3（残 0 EN）/);
 
   // EN不足時は失敗
   const lowEnRes = scavengeJunk(state, false);
@@ -1961,8 +1976,8 @@ test('無料のゴミ回収（15 EN）と倉庫満杯時の既存枠フォール
   fullWithSlot.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
   const fullOk = scavengeJunk(fullWithSlot, false, () => 0);
   assert.equal(fullOk.ok, true);
-  assert.equal(fullWithSlot.en, 35);
-  assert.equal(fullWithSlot.shelf[0].q, 2);
+  assert.equal(fullWithSlot.en, 20);
+  assert.equal(fullWithSlot.shelf[0].q, 3);
 });
 
 test('自動陳列ドローンは現在ジャンル需要が0.85未満なら高需要別ジャンルを優先し、該当なしなら同ジャンルへフォールバックする', () => {

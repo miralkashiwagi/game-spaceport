@@ -585,7 +585,9 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
       if (qty > 0) tryBuyShopItem(state, item.id, qty);
     } else {
       const cap = state.phase <= 2 ? 12 : state.phase <= 5 ? 20 : 30;
-      const qty = Math.min(stock, cap, Math.floor((state.cr * 0.4) / buyPrice));
+      const need = cap - getTotalOwned(state, item.id);
+      if (need <= 0) continue;
+      const qty = Math.min(stock, need, Math.floor((state.cr * 0.4) / buyPrice));
       if (qty > 0) tryBuyShopItem(state, item.id, qty);
     }
   }
@@ -596,13 +598,13 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
   // 序盤の余剰EN（リビルド用空き枠を残す）や資金難時は無料のゴミ回収を活用
   if (
     (state.phase <= 3 && countFreeStorage(state) >= 2) ||
-    (state.cr < 300 && !hasAnyShelfStock(state))
+    (state.cr < 300 && getTotalAllStock(state) === 0)
   ) {
     let scavengeTries = 0;
     while (
       state.en >= SCAVENGE_CONFIG.energyCost &&
       scavengeTries < 2 &&
-      (countFreeStorage(state) >= 2 || (state.cr < 300 && !hasAnyShelfStock(state)))
+      (countFreeStorage(state) >= 2 || (state.cr < 300 && getTotalAllStock(state) === 0))
     ) {
       if (!scavengeJunk(state, false, rng).ok) break;
       scavengeTries += 1;
