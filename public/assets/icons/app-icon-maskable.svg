@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4de2c5" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#4de2c5" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#4de2c5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="0" y="0" width="512" height="512" fill="#060a10"/>
+  <circle cx="256" cy="256" r="196" fill="#0c131f" stroke="#1c2b42" stroke-width="4"/>
+  <circle cx="256" cy="256" r="175" fill="url(#coreGlow)"/>
+
+  <!-- コーナー計器ブラケット & 方位ティック -->
+  <rect x="124.96" y="124.96" width="31.2" height="5.46" rx="1.36" fill="#2b4266"/>
+  <rect x="124.96" y="124.96" width="5.46" height="31.2" rx="1.36" fill="#2b4266"/>
+  <rect x="355.84" y="124.96" width="31.2" height="5.46" rx="1.36" fill="#2b4266"/>
+  <rect x="381.58" y="124.96" width="5.46" height="31.2" rx="1.36" fill="#2b4266"/>
+  <rect x="124.96" y="381.58" width="31.2" height="5.46" rx="1.36" fill="#2b4266"/>
+  <rect x="124.96" y="355.84" width="5.46" height="31.2" rx="1.36" fill="#2b4266"/>
+  <rect x="355.84" y="381.58" width="31.2" height="5.46" rx="1.36" fill="#2b4266"/>
+  <rect x="381.58" y="355.84" width="5.46" height="31.2" rx="1.36" fill="#2b4266"/>
+  <rect x="254.05" y="104.68" width="3.9" height="14.04" rx="0.98" fill="#2b4266"/>
+  <rect x="254.05" y="393.28" width="3.9" height="14.04" rx="0.98" fill="#2b4266"/>
+  <rect x="104.68" y="254.05" width="14.04" height="3.9" rx="0.98" fill="#2b4266"/>
+  <rect x="393.28" y="254.05" width="14.04" height="3.9" rx="0.98" fill="#2b4266"/>
+
+  <!-- 宇宙港ドッキング六角形フレーム -->
+  <polygon points="256,142.12 354.62,199.06 354.62,312.94 256,369.88 157.38,312.94 157.38,199.06" fill="#111d33" stroke="#4de2c5" stroke-width="12" stroke-linejoin="round"/>
+  <polygon points="256,163.96 335.71,209.98 335.71,302.02 256,348.04 176.29,302.02 176.29,209.98" fill="none" stroke="#2b4266" stroke-width="3.12" stroke-linejoin="round"/>
+
+  <!-- 軌道リング & ハイライトアーク -->
+  <circle cx="256" cy="256" r="68.64" stroke="#2b4266" stroke-width="3.9"/>
+  <path d="M 265.55 188.03 A 68.64 68.64 0 0 1 321.98 237.08" stroke="#4de2c5" stroke-width="3.9" stroke-linecap="round"/>
+  <path d="M 246.45 323.97 A 68.64 68.64 0 0 1 190.02 274.92" stroke="#4de2c5" stroke-width="3.9" stroke-linecap="round"/>
+
+  <!-- 軌道ビーコンノード -->
+  <circle cx="307.01" cy="210.07" r="13.26" fill="#060a10"/>
+  <circle cx="307.01" cy="210.07" r="8.97" fill="#f5c542"/>
+  <circle cx="204.99" cy="301.93" r="10.14" fill="#060a10"/>
+  <circle cx="204.99" cy="301.93" r="6.24" fill="#4de2c5"/>
+
+  <!-- 中央スターポート・ビーコン星 & リビルドコア -->
+  <polygon points="256,198.28 269.79,242.21 313.72,256 269.79,269.79 256,313.72 242.21,269.79 198.28,256 242.21,242.21" fill="#4de2c5"/>
+  <circle cx="256" cy="256" r="18.72" fill="#060a10"/>
+  <circle cx="256" cy="256" r="12.09" fill="#111d33" stroke="#f5c542" stroke-width="5.07"/>
+  <circle cx="256" cy="256" r="3.28" fill="#f5c542"/>
+</svg>
