@@ -652,7 +652,7 @@ test('市場の常設店舗は在庫あり時に店舗バッジを非表示に�
   assert.doesNotMatch(inStockLobby, /<span class="venue-badge is-available/);
   assert.doesNotMatch(inStockLobby, /在庫切れ/);
   // 各商品行の在庫ラベルは維持される
-  assert.match(inStockLobby, /<span class="stock-label mono ">在庫 18<\/span>/);
+  assert.match(inStockLobby, /<span class="stock-label mono ">在庫 22<\/span>/);
 
   // ジャンク屋の全取扱商品を在庫0にする
   for (const item of ITEMS) {
@@ -1210,8 +1210,9 @@ test('陳列棚カードは⋮メニューと稼働中自動補充チップを�
   openShelfMenuDialog(shelfDialog as unknown as HTMLDialogElement, state, 0, false, false);
   assert.equal(shelfDialog.dataset.shelfMenuSlot, '0');
   assert.match(shelfDialog.innerHTML, /data-action="toggle-auto-morning" data-id="food_r1_base"/);
-  assert.match(shelfDialog.innerHTML, /data-action="set-auto-morning-qty" data-id="food_r1_base" data-qty="20"/);
   assert.match(shelfDialog.innerHTML, /data-action="set-auto-morning-qty" data-id="food_r1_base" data-qty="50"/);
+  assert.match(shelfDialog.innerHTML, /data-action="set-auto-morning-qty" data-id="food_r1_base" data-qty="100"/);
+  assert.match(shelfDialog.innerHTML, /data-action="set-auto-morning-qty" data-id="food_r1_base" data-qty="200"/);
   assert.match(shelfDialog.innerHTML, /value="50"[^>]*data-auto-qty-input="morning" data-id="food_r1_base"/);
   assert.match(shelfDialog.innerHTML, /value="35"[^>]*data-auto-qty-input="realtime" data-id="food_r1_base"/);
   assert.match(shelfDialog.innerHTML, /在庫 17個未満で目標数まで自動補充/);
@@ -1238,8 +1239,9 @@ test('陳列棚カードは⋮メニューと稼働中自動補充チップを�
   // 図鑑詳細モーダルにもプリセット・数値入力が含まれる
   const dexDialog = createMockDialog();
   openDexDetailDialog(dexDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
-  assert.match(dexDialog.innerHTML, /data-action="set-auto-morning-qty" data-id="food_r1_base" data-qty="20"/);
-  assert.match(dexDialog.innerHTML, /data-action="set-auto-realtime-qty" data-id="food_r1_base" data-qty="50"/);
+  assert.match(dexDialog.innerHTML, /data-action="set-auto-morning-qty" data-id="food_r1_base" data-qty="50"/);
+  assert.match(dexDialog.innerHTML, /data-action="set-auto-realtime-qty" data-id="food_r1_base" data-qty="100"/);
+  assert.match(dexDialog.innerHTML, /data-action="set-auto-realtime-qty" data-id="food_r1_base" data-qty="200"/);
   assert.match(dexDialog.innerHTML, /data-auto-qty-input="morning" data-id="food_r1_base"/);
   assert.match(dexDialog.innerHTML, /data-auto-qty-input="realtime" data-id="food_r1_base"/);
 });
@@ -2223,11 +2225,11 @@ test('サルベージ画面は所要日数(1/2/3日)と販売実績ジャンル�
     rankState.disc[ITEMS[i].id] = 1;
   }
   const notSoldHtml = renderRankContentHtml(rankState, false);
-  assert.match(notSoldHtml, /<span>販売済み品目<\/span><b class="mono"[^>]*>0 \/ 12 種 <\/b>/);
+  assert.match(notSoldHtml, /<span>販売済み品目<\/span><b class="mono"[^>]*>0 \/ 8 種 <\/b>/);
 
   for (let i = 0; i < PHASE_CONFIG[2].requiredDiscovered; i += 1) {
     rankState.sold[ITEMS[i].id] = 1;
   }
   const soldReadyHtml = renderRankContentHtml(rankState, false);
-  assert.match(soldReadyHtml, /<span>販売済み品目<\/span><b class="mono"[^>]*>12 \/ 12 種 ✓<\/b>/);
+  assert.match(soldReadyHtml, /<span>販売済み品目<\/span><b class="mono"[^>]*>8 \/ 8 種 ✓<\/b>/);
 });
