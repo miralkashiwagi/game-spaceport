@@ -5,6 +5,7 @@
 import {
   INITIAL_STATE_CONFIG,
   MARKET_CONFIG,
+  REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
   WAREHOUSE_CONFIG,
 } from '../config/balance.ts';
@@ -15,6 +16,8 @@ const maxStorageSlots = WAREHOUSE_CONFIG.maxSlots;
 const mktCustPct = Math.round(MARKET_CONFIG.marketingCustomerBonusPerLv * 100);
 const mktBuyPt = Math.round(MARKET_CONFIG.marketingBuyProbBonusPerLv * 100);
 const salvageMaxSlots = SALVAGE_CONFIG.maxMissionSlots;
+const reactorBonusSteps = REBUILD_ENERGY_CONFIG.reactorBonusByLevel.map((b) => `+${b}`).join('/');
+const reactorBonusTotal = REBUILD_ENERGY_CONFIG.reactorBonusByLevel.reduce((sum, b) => sum + b, 0);
 
 export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
@@ -31,14 +34,6 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     costs: WAREHOUSE_CONFIG.upgradeCosts,
     description: `倉庫の枠を+1（最大${maxStorageSlots}枠）`,
     allowPhase1FirstLevel: true,
-    toggle: null,
-  }),
-  Object.freeze({
-    id: 'print',
-    name: '量子3Dプリンタ',
-    costs: Object.freeze([3000]),
-    description: '全リビルドを解放',
-    allowPhase1FirstLevel: false,
     toggle: null,
   }),
   Object.freeze({
@@ -75,7 +70,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'reactor',
     name: '工房リアクター',
     costs: Object.freeze([2500, 7000, 18000, 45000, 100000]),
-    description: '1日の割り当てEN上限をLvごとに+20',
+    description: `1日の割り当てEN上限を段階強化（${reactorBonusSteps}、最大+${reactorBonusTotal}）`,
     allowPhase1FirstLevel: false,
     toggle: null,
   }),

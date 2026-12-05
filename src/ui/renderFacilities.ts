@@ -2,7 +2,12 @@
  * 設備投資タブの設備一覧描画。
  */
 import { FACILITIES } from '../data/registry.ts';
-import { getFacilityUnlockPhase, getPhaseConfig, isFacilityLocked } from '../engine/selectors.ts';
+import {
+  getFacilityUnlockPhase,
+  getPhaseConfig,
+  getReactorLevelBonus,
+  isFacilityLocked,
+} from '../engine/selectors.ts';
 import type { GameState } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
@@ -51,12 +56,17 @@ export function renderFacilityListHtml(state: GameState): string {
         </span>`;
 
     const affordable = !locked && !isMax && state.cr >= facility.costs[lv];
+    const nextHintHtml =
+      facility.id === 'reactor' && !locked && !isMax
+        ? `<small>次のLvでEN上限 +${getReactorLevelBonus(lv + 1)}</small>`
+        : '';
 
     return `<div class="row${affordable ? ' is-affordable' : ''}">
       <div class="row-main">
         <b>${escapeHtml(facility.name)}</b>
         <span class="mono qty-accent">Lv${lv}/${maxLv}</span>
         <small>${escapeHtml(facility.description)}</small>
+        ${nextHintHtml}
         ${toggleHtml}
       </div>
       ${actionHtml}

@@ -180,8 +180,9 @@ test('設備一覧は次ランク解禁分のみ伏せカードで表示し、2�
 
   state.phase = 2;
   const phase2Html = renderFacilityListHtml(state);
-  assert.match(phase2Html, /量子3Dプリンタ/);
+  assert.doesNotMatch(phase2Html, /量子3Dプリンタ/);
   assert.match(phase2Html, /工房リアクター/);
+  assert.match(phase2Html, /次のLvでEN上限 \+50/);
   assert.match(phase2Html, /ランクFへ昇格すると導入可能になります/);
   assert.doesNotMatch(phase2Html, /高精度スキャナ/);
   assert.doesNotMatch(phase2Html, /サルベージ探査機|サルベージ管制卓/);
@@ -939,7 +940,7 @@ test('renderMain の店頭タブは shop-status-bar を出さず「保有倉庫�
   assert.match(container.innerHTML, /aria-label="保有倉庫"/);
 });
 
-test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、⋮メニューとリビルド（消費数→1）・プリンタ導入後全リビルドを描画する', () => {
+test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、⋮メニューとリビルド（消費数→1）・初期から全リビルドを描画する', () => {
   const state = createDefaultState();
   state.inv.food_r1_base = 10;
   state.sold.food_r1_base = 15; // unlockSold: 15 (解放済み)
@@ -950,19 +951,18 @@ test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、�
   assert.doesNotMatch(html, /倉庫枠/);
   assert.doesNotMatch(html, /rebuild-label/);
   assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="1"[^>]*>リビルド（3→1）<\/button>/);
+  assert.match(html, /data-action="rebuild" data-id="food_r1_base" data-count="all"[^>]*>全リビルド<\/button>/);
   assert.doesNotMatch(html, /data-count="5"|×5/);
-  assert.doesNotMatch(html, /data-count="all"|全リビルド/);
   assert.doesNotMatch(html, /data-action="open-rebuild"|data-action="discard"/);
   assert.match(html, /data-action="open-warehouse-menu" data-id="food_r1_base"[^>]*>⋮<\/button>/);
   assert.match(html, /あと50個販売で消費-1個/);
 
-  // 量子3Dプリンタ導入後は 全リビルド が表示され、最小消費到達時は「最小消費」表記を出さない
-  state.lv.print = 1;
+  // 最小消費到達時は「最小消費」表記を出さない
   state.sold.food_r1_base = 115;
-  const printHtml = renderWarehouseBodyHtml(state, createUiState());
-  assert.match(printHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"[^>]*>リビルド（1→1）<\/button>/);
-  assert.match(printHtml, /data-action="rebuild" data-id="food_r1_base" data-count="all"[^>]*>全リビルド<\/button>/);
-  assert.doesNotMatch(printHtml, /最小消費|消費-1/);
+  const minCostHtml = renderWarehouseBodyHtml(state, createUiState());
+  assert.match(minCostHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"[^>]*>リビルド（1→1）<\/button>/);
+  assert.match(minCostHtml, /data-action="rebuild" data-id="food_r1_base" data-count="all"[^>]*>全リビルド<\/button>/);
+  assert.doesNotMatch(minCostHtml, /最小消費|消費-1/);
 });
 
 test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の自動補充単価・設備説明文を検証する', () => {
@@ -1434,18 +1434,14 @@ test('行商市場行は重複タグを出さず、ロビーバッジ・図鑑�
   assert.match(rankGHtml, /市場の在庫数アップ/);
   assert.doesNotMatch(rankGHtml, /市場の仕入れ枠拡大|星間バイオ/);
 
-  // openRebuildDialog: ×5 と 最小消費到達 を出さず、全リビルド は量子3Dプリンタ導入時のみ
+  // openRebuildDialog: ×5 と 最小消費到達 を出さず、全リビルド は初期から表示する
   state.sold.food_r1_base = 115; // 最小消費到達
   state.inv.food_r1_base = 10;
   const rbDialog = { open: false, innerHTML: '', dataset: {}, showModal() { this.open = true; } };
   openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   assert.match(rbDialog.innerHTML, /data-action="rebuild-dialog-run" data-id="food_r1_base" data-count="1"[^>]*>リビルド（1→1）<\/button>/);
-  assert.doesNotMatch(rbDialog.innerHTML, /まとめ加工|全加工|リビルド（1個）|data-count="5"|data-count="all"|全リビルド|最小消費到達/);
-
-  state.lv.print = 1;
-  openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
-  assert.match(rbDialog.innerHTML, /data-action="rebuild-dialog-run" data-id="food_r1_base" data-count="1"[^>]*>リビルド（1→1）<\/button>/);
   assert.match(rbDialog.innerHTML, /data-action="rebuild-dialog-run" data-id="food_r1_base" data-count="all"[^>]*>全リビルド<\/button>/);
+  assert.doesNotMatch(rbDialog.innerHTML, /まとめ加工|全加工|リビルド（1個）|data-count="5"|最小消費到達/);
 });
 
 test('陳列棚カードと倉庫カードは狭いモバイル幅向けに棚番号を省きジャンルバッジを2行目へ配置する', () => {
@@ -1691,7 +1687,6 @@ test('倉庫と陳列棚の在庫0一括撤去ボタンと棚メニューの直�
   rbState.sold.food_r1_base = 15; // k=3, unlockSold=15
   rbState.en = 50;
   rbState.shelf[0] = { id: 'food_r1_base', q: 6 };
-  rbState.lv.print = 1;
 
   openShelfMenuDialog(dialog, rbState, 0, false, false);
   assert.match(dialogState.innerHTML, /<div class="detail-section-title">リビルド<\/div>/);

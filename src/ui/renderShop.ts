@@ -177,14 +177,10 @@ export function renderWarehouseBodyHtml(
       const energy = getRebuildEnergyCost(state, item.id);
       const remaining = getRebuildRemainingToImprove(state, item.id);
       const can1 = qty >= cost && state.en >= energy;
-      const allBtnHtml =
-        state.lv.print > 0
-          ? `<button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${can1 ? '' : ' disabled'}>全リビルド</button>`
-          : '';
       rebuildHtml = `<div class="rebuild-controls">
         <span class="lock-run row-actions">
           <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>リビルド（${cost}→1）</button>
-          ${allBtnHtml}
+          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${can1 ? '' : ' disabled'}>全リビルド</button>
         </span>
         ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
       </div>

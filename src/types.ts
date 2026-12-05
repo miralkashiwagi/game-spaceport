@@ -17,7 +17,7 @@ export type SalvageZoneId = 'nearbyDebris' | 'derelictResearch' | 'deepRuin';
 
 export type PhaseNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-export type FacilityId = 'shelf' | 'store' | 'print' | 'scan' | 'drone' | 'mkt' | 'reactor' | 'salvage' | 'massProd' | 'autoSupply';
+export type FacilityId = 'shelf' | 'store' | 'scan' | 'drone' | 'mkt' | 'reactor' | 'salvage' | 'massProd' | 'autoSupply';
 
 export type ToggleStateKey = 'mutOff' | 'droneOff';
 

@@ -37,6 +37,7 @@ import {
   getMorningAutoTargetQty,
   getMutationProbability,
   getPhaseConfig,
+  getReactorLevelBonus,
   getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
@@ -219,9 +220,6 @@ export function rebuildItem(
   const item = getItem(itemId);
   if (!item?.rebuild || !isRebuildUnlocked(state, itemId)) {
     return { ok: false };
-  }
-  if (count === 'all' && !(state.lv.print > 0)) {
-    return { ok: false, toast: '全リビルドは量子3Dプリンタで解放されます' };
   }
 
   const recipe = item.rebuild;
@@ -607,7 +605,8 @@ export function upgradeFacility(
     flushed = flushResolvedMissions(state);
   } else if (facilityId === 'reactor') {
     const nextMaxEn = getDailyEnergyMax(state);
-    state.en = Math.min(nextMaxEn, state.en + REBUILD_ENERGY_CONFIG.reactorBonusPerLevel);
+    const gain = getReactorLevelBonus(state.lv.reactor);
+    state.en = Math.min(nextMaxEn, state.en + gain);
   }
   appendLog(state, `設備投資: ${facility.name} Lv${state.lv[facilityId]}`, 'unl');
   if (flushed > 0) {

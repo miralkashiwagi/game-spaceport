@@ -486,10 +486,6 @@ export function openRebuildDialog(
   }
 
   const canRun = !isRunning && count >= cost && state.en >= energy;
-  const allBtnHtml =
-    state.lv.print > 0
-      ? `<button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>`
-      : '';
 
   openModal(dialogEl, {
     titleHtml: `${escapeHtml(item.name)} — リビルド詳細`,
@@ -497,7 +493,7 @@ export function openRebuildDialog(
       ${renderDetailSection('成果物プレビュー', renderStatList(previewRows))}
       <div class="dialog-actions">
         <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
-        ${allBtnHtml}
+        <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
       </div>`,
   });
 }
@@ -885,10 +881,6 @@ export function openShelfMenuDialog(
       !state.disc[item.rebuild.to] ||
       (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
     const canRun = !isRunning && slot.q >= cost && state.en >= energy;
-    const allBtnHtml =
-      state.lv.print > 0
-        ? `<button type="button" class="btn-sm" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>`
-        : '';
     const unknownTagHtml = hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
     const remainingText = remaining > 0 ? ` ・ あと${remaining}個販売で消費-1個` : '';
     rebuildSectionHtml = renderDetailSection(
@@ -897,7 +889,7 @@ export function openShelfMenuDialog(
         <div class="rebuild-controls">
           <span class="lock-run row-actions">
             <button type="button" class="btn-sm btn-pri" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
-            ${allBtnHtml}
+            <button type="button" class="btn-sm" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
           </span>
           ${unknownTagHtml}
         </div>

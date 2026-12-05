@@ -23,7 +23,7 @@ import {
   newsMap,
 } from '../data/registry.ts';
 import { isStoryBeatId } from '../data/stories.ts';
-import { isMarketItemAvailableOnDay } from './selectors.ts';
+import { getDailyEnergyMax, isMarketItemAvailableOnDay } from './selectors.ts';
 import type {
   FacilityId,
   GameState,
@@ -194,9 +194,7 @@ export function normalizeState(raw: unknown): GameState {
         : 0;
   }
 
-  const maxEn =
-    REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
-    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+  const maxEn = getDailyEnergyMax(state);
   state.en = Math.min(state.en, maxEn);
 
   // ジャンル飽和度

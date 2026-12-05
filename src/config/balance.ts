@@ -348,22 +348,22 @@ export const NEWS_CONFIG = Object.freeze({
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({
   baseByPhase: Object.freeze<Record<PhaseNumber, number>>({
-    1: 80,
-    2: 100,
-    3: 110,
-    4: 120,
-    5: 130,
-    6: 145,
-    7: 160,
-    8: 180,
+    1: 100,
+    2: 120,
+    3: 140,
+    4: 165,
+    5: 195,
+    6: 225,
+    7: 260,
+    8: 300,
   }),
-  reactorBonusPerLevel: 20,
+  reactorBonusByLevel: Object.freeze([50, 80, 120, 170, 240] as const),
   baseCostPerDifficulty: 8,
   xpPerDifficulty: 10,
   masteryXpPerLevel: 100,
-  masteryEnergyReductionPerLevel: 0.02,
-  maxMasteryEnergyReduction: 0.3,
-  maxMasteryLevel: 15,
+  masteryEnergyReductionPerLevel: 0.01,
+  maxMasteryEnergyReduction: 0.5,
+  maxMasteryLevel: 50,
 });
 
 export const REBUILD_CONFIG = Object.freeze({

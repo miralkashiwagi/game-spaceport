@@ -5,7 +5,6 @@ import {
   BUSINESS_DAY_CONFIG,
   MARKET_CONFIG,
   NEWS_CONFIG,
-  REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem, getNews } from '../data/registry.ts';
@@ -31,6 +30,7 @@ import {
 import {
   getCurrentNews,
   getCurrentPrice,
+  getDailyEnergyMax,
   getEffectivePhaseConfig,
   getEligibleNewsEvents,
   getNewsCustomerMultiplier,
@@ -302,9 +302,7 @@ export function finishBusinessDay(
   runtime.running = false;
   runtime.paused = false;
   runtime.soldOutPaused = false;
-  state.en =
-    REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
-    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel;
+  state.en = getDailyEnergyMax(state);
 
   for (const genre of GENRES) {
     state.sat[genre.id] = Math.max(

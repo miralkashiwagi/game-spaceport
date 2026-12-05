@@ -267,8 +267,8 @@ function prepCasual(state: GameState, rng: RngFn): void {
     }
   }
 
-  // 設備投資: shelf, store, print, reactor を余裕があるときのみ
-  const casualPriority: FacilityId[] = ['shelf', 'print', 'store', 'reactor'];
+  // 設備投資: shelf, store, reactor を余裕があるときのみ
+  const casualPriority: FacilityId[] = ['shelf', 'store', 'reactor'];
   for (const facId of casualPriority) {
     const fac = FACILITIES.find((f) => f.id === facId);
     if (!fac || isFacilityLocked(state, fac)) continue;
@@ -300,18 +300,7 @@ function prepCasual(state: GameState, rng: RngFn): void {
     if ((state.inv[item.id] || 0) < k) continue;
     const outId = item.rebuild!.to;
     if (!ensureStorageSlot(state, outId)) continue;
-    const mode = state.lv.print > 0 ? 'all' : 1;
-      if (mode === 'all') {
-      rebuildItem(state, item.id, 'all', false, rng);
-    } else {
-      while (
-        (state.inv[item.id] || 0) >= getRebuildCost(state, item.id) &&
-        state.en >= getRebuildEnergyCost(state, item.id) &&
-        ensureStorageSlot(state, outId)
-      ) {
-        if (!rebuildItem(state, item.id, 1, false, rng).ok) break;
-      }
-    }
+    rebuildItem(state, item.id, 'all', false, rng);
   }
 
   // 市場仕入れ: 解放されているshopアイテムから予算内でバランスよく買う（在庫過多なら控える）
@@ -424,7 +413,6 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
   const facTargets: { id: FacilityId; maxLv: number; minPhase: PhaseNumber }[] = [
     { id: 'shelf', maxLv: 2, minPhase: 1 },
     { id: 'store', maxLv: 3, minPhase: 1 },
-    { id: 'print', maxLv: 1, minPhase: 2 },
     { id: 'autoSupply', maxLv: 1, minPhase: 2 },
     { id: 'reactor', maxLv: 2, minPhase: 2 },
     { id: 'mkt', maxLv: 2, minPhase: 5 },
@@ -751,7 +739,6 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
   const optimalFacPlan: { id: FacilityId; maxLv: number; minPhase: PhaseNumber; minCrMult: number }[] = [
     { id: 'shelf', maxLv: 1, minPhase: 1, minCrMult: 1.3 },
     { id: 'store', maxLv: 1, minPhase: 1, minCrMult: 1.4 },
-    { id: 'print', maxLv: 1, minPhase: 2, minCrMult: 1.15 },
     { id: 'autoSupply', maxLv: 1, minPhase: 2, minCrMult: 1.3 },
     { id: 'shelf', maxLv: 3, minPhase: 2, minCrMult: 1.2 },
     { id: 'store', maxLv: 4, minPhase: 2, minCrMult: 1.4 },

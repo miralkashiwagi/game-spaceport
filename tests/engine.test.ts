@@ -54,6 +54,8 @@ import {
   getMorningAutoTargetQty,
   getNewsCustomerMultiplier,
   getRankProgress,
+  getReactorEnergyBonus,
+  getReactorLevelBonus,
   getRealtimeAutoTargetQty,
   getRemovableZeroStockShelfSlotIndices,
   getRemovableZeroStockStorageItemIds,
@@ -409,7 +411,7 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(rbRes.ok, true);
   assert.equal(rbRes.mutationCount, 1);
   assert.equal(state.inv.med_r1_mut, 1);
-  assert.equal(state.en, 56);
+  assert.equal(state.en, 76);
   assert.equal(state.xp, 30);
   assert.equal(getMasteryLevel(state), 0);
   assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 24);
@@ -418,19 +420,19 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
 test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易ルート買収→Clear）を検証', () => {
   const state = createDefaultState();
 
-  // Phase 1: print はロック、shelf Lv1 は解放 (800 CR)
+  // Phase 1: reactor はロック、shelf Lv1 は解放 (800 CR)
   state.cr = 20000;
-  assert.equal(upgradeFacility(state, 'print').ok, false);
+  assert.equal(upgradeFacility(state, 'reactor').ok, false);
   assert.equal(upgradeFacility(state, 'shelf').ok, true);
   assert.equal(canBuyFromMarket(state, 'food_sp_base'), false);
 
   // Phase 1 -> Phase 2 (ランクG)
   assert.equal(repayDebt(state, true).ok, true);
   assert.equal(state.phase, 2);
-  assert.equal(getDailyEnergyMax(state), 100);
+  assert.equal(getDailyEnergyMax(state), 120);
   assert.equal(canBuyFromMarket(state, 'food_sp_base'), true);
   assert.equal(canBuyFromMarket(state, 'food_r2_base'), false);
-  assert.equal(upgradeFacility(state, 'print').ok, true);
+  assert.equal(upgradeFacility(state, 'reactor').ok, true);
 
   // Phase 2 -> 3 -> 4 -> 5 -> 6 (ランクCでR2解禁) -> 7 -> 8 (ランクA)
   for (const item of ITEMS) {
@@ -2097,17 +2099,11 @@ test('自動補充目標個数（1〜999）の設定・正規化・動的トリ�
   assert.deepEqual(normalized.autoRealtimeQty, { food_r1_base: 42 });
 });
 
-test('リビルドの全リビルドは量子3Dプリンタ未導入時に拒否され、導入後は実行できる', () => {
+test('リビルドの全リビルドは初期状態から実行できる', () => {
   const state = createDefaultState();
   state.sold.food_r1_base = 15;
   state.inv = { food_r1_base: 6 };
 
-  const blocked = rebuildItem(state, 'food_r1_base', 'all', false, () => 0.99);
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.toast, '全リビルドは量子3Dプリンタで解放されます');
-  assert.equal(state.inv.food_r1_base, 6);
-
-  state.lv.print = 1;
   const allowed = rebuildItem(state, 'food_r1_base', 'all', false, () => 0.99);
   assert.equal(allowed.ok, true);
   assert.equal(allowed.normalCount, 2);
@@ -2574,7 +2570,7 @@ test('ランク昇格時の市場在庫差分加算・当日EN即時加算・リ
   // 1. 借金完済 (Phase 1 -> 2): 既存商品は上限差分の+2が加算され、新規解禁品は満タン、ENも+20される
   const repayState = createDefaultState();
   repayState.cr = 10000;
-  repayState.en = 50; // Phase 1 max 80 -> Phase 2 max 100 (+20)
+  repayState.en = 50; // Phase 1 max 100 -> Phase 2 max 120 (+20)
   repayState.marketStock.food_r1_base = 5; // Phase 1 cap 10 -> Phase 2 cap 12 (+2 => 7)
   assert.equal(repayDebt(repayState, true).ok, true);
   assert.equal(repayState.phase, 2);
@@ -2587,29 +2583,33 @@ test('ランク昇格時の市場在庫差分加算・当日EN即時加算・リ
     repayState.disc[item.id] = 1;
   }
   repayState.total = PHASE_CONFIG[2].requiredTotalSales;
-  repayState.cr = PHASE_CONFIG[2].examFee + 50000;
-  repayState.en = 95; // Phase 2 max 100 -> Phase 3 max 110 (+10 => 105)
+  repayState.cr = PHASE_CONFIG[2].examFee + 500000;
+  repayState.en = 115; // Phase 2 max 120 -> Phase 3 max 140 (+20 => 135)
   repayState.marketStock.food_r1_base = 10; // cap 12 -> 14 (+2 => 12)
   repayState.marketStock.food_sp_base = 6; // cap 6 -> 8 (+2 => 8)
   assert.equal(promoteRank(repayState).ok, true);
   assert.equal(repayState.phase, 3);
-  assert.equal(repayState.en, 105);
+  assert.equal(repayState.en, 135);
   assert.equal(getMarketStock(repayState, 'food_r1_base'), 12);
   assert.equal(getMarketStock(repayState, 'food_sp_base'), 8);
 
-  // 3. リアクター投資時は当日残ENにも+20（新上限クランプ）即時加算される
+  // 3. リアクター投資時は段階増加量（Lv1:+50, Lv2:+80, ...）が当日残ENにも即時加算される
   const enBeforeReactor = repayState.en;
   assert.equal(upgradeFacility(repayState, 'reactor').ok, true);
-  assert.equal(repayState.en, Math.min(getDailyEnergyMax(repayState), enBeforeReactor + REBUILD_ENERGY_CONFIG.reactorBonusPerLevel));
+  assert.equal(getDailyEnergyMax(repayState), 190);
+  assert.equal(
+    repayState.en,
+    Math.min(getDailyEnergyMax(repayState), enBeforeReactor + getReactorLevelBonus(1))
+  );
   repayState.en = 40;
   assert.equal(upgradeFacility(repayState, 'reactor').ok, true);
-  assert.equal(repayState.en, 60);
+  assert.equal(getDailyEnergyMax(repayState), 270);
+  assert.equal(repayState.en, 120); // 40 + 80
 });
 
 test('リビルド刷新: 開始時1回変異抽選・空き枠最大1枠・トースト判定修正を検証する', () => {
   // 1. 全リビルドで開始時1回のみ変異抽選を行い、全反復が同じ出力先になる
   const mutAllState = createDefaultState();
-  mutAllState.lv.print = 1;
   mutAllState.en = 100;
   mutAllState.sold.med_r1_mid = 25; // k=3
   mutAllState.inv = { med_r1_mid: 9 }; // 3回分
@@ -2645,7 +2645,6 @@ test('リビルド刷新: 開始時1回変異抽選・空き枠最大1枠・ト�
 
   // 3. トースト判定: 素材を使い切ってENも残り少ない場合は「EN不足で途中停止」に誤表示しない
   const finishCleanState = createDefaultState();
-  finishCleanState.lv.print = 1;
   finishCleanState.sold.food_r1_base = 15; // k=3, EN=16
   finishCleanState.en = 20;
   finishCleanState.inv = { food_r1_base: 3 }; // 1回実行後に素材0・残EN4 (<16)
@@ -2655,7 +2654,6 @@ test('リビルド刷新: 開始時1回変異抽選・空き枠最大1枠・ト�
 
   // 素材がまだ残っていてEN不足で止まったときだけ「ENが不足したため途中で停止しました」
   const stopEnState = createDefaultState();
-  stopEnState.lv.print = 1;
   stopEnState.sold.food_r1_base = 15;
   stopEnState.en = 20;
   stopEnState.inv = { food_r1_base: 6 }; // 1回実行後に素材3・残EN4 (<16)
@@ -3118,6 +3116,46 @@ test('全系統・段階の rebuild.difficulty と難度連動のリビルド必
   remState.xp = 1500; // Lv 15 -> masteryReduction = 3 => k = 1
   assert.equal(getRebuildCost(remState, 'food_r2_base'), 1);
   assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 0);
+});
+
+test('リアクター段階ボーナスと熟練度Lv50のEN消費50%軽減・Phase8上限960ENでdiff4を60回リビルドできることを検証する', () => {
+  assert.equal(getReactorLevelBonus(0), 0);
+  assert.equal(getReactorLevelBonus(1), 50);
+  assert.equal(getReactorLevelBonus(2), 80);
+  assert.equal(getReactorLevelBonus(3), 120);
+  assert.equal(getReactorLevelBonus(4), 170);
+  assert.equal(getReactorLevelBonus(5), 240);
+  assert.equal(getReactorLevelBonus(6), 0);
+
+  assert.equal(getReactorEnergyBonus(0), 0);
+  assert.equal(getReactorEnergyBonus(1), 50);
+  assert.equal(getReactorEnergyBonus(2), 130);
+  assert.equal(getReactorEnergyBonus(3), 250);
+  assert.equal(getReactorEnergyBonus(4), 420);
+  assert.equal(getReactorEnergyBonus(5), 660);
+  assert.equal(getReactorEnergyBonus(99), 660);
+
+  const state = createDefaultState();
+  state.phase = 8;
+  state.lv.reactor = 5;
+  assert.equal(getDailyEnergyMax(state), 960);
+
+  // 熟練度Lv50（XP 5,000）でEN消費-50%（diff4 = 32 * 0.5 = 16 EN）
+  state.xp = 5000;
+  assert.equal(getMasteryLevel(state), 50);
+  state.xp = 9999;
+  assert.equal(getMasteryLevel(state), 50);
+  assert.equal(getRebuildEnergyCost(state, 'food_r2_base'), 16);
+
+  state.en = getDailyEnergyMax(state); // 960 EN
+  state.sold.food_r2_base = 15; // kmax=4, masteryLv50 => k=1
+  state.inv = { food_r2_base: 60 };
+  const res = rebuildItem(state, 'food_r2_base', 'all', false, () => 0.99);
+  assert.equal(res.ok, true);
+  assert.equal(res.normalCount, 60);
+  assert.equal(state.en, 0);
+  assert.equal(hasStorageSlot(state, 'food_r2_base'), false);
+  assert.equal(state.inv.food_r2_final, 60);
 });
 
 test('isGenreNewsDebuffed と tryDroneRestockSlot はニュースデバフ時の品出しを除外し、高需要非デバフ別ジャンルへ切り替える', () => {

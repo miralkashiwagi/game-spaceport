@@ -440,10 +440,27 @@ export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
   return getSoldCount(state, itemId) >= item.rebuild.unlockSold;
 }
 
+export function getReactorLevelBonus(level: number): number {
+  if (!Number.isInteger(level) || level < 1) return 0;
+  return REBUILD_ENERGY_CONFIG.reactorBonusByLevel[level - 1] ?? 0;
+}
+
+export function getReactorEnergyBonus(reactorLevel: number): number {
+  const maxLv = REBUILD_ENERGY_CONFIG.reactorBonusByLevel.length;
+  const clampedLv = Number.isFinite(reactorLevel)
+    ? Math.max(0, Math.min(maxLv, Math.floor(reactorLevel)))
+    : 0;
+  let total = 0;
+  for (let i = 0; i < clampedLv; i += 1) {
+    total += REBUILD_ENERGY_CONFIG.reactorBonusByLevel[i];
+  }
+  return total;
+}
+
 export function getDailyEnergyMax(state: GameState): number {
   return (
     REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
-    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel
+    getReactorEnergyBonus(state.lv.reactor || 0)
   );
 }
 
@@ -638,7 +655,6 @@ export function getStartDayShelfWarnings(state: GameState): StartDayShelfWarning
 export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {
   // 設備を段階解禁し、借金完済直後に全機能が一度に開かないようにする。
   const unlockPhase: Partial<Record<FacilityDef['id'], PhaseNumber>> = {
-    print: 2,
     reactor: 2,
     autoSupply: 2,
     salvage: SALVAGE_CONFIG.unlockPhase,
