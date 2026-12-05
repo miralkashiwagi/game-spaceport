@@ -94,7 +94,6 @@ import {
   rebuildItem,
   removeShelfSlot,
   repayDebt,
-  scavengeJunk,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
@@ -116,7 +115,11 @@ import {
   stepBusinessTick,
 } from '../src/engine/simulation.ts';
 import type { ItemUnlockNotice, SaleEvent } from '../src/types.ts';
-import { getByproductChance, tryGenerateByproduct } from '../src/engine/recycling.ts';
+import {
+  getByproductChance,
+  tryGenerateByproduct,
+  tryMorningAutoScavenge,
+} from '../src/engine/recycling.ts';
 import {
   resolveArrivingSalvage,
   rollSalvageReward,
@@ -2107,75 +2110,130 @@ test('量子量産モジュール（Phase 7解禁）とリビルド+1個ボー�
   assert.equal(state.inv.med_r1_mut, 2);
 });
 
-test('無料のゴミ回収（30 EN）と個数抽選・倉庫満杯時の既存枠フォールバックを検証する', () => {
-  const state = createDefaultState();
-  state.en = 120;
+test('朝の自動ゴミ回収は所持金100 CR未満のときのみ1回発動し、EN非消費でg_by1を4〜6個回収する', () => {
+  // 1. state.cr >= 100 のときは発動しない
+  const richState = createDefaultState();
+  richState.cr = SCAVENGE_CONFIG.triggerCreditsThreshold;
+  richState.newsDaysLeft = 5;
+  const richSummary = finishBusinessDay(richState, createRuntimeState(), () => 0);
+  assert.equal(richSummary.morningScavenge, undefined);
+  assert.equal(
+    richState.log.some((e) => e.t.includes('ゴミ回収:')),
+    false
+  );
 
-  // 営業中は不可
-  assert.equal(scavengeJunk(state, true).ok, false);
-  assert.equal(state.en, 120);
+  // 2. state.cr < 100 のとき g_by1 のいずれかが 4〜6個回収され、ENを消費せず summary とログに記録される
+  const lowMinState = createDefaultState();
+  lowMinState.cr = SCAVENGE_CONFIG.triggerCreditsThreshold - 1;
+  lowMinState.en = 5;
+  lowMinState.newsDaysLeft = 5;
+  const seqMin = [0, 0]; // food_g_by1, qty=4
+  const minSummary = finishBusinessDay(
+    lowMinState,
+    createRuntimeState(),
+    () => seqMin.shift() ?? 0
+  );
+  assert.deepEqual(minSummary.morningScavenge, {
+    itemId: 'food_g_by1',
+    itemName: getItem('food_g_by1')!.name,
+    qty: 4,
+    placedOnShelf: false,
+  });
+  assert.equal(lowMinState.inv.food_g_by1, 4);
+  assert.equal(lowMinState.disc.food_g_by1, 1);
+  assert.equal(lowMinState.en, REBUILD_ENERGY_CONFIG.baseByPhase[1]);
+  assert.ok(
+    lowMinState.log.some((e) => e.t === `ゴミ回収: ${getItem('food_g_by1')!.name} ×4`)
+  );
 
-  // 副産物抽選 (rng < 0.15 -> byproduct, 1〜2個)
-  const seqByMin = [0.1, 0, 0]; // food_g_by1 ×1
-  const byMinRes = scavengeJunk(state, false, () => seqByMin.shift() ?? 0);
-  assert.equal(byMinRes.ok, true);
-  assert.equal(state.en, 90);
-  assert.equal(state.inv.food_g_by1, 1);
-  assert.equal(state.disc.food_g_by1, 1);
-  assert.match(byMinRes.toast ?? '', /ゴミ回収: .* ×1（残 90 EN）/);
+  const lowMaxState = createDefaultState();
+  lowMaxState.cr = 0;
+  lowMaxState.newsDaysLeft = 5;
+  const seqMax = [0.99, 0.99]; // gad_g_by1, qty=6
+  const maxSummary = finishBusinessDay(
+    lowMaxState,
+    createRuntimeState(),
+    () => seqMax.shift() ?? 0
+  );
+  assert.deepEqual(maxSummary.morningScavenge, {
+    itemId: 'gad_g_by1',
+    itemName: getItem('gad_g_by1')!.name,
+    qty: 6,
+    placedOnShelf: false,
+  });
+  assert.equal(lowMaxState.inv.gad_g_by1, 6);
 
-  const seqByMax = [0.1, 0, 0.99]; // food_g_by1 ×2
-  const byMaxRes = scavengeJunk(state, false, () => seqByMax.shift() ?? 0);
-  assert.equal(byMaxRes.ok, true);
-  assert.equal(state.en, 60);
-  assert.equal(state.inv.food_g_by1, 3);
-  assert.match(byMaxRes.toast ?? '', /ゴミ回収: .* ×2（残 60 EN）/);
+  // 3. 朝補充によって state.cr < 100 になった場合にも発動する
+  const foodBase = getItem('food_r1_base')!;
+  const orderQty = Math.max(1, Math.ceil(60 / foodBase.autoBuyPrice));
+  const orderCost = foodBase.autoBuyPrice * orderQty;
+  const afterAutoState = createDefaultState();
+  afterAutoState.cr = SCAVENGE_CONFIG.triggerCreditsThreshold + orderCost - 20;
+  afterAutoState.sold.food_r1_base = SUPPLY_CONFIG.morningAutoUnlockSold;
+  afterAutoState.autoMorning.food_r1_base = true;
+  afterAutoState.autoMorningQty.food_r1_base = orderQty;
+  afterAutoState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  afterAutoState.marketStock.food_r1_base = orderQty + 5;
+  afterAutoState.newsDaysLeft = 5;
+  const seqAfterAuto = [0, 0.5]; // food_g_by1, qty=5
+  const afterAutoSummary = finishBusinessDay(
+    afterAutoState,
+    createRuntimeState(),
+    () => seqAfterAuto.shift() ?? 0
+  );
+  assert.equal(afterAutoSummary.morningAutoOrders?.length, 1);
+  assert.equal(afterAutoState.cr, SCAVENGE_CONFIG.triggerCreditsThreshold - 20);
+  assert.deepEqual(afterAutoSummary.morningScavenge, {
+    itemId: 'food_g_by1',
+    itemName: getItem('food_g_by1')!.name,
+    qty: 5,
+    placedOnShelf: false,
+  });
+  assert.equal(afterAutoState.inv.food_g_by1, 5);
 
-  // R1基本素材抽選 (rng >= 0.15 -> r1_base, 2〜3個)
-  const seqR1Min = [0.5, 0, 0]; // food_r1_base ×2
-  const r1MinRes = scavengeJunk(state, false, () => seqR1Min.shift() ?? 0);
-  assert.equal(r1MinRes.ok, true);
-  assert.equal(state.en, 30);
-  assert.equal(state.inv.food_r1_base, 2);
-  assert.match(r1MinRes.toast ?? '', /ゴミ回収: .* ×2（残 30 EN）/);
+  // 4. 倉庫満杯でも空き棚があれば未所持 g_by1 が陳列棚へ配置され placedOnShelf: true になる
+  const fullStorageWithShelf = createDefaultState();
+  fullStorageWithShelf.cr = 10;
+  fullStorageWithShelf.newsDaysLeft = 5;
+  fullStorageWithShelf.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
+  fullStorageWithShelf.shelf = [
+    { id: 'gad_r1_mid', q: 1 },
+    { id: null, q: 0 },
+  ];
+  const shelfSummary = finishBusinessDay(
+    fullStorageWithShelf,
+    createRuntimeState(),
+    () => 0
+  );
+  assert.deepEqual(shelfSummary.morningScavenge, {
+    itemId: 'food_g_by1',
+    itemName: getItem('food_g_by1')!.name,
+    qty: 4,
+    placedOnShelf: true,
+  });
+  assert.equal(fullStorageWithShelf.shelf[1].id, 'food_g_by1');
+  assert.equal(fullStorageWithShelf.shelf[1].q, 4);
+  assert.ok(
+    fullStorageWithShelf.log.some(
+      (e) => e.t === `ゴミ回収: ${getItem('food_g_by1')!.name} ×4（陳列棚へ配置）`
+    )
+  );
 
-  const seqR1Max = [0.5, 0, 0.99]; // food_r1_base ×3
-  const r1MaxRes = scavengeJunk(state, false, () => seqR1Max.shift() ?? 0);
-  assert.equal(r1MaxRes.ok, true);
-  assert.equal(state.en, 0);
-  assert.equal(state.inv.food_r1_base, 5);
-  assert.match(r1MaxRes.toast ?? '', /ゴミ回収: .* ×3（残 0 EN）/);
-
-  // EN不足時は失敗
-  const lowEnRes = scavengeJunk(state, false);
-  assert.equal(lowEnRes.ok, false);
-  assert.equal(lowEnRes.toast, `ENが不足しています（必要: ${SCAVENGE_CONFIG.energyCost} EN）`);
-
-  // 倉庫・陳列棚満杯かつ候補枠なしなら EN 消費なしで拒否
+  // 5. 倉庫も棚も完全満杯で既存枠もなければ見送られる
   const fullNoSlot = createDefaultState();
-  fullNoSlot.en = 50;
+  fullNoSlot.cr = 0;
+  fullNoSlot.newsDaysLeft = 5;
   fullNoSlot.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
   fullNoSlot.shelf = [
     { id: 'gad_r1_mid', q: 1 },
     { id: 'food_sp_mid', q: 1 },
   ];
-  const fullReject = scavengeJunk(fullNoSlot, false);
-  assert.equal(fullReject.ok, false);
-  assert.match(fullReject.toast ?? '', /倉庫と陳列棚の枠がいっぱいです/);
-  assert.equal(fullNoSlot.en, 50);
-
-  // 倉庫・陳列棚満杯でも棚または倉庫に候補枠があればその中から入手できる
-  const fullWithSlot = createDefaultState();
-  fullWithSlot.en = 50;
-  fullWithSlot.shelf = [
-    { id: 'arm_r1_base', q: 1 },
-    { id: 'gad_r1_mid', q: 1 },
-  ];
-  fullWithSlot.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
-  const fullOk = scavengeJunk(fullWithSlot, false, () => 0);
-  assert.equal(fullOk.ok, true);
-  assert.equal(fullWithSlot.en, 20);
-  assert.equal(fullWithSlot.shelf[0].q, 3);
+  const skippedSummary = finishBusinessDay(fullNoSlot, createRuntimeState(), () => 0);
+  assert.equal(skippedSummary.morningScavenge, undefined);
+  assert.equal(
+    fullNoSlot.log.some((e) => e.t.includes('ゴミ回収:')),
+    false
+  );
 });
 
 test('自動陳列ドローンは現在ジャンル需要が0.85未満なら高需要別ジャンルを優先し、該当なしなら同ジャンルへフォールバックする', () => {
@@ -2740,21 +2798,23 @@ test('倉庫満杯時は陳列棚の空き枠へ配置し、優先順位・在�
     )
   );
 
-  // 5. ゴミ回収: 倉庫満杯でも空き棚があれば未所持品も抽選対象になり、空き棚へ配置される
+  // 5. 朝の自動ゴミ回収: 倉庫満杯でも空き棚があれば未所持 g_by1 が抽選対象になり、空き棚へ配置される
   const scavengeState = createDefaultState();
+  scavengeState.cr = 50;
   scavengeState.en = 60;
   scavengeState.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
   scavengeState.shelf = [
     { id: 'gad_r1_mid', q: 0 },
     { id: null, q: 0 },
   ];
-  const scavRes = scavengeJunk(scavengeState, false, () => 0.5); // r1_base (arm_r1_base)
-  assert.equal(scavRes.ok, true);
-  assert.equal(scavengeState.en, 30);
-  assert.ok(scavengeState.shelf[1].id !== null);
-  assert.match(scavRes.toast ?? '', /陳列棚へ配置・残 30 EN/);
+  const scavNotice = tryMorningAutoScavenge(scavengeState, () => 0.5); // arm_g_by1 ×5
+  assert.ok(scavNotice !== null);
+  assert.equal(scavNotice.placedOnShelf, true);
+  assert.equal(scavengeState.en, 60);
+  assert.equal(scavengeState.shelf[1].id, scavNotice.itemId);
+  assert.equal(scavengeState.shelf[1].q, scavNotice.qty);
   assert.ok(
-    scavengeState.log.some((e) => e.t.includes('ゴミ回収:') && e.t.includes('陳列棚へ配置・−30 EN'))
+    scavengeState.log.some((e) => e.t.includes('ゴミ回収:') && e.t.includes('（陳列棚へ配置）'))
   );
 
   // 6. サルベージ自動回収・ドック受取・棚増設連動

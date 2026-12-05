@@ -39,6 +39,7 @@ import {
   isAutoEligibleItem,
 } from './selectors.ts';
 import { appendLog, createFullMarketStock } from './state.ts';
+import { tryMorningAutoScavenge } from './recycling.ts';
 import { refreshTraderForDay } from './shops.ts';
 import { resolveArrivingSalvage } from './salvage.ts';
 
@@ -361,6 +362,7 @@ export function finishBusinessDay(
       morningAutoOrders.push(order);
     }
   }
+  const morningScavenge = tryMorningAutoScavenge(state, rng);
 
   state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
   if (state.newsDaysLeft <= 0) {
@@ -379,6 +381,7 @@ export function finishBusinessDay(
     isNewRecord,
     topItem,
     ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
+    ...(morningScavenge ? { morningScavenge } : {}),
     traderArrivedRoute: state.trader.route,
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
   };

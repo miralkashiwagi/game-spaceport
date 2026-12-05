@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {
   PHASE_CONFIG,
   SALVAGE_CONFIG,
-  SCAVENGE_CONFIG,
 } from '../src/config/balance.ts';
 import { FACILITIES, ITEMS, getItem } from '../src/data/registry.ts';
 import {
@@ -19,7 +18,6 @@ import {
   rebuildItem,
   removeShelfSlot,
   repayDebt,
-  scavengeJunk,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
@@ -340,16 +338,13 @@ function prepCasual(state: GameState, rng: RngFn): void {
       spent += bought * price;
     }
   }
-  // もし1個も買えておらず棚も空なら買える最安のものを買う（資金もなければゴミ回収）
+  // もし1個も買えておらず棚も空なら買える最安のものを買う
   if (!hasAnyShelfStock(state) && Object.values(state.inv).every((q) => q <= 0)) {
     const cheapest = [...shopCandidates].reverse().find((it) => getMarketStock(state, it) > 0);
     if (cheapest) {
       const price = getCurrentBuyPrice(state, cheapest.id);
       const qty = Math.min(getMarketStock(state, cheapest), Math.floor(state.cr / price));
       if (qty > 0) tryBuyShopItem(state, cheapest.id, qty);
-    }
-    while (state.en >= SCAVENGE_CONFIG.energyCost && getTotalAllStock(state) < 4) {
-      if (!scavengeJunk(state, false, rng).ok) break;
     }
   }
 
@@ -594,22 +589,6 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
 
   // 仕入れた分で再度リビルド
   tryRebuildAllStandard();
-
-  // 序盤の余剰EN（リビルド用空き枠を残す）や資金難時は無料のゴミ回収を活用
-  if (
-    (state.phase <= 3 && countFreeStorage(state) >= 2) ||
-    (state.cr < 300 && getTotalAllStock(state) === 0)
-  ) {
-    let scavengeTries = 0;
-    while (
-      state.en >= SCAVENGE_CONFIG.energyCost &&
-      scavengeTries < 2 &&
-      (countFreeStorage(state) >= 2 || (state.cr < 300 && getTotalAllStock(state) === 0))
-    ) {
-      if (!scavengeJunk(state, false, rng).ok) break;
-      scavengeTries += 1;
-    }
-  }
 
   // 卸売解放済み高利益商品があれば補充
   for (const item of ITEMS) {
@@ -967,23 +946,6 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
         rebuiltAny = true;
         break;
       }
-    }
-  }
-
-  // 余剰ENが余っている序盤（リビルド用空き枠を確保した上）または資金不足時は無料のゴミ回収で無料在庫を確保
-  if (
-    state.en >= SCAVENGE_CONFIG.energyCost &&
-    ((state.phase <= 3 && countFreeStorage(state) >= 2) ||
-      (state.cr < 300 && !hasAnyShelfStock(state)))
-  ) {
-    let scavengeTries = 0;
-    while (
-      state.en >= SCAVENGE_CONFIG.energyCost &&
-      scavengeTries < 2 &&
-      (countFreeStorage(state) >= 2 || (state.cr < 300 && !hasAnyShelfStock(state)))
-    ) {
-      if (!scavengeJunk(state, false, rng).ok) break;
-      scavengeTries += 1;
     }
   }
 

@@ -229,10 +229,19 @@ export function createDayResultModalPayload(
       `朝補充: ${order.itemName} ×${formatNumber(order.qty)}（−${formatNumber(order.cost)} CR）`
     );
   }
+  if (summary.morningScavenge) {
+    lines.push(
+      `ゴミ回収: ${summary.morningScavenge.itemName} ×${formatNumber(summary.morningScavenge.qty)}${summary.morningScavenge.placedOnShelf ? '（陳列棚へ配置）' : ''}`
+    );
+  }
 
   const route = summary.traderArrivedRoute ?? state.trader.route;
-  const dialogue =
-    route !== null && hasSeenStory(state, 'first_trader')
+  const dialogue = summary.morningScavenge
+    ? {
+        speaker: 'owner' as const,
+        text: '資金が尽きちまった。その辺で拾えるもんでどうにかするか',
+      }
+    : route !== null && hasSeenStory(state, 'first_trader')
       ? {
           speaker: 'owner' as const,
           text: '明日は定期行商が来る日だな。珍しい品があるか覗いてみるか。',

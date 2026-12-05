@@ -246,6 +246,13 @@ export interface MorningAutoOrderNotice {
   readonly cost: number;
 }
 
+export interface MorningScavengeNotice {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly qty: number;
+  readonly placedOnShelf: boolean;
+}
+
 export interface DayTopItem {
   readonly itemId: string;
   readonly itemName: string;
@@ -263,6 +270,7 @@ export interface DaySummary {
   readonly topItem?: DayTopItem | null;
   readonly unlocks?: readonly ItemUnlockNotice[];
   readonly morningAutoOrders?: readonly MorningAutoOrderNotice[];
+  readonly morningScavenge?: MorningScavengeNotice;
   readonly traderArrivedRoute?: TraderRoute | null;
   readonly salvageArrivedCount?: number;
 }

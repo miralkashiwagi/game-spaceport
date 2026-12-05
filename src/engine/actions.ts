@@ -6,10 +6,9 @@ import {
   MARKET_CONFIG,
   PHASE_CONFIG,
   REBUILD_ENERGY_CONFIG,
-  SCAVENGE_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
-import { GENRES, ITEMS, getFacility, getItem } from '../data/registry.ts';
+import { ITEMS, getFacility, getItem } from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
 import type {
   ActionResult,
@@ -336,72 +335,6 @@ export function rebuildItem(
     mutationCount,
     bonusCount,
     toast,
-  };
-}
-
-export function scavengeJunk(
-  state: GameState,
-  isRunning = false,
-  rng: RngFn = Math.random
-): ActionResult {
-  if (isRunning) return { ok: false };
-  const cost = SCAVENGE_CONFIG.energyCost;
-  if (state.en < cost) {
-    return { ok: false, toast: `ENが不足しています（必要: ${cost} EN）` };
-  }
-
-  const r1BaseCandidates = GENRES.map((genre) => getItem(`${genre.id}_r1_base`)).filter(
-    (item): item is NonNullable<typeof item> => Boolean(item)
-  );
-  const byproductCandidates = GENRES.flatMap((genre) => [
-    getItem(`${genre.id}_g_by1`),
-    getItem(`${genre.id}_g_by2`),
-  ]).filter((item): item is NonNullable<typeof item> => Boolean(item));
-
-  const validR1 = r1BaseCandidates.filter((item) => canStoreItem(state, item.id));
-  const validByproduct = byproductCandidates.filter((item) => canStoreItem(state, item.id));
-
-  if (validR1.length === 0 && validByproduct.length === 0) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
-  }
-
-  let pool = validR1;
-  let isByproduct = false;
-  if (validR1.length === 0) {
-    pool = validByproduct;
-    isByproduct = true;
-  } else if (validByproduct.length > 0 && rng() < SCAVENGE_CONFIG.byproductChance) {
-    pool = validByproduct;
-    isByproduct = true;
-  }
-
-  const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
-  const chosen = pool[idx];
-
-  const [minQty, maxQty] = isByproduct
-    ? SCAVENGE_CONFIG.byproductQtyRange
-    : SCAVENGE_CONFIG.r1BaseQtyRange;
-  let qty = minQty;
-  if (maxQty > minQty) {
-    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-    qty = minQty + Math.floor(clampedRoll * (maxQty - minQty + 1));
-  }
-
-  state.en -= cost;
-  const grant = grantItemWithDestination(state, chosen.id, qty);
-  const placedOnShelf = grant.destination === 'shelf_new';
-  appendLog(
-    state,
-    placedOnShelf
-      ? `ゴミ回収: ${chosen.name} ×${qty}（陳列棚へ配置・−${cost} EN）`
-      : `ゴミ回収: ${chosen.name} ×${qty} (−${cost} EN)`,
-    'sys'
-  );
-  return {
-    ok: true,
-    toast: placedOnShelf
-      ? `ゴミ回収: ${chosen.name} ×${qty}（陳列棚へ配置・残 ${state.en} EN）`
-      : `ゴミ回収: ${chosen.name} ×${qty}（残 ${state.en} EN）`,
   };
 }
 

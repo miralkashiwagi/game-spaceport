@@ -1347,6 +1347,28 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
   });
   assert.doesNotMatch(secondTraderModal.dialogue!.text, /外縁便|深域便/);
 
+  // ゴミ回収が発生した日は、定期行商の予告よりゴミ回収の店主つぶやきを優先し、回収結果行も表示する
+  const scavengeModal = createDayResultModalPayload(
+    {
+      ...summary,
+      traderArrivedRoute: 'e2',
+      morningScavenge: {
+        itemId: 'food_g_by1',
+        itemName: '賞味期限ギリギリの配給缶',
+        qty: 5,
+        placedOnShelf: true,
+      },
+    },
+    state
+  );
+  assert.ok(
+    scavengeModal.lines?.some((l) => l.includes('ゴミ回収: 賞味期限ギリギリの配給缶 ×5（陳列棚へ配置）'))
+  );
+  assert.deepEqual(scavengeModal.dialogue, {
+    speaker: 'owner',
+    text: '資金が尽きちまった。その辺で拾えるもんでどうにかするか',
+  });
+
   const dialogState = {
     open: false,
     innerHTML: '',
@@ -1437,18 +1459,15 @@ test('陳列棚カードと倉庫カードは狭いモバイル幅向けに棚�
   );
 });
 
-test('renderWarehouseBodyHtml はゴミ回収（30 EN）ボタンを描画し、EN不足・営業中は disabled にする', () => {
+test('renderWarehouseBodyHtml には手動ゴミ回収ボタンを描画せず工房エネルギーゲージを表示する', () => {
   const state = createDefaultState();
   state.en = 30;
   const readyHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(readyHtml, /data-action="scavenge-junk">ゴミ回収（30 EN）<\/button>/);
+  assert.doesNotMatch(readyHtml, /data-action="scavenge-junk"|ゴミ回収/);
+  assert.match(readyHtml, /工房エネルギー 30 \//);
 
   const runningHtml = renderWarehouseBodyHtml(state, createUiState(), true);
-  assert.match(runningHtml, /data-action="scavenge-junk" disabled>ゴミ回収（30 EN）<\/button>/);
-
-  state.en = 29;
-  const lowEnHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(lowEnHtml, /data-action="scavenge-junk" disabled>ゴミ回収（30 EN）<\/button>/);
+  assert.doesNotMatch(runningHtml, /data-action="scavenge-junk"|ゴミ回収/);
 });
 
 test('市場UIは全行に所持数（棚+倉庫）を表示し、売値は発見済み商品のみ表示する', () => {

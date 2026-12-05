@@ -594,25 +594,6 @@
     color: var(--accent);
   }
 
-  .warehouse-energy-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 4px;
-  }
-
-  .warehouse-energy-row .gauge {
-    flex: 1 1 150px;
-    min-width: 0;
-    margin: 0;
-  }
-
-  .warehouse-scavenge-btn {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
-
   .warehouse-toolbar {
     display: flex;
     align-items: center;

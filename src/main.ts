@@ -17,7 +17,6 @@ import {
   rebuildItem,
   removeShelfSlot,
   repayDebt,
-  scavengeJunk,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
@@ -725,15 +724,6 @@ document.addEventListener('click', (event) => {
           openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
         }
       }
-      break;
-    }
-
-    case 'scavenge-junk': {
-      const res = scavengeJunk(state, runtime.running);
-      if (res.ok) {
-        playRebuildSound();
-      }
-      handleActionResult(res);
       break;
     }
 

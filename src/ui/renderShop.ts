@@ -1,7 +1,6 @@
 /**
  * 店頭タブ（陳列棚・港の需要動向・保有倉庫＆リビルド）描画。
  */
-import { SCAVENGE_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import {
   getCurrentNews,
@@ -122,8 +121,6 @@ export function renderWarehouseBodyHtml(
 ): string {
   const energyMax = getDailyEnergyMax(state);
   const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-  const scavengeCost = SCAVENGE_CONFIG.energyCost;
-  const canScavenge = !isRunning && state.en >= scavengeCost;
   const emptySlotIds = getZeroStockStorageItemIds(state);
   const cleanupBtnHtml =
     emptySlotIds.length > 0
@@ -131,10 +128,7 @@ export function renderWarehouseBodyHtml(
       : '';
 
   let invBody =
-    `<div class="warehouse-energy-row">
-      ${renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`)}
-      <button type="button" class="btn-sm lock-run warehouse-scavenge-btn" data-action="scavenge-junk"${canScavenge ? '' : ' disabled'}>ゴミ回収（${scavengeCost} EN）</button>
-    </div>` +
+    renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
     `<div class="warehouse-toolbar">
       <small class="hint">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>
       ${cleanupBtnHtml}
