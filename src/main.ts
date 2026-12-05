@@ -2,7 +2,7 @@
  * アプリケーションのエントリポイント。
  * イベント委譲・タイマー制御・描画同期・ストレージ永続化を束ねる。
  */
-import { BUSINESS_DAY_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
+import { BUSINESS_DAY_CONFIG, SALVAGE_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
 import {
   buyItem,
   buyTraderItem,
@@ -521,7 +521,14 @@ document.addEventListener('click', (event) => {
     case 'switch-prep-tab': {
       if (runtime.running) break;
       const nextTab = btn.dataset.tab as PrepTab | undefined;
-      if (nextTab === 'shop' || nextTab === 'market' || nextTab === 'facility' || nextTab === 'dex') {
+      if (nextTab === 'salvage' && state.phase < SALVAGE_CONFIG.unlockPhase) break;
+      if (
+        nextTab === 'shop' ||
+        nextTab === 'market' ||
+        nextTab === 'salvage' ||
+        nextTab === 'facility' ||
+        nextTab === 'dex'
+      ) {
         uiState.prepTab = nextTab;
         if (nextTab === 'market') {
           enterMarketTab(state, uiState);
@@ -540,8 +547,7 @@ document.addEventListener('click', (event) => {
         venue === 'bio' ||
         venue === 'defense' ||
         venue === 'deepSpace' ||
-        venue === 'trader' ||
-        venue === 'salvage'
+        venue === 'trader'
       ) {
         uiState.marketVenue = venue;
         renderMain(dom.appMain, state, runtime, uiState);
@@ -1159,9 +1165,9 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 
-  if (!runtime.running && /^[1-4]$/.test(event.key)) {
-    const shortcut = document.querySelector<HTMLElement>('[data-shortcut-tab="' + event.key + '"]');
-    if (shortcut) {
+  if (!runtime.running && /^[1-5]$/.test(event.key)) {
+    const shortcut = document.querySelector<HTMLButtonElement>('[data-shortcut-tab="' + event.key + '"]');
+    if (shortcut && !shortcut.disabled) {
       event.preventDefault();
       shortcut.click();
     }

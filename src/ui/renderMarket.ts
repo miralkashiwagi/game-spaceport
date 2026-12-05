@@ -1,7 +1,7 @@
 /**
- * 市場タブ（商業区ロビー・入店型店舗・定期行商・サルベージ導線）描画。
+ * 市場タブ（商業区ロビー・入店型店舗・定期行商）描画。
  */
-import { SALVAGE_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
+import { TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import {
   canBuyFromMarket,
@@ -23,7 +23,6 @@ import {
   renderSellPriceArrow,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
-import { renderSalvageContent } from './renderSalvage.ts';
 
 type ActiveMarketVenue = Exclude<MarketVenue, 'lobby'>;
 
@@ -77,14 +76,6 @@ const MARKET_VENUES: readonly VenueMeta[] = [
     unlockPhase: TRADER_CONFIG.e1UnlockPhase,
     lockSuffix: '解禁',
   },
-  {
-    id: 'salvage',
-    name: 'サルベージ管制卓',
-    shortName: 'サルベージ',
-    flavor: '宙域へ調査機を派遣し希少品を回収',
-    unlockPhase: SALVAGE_CONFIG.unlockPhase,
-    lockSuffix: '解禁',
-  },
 ];
 
 interface VenueStatus {
@@ -97,9 +88,6 @@ function isVenueAvailableToday(state: GameState, venue: VenueMeta): boolean {
   if (state.phase < venue.unlockPhase) return false;
   if (venue.id === 'trader') {
     return state.trader.route !== null;
-  }
-  if (venue.id === 'salvage') {
-    return state.lv.salvage > 0 || Object.values(state.salvageDock).some((qty) => qty > 0);
   }
   return true;
 }
@@ -142,37 +130,6 @@ function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
     return {
       unlocked: true,
       badge: `次回あと${days}日`,
-      tone: 'default',
-    };
-  }
-
-  if (venue.id === 'salvage') {
-    const dockKinds = Object.values(state.salvageDock).filter((qty) => qty > 0).length;
-    if (dockKinds > 0) {
-      return {
-        unlocked: true,
-        badge: `📦 受取待ち ${dockKinds}種`,
-        tone: 'highlight',
-      };
-    }
-    if (state.lv.salvage < 1) {
-      return {
-        unlocked: true,
-        badge: '管制卓 未導入',
-        tone: 'default',
-      };
-    }
-    const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
-    if (state.salvageMissions.length > 0) {
-      return {
-        unlocked: true,
-        badge: `派遣中 ${state.salvageMissions.length}/${maxSlots}`,
-        tone: 'available',
-      };
-    }
-    return {
-      unlocked: true,
-      badge: `待機 ${maxSlots}枠`,
       tone: 'default',
     };
   }
@@ -248,10 +205,6 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
 }
 
 function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): string {
-  if (venueId === 'salvage') {
-    return renderSalvageContent(state);
-  }
-
   if (venueId === 'trader') {
     if (!state.trader.route) {
       const days = Math.max(0, state.trader.nextArrivalDay - state.day);
@@ -390,7 +343,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
     <section class="pane market-lobby-col" aria-label="商業区ロビー">
       <div class="pane-head">
         <h2 class="pane-title">宇宙港 商業区</h2>
-        <small class="hint">仕入先・施設を選択してください</small>
+        <small class="hint">仕入先を選択してください</small>
       </div>
       <div class="venue-grid">${lobbyCardsHtml}</div>
     </section>

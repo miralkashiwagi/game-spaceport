@@ -71,8 +71,8 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'rank_f',
     title: 'ランクF 到達',
     speaker: 'owner',
-    text: 'サルベージ管制卓に高精度スキャナか。港の外から珍しいものを拾って、変異も狙えそうだな。',
-    hint: 'サルベージ管制卓や高精度スキャナを導入し、宙域回収と変異リビルドで図鑑を広げる',
+    text: 'サルベージ探査機に高精度スキャナか。港の外から珍しいものを拾って、変異も狙えそうだな。',
+    hint: 'サルベージ探査機や高精度スキャナを導入し、宙域回収と変異リビルドで図鑑を広げる',
   }),
   Object.freeze({
     id: 'rank_e',

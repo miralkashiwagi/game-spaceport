@@ -22,7 +22,7 @@ import {
 } from '../src/ui/renderMarket.ts';
 import { renderMain } from '../src/ui/renderMain.ts';
 import { renderLogBox, renderOpsBox } from '../src/ui/renderOps.ts';
-import { renderSalvageContent } from '../src/ui/renderSalvage.ts';
+import { renderSalvageContent, renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
 import {
   renderSaturationHtml,
   renderShelfSlotsHtml,
@@ -122,7 +122,7 @@ test('商業区ロビーとジャンク屋ヒントは次ランク解禁分の�
   assert.match(phase1Lobby, /🔒 ランクGで解禁/);
   assert.match(phase1Lobby, /ランクGで新たな素材の取扱いが解禁されます/);
   assert.doesNotMatch(phase1Lobby, /定期行商ドック/);
-  assert.doesNotMatch(phase1Lobby, /サルベージ管制卓/);
+  assert.doesNotMatch(phase1Lobby, /サルベージ探査機|サルベージ管制卓/);
   assert.doesNotMatch(phase1Lobby, /星間バイオ・メディカル商会/);
   assert.doesNotMatch(phase1Lobby, /未開発区画/);
   assert.doesNotMatch(phase1Lobby, /ランクCで上位素材の取扱いが解禁されます/);
@@ -130,17 +130,16 @@ test('商業区ロビーとジャンク屋ヒントは次ランク解禁分の�
   state.phase = 2;
   const phase2Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
   assert.match(phase2Lobby, /定期行商ドック/);
-  assert.match(phase2Lobby, /未開放施設/);
-  assert.match(phase2Lobby, /🔒 ランクFで解禁/);
+  assert.doesNotMatch(phase2Lobby, /未開放施設/);
   assert.doesNotMatch(phase2Lobby, /未開発区画/);
   assert.doesNotMatch(phase2Lobby, /星間バイオ・メディカル商会/);
   assert.doesNotMatch(phase2Lobby, /軌道軍需払い下げデポ/);
-  assert.doesNotMatch(phase2Lobby, /サルベージ管制卓/);
-  assert.match(renderSalvageContent(state), /宙域サルベージはランクFで解禁されます。/);
+  assert.doesNotMatch(phase2Lobby, /サルベージ探査機|サルベージ管制卓/);
+  assert.match(renderSalvageViewHtml(state), /宙域サルベージはランクFで解禁されます。/);
 
   state.phase = 3;
   const phase3Lobby = renderMarketViewHtml(state, createUiState({ prepTab: 'market', marketVenue: 'lobby' }));
-  assert.match(phase3Lobby, /サルベージ管制卓/);
+  assert.doesNotMatch(phase3Lobby, /サルベージ探査機|サルベージ管制卓/);
   assert.match(phase3Lobby, /未開発区画/);
   assert.match(phase3Lobby, /🔒 ランクEで開店/);
   assert.doesNotMatch(phase3Lobby, /星間バイオ・メディカル商会/);
@@ -183,7 +182,7 @@ test('設備一覧は次ランク解禁分のみ伏せカードで表示し、2�
   assert.match(phase2Html, /工房リアクター/);
   assert.match(phase2Html, /ランクFへ昇格すると導入可能になります/);
   assert.doesNotMatch(phase2Html, /高精度スキャナ/);
-  assert.doesNotMatch(phase2Html, /サルベージ管制卓/);
+  assert.doesNotMatch(phase2Html, /サルベージ探査機|サルベージ管制卓/);
   assert.doesNotMatch(phase2Html, /要ランクE/);
 });
 
@@ -655,27 +654,23 @@ test('resolveInitialMarketVenue は本日実際に利用できる施設数に応
   state.trader.route = 'e1';
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 
-  // Phase 3: 行商不在＆サルベージ未導入・ドック空なら junk、サルベージ稼働で lobby
+  // Phase 3: サルベージは市場から独立したため、行商不在なら junk、入港中なら lobby
   state.phase = 3;
   state.trader.route = null;
-  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'trader', 'salvage']);
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'trader']);
   assert.equal(resolveInitialMarketVenue(state), 'junk');
-  state.lv.salvage = 1;
+  state.trader.route = 'e1';
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 
-  state.lv.salvage = 0;
-  state.salvageDock = { food_f_base1: 1 };
-  assert.equal(resolveInitialMarketVenue(state), 'lobby');
-
-  // Phase 4: バイオ商会開店後は行商不在・サルベージ未導入でも lobby
+  // Phase 4: バイオ商会開店後は行商不在でも lobby
   state.phase = 4;
-  state.salvageDock = {};
-  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'trader', 'salvage']);
+  state.trader.route = null;
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'trader']);
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 
   // Phase 5: 軍需デポも解禁
   state.phase = 5;
-  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'defense', 'trader', 'salvage']);
+  assert.deepEqual(getUnlockedMarketVenues(state), ['junk', 'bio', 'defense', 'trader']);
   assert.equal(resolveInitialMarketVenue(state), 'lobby');
 });
 
@@ -883,7 +878,7 @@ test('renderPrepTabs は営業中も非表示にせず全タブを disabled 化�
   };
 
   const state = createDefaultState();
-  state.phase = 2;
+  state.phase = 3;
   state.cr = 10000;
   state.trader.route = 'e1';
   const uiState = createUiState({ prepTab: 'shop' });
@@ -893,14 +888,14 @@ test('renderPrepTabs は営業中も非表示にせず全タブを disabled 化�
   assert.equal(container.hidden, false);
   assert.equal(container.classList.contains('is-running'), true);
   const runningButtons = container.innerHTML.match(/<button type="button"[^>]*>/g) ?? [];
-  assert.equal(runningButtons.length, 4);
+  assert.equal(runningButtons.length, 5);
   for (const btn of runningButtons) {
     assert.match(btn, /\sdisabled(?:>|\s)/);
   }
   assert.doesNotMatch(container.innerHTML, /is-active/);
   assert.doesNotMatch(container.innerHTML, /aria-current/);
   assert.doesNotMatch(container.innerHTML, /tab-dot/);
-  assert.match(container.innerHTML, new RegExp(`<span class="tab-count mono">0/${ITEMS.length}</span>`));
+  assert.doesNotMatch(container.innerHTML, /tab-count/);
 
   renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
   assert.equal(container.hidden, false);
@@ -976,10 +971,11 @@ test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の�
   openDexDetailDialog(dialog, state, 'food_f_base1', false);
   assert.match(dialogState.innerHTML, /<span>自動補充単価<\/span>\s*<b class="mono">—<\/b>/);
 
-  // 高精度スキャナ・サルベージ管制卓の説明文
+  // 高精度スキャナ・サルベージ探査機の説明文
   state.phase = 3;
   const facHtml = renderFacilityListHtml(state);
   assert.match(facHtml, /変異率の倍率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本値に戻せる/);
+  assert.match(facHtml, /サルベージ探査機/);
   assert.match(facHtml, /宙域サルベージの派遣枠を\+1（最大3枠）。Lv2・Lv3で上位宙域も解禁/);
 });
 
@@ -1257,7 +1253,7 @@ test('renderOpsBox は店頭タブ・営業中のみ表示し、市場・設備�
   const state = createDefaultState();
   const runtime = createRuntimeState();
 
-  for (const tab of ['market', 'facility', 'dex'] as const) {
+  for (const tab of ['market', 'salvage', 'facility', 'dex'] as const) {
     const box = createMockContainer();
     renderOpsBox(box as unknown as HTMLElement, state, runtime, createUiState({ prepTab: tab }));
     assert.equal(box.hidden, true);
@@ -1285,7 +1281,7 @@ test('renderOpsBox は店頭タブ・営業中のみ表示し、市場・設備�
 
 test('enterMarketTab は1日の初回訪問時のみ初期ロビーを解決し、同日再訪問時は直前の店舗を保持する', () => {
   const state = createDefaultState();
-  state.phase = 4; // junk, bio, trader, salvage unlocked -> lobby
+  state.phase = 4; // junk, bio, trader unlocked -> lobby
   state.day = 5;
   const uiState = createUiState({ marketVenue: 'bio', lastMarketVisitDay: null });
 
@@ -1325,7 +1321,7 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
   assert.ok(firstTraderModal.stats?.some((s) => s.label === '純利益' && s.value === '+500 CR'));
   assert.ok(firstTraderModal.stats?.some((s) => s.label === '終了時刻' && s.value.includes('完売終了')));
   assert.ok(firstTraderModal.lines?.some((l) => l.includes('朝補充: 圧縮栄養ブロック ×10（−320 CR）')));
-  assert.ok(firstTraderModal.lines?.some((l) => l.includes('サルベージ回収: 調査機 2件が帰還しました')));
+  assert.ok(firstTraderModal.lines?.some((l) => l.includes('サルベージ回収: 探査機 2件が帰還しました')));
   assert.equal(firstTraderModal.lines?.some((l) => l.includes('定期行商')), false);
   assert.equal(firstTraderModal.dialogue, undefined);
 
@@ -1379,7 +1375,7 @@ test('行商市場行は重複タグを出さず、ロビーバッジ・図鑑�
   // ランク特典表記：次店舗名を伏せ「新たな店舗」「市場の在庫数アップ」「深域便」を使う
   state.phase = 2;
   const rankGHtml = renderRankContentHtml(state, false);
-  assert.match(rankGHtml, /サルベージ管制卓・高精度スキャナ解禁/);
+  assert.match(rankGHtml, /サルベージ探査機・高精度スキャナ解禁/);
   assert.match(rankGHtml, /市場の在庫数アップ/);
   assert.doesNotMatch(rankGHtml, /市場の仕入れ枠拡大|星間バイオ/);
 
@@ -1661,4 +1657,108 @@ test('倉庫の空枠整理ボタンと棚メニューの直接リビルド・�
   openRebuildDialog(dialog, rbState, 'food_r1_base', false);
   assert.match(dialogState.innerHTML, /<span>現在所持数<\/span><b class="mono">6 個<\/b>/);
   assert.match(dialogState.innerHTML, /data-action="rebuild-dialog-run" data-id="food_r1_base" data-count="1">リビルド（3→1）<\/button>/);
+});
+
+test('5タブバーは Phase 1〜2 で探査機タブを未開放・disabled にしてネタバレを防ぎ、Phase 3 で探査機タブと通知ドットを有効化する', () => {
+  const createMockTabsContainer = () => ({
+    hidden: true,
+    innerHTML: '',
+    classList: { toggle() { return false; } },
+  });
+
+  const state = createDefaultState();
+  state.cr = 10000;
+  const uiState = createUiState({ prepTab: 'shop' });
+  const container = createMockTabsContainer();
+
+  // Phase 1〜2: 5タブ並び順 & 第3タブが「未開放」disabled・is-locked、ネタバレなし
+  for (const phase of [1, 2] as const) {
+    state.phase = phase;
+    renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
+    const buttons = [...container.innerHTML.matchAll(/<button type="button"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]);
+    assert.equal(buttons.length, 5);
+    assert.match(buttons[0], /data-tab="shop"[^>]*data-shortcut-tab="1"[^>]*>[\s\S]*店頭/);
+    assert.match(buttons[1], /data-tab="market"[^>]*data-shortcut-tab="2"[^>]*>[\s\S]*市場/);
+    assert.match(buttons[2], /class="prep-tab is-locked"[^>]*data-tab="salvage"[^>]*data-shortcut-tab="3"[^>]*disabled>[\s\S]*未開放/);
+    assert.match(buttons[3], /data-tab="facility"[^>]*data-shortcut-tab="4"[^>]*>[\s\S]*設備/);
+    assert.match(buttons[4], /data-tab="dex"[^>]*data-shortcut-tab="5"[^>]*>[\s\S]*図鑑/);
+    assert.doesNotMatch(container.innerHTML, /探査機|サルベージ|tab-count/);
+  }
+
+  // Phase 3: 探査機タブが有効化される（設備未導入かつドック空ならドットなし）
+  state.phase = 3;
+  state.lv.salvage = 0;
+  state.cr = 500;
+  renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
+  const salvageBtnNoFacility = container.innerHTML.match(/<button type="button"[^>]*data-tab="salvage"[\s\S]*?<\/button>/);
+  assert.ok(salvageBtnNoFacility);
+  assert.doesNotMatch(salvageBtnNoFacility[0], /\sdisabled(?:>|\s)|is-locked/);
+  assert.match(salvageBtnNoFacility[0], />[\s\S]*探査機/);
+  assert.doesNotMatch(salvageBtnNoFacility[0], /tab-dot/);
+
+  // 設備導入済・空き枠あり・派遣可能CRあり -> 探査機タブにドット点灯
+  state.lv.salvage = 1;
+  state.cr = 200;
+  renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
+  const salvageBtnReady = container.innerHTML.match(/<button type="button"[^>]*data-tab="salvage"[\s\S]*?<\/button>/);
+  assert.ok(salvageBtnReady);
+  assert.match(salvageBtnReady[0], /tab-dot/);
+
+  // CR不足時は空き枠があっても点灯しない
+  state.cr = 199;
+  renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
+  const salvageBtnPoor = container.innerHTML.match(/<button type="button"[^>]*data-tab="salvage"[\s\S]*?<\/button>/);
+  assert.ok(salvageBtnPoor);
+  assert.doesNotMatch(salvageBtnPoor[0], /tab-dot/);
+
+  // 受取待ちがあればCR不足でも探査機タブに点灯し、市場タブには点灯しない
+  state.salvageDock = { food_f_base1: 2 };
+  renderPrepTabs(container as unknown as HTMLElement, state, uiState, false);
+  const salvageBtnDock = container.innerHTML.match(/<button type="button"[^>]*data-tab="salvage"[\s\S]*?<\/button>/);
+  const marketBtnDock = container.innerHTML.match(/<button type="button"[^>]*data-tab="market"[\s\S]*?<\/button>/);
+  assert.ok(salvageBtnDock && marketBtnDock);
+  assert.match(salvageBtnDock[0], /tab-dot/);
+  assert.doesNotMatch(marketBtnDock[0], /tab-dot/);
+});
+
+test('図鑑タブボタンに発見数カウントを出さず、図鑑画面の pane-head 内に発見数を表示する', () => {
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.disc.med_r1_base = 1;
+  const uiState = createUiState({ prepTab: 'dex' });
+
+  const tabsEl = { hidden: true, innerHTML: '', classList: { toggle() { return false; } } };
+  renderPrepTabs(tabsEl as unknown as HTMLElement, state, uiState, false);
+  assert.doesNotMatch(tabsEl.innerHTML, /tab-count/);
+  assert.doesNotMatch(tabsEl.innerHTML, new RegExp(`2\\s*/\\s*${ITEMS.length}`));
+
+  const dexHtml = renderDexViewHtml(state, uiState);
+  assert.match(
+    dexHtml,
+    new RegExp(`<div class="pane-head dex-pane-head">[\\s\\S]*?<h2 class="pane-title">商品図鑑</h2>[\\s\\S]*?2 / ${ITEMS.length}`)
+  );
+});
+
+test('renderSalvageViewHtml と renderMain は独立した探査機タブ2カラム画面と設備タブ導線を描画する', () => {
+  const state = createDefaultState();
+  state.phase = 3;
+  state.lv.salvage = 0;
+  state.salvageDock = { food_f_base1: 3 };
+
+  const runtime = createRuntimeState();
+  const container = { innerHTML: '' } as unknown as HTMLElement;
+  renderMain(container, state, runtime, createUiState({ prepTab: 'salvage' }));
+
+  assert.match(container.innerHTML, /class="view-grid-2col view-salvage-grid"/);
+  assert.match(container.innerHTML, /<section class="pane" aria-label="宙域サルベージ">/);
+  assert.match(container.innerHTML, /※ 設備タブで「サルベージ探査機」を導入すると探査機を派遣できます。/);
+  assert.match(
+    container.innerHTML,
+    /<button type="button" class="btn-sm btn-pri" data-action="switch-prep-tab" data-tab="facility">設備タブを開く<\/button>/
+  );
+  assert.match(container.innerHTML, /探査機Lv1/);
+  assert.doesNotMatch(container.innerHTML, /管制卓|調査機/);
+  assert.match(container.innerHTML, /<section class="pane" aria-label="一時保管ドック">/);
+  assert.match(container.innerHTML, /一時保管ドック（1\/10種類）/);
+  assert.match(container.innerHTML, /data-action="claim-salvage-all"/);
 });

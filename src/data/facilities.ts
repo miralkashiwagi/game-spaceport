@@ -81,7 +81,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'salvage',
-    name: 'サルベージ管制卓',
+    name: 'サルベージ探査機',
     costs: Object.freeze([2000, 7000, 22000]),
     description: `宙域サルベージの派遣枠を+1（最大${salvageMaxSlots}枠）。Lv2・Lv3で上位宙域も解禁`,
     allowPhase1FirstLevel: false,

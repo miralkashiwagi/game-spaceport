@@ -208,7 +208,7 @@ export const PHASE_CONFIG: {
     rankLabel: 'ランクG',
     nextRankLabel: 'ランクF',
     title: 'ランクF 昇格審査',
-    rewardSummary: '報酬: サルベージ管制卓・高精度スキャナ解禁',
+    rewardSummary: '報酬: サルベージ探査機・高精度スキャナ解禁',
     baseCustomers: 20,
     maxPurchaseQty: 2,
     marketCaps: Object.freeze({ r1: 16, special: 6, r2: 0 }),

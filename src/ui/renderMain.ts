@@ -1,6 +1,6 @@
 /**
  * メイン領域（#app-main）のフェーズ連動オーケストレーション。
- * 準備フェーズ4タブ（店頭 / 市場 / 設備 / 図鑑）と営業中の店頭ビューを切り替える。
+ * 準備フェーズ5タブ（店頭 / 市場 / 探査機 / 設備 / 図鑑）と営業中の店頭ビューを切り替える。
  */
 import {
   getEffectivePhaseConfig,
@@ -14,6 +14,7 @@ import { renderRankContentHtml } from './modals.ts';
 import { renderDexViewHtml } from './renderDex.ts';
 import { renderFacilityListHtml } from './renderFacilities.ts';
 import { renderMarketViewHtml } from './renderMarket.ts';
+import { renderSalvageViewHtml } from './renderSalvage.ts';
 import {
   renderSaturationHtml,
   renderShelfSlotsHtml,
@@ -97,6 +98,9 @@ export function renderMain(
   switch (uiState.prepTab) {
     case 'market':
       container.innerHTML = renderMarketViewHtml(state, uiState);
+      break;
+    case 'salvage':
+      container.innerHTML = renderSalvageViewHtml(state);
       break;
     case 'facility':
       renderFacilityView(container, state, runtime.running);

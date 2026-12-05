@@ -1,15 +1,16 @@
 /**
- * ヘッダー（1行スリムステータス・銀河ニュース・準備フェーズ用4タブ）描画。
+ * ヘッダー（1行スリムステータス・銀河ニュース・準備フェーズ用5タブ）描画。
  */
-import { FACILITIES, ITEMS } from '../data/registry.ts';
+import { SALVAGE_CONFIG } from '../config/balance.ts';
+import { FACILITIES } from '../data/registry.ts';
 import {
   getCurrentNews,
+  getCurrentSalvageDispatchCost,
   getDaysUntilNewsUpdate,
-  getDiscoveredCount,
   getRankProgress,
   isFacilityLocked,
 } from '../engine/selectors.ts';
-import type { GameState, PrepTab, UiState } from '../types.ts';
+import type { GameState, PrepTab, SalvageZoneId, UiState } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 function renderCompactGoal(state: GameState): string {
@@ -72,11 +73,22 @@ export function renderPrepTabs(
   container.hidden = false;
   container.classList?.toggle('is-running', isRunning);
 
-  const discoveredCount = getDiscoveredCount(state);
-  const hasMarketDot =
+  const salvageUnlocked = state.phase >= SALVAGE_CONFIG.unlockPhase;
+  const maxSalvageSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage || 0);
+  const hasSalvageDispatchReady =
+    state.lv.salvage > 0 &&
+    state.salvageMissions.length < maxSalvageSlots &&
+    (Object.entries(SALVAGE_CONFIG.zones) as [SalvageZoneId, (typeof SALVAGE_CONFIG.zones)[SalvageZoneId]][]).some(
+      ([zoneId, zone]) =>
+        state.lv.salvage >= zone.unlockFacilityLevel &&
+        state.cr >= getCurrentSalvageDispatchCost(state, zoneId)
+    );
+  const hasSalvageDot =
     !isRunning &&
-    (Boolean(state.trader.route) ||
-      Object.values(state.salvageDock).some((qty) => qty > 0));
+    salvageUnlocked &&
+    (Object.values(state.salvageDock).some((qty) => qty > 0) || hasSalvageDispatchReady);
+
+  const hasMarketDot = !isRunning && Boolean(state.trader.route);
   const hasFacilityDot =
     !isRunning &&
     FACILITIES.some((facility) => {
@@ -93,21 +105,31 @@ export function renderPrepTabs(
     label: string;
     shortcut: string;
     dot: boolean;
-    count?: string;
+    locked?: boolean;
   }[] = [
     { id: 'shop', label: '店頭', shortcut: '1', dot: false },
     { id: 'market', label: '市場', shortcut: '2', dot: hasMarketDot },
-    { id: 'facility', label: '設備', shortcut: '3', dot: hasFacilityDot },
-    { id: 'dex', label: '図鑑', shortcut: '4', dot: false, count: `${discoveredCount}/${ITEMS.length}` },
+    {
+      id: 'salvage',
+      label: salvageUnlocked ? '探査機' : '未開放',
+      shortcut: '3',
+      dot: hasSalvageDot,
+      locked: !salvageUnlocked,
+    },
+    { id: 'facility', label: '設備', shortcut: '4', dot: hasFacilityDot },
+    { id: 'dex', label: '図鑑', shortcut: '5', dot: false },
   ];
 
   container.innerHTML = tabs
     .map((tab) => {
-      const active = !isRunning && uiState.prepTab === tab.id;
-      const dotHtml = !isRunning && tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
-      const countHtml = tab.count ? `<span class="tab-count mono">${tab.count}</span>` : '';
-      return `<button type="button" class="prep-tab${active ? ' is-active' : ''}" data-action="switch-prep-tab" data-tab="${tab.id}" data-shortcut-tab="${tab.shortcut}"${active ? ' aria-current="page"' : ''}${isRunning ? ' disabled' : ''}>
-        <span class="prep-tab-label">${escapeHtml(tab.label)}</span>${countHtml}${dotHtml}
+      const locked = Boolean(tab.locked);
+      const disabled = isRunning || locked;
+      const active = !isRunning && !locked && uiState.prepTab === tab.id;
+      const dotHtml =
+        !isRunning && !locked && tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
+      const cls = `prep-tab${active ? ' is-active' : ''}${locked ? ' is-locked' : ''}`;
+      return `<button type="button" class="${cls}" data-action="switch-prep-tab" data-tab="${tab.id}" data-shortcut-tab="${tab.shortcut}"${active ? ' aria-current="page"' : ''}${disabled ? ' disabled' : ''}>
+        <span class="prep-tab-label">${escapeHtml(tab.label)}</span>${dotHtml}
       </button>`;
     })
     .join('');

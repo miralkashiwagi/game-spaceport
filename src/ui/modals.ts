@@ -240,7 +240,7 @@ export function createDayResultModalPayload(
       : undefined;
 
   if (summary.salvageArrivedCount && summary.salvageArrivedCount > 0) {
-    lines.push(`サルベージ回収: 調査機 ${summary.salvageArrivedCount}件が帰還しました`);
+    lines.push(`サルベージ回収: 探査機 ${summary.salvageArrivedCount}件が帰還しました`);
   }
 
   return {

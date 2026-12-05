@@ -638,7 +638,7 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
     lines.push(`特典: ${perks.join('・')}`);
   }
   if (nextPhase === 3) {
-    lines.push('サルベージ管制卓と高精度スキャナが解禁されました。');
+    lines.push('サルベージ探査機と高精度スキャナが解禁されました。');
   } else if (nextPhase === 4) {
     lines.push('星間バイオ・メディカル商会が開店しました。');
     lines.push('自動陳列ドローンが解禁されました。');

@@ -4,6 +4,7 @@
 import { SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
 import {
+  getDiscoveredCount,
   getItemAnalysisProgress,
   getMorningAutoTargetQty,
   getRealtimeAutoTargetQty,
@@ -192,6 +193,10 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
   const realtimeAllOn = autoRealtimeItems.length > 0 && autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
 
   let html = `<section class="pane" aria-label="商品図鑑・卸発注">
+    <div class="pane-head dex-pane-head">
+      <h2 class="pane-title">商品図鑑</h2>
+      <span class="dex-count mono">${getDiscoveredCount(state)} / ${ITEMS.length}</span>
+    </div>
     <div class="bulk-auto-controls">
       <span class="hint">自動補充の一括設定</span>
       ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}

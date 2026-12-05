@@ -25,9 +25,9 @@ export type LogTone = '' | 'sys' | 'unl' | 'mut' | 'news';
 
 export type GameSpeed = 1 | 2;
 
-export type PrepTab = 'shop' | 'market' | 'facility' | 'dex';
+export type PrepTab = 'shop' | 'market' | 'salvage' | 'facility' | 'dex';
 
-export type MarketVenue = 'lobby' | ShopId | 'trader' | 'salvage';
+export type MarketVenue = 'lobby' | ShopId | 'trader';
 
 export type DexFilter = 'all' | GenreId;
 

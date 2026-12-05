@@ -14,7 +14,11 @@ const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonl
   deepRuin: { name: '異星遺跡・深宙域', short: '上位素材・最終品・変異品' },
 };
 
-export function renderSalvageContent(state: GameState): string {
+function getSalvageDockItems(state: GameState): [string, number][] {
+  return Object.entries(state.salvageDock).filter(([, qty]) => qty > 0);
+}
+
+function renderSalvageDispatchBodyHtml(state: GameState): string {
   const unlockPhase = SALVAGE_CONFIG.unlockPhase;
   const unlockRankLabel = getPhaseConfig(unlockPhase).rankLabel;
   if (state.phase < unlockPhase) {
@@ -26,7 +30,10 @@ export function renderSalvageContent(state: GameState): string {
   let body = `<small class="hint">派遣枠 ${state.salvageMissions.length} / ${maxSlots} ・ 回収は翌朝到着。倉庫満杯時は最大${SALVAGE_CONFIG.dockCapacity}種類のドックへ保管します。</small>`;
 
   if (state.lv.salvage < 1) {
-    body += '<small class="hint" style="color:var(--warn)">※ 設備タブで「サルベージ管制卓」を導入すると調査機を派遣できます。</small>';
+    body += `<div class="salvage-install-callout">
+      <small class="hint salvage-install-hint">※ 設備タブで「サルベージ探査機」を導入すると探査機を派遣できます。</small>
+      <button type="button" class="btn-sm btn-pri" data-action="switch-prep-tab" data-tab="facility">設備タブを開く</button>
+    </div>`;
   }
 
   if (state.salvageMissions.length > 0) {
@@ -69,7 +76,7 @@ export function renderSalvageContent(state: GameState): string {
         state.phase < unlockPhase
           ? `${unlockRankLabel}で解禁`
           : state.lv.salvage < zone.unlockFacilityLevel
-            ? `管制卓 Lv${zone.unlockFacilityLevel} で解禁`
+            ? `探査機Lv${zone.unlockFacilityLevel} で解禁`
             : openSlots <= 0
               ? '派遣枠がありません'
               : '';
@@ -79,7 +86,7 @@ export function renderSalvageContent(state: GameState): string {
       return `<div class="salvage-zone-row">
         <div class="salvage-zone-info">
           <b>${escapeHtml(info.name)}</b>
-          <small>${escapeHtml(info.short)}・管制卓Lv${zone.unlockFacilityLevel}〜</small>
+          <small>${escapeHtml(info.short)}・探査機Lv${zone.unlockFacilityLevel}〜</small>
         </div>
         <button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''}" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>
           ${buttonLabel}
@@ -88,25 +95,56 @@ export function renderSalvageContent(state: GameState): string {
     })
     .join('')}</div>`;
 
-  const dockItems = Object.entries(state.salvageDock).filter(([, qty]) => qty > 0);
-  const dockBody = dockItems.length
-    ? dockItems
-        .map(([itemId, qty]) => {
-          const item = getItem(itemId);
-          if (!item) return '';
-          return `<div class="salvage-dock-row">
-            <div>${renderItemLabel(itemId, { small: true })}<span class="mono qty-accent">×${qty}</span></div>
-            <button type="button" class="btn-sm" data-action="claim-salvage-item" data-id="${escapeHtml(itemId)}" data-qty="${qty}">一括受取</button>
-          </div>`;
-        })
-        .join('')
-    : '<small class="hint">受け取り待ちはありません。</small>';
-
-  body += `<div class="salvage-dock">
-    <div class="salvage-dock-title">一時保管ドック（${dockItems.length} / ${SALVAGE_CONFIG.dockCapacity}種類）</div>
-    ${dockItems.length ? '<button type="button" class="btn-sm btn-pri salvage-claim-all" data-action="claim-salvage-all">受取可能な全品を一括受取</button>' : ''}
-    ${dockBody}
-  </div>`;
-
   return body;
+}
+
+function renderSalvageDockBodyHtml(dockItems: readonly [string, number][]): string {
+  if (dockItems.length === 0) {
+    return '<small class="hint">受け取り待ちはありません。</small>';
+  }
+  const rowsHtml = dockItems
+    .map(([itemId, qty]) => {
+      const item = getItem(itemId);
+      if (!item) return '';
+      return `<div class="salvage-dock-row">
+        <div>${renderItemLabel(itemId, { small: true })}<span class="mono qty-accent">×${qty}</span></div>
+        <button type="button" class="btn-sm" data-action="claim-salvage-item" data-id="${escapeHtml(itemId)}" data-qty="${qty}">一括受取</button>
+      </div>`;
+    })
+    .join('');
+
+  return `<button type="button" class="btn-sm btn-pri salvage-claim-all" data-action="claim-salvage-all">受取可能な全品を一括受取</button>
+  <div class="salvage-dock-list">${rowsHtml}</div>`;
+}
+
+export function renderSalvageViewHtml(state: GameState): string {
+  const dockItems = getSalvageDockItems(state);
+  return `<div class="view-grid-2col view-salvage-grid">
+    <section class="pane" aria-label="宙域サルベージ">
+      <div class="pane-head">
+        <h2 class="pane-title">宙域サルベージ</h2>
+        <small class="hint">探査機を派遣し、翌朝に希少品を回収します</small>
+      </div>
+      ${renderSalvageDispatchBodyHtml(state)}
+    </section>
+    <section class="pane" aria-label="一時保管ドック">
+      <div class="pane-head">
+        <h2 class="pane-title">一時保管ドック（${dockItems.length}/${SALVAGE_CONFIG.dockCapacity}種類）</h2>
+        <small class="hint">倉庫満杯時の回収品を一時保管します</small>
+      </div>
+      ${renderSalvageDockBodyHtml(dockItems)}
+    </section>
+  </div>`;
+}
+
+export function renderSalvageContent(state: GameState): string {
+  const dispatchHtml = renderSalvageDispatchBodyHtml(state);
+  if (state.phase < SALVAGE_CONFIG.unlockPhase) {
+    return dispatchHtml;
+  }
+  const dockItems = getSalvageDockItems(state);
+  return `${dispatchHtml}<div class="salvage-dock">
+    <div class="salvage-dock-title">一時保管ドック（${dockItems.length} / ${SALVAGE_CONFIG.dockCapacity}種類）</div>
+    ${renderSalvageDockBodyHtml(dockItems)}
+  </div>`;
 }

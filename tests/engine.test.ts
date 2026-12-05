@@ -427,7 +427,7 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
   );
   assert.equal(
     PHASE_CONFIG[2].rewardSummary,
-    '報酬: サルベージ管制卓・高精度スキャナ解禁'
+    '報酬: サルベージ探査機・高精度スキャナ解禁'
   );
   assert.equal(
     PHASE_CONFIG[3].rewardSummary,
