@@ -110,6 +110,7 @@ test('陳列棚カードに総販売個数を表示し、図鑑カードの解�
   const shelfHtml = renderShelfSlotsHtml(state, createUiState());
   assert.match(shelfHtml, /slot-meta/);
   assert.match(shelfHtml, /販売 <span class="mono">7\/999<\/span>/);
+  assert.match(shelfHtml, /<span class="rebuild-remain-tag">リビルドあと8個<\/span>/);
 
   const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex' }));
   assert.match(dexHtml, /解析 7 \/ 15/);
@@ -355,6 +356,7 @@ test('レアニュース時にティッカーとドロワーへ .is-rare クラ�
 test('図鑑一覧は発見済みカードをシンプル化し、未発見カードのネタバレを防ぐ', () => {
   const state = createDefaultState();
   const baseItem = getItem('food_r1_base')!;
+  state.lv.autoSupply = 2;
   state.disc.food_r1_base = 1;
   state.sold.food_r1_base = 999;
   state.autoMorning.food_r1_base = true;
@@ -446,15 +448,20 @@ test('図鑑詳細モーダルは未発見で開かず、詳細情報・ネタ�
     new RegExp(`<span>変異先</span><b>${medMut.name}（基礎発生率 ${expectedBaseRate}%）</b>`)
   );
 
-  // 3. 卸発注セクション（+50, +100 のみ）と自動補充単価・CR不足時の disabled
+  // 3. 卸発注セクション（+50, +100 のみ）と割引後の自動補充単価・CR不足時の disabled
   const foodBase = getItem('food_r1_base')!;
+  state.lv.autoSupply = 2;
   state.disc.food_r1_base = 1;
   state.sold.food_r1_base = 999;
   state.cr = foodBase.wholesalePrice * 50; // +50 は購入可能、+100 は不足
 
   const foodDialog = createMockDialog();
   openDexDetailDialog(foodDialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
-  assert.match(foodDialog.innerHTML, new RegExp(`自動補充単価: <span class="mono">${formatNumber(foodBase.autoBuyPrice)} CR/個</span>`));
+  assert.match(
+    foodDialog.innerHTML,
+    new RegExp(`自動補充単価: <span class="mono">${formatNumber(foodBase.buyPrice)} CR/個</span>（基本 ${formatNumber(foodBase.autoBuyPrice)} CRから割引中）`)
+  );
+  assert.match(foodDialog.innerHTML, /<span>自動補充単価<\/span><b class="mono">30 CR（基本 32 CRから割引）<\/b>/);
   assert.match(foodDialog.innerHTML, /data-action="toggle-auto-morning"/);
   assert.match(foodDialog.innerHTML, /data-action="toggle-auto-realtime"/);
   assert.match(foodDialog.innerHTML, /data-action="buy-wholesale" data-id="food_r1_base" data-qty="50">/);
@@ -483,7 +490,7 @@ test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品�
     createUiState({ prepTab: 'dex', dexFilter: 'food', analysisFilter: 'all' })
   );
   assert.match(allHtml, /解析 45 \/ 100/);
-  assert.match(allHtml, /解析 320 \/ 999/);
+  assert.match(allHtml, /解析 320 \/ 500/);
   assert.match(allHtml, /★ 解析完了/);
   assert.match(allHtml, /data-action="set-analysis-filter" data-analysis="all"[^>]*>[\s\S]*すべて（34）/);
   assert.match(allHtml, /data-action="set-analysis-filter" data-analysis="incomplete"[^>]*>[\s\S]*未完了（2）/);
@@ -520,24 +527,29 @@ test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品�
   const dialog = dialogState as unknown as HTMLDialogElement;
 
   openDexDetailDialog(dialog, state, 'food_r1_base', false);
-  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>朝イチ自動仕入れ<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>自動仕入れ手数料30%減<\/b>/);
 
   state.sold.food_r1_base = 120;
   openDexDetailDialog(dialog, state, 'food_r1_base', false);
-  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>随時自動仕入れ<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>自動仕入れ手数料60%減<\/b>/);
 
   state.sold.food_r1_base = 500;
   openDexDetailDialog(dialog, state, 'food_r1_base', false);
-  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約・手数料無料<\/b>/);
 
   openDexDetailDialog(dialog, state, 'food_r1_final', false);
-  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約・自動仕入れ<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>自動仕入れ手数料60%減<\/b>/);
+
+  state.sold.food_r1_final = 500;
+  openDexDetailDialog(dialog, state, 'food_r1_final', false);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約・自動仕入れ解放<\/b>/);
 
   state.sold.food_r1_mut = 100;
   openDexDetailDialog(dialog, state, 'food_r1_mut', false);
-  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>特注量産卸・自動仕入れ<\/b>/);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>自動仕入れ手数料60%減<\/b>/);
   assert.doesNotMatch(dialogState.innerHTML, /data-action="buy-wholesale"/);
 
+  state.lv.autoSupply = 2;
   state.sold.food_r1_mut = 999;
   state.cr = 500000;
   openDexDetailDialog(dialog, state, 'food_r1_mut', false);
@@ -953,16 +965,16 @@ test('renderWarehouseBodyHtml は ×5・詳細・廃棄ボタンを廃止し、�
   assert.doesNotMatch(printHtml, /最小消費|消費-1/);
 });
 
-test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の自動補充単価非表示・設備説明文を検証する', () => {
+test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の自動補充単価・設備説明文を検証する', () => {
   const state = createDefaultState();
   const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex' }));
   assert.match(
     dexHtml,
-    /常設店品は累計100個で朝補充・500個で随時補充（その他は999個）が解放されます/
+    /設備「自動仕入れ端末」を導入すると、図鑑登録済みのリビルド素材（最終加工品は累計999個販売）で自動仕入れが使えます/
   );
-  assert.doesNotMatch(dexHtml, /累計150個（その他は999個）/);
+  assert.doesNotMatch(dexHtml, /常設店品は累計100個で朝補充/);
 
-  // 行商・サルベージ品は図鑑詳細で自動補充単価が「—」になる
+  // 行商・サルベージ品も図鑑詳細で自動補充単価が表示される
   const dialogState = {
     open: false,
     innerHTML: '',
@@ -973,16 +985,26 @@ test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の�
   };
   const dialog = dialogState as unknown as HTMLDialogElement;
   state.disc.food_e1_base = 1;
+  const traderItem = getItem('food_e1_base')!;
   openDexDetailDialog(dialog, state, 'food_e1_base', false);
-  assert.match(dialogState.innerHTML, /<span>自動補充単価<\/span>\s*<b class="mono">—<\/b>/);
+  assert.match(
+    dialogState.innerHTML,
+    new RegExp(`<span>自動補充単価<\\/span><b class="mono">${formatNumber(traderItem.autoBuyPrice)} CR<\\/b>`)
+  );
 
   state.disc.food_f_base1 = 1;
+  const salvageItem = getItem('food_f_base1')!;
   openDexDetailDialog(dialog, state, 'food_f_base1', false);
-  assert.match(dialogState.innerHTML, /<span>自動補充単価<\/span>\s*<b class="mono">—<\/b>/);
+  assert.match(
+    dialogState.innerHTML,
+    new RegExp(`<span>自動補充単価<\\/span><b class="mono">${formatNumber(salvageItem.autoBuyPrice)} CR<\\/b>`)
+  );
 
-  // 高精度スキャナ・サルベージ探査機の説明文
+  // 自動仕入れ端末・高精度スキャナ・サルベージ探査機の説明文
   state.phase = 3;
   const facHtml = renderFacilityListHtml(state);
+  assert.match(facHtml, /自動仕入れ端末/);
+  assert.match(facHtml, /Lv1: 朝補充を解放 ／ Lv2: 随時補充（営業中＆リビルド後）を解放/);
   assert.match(facHtml, /変異率の倍率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本値に戻せる/);
   assert.match(facHtml, /サルベージ探査機/);
   assert.match(facHtml, /宙域サルベージの派遣枠を\+1（最大3枠）。Lv2・Lv3で上位宙域も解禁/);
@@ -1160,6 +1182,7 @@ test('陳列棚カードは⋮メニューと稼働中自動補充チップを�
   };
 
   const state = createDefaultState();
+  state.lv.autoSupply = 2;
   state.disc.food_r1_base = 1;
   state.sold.food_r1_base = 999;
   state.autoMorning.food_r1_base = true;
@@ -1470,7 +1493,7 @@ test('renderWarehouseBodyHtml には手動ゴミ回収ボタンを描画せず�
   assert.doesNotMatch(runningHtml, /data-action="scavenge-junk"|ゴミ回収/);
 });
 
-test('市場UIは全行に所持数（棚+倉庫）を表示し、売値は発見済み商品のみ表示する', () => {
+test('市場UIは全行に所持数（棚+倉庫）と売値を表示する', () => {
   const state = createDefaultState();
   state.news = 'gourmet_fest';
   state.shelf[0] = { id: 'food_r1_base', q: 5 };
@@ -1489,12 +1512,11 @@ test('市場UIは全行に所持数（棚+倉庫）を表示し、売値は発�
     /圧縮栄養ブロック[\s\S]*?売値 <span class="mono">54 CR<\/span> <span class="price-up">▲<\/span>[\s\S]*?所持 12<\/span>/
   );
 
-  // med_r1_base: 所持 0、未発見なので売値 (60 CR) は出さない
+  // med_r1_base: 所持 0、未発見でも売値 (60 CR) を表示する
   const medRowMatch = html.match(/期限切れアンプル[\s\S]*?data-id="med_r1_base"/);
   assert.ok(medRowMatch);
   assert.match(medRowMatch[0], /所持 0<\/span>/);
-  assert.doesNotMatch(medRowMatch[0], /売値/);
-  assert.doesNotMatch(medRowMatch[0], /60 CR/);
+  assert.match(medRowMatch[0], /売値 <span class="mono">60 CR<\/span>/);
 });
 
 test('createDayResultModalPayload は最高売上更新(NEW RECORD!)と本日の売れ筋No.1を描画する', () => {
@@ -1641,18 +1663,18 @@ test('倉庫が満杯の状態でも setShelfSlot で棚と倉庫の商品を正
   assert.equal(Object.keys(state.inv).length, cap);
 });
 
-test('倉庫の空枠整理ボタンと棚メニューの直接リビルド・棚在庫対応リビルド詳細を検証する', () => {
-  // 1. renderWarehouseBodyHtml の空枠一括整理ボタン
+test('倉庫と陳列棚の在庫0一括撤去ボタンと棚メニューの直接リビルド・棚在庫対応リビルド詳細を検証する', () => {
+  // 1. renderWarehouseBodyHtml の在庫0一括撤去ボタン
   const whState = createDefaultState();
   whState.inv = { food_r1_base: 2 };
   assert.doesNotMatch(renderWarehouseBodyHtml(whState, createUiState(), false), /data-action="discard-zero-stock"/);
 
   whState.inv = { food_r1_base: 0, med_r1_base: 0, arm_r1_base: 1 };
   const readyWhHtml = renderWarehouseBodyHtml(whState, createUiState(), false);
-  assert.match(readyWhHtml, /data-action="discard-zero-stock">空枠を一括整理（2件）<\/button>/);
+  assert.match(readyWhHtml, /data-action="discard-zero-stock">在庫0を一括撤去（2件）<\/button>/);
 
   const runningWhHtml = renderWarehouseBodyHtml(whState, createUiState(), true);
-  assert.match(runningWhHtml, /data-action="discard-zero-stock" disabled>空枠を一括整理（2件）<\/button>/);
+  assert.match(runningWhHtml, /data-action="discard-zero-stock" disabled>在庫0を一括撤去（2件）<\/button>/);
 
   // 2. openShelfMenuDialog の直接リビルド & openRebuildDialog の棚在庫対応
   const dialogState = {
@@ -1926,4 +1948,69 @@ test('平常日ニュース時にティッカーへ .is-calm クラスを付与�
   renderNewsTicker(ticker as unknown as HTMLElement, state);
   assert.equal(ticker.classes.has('is-calm'), true);
   assert.equal(ticker.classes.has('is-rare'), false);
+});
+
+test('陳列棚の在庫0視覚強調・一括撤去ボタン・撤去ラベル・棚だしリビルドチップ・店頭リビルド残数を検証する', () => {
+  const createMockDialog = () => ({
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      this.open = true;
+    },
+  });
+
+  const state = createDefaultState();
+  state.lv.shelf = 1; // 3枠
+  state.lv.autoSupply = 2;
+  state.disc.food_r1_base = 1;
+  state.autoMorning.food_r1_base = true; // 朝ON -> 一括撤去保護
+
+  state.shelf = [
+    { id: 'food_r1_base', q: 0 }, // 自動補充ONだが表示は在庫0強調
+    { id: 'med_r1_base', q: 0 }, // 撤去対象
+    { id: 'arm_r1_base', q: 4 }, // 在庫あり
+  ];
+  state.sold.food_r1_base = 5; // unlockSold=15 -> あと10個
+  state.sold.arm_r1_base = 15; // 解放済み
+
+  const shelfHtml = renderShelfSlotsHtml(state, createUiState(), true);
+  assert.match(shelfHtml, /data-action="clear-zero-stock-shelf">在庫0を一括撤去（1件）<\/button>/);
+  assert.match(shelfHtml, /class="slot-card is-zero-stock" data-slot-index="0"/);
+  assert.match(shelfHtml, /class="slot-card is-zero-stock" data-slot-index="1"/);
+  assert.match(shelfHtml, /<span class="mono qty-zero">0<\/span><\/span>\s*<span class="status-chip is-sold-out">在庫切れ<\/span>/);
+  assert.match(shelfHtml, /<span class="rebuild-remain-tag">リビルドあと10個<\/span>/);
+  assert.doesNotMatch(shelfHtml, /arm_r1_base[\s\S]*rebuild-remain-tag/);
+
+  const lockedShelfHtml = renderShelfSlotsHtml(state, createUiState(), false);
+  assert.match(lockedShelfHtml, /data-action="clear-zero-stock-shelf" disabled>在庫0を一括撤去（1件）<\/button>/);
+
+  // 棚メニュー・倉庫メニュー・棚だし選択の在庫0「撤去」ラベルとリビルドチップ
+  state.inv = {
+    gad_r1_base: 2, // sold=0 < 15 -> 解放まで15個
+    food_r1_mid: 1, // sold=30 >= 25 -> リビルド可
+    food_r1_final: 1, // 最終加工品 -> チップなし
+  };
+  state.sold.food_r1_mid = 30;
+  state.inv.med_r1_mid = 0;
+
+  const menuDialog = createMockDialog();
+  openShelfMenuDialog(menuDialog as unknown as HTMLDialogElement, state, 1, false, false);
+  assert.match(menuDialog.innerHTML, /<b class="mono qty-zero">0 個<\/b>/);
+  assert.match(menuDialog.innerHTML, /data-action="remove-slot" data-slot="1">撤去<\/button>/);
+
+  const whDialog = createMockDialog();
+  openWarehouseMenuDialog(whDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.match(whDialog.innerHTML, /data-action="confirm-discard-dialog" data-id="med_r1_mid">撤去<\/button>/);
+  openWarehouseMenuDialog(whDialog as unknown as HTMLDialogElement, state, 'gad_r1_base', false);
+  assert.match(whDialog.innerHTML, /data-action="confirm-discard-dialog" data-id="gad_r1_base">廃棄<\/button>/);
+
+  const pickDialog = createMockDialog();
+  openPickDialog(pickDialog as unknown as HTMLDialogElement, state, 1);
+  assert.match(pickDialog.innerHTML, /data-action="pick-slot-item" data-slot="1" data-id="">\s*<span>✕ 棚から撤去<\/span>/);
+  assert.match(pickDialog.innerHTML, /data-id="gad_r1_base"[\s\S]*?<span class="status-chip is-rebuild-locked">リビルド解放まで15個<\/span>/);
+  assert.match(pickDialog.innerHTML, /data-id="food_r1_mid"[\s\S]*?<span class="status-chip is-rebuild-ready">リビルド可<\/span>/);
+  const finalOpt = pickDialog.innerHTML.match(/data-id="food_r1_final"[\s\S]*?<\/button>/);
+  assert.ok(finalOpt);
+  assert.doesNotMatch(finalOpt[0], /is-rebuild-/);
 });

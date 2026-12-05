@@ -190,10 +190,21 @@ export function getOwnedStockForRebuild(state: GameState, itemId: string): numbe
   return shelfSlot ? shelfSlot.q : getInventoryCount(state, itemId);
 }
 
-export function getZeroStockStorageItemIds(state: GameState): string[] {
+export function getRemovableZeroStockStorageItemIds(state: GameState): string[] {
   return Object.entries(state.inv)
-    .filter(([, qty]) => qty <= 0)
+    .filter(([itemId, qty]) => qty <= 0 && !isAnyAutoEnabled(state, itemId))
     .map(([itemId]) => itemId);
+}
+
+export function getRemovableZeroStockShelfSlotIndices(state: GameState): number[] {
+  const indices: number[] = [];
+  for (let i = 0; i < state.shelf.length; i += 1) {
+    const slot = state.shelf[i];
+    if (slot.id !== null && slot.q <= 0 && !isAnyAutoEnabled(state, slot.id)) {
+      indices.push(i);
+    }
+  }
+  return indices;
 }
 
 export function getPhaseConfig(phase: PhaseNumber): PhaseConfig {
@@ -294,22 +305,37 @@ export function isWholesaleUnlocked(state: GameState, itemId: string): boolean {
   return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
 }
 
-function isItemAutoBuySupported(item: ItemDef): boolean {
-  return item.source !== 'trader' && item.source !== 'salvage' && item.autoBuyPrice > 0;
-}
-
 export function isAutoEligibleItem(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
-  if (!item || !isItemAutoBuySupported(item)) {
+  if (!item || item.autoBuyPrice <= 0 || !state.disc[itemId]) {
     return false;
   }
-  return canBuyFromMarket(state, item) || isWholesaleUnlocked(state, itemId);
+  if (item.rebuild !== null) {
+    return true;
+  }
+  return isWholesaleUnlocked(state, itemId);
 }
 
 export function isItemAnalysisComplete(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
   if (!item) return false;
   return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
+}
+
+export function getAutoBuyFeeMultiplier(state: GameState, itemId: string): number {
+  const sold = getSoldCount(state, itemId);
+  if (sold >= SUPPLY_CONFIG.wholesaleUnlockSold) return 0;
+  if (sold >= SUPPLY_CONFIG.feeDiscountStep2Sold) return 1 - SUPPLY_CONFIG.feeDiscountStep2Rate;
+  if (sold >= SUPPLY_CONFIG.feeDiscountStep1Sold) return 1 - SUPPLY_CONFIG.feeDiscountStep1Rate;
+  return 1;
+}
+
+export function getEffectiveAutoBuyPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item || item.autoBuyPrice <= 0) return 0;
+  const basePrice = item.buyPrice > 0 ? item.buyPrice : item.wholesalePrice;
+  const fee = Math.max(0, item.autoBuyPrice - basePrice);
+  return Math.round(basePrice + fee * getAutoBuyFeeMultiplier(state, itemId));
 }
 
 export function getItemAnalysisProgress(state: GameState, itemId: string): ItemAnalysisProgress {
@@ -333,31 +359,30 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
     };
   }
 
-  if (canBuyFromMarket(state, item) && item.autoBuyPrice > 0) {
-    if (sold < SUPPLY_CONFIG.morningAutoUnlockSold) {
-      return {
-        current: sold,
-        target: SUPPLY_CONFIG.morningAutoUnlockSold,
-        nextGoal: '朝イチ自動仕入れ',
-        completed: false,
-      };
-    }
-    if (sold < SUPPLY_CONFIG.realtimeAutoUnlockSold) {
-      return {
-        current: sold,
-        target: SUPPLY_CONFIG.realtimeAutoUnlockSold,
-        nextGoal: '随時自動仕入れ',
-        completed: false,
-      };
-    }
+  if (sold < SUPPLY_CONFIG.feeDiscountStep1Sold) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.feeDiscountStep1Sold,
+      nextGoal: '自動仕入れ手数料30%減',
+      completed: false,
+    };
+  }
+
+  if (sold < SUPPLY_CONFIG.feeDiscountStep2Sold) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.feeDiscountStep2Sold,
+      nextGoal: '自動仕入れ手数料60%減',
+      completed: false,
+    };
   }
 
   if (sold < SUPPLY_CONFIG.wholesaleUnlockSold) {
-    const nextGoal = item.isMutation
-      ? '特注量産卸・自動仕入れ'
-      : isItemAutoBuySupported(item) && item.source !== 'shop'
-        ? 'メーカー卸契約・自動仕入れ'
-        : 'メーカー卸契約';
+    const nextGoal = item.rebuild
+      ? 'メーカー卸契約・手数料無料'
+      : item.isMutation
+        ? '特注量産卸・自動仕入れ解放'
+        : 'メーカー卸契約・自動仕入れ解放';
     return {
       current: sold,
       target: SUPPLY_CONFIG.wholesaleUnlockSold,
@@ -375,16 +400,21 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
 }
 
 export function isMorningAutoUnlocked(state: GameState, itemId: string): boolean {
-  return (
-    getSoldCount(state, itemId) >= SUPPLY_CONFIG.morningAutoUnlockSold &&
-    isAutoEligibleItem(state, itemId)
-  );
+  return (state.lv.autoSupply || 0) >= 1 && isAutoEligibleItem(state, itemId);
 }
 
 export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolean {
+  return (state.lv.autoSupply || 0) >= 2 && isAutoEligibleItem(state, itemId);
+}
+
+export function isAnyAutoUnlocked(state: GameState, itemId: string): boolean {
+  return isMorningAutoUnlocked(state, itemId) || isRealtimeAutoUnlocked(state, itemId);
+}
+
+export function isAnyAutoEnabled(state: GameState, itemId: string): boolean {
   return (
-    getSoldCount(state, itemId) >= SUPPLY_CONFIG.realtimeAutoUnlockSold &&
-    isAutoEligibleItem(state, itemId)
+    (isMorningAutoUnlocked(state, itemId) && Boolean(state.autoMorning[itemId])) ||
+    (isRealtimeAutoUnlocked(state, itemId) && Boolean(state.autoRealtime[itemId]))
   );
 }
 
@@ -610,6 +640,7 @@ export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {
   const unlockPhase: Partial<Record<FacilityDef['id'], PhaseNumber>> = {
     print: 2,
     reactor: 2,
+    autoSupply: 2,
     salvage: SALVAGE_CONFIG.unlockPhase,
     scan: 3,
     drone: 4,

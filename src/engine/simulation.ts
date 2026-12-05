@@ -36,7 +36,6 @@ import {
   getNewsCustomerMultiplier,
   getSoldCount,
   getTurnover,
-  isAutoEligibleItem,
 } from './selectors.ts';
 import { appendLog, createFullMarketStock } from './state.ts';
 import { tryMorningAutoScavenge } from './recycling.ts';
@@ -184,21 +183,21 @@ export function processCustomer(
   }
 
   if (
-    prevSold < SUPPLY_CONFIG.morningAutoUnlockSold &&
-    nextSold >= SUPPLY_CONFIG.morningAutoUnlockSold &&
-    isAutoEligibleItem(state, item.id)
+    prevSold < SUPPLY_CONFIG.feeDiscountStep1Sold &&
+    nextSold >= SUPPLY_CONFIG.feeDiscountStep1Sold &&
+    item.autoBuyPrice > 0
   ) {
-    appendLog(state, `朝イチ自動仕入れ解放: ${item.name}（棚・図鑑で切替）`, 'unl');
-    unlockLines.push('朝イチ自動仕入れが解放されました。');
+    appendLog(state, `解析進捗: ${item.name} の自動仕入れ手数料が30%減`, 'unl');
+    unlockLines.push('自動仕入れ手数料が30%減になりました。');
   }
 
   if (
-    prevSold < SUPPLY_CONFIG.realtimeAutoUnlockSold &&
-    nextSold >= SUPPLY_CONFIG.realtimeAutoUnlockSold &&
-    isAutoEligibleItem(state, item.id)
+    prevSold < SUPPLY_CONFIG.feeDiscountStep2Sold &&
+    nextSold >= SUPPLY_CONFIG.feeDiscountStep2Sold &&
+    item.autoBuyPrice > 0
   ) {
-    appendLog(state, `随時自動仕入れ解放: ${item.name}（棚・図鑑で切替）`, 'unl');
-    unlockLines.push('随時自動仕入れが解放されました。');
+    appendLog(state, `解析進捗: ${item.name} の自動仕入れ手数料が60%減`, 'unl');
+    unlockLines.push('自動仕入れ手数料が60%減になりました。');
   }
 
   if (
@@ -206,15 +205,15 @@ export function processCustomer(
     nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
     isMastered = true;
-    if (item.isMutation) {
+    if (item.rebuild) {
+      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・手数料無料）`, 'unl');
+      unlockLines.push('完全解析完了！メーカー卸契約・自動仕入れ手数料無料が解放されました。');
+    } else if (item.isMutation) {
       appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
       unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
-    } else if (isAutoEligibleItem(state, item.id) && item.source !== 'shop') {
+    } else {
       appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・自動仕入れ解放）`, 'unl');
       unlockLines.push('完全解析完了！メーカー卸契約・自動仕入れが解放されました。');
-    } else {
-      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約解放）`, 'unl');
-      unlockLines.push('完全解析完了！メーカー卸契約が解放されました。');
     }
   }
 

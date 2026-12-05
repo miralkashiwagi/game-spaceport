@@ -81,16 +81,14 @@ function createItem(def: ItemInput): ItemDef {
   const buyPrice = def.buyPrice ?? 0;
   const wholesalePrice = def.wholesalePrice ?? 0;
   const autoBuyPrice =
-    source === 'trader' || source === 'salvage'
-      ? 0
-      : (def.autoBuyPrice ??
-        (buyPrice > 0
-          ? Math.round(buyPrice + (def.sellPrice - buyPrice) * SUPPLY_CONFIG.autoBuyMarketMarginFeeRate)
-          : wholesalePrice > 0
-            ? Math.round(
-                wholesalePrice + (def.sellPrice - wholesalePrice) * SUPPLY_CONFIG.autoBuyWholesaleMarginFeeRate
-              )
-            : 0));
+    def.autoBuyPrice ??
+    (buyPrice > 0
+      ? Math.round(buyPrice + (def.sellPrice - buyPrice) * SUPPLY_CONFIG.autoBuyMarketMarginFeeRate)
+      : wholesalePrice > 0
+        ? Math.round(
+            wholesalePrice + (def.sellPrice - wholesalePrice) * SUPPLY_CONFIG.autoBuyWholesaleMarginFeeRate
+          )
+        : 0);
   return Object.freeze({
     id: def.id,
     genre: def.genre,

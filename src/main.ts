@@ -8,6 +8,7 @@ import {
   buyTraderItem,
   buyWholesaleItem,
   claimSalvageDockItem,
+  clearZeroStockShelfSlots,
   dispatchSalvage,
   discardInventoryItem,
   discardShelfSlot,
@@ -752,7 +753,7 @@ document.addEventListener('click', (event) => {
           const res = discardInventoryItem(state, id, runtime.running);
           handleActionResult(
             res.ok && !res.toast
-              ? { ...res, toast: `${item?.name ?? id} の空枠を削除しました` }
+              ? { ...res, toast: `${item?.name ?? id} を撤去しました` }
               : res
           );
         } else {
@@ -764,6 +765,11 @@ document.addEventListener('click', (event) => {
 
     case 'discard-zero-stock': {
       handleActionResult(discardZeroStockItems(state, runtime.running));
+      break;
+    }
+
+    case 'clear-zero-stock-shelf': {
+      handleActionResult(clearZeroStockShelfSlots(state, canEditShelf));
       break;
     }
 
@@ -830,12 +836,30 @@ document.addEventListener('click', (event) => {
         nextItemId === null &&
         canEditShelf &&
         Number.isInteger(slotIndex) &&
-        state.shelf[slotIndex]?.id &&
-        !canReturnShelfSlotToStorage(state, slotIndex)
+        state.shelf[slotIndex]?.id
       ) {
-        dom.pickDialog.close();
-        openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
-        break;
+        const slot = state.shelf[slotIndex];
+        if (slot.q <= 0) {
+          const prevId = slot.id!;
+          const item = getItem(prevId);
+          const res = discardShelfSlot(state, slotIndex, canEditShelf);
+          dom.pickDialog.close();
+          if (res.ok) {
+            const baseToast = `${item?.name ?? prevId} を撤去しました`;
+            handleActionResult({
+              ...res,
+              toast: res.toast ? `${baseToast}（${res.toast}）` : baseToast,
+            });
+          } else {
+            handleActionResult(res);
+          }
+          break;
+        }
+        if (!canReturnShelfSlotToStorage(state, slotIndex)) {
+          dom.pickDialog.close();
+          openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
+          break;
+        }
       }
       const res = setShelfSlot(state, slotIndex, nextItemId, canEditShelf);
       dom.pickDialog.close();
@@ -851,11 +875,31 @@ document.addEventListener('click', (event) => {
       if (
         canEditShelf &&
         Number.isInteger(slotIndex) &&
-        state.shelf[slotIndex]?.id &&
-        !canReturnShelfSlotToStorage(state, slotIndex)
+        state.shelf[slotIndex]?.id
       ) {
-        openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
-        break;
+        const slot = state.shelf[slotIndex];
+        if (slot.q <= 0) {
+          const prevId = slot.id!;
+          const item = getItem(prevId);
+          const res = discardShelfSlot(state, slotIndex, canEditShelf);
+          if (res.ok && dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
+            dom.infoDialog.close();
+          }
+          if (res.ok) {
+            const baseToast = `${item?.name ?? prevId} を撤去しました`;
+            handleActionResult({
+              ...res,
+              toast: res.toast ? `${baseToast}（${res.toast}）` : baseToast,
+            });
+          } else {
+            handleActionResult(res);
+          }
+          break;
+        }
+        if (!canReturnShelfSlotToStorage(state, slotIndex)) {
+          openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
+          break;
+        }
       }
       const res = removeShelfSlot(state, slotIndex, canEditShelf);
       if (res.ok && dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {

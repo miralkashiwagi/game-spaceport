@@ -11,6 +11,7 @@ import {
   getCurrentNews,
   getCurrentPrice,
   getDiscoveredCount,
+  getEffectiveAutoBuyPrice,
   getEffectivePhaseConfig,
   getInventoryCount,
   getItemAnalysisProgress,
@@ -122,9 +123,14 @@ function renderAutoSupplySectionHtml(
   if (!isMorningAutoUnlocked(state, item.id) && !isRealtimeAutoUnlocked(state, item.id)) {
     return '';
   }
+  const effectivePrice = getEffectiveAutoBuyPrice(state, item.id);
+  const discountHint =
+    effectivePrice < item.autoBuyPrice
+      ? `（基本 ${formatNumber(item.autoBuyPrice)} CRから割引中）`
+      : '';
   return renderDetailSection(
     title,
-    `<small class="hint">自動補充単価: <span class="mono">${formatNumber(item.autoBuyPrice)} CR/個</span></small>
+    `<small class="hint">自動補充単価: <span class="mono">${formatNumber(effectivePrice)} CR/個</span>${discountHint}</small>
     ${renderAutoSupplyControlsHtml(state, item.id, idPrefix)}`
   );
 }
@@ -510,8 +516,13 @@ export function openPickDialog(
 
   let listHtml = '';
   if (slot.id) {
+    const isZeroStock = slot.q <= 0;
     const canReturn = canReturnShelfSlotToStorage(state, slotIndex);
-    const removeLabel = canReturn ? '✕ 棚から外して倉庫へ戻す' : '✕ 棚から外して廃棄（倉庫満杯）';
+    const removeLabel = isZeroStock
+      ? '✕ 棚から撤去'
+      : canReturn
+        ? '✕ 棚から外して倉庫へ戻す'
+        : '✕ 棚から外して廃棄（倉庫満杯）';
     listHtml += `<button type="button" class="pick-opt btn-danger" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="">
       <span>${removeLabel}</span>
     </button>`;
@@ -525,10 +536,18 @@ export function openPickDialog(
         const qty = getInventoryCount(state, item.id);
         const currentPrice = getCurrentPrice(state, item.id);
         const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
+        let rebuildChipHtml = '';
+        if (item.rebuild) {
+          const remain = item.rebuild.unlockSold - getSoldCount(state, item.id);
+          rebuildChipHtml =
+            remain > 0
+              ? `<span class="status-chip is-rebuild-locked">リビルド解放まで${remain}個</span>`
+              : '<span class="status-chip is-rebuild-ready">リビルド可</span>';
+        }
         return `<button type="button" class="pick-opt" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="${escapeHtml(item.id)}">
           <span class="pick-opt-main">
             ${renderItemLabel(item.id, { small: true })}
-            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span></small>
+            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${rebuildChipHtml}</small>
           </span>
           <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'} pick-opt-qty">在庫 ${qty}</span>
         </button>`;
@@ -617,7 +636,13 @@ export function openDexDetailDialog(
     item.wholesalePrice > 0
       ? `${formatNumber(item.wholesalePrice)} CR`
       : '—';
-  const autoBuyPriceText = item.autoBuyPrice > 0 ? `${formatNumber(item.autoBuyPrice)} CR` : '—';
+  const effectiveAutoPrice = getEffectiveAutoBuyPrice(state, itemId);
+  const autoBuyPriceText =
+    item.autoBuyPrice > 0
+      ? effectiveAutoPrice < item.autoBuyPrice
+        ? `${formatNumber(effectiveAutoPrice)} CR（基本 ${formatNumber(item.autoBuyPrice)} CRから割引）`
+        : `${formatNumber(effectiveAutoPrice)} CR`
+      : '—';
   const analysis = getItemAnalysisProgress(state, itemId);
   const analysisSectionHtml = renderDetailSection(
     '解析進捗',
@@ -892,7 +917,7 @@ export function openShelfMenuDialog(
       ${renderGenreBadge(item.genre)}`,
     bodyHtml: `${renderStatList([
       { label: '売値', value: `${formatNumber(currentPrice)} CR`, mono: true },
-      { label: '棚在庫', value: `${formatNumber(slot.q)} 個`, mono: true, className: 'qty-accent' },
+      { label: '棚在庫', value: `${formatNumber(slot.q)} 個`, mono: true, className: slot.q > 0 ? 'qty-accent' : 'qty-zero' },
       { label: '累計販売数', value: `${formatNumber(getSoldCount(state, item.id))} 個`, mono: true },
     ])}
     ${rebuildSectionHtml}
@@ -900,7 +925,7 @@ export function openShelfMenuDialog(
     <div class="menu-modal-actions">
       ${rebuildDetailBtnHtml}
       <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
-      <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>${canReturn ? '棚から外す' : '棚から外して廃棄（倉庫満杯）'}</button>
+      <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>${slot.q <= 0 ? '撤去' : canReturn ? '棚から外す' : '棚から外して廃棄（倉庫満杯）'}</button>
     </div>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
@@ -940,7 +965,7 @@ export function openWarehouseMenuDialog(
     <div class="menu-modal-actions">
       ${rebuildBtnHtml}
       <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapeHtml(itemId)}"${state.disc[itemId] ? '' : ' disabled'}>図鑑詳細を見る</button>
-      <button type="button" class="btn-danger btn-full" data-action="confirm-discard-dialog" data-id="${escapeHtml(itemId)}"${isRunning ? ' disabled' : ''}>廃棄</button>
+      <button type="button" class="btn-danger btn-full" data-action="confirm-discard-dialog" data-id="${escapeHtml(itemId)}"${isRunning ? ' disabled' : ''}>${qty <= 0 ? '撤去' : '廃棄'}</button>
     </div>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {

@@ -594,6 +594,35 @@
     color: var(--accent);
   }
 
+  .rebuild-remain-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--warn);
+    border: 1px solid rgba(245, 197, 66, 0.45);
+    background: rgba(245, 197, 66, 0.1);
+    white-space: nowrap;
+  }
+
+  .shelf-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .shelf-cleanup-btn {
+    flex: 0 0 auto;
+    min-height: 32px;
+    white-space: nowrap;
+  }
+
   .warehouse-toolbar {
     display: flex;
     align-items: center;
@@ -647,6 +676,11 @@
   .slot-card.is-empty {
     border-style: dashed;
     border-color: var(--line);
+  }
+
+  .slot-card.is-zero-stock {
+    border-color: rgba(255, 92, 108, 0.55);
+    background: rgba(26, 14, 22, 0.85);
   }
 
   .slot-card.is-sold-flash {
@@ -929,6 +963,24 @@
     color: var(--accent);
     border-color: rgba(77, 226, 197, 0.5);
     background: rgba(77, 226, 197, 0.12);
+  }
+
+  .status-chip.is-sold-out {
+    color: #ff9aa4;
+    border-color: rgba(255, 92, 108, 0.55);
+    background: var(--err-soft);
+  }
+
+  .status-chip.is-rebuild-ready {
+    color: var(--accent);
+    border-color: rgba(77, 226, 197, 0.55);
+    background: rgba(77, 226, 197, 0.12);
+  }
+
+  .status-chip.is-rebuild-locked {
+    color: var(--warn);
+    border-color: rgba(245, 197, 66, 0.45);
+    background: rgba(245, 197, 66, 0.08);
   }
 
   .dex-wholesale-meta {

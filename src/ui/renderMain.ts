@@ -25,7 +25,8 @@ function renderShopView(
   container: HTMLElement,
   state: GameState,
   uiState: UiState,
-  isRunning = false
+  isRunning = false,
+  canEditShelf = !isRunning
 ): void {
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
@@ -34,7 +35,7 @@ function renderShopView(
   const shelfSection = renderSection(
     'shelf',
     `陳列棚（${filledSlots}/${state.shelf.length}）`,
-    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState)}</div>`,
+    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf)}</div>`,
     uiState.closedSections
   );
   const satSection = renderSection(
@@ -91,7 +92,7 @@ export function renderMain(
   uiState: UiState
 ): void {
   if (runtime.running) {
-    renderShopView(container, state, uiState, true);
+    renderShopView(container, state, uiState, true, runtime.paused);
     return;
   }
 
@@ -110,7 +111,7 @@ export function renderMain(
       break;
     case 'shop':
     default:
-      renderShopView(container, state, uiState, false);
+      renderShopView(container, state, uiState, false, true);
       break;
   }
 }
@@ -118,7 +119,7 @@ export function renderMain(
 export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
-    shelfBody.innerHTML = renderShelfSlotsHtml(state, uiState);
+    shelfBody.innerHTML = renderShelfSlotsHtml(state, uiState, false);
     const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
       const filled = state.shelf.filter((slot) => slot.id !== null).length;

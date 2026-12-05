@@ -201,7 +201,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
       <span class="hint">自動補充の一括設定</span>
       ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}
       ${autoRealtimeItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="${realtimeAllOn ? '0' : '1'}">随時補充を全${realtimeAllOn ? 'OFF' : 'ON'}</button>` : ''}
-      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint" style="margin:0">常設店品は累計${SUPPLY_CONFIG.morningAutoUnlockSold}個で朝補充・${SUPPLY_CONFIG.realtimeAutoUnlockSold}個で随時補充（その他は${SUPPLY_CONFIG.wholesaleUnlockSold}個）が解放されます</small>` : ''}
+      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint" style="margin:0">設備「自動仕入れ端末」を導入すると、図鑑登録済みのリビルド素材（最終加工品は累計${SUPPLY_CONFIG.wholesaleUnlockSold}個販売）で自動仕入れが使えます</small>` : ''}
     </div>`;
 
   html += renderFilterBar({

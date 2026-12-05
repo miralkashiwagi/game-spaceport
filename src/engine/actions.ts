@@ -31,6 +31,7 @@ import {
   getCurrentPrice,
   getCurrentTraderPrice,
   getDailyEnergyMax,
+  getEffectiveAutoBuyPrice,
   getMarketStock,
   getMassProdBonusChance,
   getMorningAutoTargetQty,
@@ -39,14 +40,16 @@ import {
   getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
+  getRemovableZeroStockShelfSlotIndices,
+  getRemovableZeroStockStorageItemIds,
   getShelfSlotByItemId,
   getStorageCapacity,
   getStorageUsed,
   getTotalFreeItemSlots,
   getTraderStock,
   getTurnover,
-  getZeroStockStorageItemIds,
   hasStorageSlot,
+  isAnyAutoUnlocked,
   isFacilityLocked,
   isGenreNewsDebuffed,
   isMarketItemAvailableToday,
@@ -136,7 +139,7 @@ export function buyItem(
   }
 
   if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（撤去・廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
@@ -168,7 +171,7 @@ export function buyTraderItem(
   }
 
   if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（撤去・廃棄か設備拡張）' };
   }
 
   if (!purchaseTraderStock(state, itemId, qty)) {
@@ -197,7 +200,7 @@ export function buyWholesaleItem(
   }
 
   if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（撤去・廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
@@ -296,6 +299,18 @@ export function rebuildItem(
   }
 
   state.xp += xpGained;
+
+  let flushed = 0;
+  if (shelfSlot) {
+    tryRealtimeAutoOrderSlot(state, shelfSlot);
+  } else {
+    tryRealtimeAutoOrderStorageItem(state, itemId);
+    if ((state.inv[itemId] || 0) <= 0 && !isAnyAutoUnlocked(state, itemId)) {
+      delete state.inv[itemId];
+      flushed = flushResolvedMissions(state);
+    }
+  }
+
   const shelfSuffix = placedOnEmptyShelf ? '（陳列棚へ配置）' : '';
   const targetItem = getItem(recipe.to);
   if (mutationCount > 0 && recipe.mutation) {
@@ -328,6 +343,9 @@ export function rebuildItem(
   if (byproductSkippedCount > 0) {
     toast += '（倉庫・陳列棚満杯で副産物を見送り）';
   }
+  if (flushed > 0) {
+    toast += `（サルベージ待機報酬 ${flushed}件を回収）`;
+  }
 
   return {
     ok: true,
@@ -352,9 +370,12 @@ export function setShelfSlot(
   const prevUsed = getStorageUsed(state);
   const prevId = slot.id;
   const prevQty = slot.q;
+  const shouldDiscardZeroPrev = Boolean(
+    prevId && prevQty <= 0 && !isAnyAutoUnlocked(state, prevId)
+  );
 
-  // 既存アイテムを倉庫へ戻す
-  if (slot.id) {
+  // 既存アイテムを倉庫へ戻す（在庫0かつ自動仕入れ未解放なら0個枠を作らず撤去）
+  if (slot.id && !shouldDiscardZeroPrev) {
     state.inv[slot.id] = (state.inv[slot.id] || 0) + slot.q;
   }
 
@@ -374,6 +395,13 @@ export function setShelfSlot(
     return { ok: false, toast: '倉庫の枠が足りません' };
   }
 
+  if (shouldDiscardZeroPrev) {
+    const flushed = flushResolvedMissions(state);
+    if (flushed > 0) {
+      return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
+    }
+  }
+
   return { ok: true };
 }
 
@@ -387,6 +415,22 @@ export function removeShelfSlot(
   if (!slot || !slot.id) return { ok: false };
 
   const itemId = slot.id;
+  if (slot.q <= 0) {
+    if (
+      isAnyAutoUnlocked(state, itemId) &&
+      (hasStorageSlot(state, itemId) || getStorageUsed(state) < getStorageCapacity(state))
+    ) {
+      state.inv[itemId] = state.inv[itemId] || 0;
+    }
+    slot.id = null;
+    slot.q = 0;
+    const flushed = flushResolvedMissions(state);
+    if (flushed > 0) {
+      return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
+    }
+    return { ok: true };
+  }
+
   const existingStorageSlot = hasStorageSlot(state, itemId);
   if (!existingStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠が足りません' };
@@ -406,8 +450,9 @@ export function discardInventoryItem(
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
   if (!item || !hasStorageSlot(state, itemId)) return { ok: false };
+  const qty = state.inv[itemId] || 0;
   delete state.inv[itemId];
-  appendLog(state, `廃棄: ${item.name}`, 'sys');
+  appendLog(state, `${qty <= 0 ? '撤去' : '廃棄'}: ${item.name}`, 'sys');
   const flushed = flushResolvedMissions(state);
   if (flushed > 0) {
     return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
@@ -425,9 +470,10 @@ export function discardShelfSlot(
   if (!slot || !slot.id) return { ok: false };
   const item = getItem(slot.id);
   const itemName = item?.name ?? slot.id;
+  const qty = slot.q;
   slot.id = null;
   slot.q = 0;
-  appendLog(state, `廃棄: ${itemName}`, 'sys');
+  appendLog(state, `${qty <= 0 ? '撤去' : '廃棄'}: ${itemName}`, 'sys');
   const flushed = flushResolvedMissions(state);
   if (flushed > 0) {
     return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
@@ -437,20 +483,43 @@ export function discardShelfSlot(
 
 export function discardZeroStockItems(state: GameState, isRunning = false): ActionResult {
   if (isRunning) return { ok: false };
-  const emptyIds = getZeroStockStorageItemIds(state);
+  const emptyIds = getRemovableZeroStockStorageItemIds(state);
   if (emptyIds.length === 0) {
-    return { ok: false, toast: '整理できる空枠はありません' };
+    return { ok: false, toast: '撤去できる在庫0枠はありません' };
   }
   for (const itemId of emptyIds) {
     delete state.inv[itemId];
   }
   const count = emptyIds.length;
-  appendLog(state, `空枠整理: ${count}件の空枠を削除`, 'sys');
+  appendLog(state, `空枠撤去: ${count}件の在庫0枠を撤去`, 'sys');
   const flushed = flushResolvedMissions(state);
   const toast =
     flushed > 0
-      ? `在庫0の空枠を${count}件整理しました（サルベージ待機報酬 ${flushed}件を回収）`
-      : `在庫0の空枠を${count}件整理しました`;
+      ? `在庫0の枠を${count}件撤去しました（サルベージ待機報酬 ${flushed}件を回収）`
+      : `在庫0の枠を${count}件撤去しました`;
+  return { ok: true, toast };
+}
+
+export function clearZeroStockShelfSlots(
+  state: GameState,
+  canEditShelf = true
+): ActionResult {
+  if (!canEditShelf) return { ok: false };
+  const slotIndices = getRemovableZeroStockShelfSlotIndices(state);
+  if (slotIndices.length === 0) {
+    return { ok: false, toast: '撤去できる在庫0の棚はありません' };
+  }
+  for (const index of slotIndices) {
+    state.shelf[index].id = null;
+    state.shelf[index].q = 0;
+  }
+  const count = slotIndices.length;
+  appendLog(state, `陳列棚撤去: ${count}件の在庫0枠を撤去`, 'sys');
+  const flushed = flushResolvedMissions(state);
+  const toast =
+    flushed > 0
+      ? `陳列棚の在庫0枠を${count}件撤去しました（サルベージ待機報酬 ${flushed}件を回収）`
+      : `陳列棚の在庫0枠を${count}件撤去しました`;
   return { ok: true, toast };
 }
 
@@ -709,14 +778,15 @@ function applyMorningAutoOrder(
   if (currentQty >= target) return null;
 
   const item = getItem(itemId);
-  if (!item || item.autoBuyPrice <= 0) return null;
+  const unitPrice = getEffectiveAutoBuyPrice(state, itemId);
+  if (!item || unitPrice <= 0) return null;
 
   const needed = target - currentQty;
-  const affordable = Math.floor(state.cr / item.autoBuyPrice);
+  const affordable = Math.floor(state.cr / unitPrice);
   const qty = Math.min(needed, affordable);
   if (qty < 1) return null;
 
-  const spend = qty * item.autoBuyPrice;
+  const spend = qty * unitPrice;
   state.cr -= spend;
   state.dayExp += spend;
   onOrder(qty);
@@ -745,27 +815,47 @@ export function tryMorningAutoOrderStorageItem(
   });
 }
 
-export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
-  if (!slot.id) return false;
-  if (!state.autoRealtime[slot.id] || !isRealtimeAutoUnlocked(state, slot.id)) return false;
-  const target = getRealtimeAutoTargetQty(state, slot.id);
+function applyRealtimeAutoOrder(
+  state: GameState,
+  itemId: string,
+  currentQty: number,
+  onOrder: (qty: number) => void
+): boolean {
+  if (!state.autoRealtime[itemId] || !isRealtimeAutoUnlocked(state, itemId)) return false;
+  const target = getRealtimeAutoTargetQty(state, itemId);
   const trigger = Math.max(1, Math.floor(target / 2));
-  if (slot.q >= trigger) return false;
+  if (currentQty >= trigger) return false;
 
-  const item = getItem(slot.id);
-  if (!item || item.autoBuyPrice <= 0) return false;
+  const item = getItem(itemId);
+  const unitPrice = getEffectiveAutoBuyPrice(state, itemId);
+  if (!item || unitPrice <= 0) return false;
 
-  const needed = target - slot.q;
-  const affordable = Math.floor(state.cr / item.autoBuyPrice);
+  const needed = target - currentQty;
+  const affordable = Math.floor(state.cr / unitPrice);
   const qty = Math.min(needed, affordable);
   if (qty < 1) return false;
 
-  const spend = qty * item.autoBuyPrice;
+  const spend = qty * unitPrice;
   state.cr -= spend;
   state.dayExp += spend;
-  slot.q += qty;
+  onOrder(qty);
   appendLog(state, `随時補充: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
   return true;
+}
+
+export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
+  if (!slot.id) return false;
+  return applyRealtimeAutoOrder(state, slot.id, slot.q, (qty) => {
+    slot.q += qty;
+  });
+}
+
+export function tryRealtimeAutoOrderStorageItem(state: GameState, itemId: string): boolean {
+  if (!hasStorageSlot(state, itemId) || isOnShelf(state, itemId)) return false;
+  const currentQty = state.inv[itemId] || 0;
+  return applyRealtimeAutoOrder(state, itemId, currentQty, (qty) => {
+    state.inv[itemId] = currentQty + qty;
+  });
 }
 
 export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean {
@@ -812,7 +902,9 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
 
   if (!next) return false;
 
-  state.inv[currentItem.id] = (state.inv[currentItem.id] || 0) + slot.q;
+  if (slot.q > 0 || isAnyAutoUnlocked(state, currentItem.id)) {
+    state.inv[currentItem.id] = (state.inv[currentItem.id] || 0) + slot.q;
+  }
   slot.id = next.id;
   slot.q = state.inv[next.id];
   delete state.inv[next.id];

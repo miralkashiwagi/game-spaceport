@@ -12,9 +12,10 @@ import {
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildRemainingToImprove,
+  getRemovableZeroStockShelfSlotIndices,
+  getRemovableZeroStockStorageItemIds,
   getSoldCount,
   getTurnover,
-  getZeroStockStorageItemIds,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
@@ -30,14 +31,25 @@ import {
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
-export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string {
+export function renderShelfSlotsHtml(
+  state: GameState,
+  uiState: UiState,
+  canEditShelf = true
+): string {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  return state.shelf
+  const removableIndices = getRemovableZeroStockShelfSlotIndices(state);
+  const toolbarHtml =
+    removableIndices.length > 0
+      ? `<div class="shelf-toolbar"><button type="button" class="btn-sm lock-shelf shelf-cleanup-btn" data-action="clear-zero-stock-shelf"${canEditShelf ? '' : ' disabled'}>在庫0を一括撤去（${removableIndices.length}件）</button></div>`
+      : '';
+
+  const slotsHtml = state.shelf
     .map((slot, index) => {
       const item = slot.id ? getItem(slot.id) : null;
       const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
       const priceArrow = item ? renderSellPriceArrow(currentPrice, item.sellPrice) : '';
       const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
+      const isZeroStock = Boolean(item && slot.q <= 0);
 
       const autoChips: string[] = [];
       if (item && isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
@@ -51,7 +63,15 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
         );
       }
 
-      return `<div class="slot-card ${item ? '' : 'is-empty'}${isSoldFlash ? ' is-sold-flash' : ''}" data-slot-index="${index}">
+      const cardClasses = [
+        'slot-card',
+        item ? (isZeroStock ? 'is-zero-stock' : '') : 'is-empty',
+        isSoldFlash ? 'is-sold-flash' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return `<div class="${cardClasses}" data-slot-index="${index}">
         <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
           <span class="slot-pick-main">${item ? renderItemLabel(item.id) : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
           <span class="slot-pick-action">変更 ▾</span>
@@ -68,9 +88,10 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
                   ${renderGenreBadge(item.genre)}
                   <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  <span>棚在庫 <span class="mono qty-accent">${slot.q}</span></span>
+                  <span>棚在庫 <span class="mono ${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
+                  ${isZeroStock ? '<span class="status-chip is-sold-out">在庫切れ</span>' : ''}
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  ${renderSoldProgress(getSoldCount(state, item.id))}
+                  ${renderSoldProgress(getSoldCount(state, item.id), item.id)}
                 </div>
                 ${autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : ''}
               </div>`
@@ -79,6 +100,8 @@ export function renderShelfSlotsHtml(state: GameState, uiState: UiState): string
       </div>`;
     })
     .join('');
+
+  return `${toolbarHtml}${slotsHtml}`;
 }
 
 function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
@@ -121,10 +144,10 @@ export function renderWarehouseBodyHtml(
 ): string {
   const energyMax = getDailyEnergyMax(state);
   const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-  const emptySlotIds = getZeroStockStorageItemIds(state);
+  const emptySlotIds = getRemovableZeroStockStorageItemIds(state);
   const cleanupBtnHtml =
     emptySlotIds.length > 0
-      ? `<button type="button" class="btn-sm lock-run warehouse-cleanup-btn" data-action="discard-zero-stock"${isRunning ? ' disabled' : ''}>空枠を一括整理（${emptySlotIds.length}件）</button>`
+      ? `<button type="button" class="btn-sm lock-run warehouse-cleanup-btn" data-action="discard-zero-stock"${isRunning ? ' disabled' : ''}>在庫0を一括撤去（${emptySlotIds.length}件）</button>`
       : '';
 
   let invBody =
@@ -176,7 +199,7 @@ export function renderWarehouseBodyHtml(
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
-      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderSoldProgress(sold)}</div>
+      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderSoldProgress(sold, item.id)}</div>
       ${rebuildHtml}
     </div>`;
   }

@@ -6,13 +6,18 @@ import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
 import type { GenreId } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
-export function renderSoldProgress(sold: number): string {
+export function renderSoldProgress(sold: number, itemId?: string): string {
   const count = Math.max(0, Math.floor(sold));
   const target = SUPPLY_CONFIG.wholesaleUnlockSold;
+  const item = itemId ? getItem(itemId) : null;
+  const rebuildRemainHtml =
+    item?.rebuild && count < item.rebuild.unlockSold
+      ? `<span class="rebuild-remain-tag">リビルドあと${item.rebuild.unlockSold - count}個</span>`
+      : '';
   if (count >= target) {
-    return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★</span>`;
+    return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★</span>${rebuildRemainHtml}`;
   }
-  return `<span class="sold-progress">販売 <span class="mono">${count}/${target}</span></span>`;
+  return `<span class="sold-progress">販売 <span class="mono">${count}/${target}</span></span>${rebuildRemainHtml}`;
 }
 
 export function renderGauge(

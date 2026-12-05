@@ -50,7 +50,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'first_auto_supply',
     title: '自動補充の解放',
     speaker: 'owner',
-    text: '販売実績を上げたおかげで自動補充の契約が使えるようになったな。市場で買うより少し値は張るが、手間が省けるぞ。',
+    text: '自動仕入れ端末を導入したな。市場で買うより少し値は張るが、手間が省けるぞ。累計販売数を伸ばせば手数料も下がっていく。',
     hint: '棚の「⋮」メニューや図鑑詳細から自動補充のON/OFFと目標在庫数を設定できる',
   }),
   Object.freeze({

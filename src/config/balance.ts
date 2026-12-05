@@ -374,8 +374,10 @@ export const REBUILD_CONFIG = Object.freeze({
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  morningAutoUnlockSold: 100,
-  realtimeAutoUnlockSold: 500,
+  feeDiscountStep1Sold: 100,
+  feeDiscountStep1Rate: 0.3,
+  feeDiscountStep2Sold: 500,
+  feeDiscountStep2Rate: 0.6,
   wholesaleUnlockSold: 999,
   morningTargetQty: 20,
   realtimeTargetQty: 20,

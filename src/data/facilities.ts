@@ -64,6 +64,14 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     }),
   }),
   Object.freeze({
+    id: 'autoSupply',
+    name: '自動仕入れ端末',
+    costs: Object.freeze([3500, 15000]),
+    description: 'Lv1: 朝補充を解放 ／ Lv2: 随時補充（営業中＆リビルド後）を解放。図鑑登録済みのリビルド素材が対象（最終加工品は累計999個販売で解放）',
+    allowPhase1FirstLevel: false,
+    toggle: null,
+  }),
+  Object.freeze({
     id: 'reactor',
     name: '工房リアクター',
     costs: Object.freeze([2500, 7000, 18000, 45000, 100000]),
