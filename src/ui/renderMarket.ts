@@ -396,7 +396,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
 
     <section class="pane market-detail-col" aria-label="${escapeHtml(detailMeta.name)}">
       <div class="venue-nav-bar">
-        <button type="button" class="btn-sm" data-action="enter-venue" data-venue="lobby">← 商業区</button>
+        <button type="button" class="btn-sm venue-back-btn" data-action="enter-venue" data-venue="lobby">← 商業区</button>
         <div class="supplier-chips" role="group" aria-label="他店舗へ切替">${quickChipsHtml}</div>
       </div>
       <div class="venue-header">

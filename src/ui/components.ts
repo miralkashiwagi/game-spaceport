@@ -1,9 +1,9 @@
 /**
  * 再利用可能なUIパーツ生成関数群。
  */
-import { SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
+import { REBUILD_CONFIG, SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
-import type { GenreId } from '../types.ts';
+import type { GameState, GenreId } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderSoldProgress(sold: number, itemId?: string): string {
@@ -165,4 +165,52 @@ export function renderFilterBar(options: FilterBarOptions): string {
     })
     .join('');
   return `<div class="${escapeHtml(cls)}"${roleAttr}${ariaLabelAttr}>${itemsHtml}</div>`;
+}
+
+export interface SegmentToggleOptions {
+  readonly labelHtml: string;
+  readonly ariaLabel: string;
+  readonly action: string;
+  readonly enabled: boolean;
+  readonly attrs?: Readonly<Record<string, string | number>>;
+  readonly className?: string;
+}
+
+/** 2択セグメントトグル（[ OFF | ON ]）を描画する。 */
+export function renderSegmentToggle(options: SegmentToggleOptions): string {
+  const rowCls = options.className ? `seg-toggle-row ${options.className}` : 'seg-toggle-row';
+  const attrsHtml = Object.entries(options.attrs ?? {})
+    .map(([key, val]) => ` ${escapeHtml(key)}="${escapeHtml(val)}"`)
+    .join('');
+  const actionAttr = escapeHtml(options.action);
+  return `<div class="${escapeHtml(rowCls)}">
+    <span class="seg-toggle-label">${options.labelHtml}</span>
+    <div class="seg-toggle" role="group" aria-label="${escapeHtml(options.ariaLabel)}">
+      <button type="button" class="seg-toggle-opt is-off${!options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="off" aria-pressed="${!options.enabled}">OFF</button>
+      <button type="button" class="seg-toggle-opt is-on${options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="on" aria-pressed="${options.enabled}">ON</button>
+    </div>
+  </div>`;
+}
+
+/** 高精度スキャナ導入時のみ、現在の効果目安付きセグメントトグルを描画する。 */
+export function renderScannerSegmentToggle(state: GameState, className?: string): string {
+  const scanLv = Math.max(
+    0,
+    Math.min(REBUILD_CONFIG.scannerMultipliers.length - 1, Math.floor(state.lv.scan || 0))
+  );
+  if (scanLv <= 0) return '';
+  const enabled = !state.mutOff;
+  const mult = enabled
+    ? REBUILD_CONFIG.scannerMultipliers[scanLv]
+    : REBUILD_CONFIG.scannerMultipliers[0];
+  const pct = Math.round(mult * 100);
+  const label = enabled ? `スキャナ（変異率${pct}%）` : `スキャナ（基本${pct}%）`;
+  return renderSegmentToggle({
+    labelHtml: escapeHtml(label),
+    ariaLabel: '高精度スキャナ',
+    action: 'toggle-facility',
+    enabled,
+    attrs: { 'data-id': 'scan' },
+    className,
+  });
 }

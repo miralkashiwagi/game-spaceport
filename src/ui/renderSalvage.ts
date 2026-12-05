@@ -18,6 +18,53 @@ function getSalvageDockItems(state: GameState): [string, number][] {
   return Object.entries(state.salvageDock).filter(([, qty]) => qty > 0);
 }
 
+function renderSalvageMissionsListHtml(state: GameState): string {
+  if (state.salvageMissions.length === 0) return '';
+  return `<div class="salvage-missions">${state.salvageMissions
+    .map((mission) => {
+      const info = ZONE_INFO[mission.zoneId];
+      const reward = mission.rewardItemId ? getItem(mission.rewardItemId) : null;
+      const qtySuffix = (mission.rewardQty ?? 1) > 1 ? ` ×${mission.rewardQty}` : '';
+      const status = mission.rewardResolved
+        ? reward
+          ? `回収済・保管先待ち: ${escapeHtml(reward.name)}${qtySuffix}`
+          : '到着処理待ち'
+        : mission.arrivalDay <= state.day
+          ? '到着処理待ち'
+          : `Day ${mission.arrivalDay} 到着予定（あと${mission.arrivalDay - state.day}日）`;
+      return `<div class="salvage-mission-row">
+        <b>${escapeHtml(info.name)}</b>
+        <small>${status}</small>
+      </div>`;
+    })
+    .join('')}</div>`;
+}
+
+function renderSalvageMissionsPaneHtml(state: GameState): string {
+  if (state.phase < SALVAGE_CONFIG.unlockPhase) {
+    return `<section class="pane" aria-label="派遣中の探査機">
+      <div class="pane-head">
+        <h2 class="pane-title">派遣中の探査機</h2>
+      </div>
+      <small class="hint">解禁後に派遣状況が表示されます。</small>
+    </section>`;
+  }
+
+  const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
+  const bodyHtml =
+    state.salvageMissions.length === 0
+      ? '<small class="hint">派遣中の探査機はありません。</small>'
+      : renderSalvageMissionsListHtml(state);
+
+  return `<section class="pane" aria-label="派遣中の探査機">
+    <div class="pane-head">
+      <h2 class="pane-title">派遣中の探査機（${state.salvageMissions.length}/${maxSlots}）</h2>
+      <small class="hint">回収は翌朝に到着します</small>
+    </div>
+    ${bodyHtml}
+  </section>`;
+}
+
 function renderSalvageDispatchBodyHtml(state: GameState): string {
   const unlockPhase = SALVAGE_CONFIG.unlockPhase;
   const unlockRankLabel = getPhaseConfig(unlockPhase).rankLabel;
@@ -34,27 +81,6 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
       <small class="hint salvage-install-hint">※ 設備タブで「サルベージ探査機」を導入すると探査機を派遣できます。</small>
       <button type="button" class="btn-sm btn-pri" data-action="switch-prep-tab" data-tab="facility">設備タブを開く</button>
     </div>`;
-  }
-
-  if (state.salvageMissions.length > 0) {
-    body += `<div class="salvage-missions">${state.salvageMissions
-      .map((mission) => {
-        const info = ZONE_INFO[mission.zoneId];
-        const reward = mission.rewardItemId ? getItem(mission.rewardItemId) : null;
-        const qtySuffix = (mission.rewardQty ?? 1) > 1 ? ` ×${mission.rewardQty}` : '';
-        const status = mission.rewardResolved
-          ? reward
-            ? `回収済・保管先待ち: ${escapeHtml(reward.name)}${qtySuffix}`
-            : '到着処理待ち'
-          : mission.arrivalDay <= state.day
-            ? '到着処理待ち'
-            : `Day ${mission.arrivalDay} 到着予定（あと${mission.arrivalDay - state.day}日）`;
-        return `<div class="salvage-mission-row">
-          <b>${escapeHtml(info.name)}</b>
-          <small>${status}</small>
-        </div>`;
-      })
-      .join('')}</div>`;
   }
 
   body += `<div class="salvage-zone-list">${(
@@ -127,13 +153,16 @@ export function renderSalvageViewHtml(state: GameState): string {
       </div>
       ${renderSalvageDispatchBodyHtml(state)}
     </section>
-    <section class="pane" aria-label="一時保管ドック">
-      <div class="pane-head">
-        <h2 class="pane-title">一時保管ドック（${dockItems.length}/${SALVAGE_CONFIG.dockCapacity}種類）</h2>
-        <small class="hint">倉庫満杯時の回収品を一時保管します</small>
-      </div>
-      ${renderSalvageDockBodyHtml(dockItems)}
-    </section>
+    <div class="salvage-side-col">
+      ${renderSalvageMissionsPaneHtml(state)}
+      <section class="pane" aria-label="一時保管ドック">
+        <div class="pane-head">
+          <h2 class="pane-title">一時保管ドック（${dockItems.length}/${SALVAGE_CONFIG.dockCapacity}種類）</h2>
+          <small class="hint">倉庫満杯時の回収品を一時保管します</small>
+        </div>
+        ${renderSalvageDockBodyHtml(dockItems)}
+      </section>
+    </div>
   </div>`;
 }
 
@@ -142,8 +171,9 @@ export function renderSalvageContent(state: GameState): string {
   if (state.phase < SALVAGE_CONFIG.unlockPhase) {
     return dispatchHtml;
   }
+  const missionsHtml = renderSalvageMissionsListHtml(state);
   const dockItems = getSalvageDockItems(state);
-  return `${dispatchHtml}<div class="salvage-dock">
+  return `${dispatchHtml}${missionsHtml}<div class="salvage-dock">
     <div class="salvage-dock-title">一時保管ドック（${dockItems.length} / ${SALVAGE_CONFIG.dockCapacity}種類）</div>
     ${renderSalvageDockBodyHtml(dockItems)}
   </div>`;

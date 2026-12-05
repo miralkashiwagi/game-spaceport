@@ -8,7 +8,7 @@ import { createDefaultState } from '../src/engine/state.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { ITEMS, getItem } from '../src/data/registry.ts';
 import { PHASE_CONFIG } from '../src/config/balance.ts';
-import { renderSoldProgress } from '../src/ui/components.ts';
+import { renderSegmentToggle, renderSoldProgress } from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
@@ -1797,6 +1797,10 @@ test('renderSalvageViewHtml と renderMain は独立した探査機タブ2カラ
 
   assert.match(container.innerHTML, /class="view-grid-2col view-salvage-grid"/);
   assert.match(container.innerHTML, /<section class="pane" aria-label="宙域サルベージ">/);
+  assert.match(container.innerHTML, /<div class="salvage-side-col">/);
+  assert.match(container.innerHTML, /<section class="pane" aria-label="派遣中の探査機">/);
+  assert.match(container.innerHTML, /派遣中の探査機（0\/0）/);
+  assert.match(container.innerHTML, /派遣中の探査機はありません。/);
   assert.match(container.innerHTML, /※ 設備タブで「サルベージ探査機」を導入すると探査機を派遣できます。/);
   assert.match(
     container.innerHTML,
@@ -2008,4 +2012,174 @@ test('陳列棚の在庫0視覚強調・一括撤去ボタン・撤去ラベル�
   const finalOpt = pickDialog.innerHTML.match(/data-id="food_r1_final"[\s\S]*?<\/button>/);
   assert.ok(finalOpt);
   assert.doesNotMatch(finalOpt[0], /is-rebuild-/);
+});
+
+test('市場の戻るボタンは venue-back-btn クラスを持ち、PC幅CSSでは店舗切替チップを残して戻るボタンのみ非表示にする', () => {
+  const state = createDefaultState();
+  state.phase = 4;
+  const html = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'bio' })
+  );
+  assert.match(
+    html,
+    /<button type="button" class="btn-sm venue-back-btn" data-action="enter-venue" data-venue="lobby">← 商業区<\/button>/
+  );
+  assert.match(html, /class="supplier-chips" role="group" aria-label="他店舗へ切替"/);
+
+  const cssPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'styles', 'components.css');
+  const css = readFileSync(cssPath, 'utf8');
+  assert.doesNotMatch(css, /@media\s*\(min-width:\s*1001px\)[\s\S]*?\.venue-nav-bar\s*\{\s*display:\s*none;/);
+  const navBarPos = css.indexOf('.venue-nav-bar {');
+  const backBtnHideMatch = css.match(/@media\s*\(min-width:\s*1001px\)\s*\{\s*\.venue-back-btn\s*\{\s*display:\s*none;/);
+  assert.ok(backBtnHideMatch && backBtnHideMatch.index !== undefined);
+  assert.ok(navBarPos >= 0 && backBtnHideMatch.index > navBarPos);
+});
+
+test('サルベージ画面は右列を2ペインに分離し、派遣中ミッションが左列の宙域リストを押し下げない', () => {
+  const state = createDefaultState();
+  state.phase = 2;
+  const lockedHtml = renderSalvageViewHtml(state);
+  assert.match(lockedHtml, /<div class="salvage-side-col">/);
+  assert.match(lockedHtml, /<section class="pane" aria-label="派遣中の探査機">[\s\S]*?解禁後に派遣状況が表示されます。/);
+
+  state.phase = 3;
+  state.lv.salvage = 2;
+  state.day = 5;
+  state.salvageMissions = [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 5,
+      arrivalDay: 6,
+      rewardItemId: null,
+      rewardQty: 0,
+      rewardResolved: false,
+    },
+  ];
+
+  const html = renderSalvageViewHtml(state);
+  const [leftCol, rightCol] = html.split('<div class="salvage-side-col">');
+  assert.ok(leftCol && rightCol);
+  assert.doesNotMatch(leftCol, /salvage-missions|salvage-mission-row/);
+  assert.match(leftCol, /class="salvage-zone-list"/);
+
+  const [missionsPane, dockPane] = rightCol.split('<section class="pane" aria-label="一時保管ドック">');
+  assert.ok(missionsPane && dockPane);
+  assert.match(missionsPane, /派遣中の探査機（1\/2）/);
+  assert.match(missionsPane, /class="salvage-missions"/);
+  assert.match(missionsPane, /class="salvage-mission-row"/);
+  assert.match(missionsPane, /近傍デブリ帯/);
+  assert.match(missionsPane, /Day 6 到着予定（あと1日）/);
+  assert.match(dockPane, /一時保管ドック（0\/10種類）/);
+
+  // 互換用 renderSalvageContent は両方含む
+  const compatHtml = renderSalvageContent(state);
+  assert.match(compatHtml, /class="salvage-missions"/);
+  assert.match(compatHtml, /class="salvage-zone-list"/);
+  assert.match(compatHtml, /class="salvage-dock"/);
+});
+
+test('全トグルUIが [ OFF | ON ] セグメントと aria-pressed を持ち、倉庫＆リビルド詳細のスキャナ切替が連動する', () => {
+  const createMockDialog = () => ({
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      this.open = true;
+    },
+  });
+
+  // 0. 共通セグメントトグルヘルパー
+  const segOff = renderSegmentToggle({
+    labelHtml: 'テスト項目',
+    ariaLabel: 'テスト項目',
+    action: 'test-action',
+    enabled: false,
+    attrs: { 'data-id': 'sample' },
+  });
+  assert.match(segOff, /class="seg-toggle-row"/);
+  assert.match(segOff, /class="seg-toggle" role="group" aria-label="テスト項目"/);
+  assert.match(segOff, /class="seg-toggle-opt is-off is-active" data-action="test-action" data-id="sample" data-value="off" aria-pressed="true">OFF<\/button>/);
+  assert.match(segOff, /class="seg-toggle-opt is-on" data-action="test-action" data-id="sample" data-value="on" aria-pressed="false">ON<\/button>/);
+
+  // 1. 倉庫：スキャナ未導入時は非表示（ネタバレ防止）、導入時はLv別の効果目安と [ OFF | ON ] 表示
+  const state = createDefaultState();
+  state.phase = 4;
+  state.lv.autoSupply = 2;
+  state.disc.med_r1_mid = 1;
+  state.disc.med_r1_final = 1;
+  state.disc.med_r1_mut = 1;
+  state.inv.med_r1_mid = 3;
+
+  const whLocked = renderWarehouseBodyHtml(state, createUiState());
+  assert.doesNotMatch(whLocked, /toggle-facility|スキャナ/);
+
+  const rbDialog = createMockDialog();
+  openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.equal(rbDialog.dataset.rebuildItemId, 'med_r1_mid');
+  assert.doesNotMatch(rbDialog.innerHTML, /toggle-facility|スキャナ/);
+
+  // 2. スキャナLv1〜3 ON/OFF と 倉庫・リビルド詳細ダイアログの表示
+  for (const [lv, expectedPct] of [
+    [1, 50],
+    [2, 80],
+    [3, 100],
+  ] as const) {
+    state.lv.scan = lv;
+    state.mutOff = false;
+    const whOn = renderWarehouseBodyHtml(state, createUiState());
+    assert.match(whOn, new RegExp(`スキャナ（変異率${expectedPct}%）`));
+    assert.match(whOn, /class="seg-toggle-opt is-on is-active" data-action="toggle-facility" data-id="scan" data-value="on" aria-pressed="true">ON<\/button>/);
+    assert.match(whOn, /class="seg-toggle-opt is-off" data-action="toggle-facility" data-id="scan" data-value="off" aria-pressed="false">OFF<\/button>/);
+
+    openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+    assert.match(rbDialog.innerHTML, new RegExp(`スキャナ（変異率${expectedPct}%）`));
+    assert.match(rbDialog.innerHTML, /class="seg-toggle-opt is-on is-active" data-action="toggle-facility" data-id="scan" data-value="on" aria-pressed="true"/);
+  }
+
+  state.lv.scan = 1;
+  state.mutOff = true;
+  const whOff = renderWarehouseBodyHtml(state, createUiState());
+  assert.match(whOff, /スキャナ（基本5%）/);
+  assert.match(whOff, /class="seg-toggle-opt is-off is-active" data-action="toggle-facility" data-id="scan" data-value="off" aria-pressed="true">OFF<\/button>/);
+  assert.match(whOff, /class="seg-toggle-opt is-on" data-action="toggle-facility" data-id="scan" data-value="on" aria-pressed="false">ON<\/button>/);
+
+  openRebuildDialog(rbDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.match(rbDialog.innerHTML, /スキャナ（基本5%）/);
+  assert.match(rbDialog.innerHTML, /<span>変異発生率<\/span><b class="mono">0\.8%<\/b>/);
+
+  // 別モーダルを開くと rebuildItemId がクリアされる
+  openLogDialog(rbDialog as unknown as HTMLDialogElement, state);
+  assert.equal(rbDialog.dataset.rebuildItemId, undefined);
+
+  // 3. 設備タブ：スキャナ＆ドローンのセグメントトグル
+  state.lv.drone = 1;
+  state.droneOff = false;
+  const facHtml = renderFacilityListHtml(state);
+  assert.match(facHtml, /class="seg-toggle-opt is-off is-active" data-action="toggle-facility" data-id="scan" data-value="off" aria-pressed="true">OFF<\/button>/);
+  assert.match(facHtml, /class="seg-toggle-opt is-on is-active" data-action="toggle-facility" data-id="drone" data-value="on" aria-pressed="true">ON<\/button>/);
+
+  // 4. 図鑑詳細＆棚メニュー：朝補充・随時補充のセグメントトグル
+  state.autoMorning.med_r1_mid = true;
+  state.autoRealtime.med_r1_mid = false;
+  const dexDialog = createMockDialog();
+  openDexDetailDialog(dexDialog as unknown as HTMLDialogElement, state, 'med_r1_mid', false);
+  assert.match(dexDialog.innerHTML, /class="seg-toggle-opt is-on is-active" data-action="toggle-auto-morning" data-id="med_r1_mid" data-value="on" aria-pressed="true">ON<\/button>/);
+  assert.match(dexDialog.innerHTML, /class="seg-toggle-opt is-off is-active" data-action="toggle-auto-realtime" data-id="med_r1_mid" data-value="off" aria-pressed="true">OFF<\/button>/);
+
+  state.shelf[0] = { id: 'med_r1_mid', q: 2 };
+  const shelfDialog = createMockDialog();
+  openShelfMenuDialog(shelfDialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.match(shelfDialog.innerHTML, /class="seg-toggle-opt is-on is-active" data-action="toggle-auto-morning" data-id="med_r1_mid" data-value="on" aria-pressed="true">ON<\/button>/);
+  assert.match(shelfDialog.innerHTML, /class="seg-toggle-opt is-off is-active" data-action="toggle-auto-realtime" data-id="med_r1_mid" data-value="off" aria-pressed="true">OFF<\/button>/);
+
+  // 5. メニュードロワー：効果音のセグメントトグル
+  const drawer = { innerHTML: '' } as unknown as HTMLDialogElement;
+  renderDrawer(drawer, state, createUiState({ muted: false }));
+  assert.match(drawer.innerHTML, /🔊 効果音/);
+  assert.match(drawer.innerHTML, /class="seg-toggle-opt is-on is-active" data-action="toggle-mute" data-value="on" aria-pressed="true">ON<\/button>/);
+
+  renderDrawer(drawer, state, createUiState({ muted: true }));
+  assert.match(drawer.innerHTML, /🔇 効果音/);
+  assert.match(drawer.innerHTML, /class="seg-toggle-opt is-off is-active" data-action="toggle-mute" data-value="off" aria-pressed="true">OFF<\/button>/);
 });

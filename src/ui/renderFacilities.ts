@@ -9,6 +9,7 @@ import {
   isFacilityLocked,
 } from '../engine/selectors.ts';
 import type { GameState } from '../types.ts';
+import { renderSegmentToggle } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderFacilityListHtml(state: GameState): string {
@@ -41,10 +42,15 @@ export function renderFacilityListHtml(state: GameState): string {
 
     let toggleHtml = '';
     if (facility.toggle && lv > 0) {
-      const isOff = Boolean(state[facility.toggle.stateKey]);
-      toggleHtml = `<button type="button" class="btn-sm ${isOff ? '' : 'btn-pri'}" style="margin-top:5px" data-action="toggle-facility" data-id="${escapeHtml(facility.id)}">
-        ${escapeHtml(facility.toggle.label)} ${isOff ? 'OFF' : 'ON'}
-      </button>`;
+      const enabled = !state[facility.toggle.stateKey];
+      toggleHtml = renderSegmentToggle({
+        labelHtml: escapeHtml(facility.toggle.label),
+        ariaLabel: facility.name,
+        action: 'toggle-facility',
+        enabled,
+        attrs: { 'data-id': facility.id },
+        className: 'facility-toggle',
+      });
     }
 
     const actionHtml = isMax

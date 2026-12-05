@@ -63,7 +63,7 @@ import type {
   SalvageZoneId,
   UiState,
 } from './types.ts';
-import { ITEMS, getItem } from './data/registry.ts';
+import { ITEMS, getFacility, getItem } from './data/registry.ts';
 import {
   canReturnShelfSlotToStorage,
   getInventoryCount,
@@ -186,6 +186,7 @@ dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.dexItemId;
   delete dom.infoDialog.dataset.shelfMenuSlot;
   delete dom.infoDialog.dataset.warehouseMenuItemId;
+  delete dom.infoDialog.dataset.rebuildItemId;
   pendingImportState = null;
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
@@ -261,6 +262,13 @@ function renderTickFrame(): void {
   updateClockDisplay(state, runtime);
   renderHeaderTop(dom.headerTop, state, uiState);
   renderMainTickFrame(state, uiState);
+}
+
+function shouldApplySegmentToggle(btn: HTMLButtonElement, currentEnabled: boolean): boolean {
+  const value = btn.dataset.value;
+  if (value === 'on') return !currentEnabled;
+  if (value === 'off') return currentEnabled;
+  return true;
 }
 
 function refreshOpenAutoDialog(itemId: string): void {
@@ -922,7 +930,7 @@ document.addEventListener('click', (event) => {
 
     case 'toggle-auto-morning': {
       const id = btn.dataset.id;
-      if (id) {
+      if (id && shouldApplySegmentToggle(btn, Boolean(state.autoMorning[id]))) {
         handleActionResult(toggleMorningAuto(state, id));
         refreshOpenAutoDialog(id);
       }
@@ -931,7 +939,7 @@ document.addEventListener('click', (event) => {
 
     case 'toggle-auto-realtime': {
       const id = btn.dataset.id;
-      if (id) {
+      if (id && shouldApplySegmentToggle(btn, Boolean(state.autoRealtime[id]))) {
         handleActionResult(toggleRealtimeAuto(state, id));
         refreshOpenAutoDialog(id);
       }
@@ -987,8 +995,22 @@ document.addEventListener('click', (event) => {
 
     case 'toggle-facility': {
       const id = btn.dataset.id as FacilityId | undefined;
-      if (id) {
-        handleActionResult(toggleFacilitySwitch(state, id));
+      if (!id) break;
+      const facility = getFacility(id);
+      const currentEnabled = facility?.toggle ? !state[facility.toggle.stateKey] : true;
+      if (!shouldApplySegmentToggle(btn, currentEnabled)) break;
+      handleActionResult(toggleFacilitySwitch(state, id));
+      if (
+        id === 'scan' &&
+        dom.infoDialog.open &&
+        dom.infoDialog.dataset.rebuildItemId
+      ) {
+        openRebuildDialog(
+          dom.infoDialog,
+          state,
+          dom.infoDialog.dataset.rebuildItemId,
+          runtime.running
+        );
       }
       break;
     }
@@ -1068,12 +1090,14 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'toggle-mute':
+    case 'toggle-mute': {
+      if (!shouldApplySegmentToggle(btn, !uiState.muted)) break;
       uiState.muted = toggleMute();
       if (dom.navDrawer.open) {
         renderDrawer(dom.navDrawer, state, uiState);
       }
       break;
+    }
 
     case 'export-save': {
       const raw = localStorage.getItem(STORAGE_KEY);

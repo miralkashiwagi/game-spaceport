@@ -26,6 +26,7 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderScannerSegmentToggle,
   renderSellPriceArrow,
   renderSoldProgress,
 } from './components.ts';
@@ -150,8 +151,11 @@ export function renderWarehouseBodyHtml(
       ? `<button type="button" class="btn-sm lock-run warehouse-cleanup-btn" data-action="discard-zero-stock"${isRunning ? ' disabled' : ''}>在庫0を一括撤去（${emptySlotIds.length}件）</button>`
       : '';
 
+  const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
+
   let invBody =
     renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
+    scannerToggleHtml +
     `<div class="warehouse-toolbar">
       <small class="hint">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>
       ${cleanupBtnHtml}

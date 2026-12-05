@@ -46,6 +46,7 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderScannerSegmentToggle,
   renderSellPriceArrow,
   renderStatList,
   type StatRow,
@@ -61,6 +62,7 @@ function clearDialogContext(dialogEl: HTMLDialogElement): void {
   delete dialogEl.dataset.dexItemId;
   delete dialogEl.dataset.shelfMenuSlot;
   delete dialogEl.dataset.warehouseMenuItemId;
+  delete dialogEl.dataset.rebuildItemId;
 }
 
 function showAndFocusDialog(dialogEl: HTMLDialogElement, focusOnReplace = false): void {
@@ -486,15 +488,21 @@ export function openRebuildDialog(
   }
 
   const canRun = !isRunning && count >= cost && state.en >= energy;
+  const scannerToggleHtml = renderScannerSegmentToggle(state, 'rebuild-scanner-toggle');
 
   openModal(dialogEl, {
     titleHtml: `${escapeHtml(item.name)} — リビルド詳細`,
     bodyHtml: `${renderStatList(topStats)}
-      ${renderDetailSection('成果物プレビュー', renderStatList(previewRows))}
+      ${renderDetailSection('成果物プレビュー', `${scannerToggleHtml}${renderStatList(previewRows)}`)}
       <div class="dialog-actions">
         <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
         <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
       </div>`,
+    onBeforeShow: () => {
+      if (dialogEl.dataset) {
+        dialogEl.dataset.rebuildItemId = itemId;
+      }
+    },
   });
 }
 

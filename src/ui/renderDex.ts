@@ -16,7 +16,13 @@ import {
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
 import type { DexAnalysisFilter, GameState, ItemDef, ItemSourceFilter, TraderRoute, UiState } from '../types.ts';
-import { renderFilterBar, renderGauge, renderGenreBadge, renderItemLabel } from './components.ts';
+import {
+  renderFilterBar,
+  renderGauge,
+  renderGenreBadge,
+  renderItemLabel,
+  renderSegmentToggle,
+} from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderItemSource(item: ItemDef): string {
@@ -60,7 +66,13 @@ function renderAutoSupplyBlock(options: AutoSupplyBlockOptions): string {
 
   return `<div class="auto-supply-block">
     <div class="auto-supply-head">
-      <button type="button" class="btn-sm ${options.enabled ? 'btn-pri' : ''}" data-action="${options.toggleAction}" data-id="${escapedId}">${escapeHtml(options.toggleLabel)} ${options.enabled ? 'ON' : 'OFF'}</button>
+      ${renderSegmentToggle({
+        labelHtml: escapeHtml(options.toggleLabel),
+        ariaLabel: options.toggleLabel,
+        action: options.toggleAction,
+        enabled: options.enabled,
+        attrs: { 'data-id': options.itemId },
+      })}
     </div>
     <div class="auto-qty-row">
       <label class="auto-qty-label" for="${inputId}">目標在庫</label>

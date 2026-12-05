@@ -14,7 +14,7 @@ import {
   getStorageUsed,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
-import { renderStatList } from './components.ts';
+import { renderSegmentToggle, renderStatList } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderDrawer(
@@ -66,9 +66,12 @@ export function renderDrawer(
 
     <section class="drawer-section" aria-label="サウンド設定">
       <div class="drawer-section-title">サウンド設定</div>
-      <button type="button" class="btn-full ${uiState.muted ? '' : 'btn-pri'}" data-action="toggle-mute" aria-pressed="${!uiState.muted}">
-        ${uiState.muted ? '🔇 効果音 OFF' : '🔊 効果音 ON'}
-      </button>
+      ${renderSegmentToggle({
+        labelHtml: `${uiState.muted ? '🔇' : '🔊'} 効果音`,
+        ariaLabel: '効果音',
+        action: 'toggle-mute',
+        enabled: !uiState.muted,
+      })}
     </section>
 
     <section class="drawer-section" aria-label="セーブ管理">
