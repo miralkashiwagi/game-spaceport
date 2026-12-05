@@ -21,8 +21,7 @@ export function tryGenerateByproduct(
 ): ByproductResult {
   if (rng() >= getByproductChance(state)) return 'none';
 
-  const variant = Math.min(1, Math.max(0, Math.floor(rng() * 2))) + 1;
-  const itemId = `${genre}_g_by${variant}`;
+  const itemId = `${genre}_g_by1`;
   const item = getItem(itemId);
   if (!item) return 'none';
 

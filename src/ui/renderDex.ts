@@ -9,6 +9,7 @@ import {
   getMorningAutoTargetQty,
   getRealtimeAutoTargetQty,
   getSoldCount,
+  getSoldItemCount,
   getTraderRouteLabel,
   isItemAnalysisComplete,
   isMorningAutoUnlocked,
@@ -25,21 +26,50 @@ import {
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
+const SALVAGE_SOURCE_LABELS: Readonly<Record<'f1' | 'f2' | 'f3', string>> = {
+  f1: '宙域サルベージ（近傍デブリ帯）',
+  f2: '宙域サルベージ（廃艦・研究宙域）',
+  f3: '宙域サルベージ（異星遺跡・深宙域）',
+};
+
 export function renderItemSource(item: ItemDef): string {
+  const [, group, stage] = item.id.split('_');
+
   if (item.source === 'shop') {
     return SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
   }
   if (item.source === 'trader') {
-    const route: TraderRoute = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
+    const route: TraderRoute = group === 'e2' ? 'e2' : 'e1';
     return `定期行商（${getTraderRouteLabel(route)}）`;
   }
-  if (item.source === 'salvage') return '宙域サルベージ';
-  if (item.source === 'byproduct') return 'リビルド副産物';
-  if (item.source === 'mutation') {
-    const group = item.id.split('_')[1];
-    return group === 'f' ? '宙域サルベージ（変異）' : group === 'g' ? 'G系リサイクル' : 'リビルド変異';
+  if (item.source === 'salvage') {
+    if (group === 'f1' || group === 'f2' || group === 'f3') {
+      return SALVAGE_SOURCE_LABELS[group];
+    }
+    return '宙域サルベージ';
   }
-  return item.id.split('_')[1] === 'g' ? 'G系リサイクル' : 'リビルド';
+  if (item.source === 'byproduct') {
+    return '副産物リサイクル';
+  }
+  if (item.source === 'mutation') {
+    if (group === 'r1' && stage === 'alt') {
+      return 'リビルド変異（裏ルート）';
+    }
+    if (group === 'f2' || group === 'f3') {
+      return `${SALVAGE_SOURCE_LABELS[group]}・変異`;
+    }
+    if (group === 'g') {
+      return '副産物リサイクル（変異）';
+    }
+    return 'リビルド変異';
+  }
+  if (group === 'r1' && stage === 'alt') {
+    return 'リビルド変異（裏ルート）';
+  }
+  if (group === 'g') {
+    return '副産物リサイクル';
+  }
+  return 'リビルド';
 }
 
 interface AutoSupplyBlockOptions {
@@ -173,6 +203,9 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   );
 
   const chips: string[] = [];
+  if (sold <= 0) {
+    chips.push('<span class="status-chip is-unsold">未販売</span>');
+  }
   if (isWholesaleUnlocked(state, item.id)) {
     chips.push('<span class="status-chip is-wholesale">卸可</span>');
   }
@@ -207,7 +240,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
   let html = `<section class="pane" aria-label="商品図鑑・卸発注">
     <div class="pane-head dex-pane-head">
       <h2 class="pane-title">商品図鑑</h2>
-      <span class="dex-count mono">${getDiscoveredCount(state)} / ${ITEMS.length}</span>
+      <span class="dex-count mono">登録 ${getDiscoveredCount(state)} / ${ITEMS.length} ・ 販売済 ${getSoldItemCount(state)}</span>
     </div>
     <div class="bulk-auto-controls">
       <span class="hint">自動補充の一括設定</span>

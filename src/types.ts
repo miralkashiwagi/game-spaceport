@@ -148,6 +148,9 @@ export interface TraderState {
   arrivalCount: number;
   route: TraderRoute | null;
   stock: Record<string, number>;
+  bargainIds: string[];
+  prices: Record<string, number>;
+  lastItemIds: string[];
 }
 
 export interface SalvageMission {
@@ -177,7 +180,8 @@ export interface GameState {
   sold: Record<string, number>;
   shelf: ShelfSlot[];
   lv: Record<FacilityId, number>;
-  sat: Record<GenreId, number>;
+  bustle: number;
+  daySoldGenres: GenreId[];
   news: string;
   newsDaysLeft: number;
   newsHistory: string[];

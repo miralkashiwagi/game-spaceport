@@ -3,11 +3,12 @@
  */
 import {
   BUSINESS_DAY_CONFIG,
+  BUSTLE_CONFIG,
   MARKET_CONFIG,
   NEWS_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
-import { GENRES, ITEMS, getItem, getNews } from '../data/registry.ts';
+import { ITEMS, getItem, getNews } from '../data/registry.ts';
 import type {
   DayEndReason,
   DaySummary,
@@ -28,6 +29,9 @@ import {
   tryRealtimeAutoOrderSlot,
 } from './actions.ts';
 import {
+  getBustle,
+  getBustleBuyProbBonus,
+  getBustleCustomerMultiplier,
   getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
@@ -129,7 +133,8 @@ export function processCustomer(
   const buyProb = Math.min(
     1,
     (MARKET_CONFIG.baseBuyProbability +
-      MARKET_CONFIG.marketingBuyProbBonusPerLv * (state.lv.mkt || 0)) *
+      MARKET_CONFIG.marketingBuyProbBonusPerLv * (state.lv.mkt || 0) +
+      getBustleBuyProbBonus(state)) *
       turnover *
       itemTurnFactor
   );
@@ -156,21 +161,18 @@ export function processCustomer(
   state.sold[item.id] = nextSold;
   onSale?.({ slotIndex, itemId: item.id, qty, revenue });
 
-  const satGain =
-    MARKET_CONFIG.saturationGainPerSold / Math.max(MARKET_CONFIG.turnoverMin, item.turnoverRate);
-  for (const genre of GENRES) {
-    if (genre.id === item.genre) {
-      state.sat[genre.id] = Math.min(
-        MARKET_CONFIG.saturationMax,
-        (state.sat[genre.id] || 0) + satGain * qty
-      );
-    } else {
-      state.sat[genre.id] = Math.max(
-        MARKET_CONFIG.saturationMin,
-        (state.sat[genre.id] || 0) - MARKET_CONFIG.saturationRecoverOtherPerSold * qty
-      );
-    }
+  if (!state.daySoldGenres.includes(item.genre)) {
+    state.daySoldGenres.push(item.genre);
   }
+  const genreCount = Math.max(
+    1,
+    Math.min(BUSTLE_CONFIG.bustleGenreMultipliers.length, state.daySoldGenres.length)
+  );
+  const genreMult = BUSTLE_CONFIG.bustleGenreMultipliers[genreCount - 1] ?? 1;
+  state.bustle = Math.min(
+    BUSTLE_CONFIG.bustleMax,
+    getBustle(state) + BUSTLE_CONFIG.bustleGainPerSold * qty * genreMult
+  );
 
   appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
 
@@ -304,12 +306,8 @@ export function finishBusinessDay(
   runtime.soldOutPaused = false;
   state.en = getDailyEnergyMax(state);
 
-  for (const genre of GENRES) {
-    state.sat[genre.id] = Math.max(
-      MARKET_CONFIG.saturationMin,
-      (state.sat[genre.id] || 0) - MARKET_CONFIG.saturationDailyRecovery
-    );
-  }
+  state.bustle = Math.round(getBustle(state) * BUSTLE_CONFIG.bustleDailyCarryoverRate);
+  state.daySoldGenres = [];
 
   const finishedDay = state.day;
   const revenue = state.dayRev;
@@ -397,6 +395,7 @@ export function stepBusinessTick(
   const expectedDailyCustomers =
     phaseCfg.baseCustomers *
     (1 + MARKET_CONFIG.marketingCustomerBonusPerLv * (state.lv.mkt || 0)) *
+    getBustleCustomerMultiplier(state) *
     getNewsCustomerMultiplier(state) *
     runtime.dayFactor;
 

@@ -3,7 +3,6 @@
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
 import {
-  MARKET_CONFIG,
   PHASE_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
@@ -862,9 +861,6 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   const currentItem = getItem(slot.id);
   if (!currentItem) return false;
 
-  const threshold = MARKET_CONFIG.droneSaturationSwitchThreshold;
-  const currentGenreTurnover = getTurnover(state, currentItem.genre);
-
   const inWarehouse = ITEMS.filter(
     (item) =>
       item.id !== currentItem.id &&
@@ -872,6 +868,16 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
       !isOnShelf(state, item.id) &&
       !isGenreNewsDebuffed(state, item.genre)
   );
+
+  if (inWarehouse.length === 0) return false;
+
+  const otherShelfGenres = new Set(
+    state.shelf
+      .filter((s) => s !== slot && s.id !== null && s.q > 0)
+      .map((s) => getItem(s.id!)?.genre)
+      .filter((g): g is NonNullable<typeof g> => Boolean(g))
+  );
+  const soldGenresToday = new Set(state.daySoldGenres);
 
   const compareByDemandThenPrice = (
     a: (typeof ITEMS)[number],
@@ -882,14 +888,17 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
     return getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id);
   };
 
-  let next = undefined;
-  if (currentGenreTurnover < threshold || isGenreNewsDebuffed(state, currentItem.genre)) {
+  let next = inWarehouse
+    .filter((item) => !otherShelfGenres.has(item.genre) && !soldGenresToday.has(item.genre))
+    .sort(compareByDemandThenPrice)[0];
+
+  if (!next) {
     next = inWarehouse
-      .filter((item) => getTurnover(state, item.genre) >= threshold)
+      .filter((item) => !otherShelfGenres.has(item.genre))
       .sort(compareByDemandThenPrice)[0];
   }
 
-  if (!next) {
+  if (!next && !isGenreNewsDebuffed(state, currentItem.genre)) {
     next = inWarehouse
       .filter((item) => item.genre === currentItem.genre)
       .sort((a, b) => getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id))[0];

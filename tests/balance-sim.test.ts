@@ -44,6 +44,7 @@ import {
   getRebuildCost,
   getRebuildEnergyCost,
   getSoldCount,
+  getSoldItemCount,
   getStorageCapacity,
   getStorageUsed,
   getTraderStock,
@@ -662,8 +663,13 @@ function scoreShelfItemOptimal(state: GameState, itemId: string, needDex: boolea
   if (!item) return 0;
   const price = getCurrentPrice(state, itemId);
   const turnover = getTurnover(state, item.genre) * item.turnoverRate;
-  const satPenalty = Math.max(0.4, 1 - (state.sat[item.genre] || 0) * 0.004);
-  let score = price * Math.pow(turnover, 0.75) * satPenalty;
+  const synergyBonus = state.daySoldGenres.includes(item.genre) ? 1.0 : 1.15;
+  let score = price * Math.pow(turnover, 0.75) * synergyBonus;
+
+  // 昇格条件(販売済み品目数)達成前は未販売商品を優先して棚に上げる
+  if (needDex && getSoldCount(state, itemId) === 0) {
+    return 2_000_000 + score;
+  }
 
   // 図鑑目標達成前はリビルド解放待ちアイテム（派生先が未発見）を確実に棚に上げる
   if (item.rebuild && !isRebuildUnlocked(state, itemId)) {
@@ -710,14 +716,14 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
     }
   }
 
-  // 現在の昇格目標における図鑑必要数と資金目標チェック
+  // 現在の昇格目標における販売済み品目数と資金目標チェック
   const currCfg = getEffectivePhaseConfig(state);
-  const requiredDisc = currCfg.kind === 'exam' ? currCfg.requiredDiscovered : 0;
-  const needDex = getDiscoveredCount(state) < requiredDisc;
+  const requiredSoldItems = currCfg.kind === 'exam' ? currCfg.requiredDiscovered : 0;
+  const needDex = getSoldItemCount(state) < requiredSoldItems;
   const savingForPromotion =
     (currCfg.kind === 'exam' &&
       state.total >= currCfg.requiredTotalSales &&
-      getDiscoveredCount(state) >= currCfg.requiredDiscovered &&
+      getSoldItemCount(state) >= currCfg.requiredDiscovered &&
       state.cr < currCfg.examFee + 500) ||
     (currCfg.kind === 'buyout' && state.cr >= currCfg.routePrice * 0.55);
 
@@ -1285,6 +1291,7 @@ test('バランスシミュレーション: 3戦略×3シードの通しプレ�
       run.finalPhase >= 4,
       `standard seed=${run.seed} expected Phase >= 4, got Phase ${run.finalPhase}`
     );
+    assert.ok(run.cleared, `standard seed=${run.seed} should clear within ${MAX_SIM_DAYS} days`);
   }
 
   for (const run of allResults.optimal) {
@@ -1292,6 +1299,7 @@ test('バランスシミュレーション: 3戦略×3シードの通しプレ�
       run.finalPhase >= 4,
       `optimal seed=${run.seed} expected Phase >= 4, got Phase ${run.finalPhase}`
     );
+    assert.ok(run.cleared, `optimal seed=${run.seed} should clear within ${MAX_SIM_DAYS} days`);
   }
 
   // 決定論性の検証（同一シード再実行で一致）

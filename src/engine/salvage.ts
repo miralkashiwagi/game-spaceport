@@ -7,6 +7,7 @@ import type { ActionResult, GameState, RngFn, SalvageMission, SalvageZoneId } fr
 import {
   canStoreItem,
   getCurrentSalvageDispatchCost,
+  getSoldGenres,
 } from './selectors.ts';
 import { grantItemWithDestination } from './inventory.ts';
 import { appendLog } from './state.ts';
@@ -47,7 +48,7 @@ export function dispatchSalvageMission(
   const mission: SalvageMission = {
     zoneId,
     launchedDay: state.day,
-    arrivalDay: state.day + 1,
+    arrivalDay: state.day + zone.durationDays,
     rewardResolved: false,
     rewardItemId: null,
     rewardQty: 1,
@@ -87,68 +88,43 @@ function rollSalvageOutcomeAndGenre(
   if (!zone) return null;
 
   const outcomes = zone.outcomes;
-  const mutationChance =
-    zoneId === 'derelictResearch'
-      ? SALVAGE_CONFIG.mutationChanceByFacilityLevel[
-          Math.max(
-            0,
-            Math.min(
-              SALVAGE_CONFIG.mutationChanceByFacilityLevel.length - 1,
-              state.lv.salvage || 0
-            )
-          )
-        ]
-      : (outcomes.mutation ?? 0);
-
-  const rawEntries: { outcome: SalvageOutcomeId; weight: number }[] = [
-    { outcome: 'base1', weight: outcomes.base1 ?? 0 },
-    { outcome: 'base2', weight: outcomes.base2 ?? 0 },
-    { outcome: 'legacyJunk', weight: outcomes.legacyJunk ?? 0 },
-    { outcome: 'processed', weight: outcomes.processed ?? 0 },
-    { outcome: 'final', weight: outcomes.final ?? 0 },
-  ];
-
   const weights: OutcomeWeight[] = [];
-  if (zoneId === 'derelictResearch') {
-    const nonMutationSum = rawEntries.reduce((sum, entry) => sum + entry.weight, 0);
-    const scale = nonMutationSum > 0 ? Math.max(0, 1 - mutationChance) / nonMutationSum : 0;
-    for (const entry of rawEntries) {
-      const weight = entry.weight * scale;
-      if (weight > 0) {
-        weights.push({ outcome: entry.outcome, weight });
-      }
-    }
-    if (mutationChance > 0) {
-      weights.push({ outcome: 'mutation', weight: mutationChance });
-    }
-  } else {
-    for (const entry of rawEntries) {
-      if (entry.weight > 0) {
-        weights.push(entry);
-      }
-    }
-    if (mutationChance > 0) {
-      weights.push({ outcome: 'mutation', weight: mutationChance });
+  const entries: { outcome: SalvageOutcomeId; weight: number }[] = [
+    { outcome: 'f1Base', weight: outcomes.f1Base ?? 0 },
+    { outcome: 'legacyJunk', weight: outcomes.legacyJunk ?? 0 },
+    { outcome: 'f2Base', weight: outcomes.f2Base ?? 0 },
+    { outcome: 'f2Mid', weight: outcomes.f2Mid ?? 0 },
+    { outcome: 'f2Mut', weight: outcomes.f2Mut ?? 0 },
+    { outcome: 'f3Base', weight: outcomes.f3Base ?? 0 },
+    { outcome: 'f3Final', weight: outcomes.f3Final ?? 0 },
+    { outcome: 'f3Mut', weight: outcomes.f3Mut ?? 0 },
+  ];
+  for (const entry of entries) {
+    if (entry.weight > 0) {
+      weights.push(entry);
     }
   }
 
   const outcome = rollOutcome(weights, rng) as SalvageOutcomeId | null;
   if (!outcome) return null;
-  const genreIndex = Math.min(GENRES.length - 1, Math.max(0, Math.floor(rng() * GENRES.length)));
-  const genre = GENRES[genreIndex].id;
-  const suffix =
-    outcome === 'base1'
-      ? 'f_base1'
-      : outcome === 'base2'
-        ? 'f_base2'
-        : outcome === 'legacyJunk'
-          ? 'r1_base'
-          : outcome === 'processed'
-            ? 'f_mid'
-            : outcome === 'final'
-              ? 'f_final'
-              : 'f_mut';
-  const itemId = `${genre}_${suffix}`;
+  const soldGenres = getSoldGenres(state);
+  const candidateGenres = soldGenres.length > 0 ? soldGenres : GENRES.map((g) => g.id);
+  const genreIndex = Math.min(
+    candidateGenres.length - 1,
+    Math.max(0, Math.floor(rng() * candidateGenres.length))
+  );
+  const genre = candidateGenres[genreIndex];
+  const suffixMap: Record<SalvageOutcomeId, string> = {
+    f1Base: 'f1_base',
+    legacyJunk: 'r1_base',
+    f2Base: 'f2_base',
+    f2Mid: 'f2_mid',
+    f2Mut: 'f2_mut',
+    f3Base: 'f3_base',
+    f3Final: 'f3_final',
+    f3Mut: 'f3_mut',
+  };
+  const itemId = `${genre}_${suffixMap[outcome]}`;
   if (!getItem(itemId)) return null;
   return { outcome, itemId };
 }

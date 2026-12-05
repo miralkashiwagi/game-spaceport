@@ -2,9 +2,9 @@
  * 状態から派生値を計算する純粋関数群（DOM非依存）。
  */
 import {
+  BUSTLE_CONFIG,
   CLEAR_PHASE_CONFIG,
   INITIAL_STATE_CONFIG,
-  MARKET_CONFIG,
   PHASE_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
@@ -14,7 +14,7 @@ import {
   type EffectivePhaseConfig,
   type PhaseConfig,
 } from '../config/balance.ts';
-import { ITEMS, NEWS_EVENTS, getItem, getNews } from '../data/registry.ts';
+import { GENRES, ITEMS, NEWS_EVENTS, getItem, getNews } from '../data/registry.ts';
 import type {
   FacilityDef,
   GameState,
@@ -104,10 +104,11 @@ export function getCurrentBuyPrice(state: GameState, itemId: string): number {
 export function getCurrentTraderPrice(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
-  if (item.source !== 'trader') return item.buyPrice;
+  const basePrice = state.trader.prices?.[itemId] ?? item.buyPrice;
+  if (basePrice <= 0) return 0;
   const news = getCurrentNews(state);
   const mult = news.traderPriceMultiplier ?? 1;
-  return Math.max(1, Math.round(item.buyPrice * mult));
+  return Math.max(1, Math.round(basePrice * mult));
 }
 
 export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZoneId): number {
@@ -127,19 +128,47 @@ export function isGenreNewsDebuffed(state: GameState, genreId: GenreId): boolean
   return (news.priceMultipliers[genreId] ?? 1) < 1 || (news.turnoverMultipliers[genreId] ?? 1) < 1;
 }
 
-export function getTurnover(state: GameState, genreId: GenreId): number {
-  const sat = state.sat[genreId] ?? 0;
-  const base = Math.max(
-    MARKET_CONFIG.turnoverMin,
-    1 - sat * MARKET_CONFIG.turnoverSaturationFactor
+export function getBustle(state: GameState): number {
+  return Math.max(
+    BUSTLE_CONFIG.bustleMin,
+    Math.min(BUSTLE_CONFIG.bustleMax, state.bustle || 0)
   );
+}
+
+export function getBustleCustomerMultiplier(state: GameState): number {
+  return 1 + (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxCustomerBonus;
+}
+
+export function getBustleBuyProbBonus(state: GameState): number {
+  return (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxBuyProbBonus;
+}
+
+export function getTurnover(state: GameState, genreId: GenreId): number {
   const news = getCurrentNews(state);
-  const newsMult = news.turnoverMultipliers[genreId] ?? 1;
-  return base * newsMult;
+  return news.turnoverMultipliers[genreId] ?? 1;
 }
 
 export function getDiscoveredCount(state: GameState): number {
   return Object.keys(state.disc).length;
+}
+
+export function getSoldItemCount(state: GameState): number {
+  let count = 0;
+  for (const qty of Object.values(state.sold)) {
+    if (qty > 0) count += 1;
+  }
+  return count;
+}
+
+export function getSoldGenres(state: GameState): GenreId[] {
+  const genres = new Set<GenreId>();
+  for (const [itemId, qty] of Object.entries(state.sold)) {
+    if (qty > 0) {
+      const item = getItem(itemId);
+      if (item) genres.add(item.genre);
+    }
+  }
+  return GENRES.map((genre) => genre.id).filter((id) => genres.has(id));
 }
 
 export function getStorageUsed(state: GameState): number {
@@ -272,15 +301,14 @@ export function getTraderRouteLabel(route: TraderRoute): string {
 
 export function getTraderStock(state: GameState, itemOrId: ItemDef | string): number {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || item.source !== 'trader') return 0;
+  if (!item) return 0;
   return Math.max(0, Math.floor(state.trader.stock[item.id] || 0));
 }
 
 export function canBuyFromTrader(state: GameState, itemOrId: ItemDef | string): boolean {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || item.source !== 'trader' || state.phase < item.unlockPhase) return false;
-  const route = item.id.split('_')[1] as TraderRoute;
-  return state.trader.route === route && getTraderStock(state, item) > 0;
+  if (!item || state.trader.route === null) return false;
+  return getTraderStock(state, item) > 0;
 }
 
 export function getMarketDailyCap(state: GameState, itemOrId: ItemDef | string): number {
@@ -555,7 +583,7 @@ export function canPromoteToNextRank(state: GameState): boolean {
   if (cfg.kind !== 'exam') return false;
   return (
     state.total >= cfg.requiredTotalSales &&
-    getDiscoveredCount(state) >= cfg.requiredDiscovered &&
+    getSoldItemCount(state) >= cfg.requiredDiscovered &&
     state.cr >= cfg.examFee
   );
 }
@@ -601,7 +629,7 @@ export function getRankProgress(state: GameState): RankProgressInfo {
   }
   if (cfg.kind === 'exam') {
     const salesRatio = Math.min(1, state.total / cfg.requiredTotalSales);
-    const discRatio = Math.min(1, getDiscoveredCount(state) / cfg.requiredDiscovered);
+    const discRatio = Math.min(1, getSoldItemCount(state) / cfg.requiredDiscovered);
     const ready = canPromoteToNextRank(state);
     const rawPct = Math.round(((salesRatio + discRatio) / 2) * 100);
     const pct = ready ? 100 : Math.min(99, rawPct);

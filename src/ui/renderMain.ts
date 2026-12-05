@@ -16,7 +16,7 @@ import { renderFacilityListHtml } from './renderFacilities.ts';
 import { renderMarketViewHtml } from './renderMarket.ts';
 import { renderSalvageViewHtml } from './renderSalvage.ts';
 import {
-  renderSaturationHtml,
+  renderBustleHtml,
   renderShelfSlotsHtml,
   renderWarehouseBodyHtml,
 } from './renderShop.ts';
@@ -38,10 +38,10 @@ function renderShopView(
     `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf)}</div>`,
     uiState.closedSections
   );
-  const satSection = renderSection(
-    'sat',
-    '港の需要動向',
-    `<div id="sat-body">${renderSaturationHtml(state)}</div>`,
+  const bustleSection = renderSection(
+    'bustle',
+    '店の賑わい・港の需要',
+    `<div id="bustle-body">${renderBustleHtml(state)}</div>`,
     uiState.closedSections
   );
   const warehouseSection = renderSection(
@@ -52,9 +52,9 @@ function renderShopView(
   );
 
   container.innerHTML = `<div class="view-grid-2col view-shop-grid">
-      <section class="pane shop-col-shelf" aria-label="陳列棚と港の需要動向">
+      <section class="pane shop-col-shelf" aria-label="陳列棚と店の賑わい">
         ${shelfSection}
-        ${satSection}
+        ${bustleSection}
       </section>
       <section class="pane shop-col-warehouse" aria-label="保有倉庫">
         ${warehouseSection}
@@ -126,9 +126,9 @@ export function renderMainTickFrame(state: GameState, uiState: UiState): void {
       shelfSecTitle.textContent = `陳列棚（${filled}/${state.shelf.length}）`;
     }
   }
-  const satBody = document.getElementById('sat-body');
-  if (satBody) {
-    satBody.innerHTML = renderSaturationHtml(state);
+  const bustleBody = document.getElementById('bustle-body');
+  if (bustleBody) {
+    bustleBody.innerHTML = renderBustleHtml(state);
   }
   const warehouseBody = document.getElementById('warehouse-body');
   if (warehouseBody) {

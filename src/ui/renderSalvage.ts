@@ -3,15 +3,19 @@
  */
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
-import { getCurrentSalvageDispatchCost, getPhaseConfig } from '../engine/selectors.ts';
+import {
+  getCurrentSalvageDispatchCost,
+  getPhaseConfig,
+  getSoldGenres,
+} from '../engine/selectors.ts';
 import type { GameState, SalvageZoneId } from '../types.ts';
-import { getCostDiffMeta, renderItemLabel } from './components.ts';
+import { getCostDiffMeta, renderGenreBadge, renderItemLabel } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 const ZONE_INFO: Readonly<Record<SalvageZoneId, { readonly name: string; readonly short: string }>> = {
-  nearbyDebris: { name: '近傍デブリ帯', short: '低位素材と汎用ジャンク' },
-  derelictResearch: { name: '廃艦・研究宙域', short: '加工品と低確率変異品' },
-  deepRuin: { name: '異星遺跡・深宙域', short: '上位素材・最終品・変異品' },
+  nearbyDebris: { name: '近傍デブリ帯', short: '1日で戻る手軽な回収・ジャンク補給にも有用' },
+  derelictResearch: { name: '廃艦・研究宙域', short: '2日遠征・中位遺物や希少品を回収' },
+  deepRuin: { name: '異星遺跡・深宙域', short: '3日遠征・希少遺物を回収' },
 };
 
 function getSalvageDockItems(state: GameState): [string, number][] {
@@ -25,16 +29,17 @@ function renderSalvageMissionsListHtml(state: GameState): string {
       const info = ZONE_INFO[mission.zoneId];
       const reward = mission.rewardItemId ? getItem(mission.rewardItemId) : null;
       const qtySuffix = (mission.rewardQty ?? 1) > 1 ? ` ×${mission.rewardQty}` : '';
+      const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
       const status = mission.rewardResolved
         ? reward
           ? `回収済・保管先待ち: ${escapeHtml(reward.name)}${qtySuffix}`
           : '到着処理待ち'
-        : mission.arrivalDay <= state.day
+        : daysRemaining <= 0
           ? '到着処理待ち'
-          : `Day ${mission.arrivalDay} 到着予定（あと${mission.arrivalDay - state.day}日）`;
-      return `<div class="salvage-mission-row">
+          : `Day ${mission.arrivalDay} 到着予定（あと${daysRemaining}日）`;
+      return `<div class="salvage-mission-row${mission.rewardResolved ? ' is-ready' : ''}">
         <b>${escapeHtml(info.name)}</b>
-        <small>${status}</small>
+        <small class="salvage-mission-eta mono">${status}</small>
       </div>`;
     })
     .join('')}</div>`;
@@ -59,7 +64,7 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
   return `<section class="pane" aria-label="派遣中の探査機">
     <div class="pane-head">
       <h2 class="pane-title">派遣中の探査機（${state.salvageMissions.length}/${maxSlots}）</h2>
-      <small class="hint">回収は翌朝に到着します</small>
+      <small class="hint">到着予定日の朝に回収品が届きます</small>
     </div>
     ${bodyHtml}
   </section>`;
@@ -74,7 +79,17 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
 
   const maxSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage);
   const openSlots = Math.max(0, maxSlots - state.salvageMissions.length);
-  let body = `<small class="hint">派遣枠 ${state.salvageMissions.length} / ${maxSlots} ・ 回収は翌朝到着。倉庫満杯時は最大${SALVAGE_CONFIG.dockCapacity}種類のドックへ保管します。</small>`;
+  const soldGenres = getSoldGenres(state);
+  const genreBadgesHtml =
+    soldGenres.length > 0
+      ? `<span class="salvage-genre-badges">${soldGenres.map((genreId) => renderGenreBadge(genreId)).join('')}</span>`
+      : '';
+  const genreGuidanceHtml =
+    soldGenres.length > 0
+      ? `<div class="salvage-genre-note"><small class="hint">現在販売実績のあるジャンルを中心に回収</small>${genreBadgesHtml}</div>`
+      : '<div class="salvage-genre-note"><small class="hint">現在販売実績のあるジャンルを中心に回収します（実績なし時は全ジャンル対象）</small></div>';
+
+  let body = `<small class="hint">派遣枠 ${state.salvageMissions.length} / ${maxSlots} ・ 倉庫満杯時は最大${SALVAGE_CONFIG.dockCapacity}種類のドックへ保管します。</small>${genreGuidanceHtml}`;
 
   if (state.lv.salvage < 1) {
     body += `<div class="salvage-install-callout">
@@ -111,7 +126,10 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         : `派遣 <span class="mono${costDiffClass}">${formatNumber(dispatchCost)} CR</span>${costArrow}`;
       return `<div class="salvage-zone-row">
         <div class="salvage-zone-info">
-          <b>${escapeHtml(info.name)}</b>
+          <div class="salvage-zone-head">
+            <b>${escapeHtml(info.name)}</b>
+            <span class="salvage-duration-badge mono">所要 ${zone.durationDays}日</span>
+          </div>
           <small>${escapeHtml(info.short)}・探査機Lv${zone.unlockFacilityLevel}〜</small>
         </div>
         <button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''}" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>
@@ -149,7 +167,7 @@ export function renderSalvageViewHtml(state: GameState): string {
     <section class="pane" aria-label="宙域サルベージ">
       <div class="pane-head">
         <h2 class="pane-title">宙域サルベージ</h2>
-        <small class="hint">探査機を派遣し、翌朝に希少品を回収します</small>
+        <small class="hint">探査機を派遣し、各宙域から希少品を回収します</small>
       </div>
       ${renderSalvageDispatchBodyHtml(state)}
     </section>

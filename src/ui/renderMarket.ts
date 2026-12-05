@@ -162,10 +162,20 @@ interface MarketItemRowOptions {
   readonly action: 'buy' | 'buy-trader';
   readonly bulkQty: number;
   readonly todayOnly?: boolean;
+  readonly isBargain?: boolean;
 }
 
 function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): string {
-  const { item, stock, price, basePrice, action, bulkQty, todayOnly = false } = options;
+  const {
+    item,
+    stock,
+    price,
+    basePrice,
+    action,
+    bulkQty,
+    todayOnly = false,
+    isBargain = false,
+  } = options;
   const soldOut = stock <= 0;
   const maxQty = Math.min(stock, Math.floor(state.cr / price));
   const { diffClass, arrow } = getCostDiffMeta(price, basePrice);
@@ -175,14 +185,21 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     state.shelf.reduce((sum, slot) => (slot.id === item.id ? sum + slot.q : sum), 0);
   const sellPrice = getCurrentPrice(state, item.id);
   const sellArrow = renderSellPriceArrow(sellPrice, item.sellPrice);
+  const bargainBadgeHtml = isBargain
+    ? '<span class="market-bargain-badge">掘り出し物</span>'
+    : '';
   const scheduleBadgeHtml = todayOnly
     ? '<span class="market-schedule-badge is-today-only">明日入荷なし</span>'
     : '';
+  const rowClasses = ['row', 'market-row', soldOut ? 'is-soldout' : '', isBargain ? 'is-bargain' : '']
+    .filter(Boolean)
+    .join(' ');
 
-  return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
+  return `<div class="${rowClasses}">
     <div class="market-title-line">
       ${renderItemLabel(item.id)}
       <span class="market-title-badges">
+        ${bargainBadgeHtml}
         ${scheduleBadgeHtml}
         ${renderGenreBadge(item.genre)}
       </span>
@@ -243,29 +260,38 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
       const days = Math.max(0, state.trader.nextArrivalDay - state.day);
       return `<small class="hint">次回入港まであと${days}日です。（${TRADER_CONFIG.cycleDays}日周期で寄港）</small>`;
     }
-    const traderItems = ITEMS.filter(
-      (item) =>
-        item.source === 'trader' &&
-        item.id.split('_')[1] === state.trader.route &&
-        item.unlockPhase <= state.phase
-    );
+    const bargainSet = new Set(state.trader.bargainIds ?? []);
+    const traderItems = ITEMS.filter((item) =>
+      Object.prototype.hasOwnProperty.call(state.trader.stock, item.id)
+    ).sort((a, b) => Number(bargainSet.has(b.id)) - Number(bargainSet.has(a.id)));
     if (traderItems.length === 0) {
-      return '<small class="hint">この路線の取扱商品はまだありません。</small>';
+      return '<small class="hint">今回の入港で入荷した商品はありません。</small>';
     }
-    return traderItems
+    const cap = TRADER_CONFIG.stockByRoute[state.trader.route].max;
+    const rowsHtml = traderItems
       .map((item) => {
-        const route = item.id.split('_')[1] === 'e2' ? 'e2' : 'e1';
-        const cap = TRADER_CONFIG.stockByRoute[route].max;
+        const isBargain = bargainSet.has(item.id);
+        const price = getCurrentTraderPrice(state, item.id);
+        const basePrice =
+          item.buyPrice > 0
+            ? item.buyPrice
+            : (state.trader.prices?.[item.id] ?? price);
         return renderMarketItemRow(state, {
           item,
           stock: getTraderStock(state, item),
-          price: getCurrentTraderPrice(state, item.id),
-          basePrice: item.buyPrice,
+          price,
+          basePrice,
           action: 'buy-trader',
           bulkQty: Math.min(5, cap),
+          isBargain,
         });
       })
       .join('');
+    const hasBargain = traderItems.some((item) => bargainSet.has(item.id));
+    const introHtml = hasBargain
+      ? '<small class="hint market-trader-note">通常ルート品に加え、数量限定の掘り出し物が入荷しています。</small>'
+      : '';
+    return `${introHtml}${rowsHtml}`;
   }
 
   const shopId = venueId as ShopId;

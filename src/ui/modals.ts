@@ -23,6 +23,7 @@ import {
   getRebuildEnergyCost,
   getRebuildRemainingToImprove,
   getSoldCount,
+  getSoldItemCount,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isOnShelf,
@@ -291,8 +292,9 @@ export function renderRankContentHtml(state: GameState, isRunning: boolean): str
       <button type="button" class="btn-warn" data-action="repay" data-all="1"${canAll ? '' : ' disabled'}>全額返済 (${formatNumber(state.debt)} CR)</button>
     </div>`;
   } else if (curr.kind === 'exam') {
+    const soldItems = getSoldItemCount(state);
     const salesOk = state.total >= curr.requiredTotalSales;
-    const discOk = disc >= curr.requiredDiscovered;
+    const soldItemsOk = soldItems >= curr.requiredDiscovered;
     const feeOk = state.cr >= curr.examFee;
     const ready = !isRunning && canPromoteToNextRank(state);
     conditionHtml = renderDetailSection(
@@ -305,10 +307,10 @@ export function renderRankContentHtml(state: GameState, isRunning: boolean): str
           color: salesOk ? 'var(--accent)' : 'var(--text)',
         },
         {
-          label: '図鑑登録数',
-          value: `${disc} / ${curr.requiredDiscovered} 種 ${discOk ? '✓' : ''}`,
+          label: '販売済み品目',
+          value: `${soldItems} / ${curr.requiredDiscovered} 種 ${soldItemsOk ? '✓' : ''}`,
           mono: true,
-          color: discOk ? 'var(--accent)' : 'var(--text)',
+          color: soldItemsOk ? 'var(--accent)' : 'var(--text)',
         },
         {
           label: '審査費（所持CR）',
@@ -725,7 +727,11 @@ export function openDexDetailDialog(
 
   const topStatsHtml = renderStatList([
     { label: '入手元', value: renderItemSource(item) },
-    { label: '累計販売数', value: `${formatNumber(sold)} 個`, mono: true },
+    {
+      label: '累計販売数',
+      value: sold > 0 ? `${formatNumber(sold)} 個` : '0 個（未販売）',
+      mono: true,
+    },
     { label: '現在在庫', value: `倉庫 ${formatNumber(invQty)}個 / 棚 ${formatNumber(shelfQty)}個`, mono: true },
     { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
   ]);

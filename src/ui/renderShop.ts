@@ -1,8 +1,10 @@
 /**
  * 店頭タブ（陳列棚・港の需要動向・保有倉庫＆リビルド）描画。
  */
+import { BUSTLE_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import {
+  getBustle,
   getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
@@ -109,11 +111,28 @@ function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
   if (pct >= 150) return { label: '特需', toneClass: 'is-boom' };
   if (pct >= 115) return { label: '高需要', toneClass: 'is-high' };
   if (pct >= 85) return { label: '安定', toneClass: 'is-normal' };
-  if (pct >= 60) return { label: '飽和気味', toneClass: 'is-low' };
-  return { label: '飽和', toneClass: 'is-critical' };
+  if (pct >= 60) return { label: '低調', toneClass: 'is-low' };
+  return { label: '不振', toneClass: 'is-critical' };
 }
 
-export function renderSaturationHtml(state: GameState): string {
+export function renderBustleHtml(state: GameState): string {
+  const bustle = Math.round(getBustle(state));
+  const hasSynergy = state.daySoldGenres.length >= 2;
+  const bustleToneClass =
+    bustle >= 70 ? 'is-high' : bustle >= 30 ? 'is-warm' : 'is-normal';
+
+  const bustlePanelHtml = `<div class="bustle-panel">
+    <div class="bustle-head">
+      <span class="bustle-title">店の賑わい</span>
+      ${hasSynergy ? '<span class="bustle-synergy-badge">✨ 複数ジャンル相乗中</span>' : ''}
+    </div>
+    <div class="bustle-gauge ${bustleToneClass}">
+      <progress class="bustle-progress" max="${BUSTLE_CONFIG.bustleMax}" value="${bustle}" aria-label="店の賑わい ${bustle}%"></progress>
+      <b class="gauge-text">賑わい ${bustle}%</b>
+    </div>
+    <small class="hint">商品を売るほど賑わいが高まり、来客や購入意欲がアップします。複数ジャンルが売れると相乗効果でさらに盛り上がります。</small>
+  </div>`;
+
   const rowsHtml = GENRES.map((genre) => {
     const turnover = getTurnover(state, genre.id);
     const pct = Math.round(turnover * 100);
@@ -126,7 +145,7 @@ export function renderSaturationHtml(state: GameState): string {
           : '<span class="turnover-bar is-neutral" style="left:50%;width:0%"></span>';
 
     return `<div class="turnover-row ${toneClass}">
-      <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>   
+      <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
       <div class="turnover-meter" aria-label="${escapeHtml(genre.name)} 需要 ${escapeHtml(label)}">
         <span class="turnover-center-line" aria-hidden="true"></span>
         ${barHtml}
@@ -135,7 +154,12 @@ export function renderSaturationHtml(state: GameState): string {
     </div>`;
   }).join('');
 
-  return `${rowsHtml}<small class="hint">同ジャンルを売り続けると市場が飽和して売れにくくなります。別ジャンルの販売や日次経過で需要が回復します。</small>`;
+  return `${bustlePanelHtml}
+    <div class="demand-subsection">
+      <div class="demand-subhead">港の需要動向</div>
+      ${rowsHtml}
+      <small class="hint">銀河ニュースによってジャンルごとの需要が変動します。</small>
+    </div>`;
 }
 
 export function renderWarehouseBodyHtml(

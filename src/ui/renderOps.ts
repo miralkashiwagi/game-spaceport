@@ -2,6 +2,7 @@
  * 下部操作ドック・時計表示・営業ログ描画。
  */
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
+import { getBustle } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderGauge } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
@@ -23,6 +24,9 @@ export function renderOpsBox(
     return;
   }
 
+  const bustle = Math.round(getBustle(state));
+  const hasSynergy = state.daySoldGenres.length >= 2;
+
   if (runtime.running) {
     container.classList.toggle('is-soldout-paused', runtime.soldOutPaused);
     const alertHtml = runtime.soldOutPaused
@@ -43,7 +47,10 @@ export function renderOpsBox(
           <div class="clock-bar">
             ${renderGauge(runtime.tick, BUSINESS_DAY_CONFIG.totalTicks, '#4de2c5', '営業時間 10:00 - 22:00', 'clock-bar-fill')}
           </div>
-          <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
+          <div class="live-metrics">
+            <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
+            <div class="live-bustle mono${hasSynergy ? ' is-synergy' : ''}" id="live-bustle">賑わい ${bustle}%${hasSynergy ? ' ✨' : ''}</div>
+          </div>
         </div>
       </div>
       ${alertHtml}`;
@@ -62,7 +69,7 @@ export function renderOpsBox(
         <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
         <div class="ops-prep-meta">
           ${summaryHtml}
-          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span></small>
+          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span> <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: <span class="mono ops-bustle-inline">${bustle}%</span></small>
         </div>
       </div>`;
   }
@@ -72,6 +79,7 @@ export function updateClockDisplay(state: GameState, runtime: RuntimeState): voi
   const clockEl = document.getElementById('clock-time');
   const fillEl = document.getElementById('clock-bar-fill');
   const liveRevEl = document.getElementById('live-rev');
+  const liveBustleEl = document.getElementById('live-bustle');
   if (clockEl) {
     clockEl.textContent = formatClock(runtime.tick);
   }
@@ -81,6 +89,12 @@ export function updateClockDisplay(state: GameState, runtime: RuntimeState): voi
   }
   if (liveRevEl) {
     liveRevEl.textContent = `+${formatNumber(state.dayRev)} CR`;
+  }
+  if (liveBustleEl) {
+    const bustle = Math.round(getBustle(state));
+    const hasSynergy = state.daySoldGenres.length >= 2;
+    liveBustleEl.textContent = `賑わい ${bustle}%${hasSynergy ? ' ✨' : ''}`;
+    liveBustleEl.classList.toggle('is-synergy', hasSynergy);
   }
 }
 

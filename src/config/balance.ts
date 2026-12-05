@@ -42,31 +42,45 @@ export const TRADER_CONFIG = Object.freeze({
   cycleDays: 4,
   e1UnlockPhase: 2 as PhaseNumber,
   e2UnlockPhase: 5 as PhaseNumber,
+  normalSlotCount: 3,
   stockByRoute: Object.freeze<Record<TraderRoute, Readonly<{ min: number; max: number }>>>({
-    e1: Object.freeze({ min: 6, max: 8 }),
-    e2: Object.freeze({ min: 4, max: 6 }),
+    e1: Object.freeze({ min: 8, max: 14 }),
+    e2: Object.freeze({ min: 8, max: 14 }),
   }),
+  bargainCountRange: Object.freeze({ min: 1, max: 2 }),
+  earlyBargainStockRange: Object.freeze({ min: 3, max: 6 }),
+  lateBargainFStockRange: Object.freeze({ min: 3, max: 5 }),
+  lateBargainStepStockRange: Object.freeze({ min: 2, max: 4 }),
+  lateBargainMutStockRange: Object.freeze({ min: 1, max: 2 }),
+  lateBargainMutChance: 0.15,
+  bargainBuyPriceRateRange: Object.freeze({ min: 0.9, max: 1.0 }),
+  bargainSellPriceRate: 0.72,
 });
 
 export interface SalvageOutcomeWeights {
-  readonly base1?: number;
-  readonly base2?: number;
+  readonly f1Base?: number;
   readonly legacyJunk?: number;
-  readonly processed?: number;
-  readonly final?: number;
-  readonly mutation?: number;
+  readonly f2Base?: number;
+  readonly f2Mid?: number;
+  readonly f2Mut?: number;
+  readonly f3Base?: number;
+  readonly f3Final?: number;
+  readonly f3Mut?: number;
 }
 
 export type SalvageOutcomeId =
-  | 'base1'
-  | 'base2'
+  | 'f1Base'
   | 'legacyJunk'
-  | 'processed'
-  | 'final'
-  | 'mutation';
+  | 'f2Base'
+  | 'f2Mid'
+  | 'f2Mut'
+  | 'f3Base'
+  | 'f3Final'
+  | 'f3Mut';
 
 export interface SalvageZoneConfig {
   readonly unlockFacilityLevel: number;
+  readonly durationDays: number;
   readonly dispatchCost: number;
   readonly outcomes: SalvageOutcomeWeights;
 }
@@ -75,30 +89,34 @@ export const SALVAGE_CONFIG = Object.freeze({
   unlockPhase: 3 as PhaseNumber,
   maxMissionSlots: 3,
   dockCapacity: 10,
-  mutationChanceByFacilityLevel: Object.freeze([0, 0, 0.02, 0.05] as const),
   rewardQtyByOutcome: Object.freeze<Record<SalvageOutcomeId, readonly [number, number]>>({
-    base1: Object.freeze([2, 3] as const),
-    base2: Object.freeze([2, 3] as const),
-    legacyJunk: Object.freeze([2, 3] as const),
-    processed: Object.freeze([1, 2] as const),
-    final: Object.freeze([1, 1] as const),
-    mutation: Object.freeze([1, 1] as const),
+    f1Base: Object.freeze([3, 5] as const),
+    legacyJunk: Object.freeze([5, 8] as const),
+    f2Base: Object.freeze([3, 4] as const),
+    f2Mid: Object.freeze([1, 2] as const),
+    f2Mut: Object.freeze([1, 1] as const),
+    f3Base: Object.freeze([2, 3] as const),
+    f3Final: Object.freeze([1, 1] as const),
+    f3Mut: Object.freeze([1, 1] as const),
   }),
   zones: Object.freeze<Record<SalvageZoneId, SalvageZoneConfig>>({
     nearbyDebris: Object.freeze({
       unlockFacilityLevel: 1,
-      dispatchCost: 200,
-      outcomes: Object.freeze({ base1: 0.55, base2: 0.35, legacyJunk: 0.1 }),
+      durationDays: 1,
+      dispatchCost: 250,
+      outcomes: Object.freeze({ f1Base: 0.65, legacyJunk: 0.35 }),
     }),
     derelictResearch: Object.freeze({
       unlockFacilityLevel: 2,
-      dispatchCost: 800,
-      outcomes: Object.freeze({ base1: 0.3, base2: 0.4, processed: 0.3 }),
+      durationDays: 2,
+      dispatchCost: 1200,
+      outcomes: Object.freeze({ f2Base: 0.6, f2Mid: 0.3, f2Mut: 0.1 }),
     }),
     deepRuin: Object.freeze({
       unlockFacilityLevel: 3,
-      dispatchCost: 2500,
-      outcomes: Object.freeze({ base2: 0.2, processed: 0.4, final: 0.25, mutation: 0.15 }),
+      durationDays: 3,
+      dispatchCost: 4000,
+      outcomes: Object.freeze({ f3Base: 0.55, f3Final: 0.3, f3Mut: 0.15 }),
     }),
   }),
 });
@@ -193,9 +211,9 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクG',
     title: '開店資金の返済',
     rewardSummary: '報酬: 正規ショップ認可(ランクG)・特殊素材・定期行商解禁',
-    baseCustomers: 14,
-    maxPurchaseQty: 1,
-    marketCaps: Object.freeze({ r1: 10, special: 0, shopMid: 0, r2: 0 }),
+    baseCustomers: 20,
+    maxPurchaseQty: 2,
+    marketCaps: Object.freeze({ r1: 18, special: 0, shopMid: 0, r2: 0 }),
     debtTotal: 10000,
     partialRepayStep: 1000,
     repayCalloutMinDay: 4,
@@ -209,12 +227,12 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクF',
     title: 'ランクF 昇格審査',
     rewardSummary: '報酬: サルベージ探査機・高精度スキャナ解禁',
-    baseCustomers: 20,
-    maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 12, special: 6, shopMid: 0, r2: 0 }),
-    requiredTotalSales: 100000,
-    requiredDiscovered: 14,
-    examFee: 10000,
+    baseCustomers: 30,
+    maxPurchaseQty: 3,
+    marketCaps: Object.freeze({ r1: 28, special: 10, shopMid: 0, r2: 0 }),
+    requiredTotalSales: 150000,
+    requiredDiscovered: 12,
+    examFee: 12000,
   }),
   3: Object.freeze({
     id: 3,
@@ -224,12 +242,12 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクE',
     title: 'ランクE 昇格審査',
     rewardSummary: '報酬: 新たな店舗・自動陳列ドローン解禁',
-    baseCustomers: 25,
-    maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 14, special: 8, shopMid: 0, r2: 0 }),
-    requiredTotalSales: 200000,
-    requiredDiscovered: 22,
-    examFee: 20000,
+    baseCustomers: 42,
+    maxPurchaseQty: 3,
+    marketCaps: Object.freeze({ r1: 38, special: 14, shopMid: 0, r2: 0 }),
+    requiredTotalSales: 350000,
+    requiredDiscovered: 20,
+    examFee: 25000,
   }),
   4: Object.freeze({
     id: 4,
@@ -239,12 +257,12 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクD',
     title: 'ランクD 昇格審査',
     rewardSummary: '報酬: 新たな店舗・定期行商 深域便・亜空間マーケティング解禁',
-    baseCustomers: 30,
-    maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 16, special: 8, shopMid: 8, r2: 0 }),
-    requiredTotalSales: 330000,
-    requiredDiscovered: 32,
-    examFee: 28000,
+    baseCustomers: 55,
+    maxPurchaseQty: 4,
+    marketCaps: Object.freeze({ r1: 50, special: 18, shopMid: 14, r2: 0 }),
+    requiredTotalSales: 700000,
+    requiredDiscovered: 30,
+    examFee: 45000,
   }),
   5: Object.freeze({
     id: 5,
@@ -254,12 +272,12 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクC',
     title: 'ランクC 昇格審査',
     rewardSummary: '報酬: ランク2素材(R2)・新たな店舗解禁',
-    baseCustomers: 36,
-    maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 18, special: 10, shopMid: 10, r2: 0 }),
-    requiredTotalSales: 750000,
-    requiredDiscovered: 44,
-    examFee: 65000,
+    baseCustomers: 68,
+    maxPurchaseQty: 5,
+    marketCaps: Object.freeze({ r1: 62, special: 22, shopMid: 20, r2: 0 }),
+    requiredTotalSales: 1600000,
+    requiredDiscovered: 42,
+    examFee: 100000,
   }),
   6: Object.freeze({
     id: 6,
@@ -269,12 +287,12 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクB',
     title: 'ランクB 昇格審査',
     rewardSummary: '報酬: 量子量産モジュール解禁・市場規模拡大',
-    baseCustomers: 42,
-    maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 22, special: 12, shopMid: 12, r2: 4 }),
-    requiredTotalSales: 1650000,
-    requiredDiscovered: 58,
-    examFee: 150000,
+    baseCustomers: 82,
+    maxPurchaseQty: 5,
+    marketCaps: Object.freeze({ r1: 78, special: 26, shopMid: 26, r2: 8 }),
+    requiredTotalSales: 3800000,
+    requiredDiscovered: 56,
+    examFee: 250000,
   }),
   7: Object.freeze({
     id: 7,
@@ -284,12 +302,12 @@ export const PHASE_CONFIG: {
     nextRankLabel: 'ランクA',
     title: 'ランクA 昇格審査',
     rewardSummary: '報酬: 星間交易ルート買収の解禁',
-    baseCustomers: 48,
-    maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 26, special: 14, shopMid: 14, r2: 6 }),
-    requiredTotalSales: 3600000,
+    baseCustomers: 100,
+    maxPurchaseQty: 6,
+    marketCaps: Object.freeze({ r1: 98, special: 32, shopMid: 32, r2: 12 }),
+    requiredTotalSales: 8500000,
     requiredDiscovered: 72,
-    examFee: 350000,
+    examFee: 550000,
   }),
   8: Object.freeze({
     id: 8,
@@ -299,10 +317,10 @@ export const PHASE_CONFIG: {
     nextRankLabel: '星間交易オーナー',
     title: '星間交易ルート買収',
     rewardSummary: '報酬: クリア＆エンドレス営業解放',
-    baseCustomers: 55,
-    maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 30, special: 16, shopMid: 16, r2: 8 }),
-    routePrice: 3500000,
+    baseCustomers: 120,
+    maxPurchaseQty: 8,
+    marketCaps: Object.freeze({ r1: 120, special: 38, shopMid: 40, r2: 16 }),
+    routePrice: 8000000,
   }),
 });
 
@@ -314,25 +332,27 @@ export const CLEAR_PHASE_CONFIG: ClearPhaseConfig = Object.freeze({
   nextRankLabel: null,
   title: '図鑑コンプリート',
   rewardSummary: 'エンドレス営業中',
-  baseCustomers: 60,
-  maxPurchaseQty: 3,
-  marketCaps: Object.freeze({ r1: 30, special: 16, shopMid: 16, r2: 8 }),
+  baseCustomers: 135,
+  maxPurchaseQty: 8,
+  marketCaps: Object.freeze({ r1: 120, special: 38, shopMid: 40, r2: 16 }),
+});
+
+export const BUSTLE_CONFIG = Object.freeze({
+  bustleMin: 0,
+  bustleMax: 100,
+  bustleGainPerSold: 1.2,
+  bustleGenreMultipliers: Object.freeze([1.0, 1.2, 1.4, 1.6] as const),
+  bustleMaxCustomerBonus: 0.6,
+  bustleMaxBuyProbBonus: 0.15,
+  bustleDailyCarryoverRate: 0.3,
 });
 
 export const MARKET_CONFIG = Object.freeze({
-  saturationMin: 0,
-  saturationMax: 100,
-  saturationGainPerSold: 1.5,
-  saturationRecoverOtherPerSold: 1.0,
-  saturationDailyRecovery: 30,
-  turnoverMin: 0.3,
-  turnoverSaturationFactor: 0.007,
   turnoverBuyProbExponent: 0.7,
   turnoverExtraQtyFactor: 1.0,
   baseBuyProbability: 0.8,
   marketingCustomerBonusPerLv: 0.15,
   marketingBuyProbBonusPerLv: 0.05,
-  droneSaturationSwitchThreshold: 0.85,
 });
 
 export const NEWS_CONFIG = Object.freeze({
