@@ -5,13 +5,10 @@ import { SALVAGE_CONFIG, type SalvageOutcomeId } from '../config/balance.ts';
 import { GENRES, getItem } from '../data/registry.ts';
 import type { ActionResult, GameState, RngFn, SalvageMission, SalvageZoneId } from '../types.ts';
 import {
+  canStoreItem,
   getCurrentSalvageDispatchCost,
-  getStorageCapacity,
-  getStorageUsed,
-  hasStorageSlot,
-  isOnShelf,
 } from './selectors.ts';
-import { grantItemToInventory } from './inventory.ts';
+import { grantItemWithDestination } from './inventory.ts';
 import { appendLog } from './state.ts';
 
 const SALVAGE_ZONE_NAMES: Readonly<Record<SalvageZoneId, string>> = Object.freeze({
@@ -180,14 +177,6 @@ export function rollSalvageRewardWithQty(
   return { itemId: rolled.itemId, qty };
 }
 
-function canStoreInInventory(state: GameState, itemId: string): boolean {
-  return (
-    isOnShelf(state, itemId) ||
-    hasStorageSlot(state, itemId) ||
-    getStorageUsed(state) < getStorageCapacity(state)
-  );
-}
-
 function storeInDock(state: GameState, itemId: string, qty: number): boolean {
   const safeQty = Math.max(1, Math.floor(qty));
   const current = state.salvageDock[itemId] || 0;
@@ -204,9 +193,11 @@ function deliverReward(state: GameState, itemId: string, qty: number): boolean {
   const safeQty = Math.max(1, Math.floor(qty));
   const item = getItem(itemId);
   if (!item) return false;
-  if (canStoreInInventory(state, itemId)) {
-    grantItemToInventory(state, itemId, safeQty);
-    appendLog(state, `サルベージ回収: ${item.name} ×${safeQty}`, 'unl');
+  if (canStoreItem(state, itemId)) {
+    const grant = grantItemWithDestination(state, itemId, safeQty);
+    if (!grant.ok) return false;
+    const logSuffix = grant.destination === 'shelf_new' ? '（陳列棚へ配置）' : '';
+    appendLog(state, `サルベージ回収: ${item.name} ×${safeQty}${logSuffix}`, 'unl');
     return true;
   }
   return storeInDock(state, itemId, safeQty);
@@ -275,18 +266,30 @@ export function receiveSalvageDockItem(
   if (!item || !Number.isInteger(qty) || qty <= 0 || qty > available) {
     return { ok: false, toast: '受け取り数量を確認してください' };
   }
-  if (!canStoreInInventory(state, itemId)) {
-    return { ok: false, toast: '倉庫に空きがありません' };
+  if (!canStoreItem(state, itemId)) {
+    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
   }
 
-  grantItemToInventory(state, itemId, qty);
+  const grant = grantItemWithDestination(state, itemId, qty);
+  if (!grant.ok) {
+    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
+  }
   const remaining = available - qty;
   if (remaining > 0) {
     state.salvageDock[itemId] = remaining;
   } else {
     delete state.salvageDock[itemId];
   }
-  appendLog(state, `ドック受け取り: ${item.name} ×${qty}`, 'sys');
+  const placedOnShelf = grant.destination === 'shelf_new';
+  appendLog(
+    state,
+    placedOnShelf
+      ? `ドック受け取り: ${item.name} ×${qty}（陳列棚へ配置）`
+      : `ドック受け取り: ${item.name} ×${qty}`,
+    'sys'
+  );
   flushResolvedMissions(state);
-  return { ok: true };
+  return placedOnShelf
+    ? { ok: true, toast: '倉庫が満杯のため陳列棚へ配置しました' }
+    : { ok: true };
 }

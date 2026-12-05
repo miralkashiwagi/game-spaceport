@@ -34,6 +34,7 @@ import {
 import {
   canBuyFromMarket,
   canBuyFromTrader,
+  canStoreItem,
   getCurrentBuyPrice,
   getCurrentSalvageDispatchCost,
   getCurrentTraderPrice,
@@ -41,6 +42,8 @@ import {
   getDaysUntilNewsUpdate,
   getEffectivePhaseConfig,
   getEligibleNewsEvents,
+  getEmptyShelfSlotCount,
+  getFirstEmptyShelfSlot,
   getItemAnalysisProgress,
   getMarketDailyCap,
   getMarketStock,
@@ -58,8 +61,10 @@ import {
   getRebuildMaxCost,
   getStorageCapacity,
   getStorageUsed,
+  getTotalFreeItemSlots,
   getTraderRouteLabel,
   getTraderStock,
+  hasEmptyShelfSlot,
   hasStorageSlot,
   isFacilityLocked,
   isItemAnalysisComplete,
@@ -103,7 +108,12 @@ import {
 } from '../src/engine/simulation.ts';
 import type { ItemUnlockNotice, SaleEvent } from '../src/types.ts';
 import { getByproductChance, tryGenerateByproduct } from '../src/engine/recycling.ts';
-import { rollSalvageReward, rollSalvageRewardWithQty } from '../src/engine/salvage.ts';
+import {
+  resolveArrivingSalvage,
+  rollSalvageReward,
+  rollSalvageRewardWithQty,
+} from '../src/engine/salvage.ts';
+import { grantItemToInventory, grantItemWithDestination } from '../src/engine/inventory.ts';
 import { getStoryBeat } from '../src/data/stories.ts';
 import { collectPendingPostDayStories } from '../src/engine/stories.ts';
 
@@ -331,15 +341,23 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(soldOut.ok, false);
   assert.match(soldOut.toast ?? '', /売り切れ/);
 
-  // 倉庫3枠テスト
+  // 倉庫3枠＋棚2枠テスト（棚も埋まっていると新規購入できない）
   assert.equal(buyItem(state, 'med_r1_base', 2).ok, true);
   assert.equal(buyItem(state, 'arm_r1_base', 2).ok, true);
   assert.equal(getStorageUsed(state), 3);
+  state.shelf = [
+    { id: 'food_r1_mid', q: 1 },
+    { id: 'med_r1_mid', q: 1 },
+  ];
   const overflow = buyItem(state, 'gad_r1_base', 1);
   assert.equal(overflow.ok, false);
-  assert.match(overflow.toast ?? '', /倉庫の枠/);
+  assert.match(overflow.toast ?? '', /倉庫と陳列棚の枠/);
 
   // 棚にセットすると倉庫枠が1つ空く
+  state.shelf = [
+    { id: null, q: 0 },
+    { id: null, q: 0 },
+  ];
   assert.equal(setShelfSlot(state, 0, 'food_r1_base').ok, true);
   assert.equal(state.shelf[0].q, 12);
   assert.equal(getStorageUsed(state), 2);
@@ -895,6 +913,10 @@ test('倉庫満杯時は最大10種類の一時保管ドックへ退避し、報
     arm_r1_base: 1,
     gad_r1_base: 1,
   };
+  state.shelf = [
+    { id: 'food_r1_mid', q: 1 },
+    { id: 'med_r1_mid', q: 1 },
+  ];
   state.salvageDock = Object.fromEntries(
     [
       'food_r1_base',
@@ -937,16 +959,20 @@ test('副産物は一律25%で抽選し、倉庫満杯時は見送り通知と�
   const fullState = createDefaultState();
   fullState.sold.food_r1_base = 15;
   fullState.inv = { food_r1_base: 3, med_r1_base: 1 };
+  fullState.shelf = [
+    { id: 'arm_r1_base', q: 1 },
+    { id: 'gad_r1_base', q: 1 },
+  ];
   const mainResult = rebuildItem(fullState, 'food_r1_base', 1, false, () => 0);
   assert.equal(mainResult.ok, true);
   assert.equal(mainResult.normalCount, 1);
   assert.equal(fullState.inv.food_r1_base, 0);
   assert.equal(fullState.inv.food_r1_mid, 1);
   assert.equal(fullState.inv.food_g_by1, undefined);
-  assert.match(mainResult.toast ?? '', /（倉庫満杯で副産物を見送り）/);
+  assert.match(mainResult.toast ?? '', /（倉庫・陳列棚満杯で副産物を見送り）/);
   assert.ok(
     fullState.log.some(
-      (entry) => entry.t === '副産物: ？？？ は倉庫満杯のため回収を見送りました'
+      (entry) => entry.t === '副産物: ？？？ は倉庫・陳列棚満杯のため回収を見送りました'
     )
   );
 
@@ -956,7 +982,7 @@ test('副産物は一律25%で抽選し、倉庫満杯時は見送り通知と�
   assert.ok(
     fullState.log.some(
       (entry) =>
-        entry.t === `副産物: ${getItem('food_g_by1')!.name} は倉庫満杯のため回収を見送りました`
+        entry.t === `副産物: ${getItem('food_g_by1')!.name} は倉庫・陳列棚満杯のため回収を見送りました`
     )
   );
 
@@ -1662,15 +1688,19 @@ test('リビルドで在庫0になっても倉庫枠を維持し、満杯時・�
   assert.equal(keepSlotState.inv.food_r1_mid, 1);
   assert.equal(getStorageUsed(keepSlotState), 2);
 
-  // 2. 倉庫満杯かつ成果物が未格納のとき、ぴったり在庫0になるリビルドでも倉庫枠不足で実行できない
+  // 2. 倉庫・陳列棚ともに満杯かつ成果物が未格納のとき、ぴったり在庫0になるリビルドでも枠不足で実行できない
   const blockedState = createDefaultState();
   blockedState.sold.food_r1_base = 15;
   blockedState.inv = { food_r1_base: 3, med_r1_base: 1, arm_r1_base: 1 };
+  blockedState.shelf = [
+    { id: 'gad_r1_base', q: 1 },
+    { id: 'food_sp_base', q: 1 },
+  ];
   assert.equal(getStorageUsed(blockedState), getStorageCapacity(blockedState));
 
   const blockedRes = rebuildItem(blockedState, 'food_r1_base', 1, false, () => 0.99);
   assert.equal(blockedRes.ok, false);
-  assert.match(blockedRes.toast ?? '', /倉庫の枠/);
+  assert.match(blockedRes.toast ?? '', /倉庫と陳列棚の枠/);
   assert.equal(blockedState.inv.food_r1_base, 3);
   assert.equal(hasStorageSlot(blockedState, 'food_r1_mid'), false);
 
@@ -2048,19 +2078,26 @@ test('無料のゴミ回収（30 EN）と個数抽選・倉庫満杯時の既存
   assert.equal(lowEnRes.ok, false);
   assert.equal(lowEnRes.toast, `ENが不足しています（必要: ${SCAVENGE_CONFIG.energyCost} EN）`);
 
-  // 倉庫満杯かつ候補枠なしなら EN 消費なしで拒否
+  // 倉庫・陳列棚満杯かつ候補枠なしなら EN 消費なしで拒否
   const fullNoSlot = createDefaultState();
   fullNoSlot.en = 50;
   fullNoSlot.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
+  fullNoSlot.shelf = [
+    { id: 'gad_r1_mid', q: 1 },
+    { id: 'food_sp_mid', q: 1 },
+  ];
   const fullReject = scavengeJunk(fullNoSlot, false);
   assert.equal(fullReject.ok, false);
-  assert.match(fullReject.toast ?? '', /倉庫の枠がいっぱいです/);
+  assert.match(fullReject.toast ?? '', /倉庫と陳列棚の枠がいっぱいです/);
   assert.equal(fullNoSlot.en, 50);
 
-  // 倉庫満杯でも棚または倉庫に候補枠があればその中から入手できる
+  // 倉庫・陳列棚満杯でも棚または倉庫に候補枠があればその中から入手できる
   const fullWithSlot = createDefaultState();
   fullWithSlot.en = 50;
-  fullWithSlot.shelf[0] = { id: 'arm_r1_base', q: 1 };
+  fullWithSlot.shelf = [
+    { id: 'arm_r1_base', q: 1 },
+    { id: 'gad_r1_mid', q: 1 },
+  ];
   fullWithSlot.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
   const fullOk = scavengeJunk(fullWithSlot, false, () => 0);
   assert.equal(fullOk.ok, true);
@@ -2365,9 +2402,13 @@ test('リビルド刷新: 開始時1回変異抽選・空き枠最大1枠・ト�
   zeroSlotState.en = 50;
   zeroSlotState.sold.med_r1_mid = 25;
   zeroSlotState.inv = { med_r1_mid: 3, food_r1_base: 1, arm_r1_base: 1 }; // 使用3/3 -> 空き0
+  zeroSlotState.shelf = [
+    { id: 'gad_r1_base', q: 1 },
+    { id: 'food_sp_base', q: 1 },
+  ];
   const zeroSlotRes = rebuildItem(zeroSlotState, 'med_r1_mid', 1, false, () => 0.99);
   assert.equal(zeroSlotRes.ok, false);
-  assert.match(zeroSlotRes.toast ?? '', /倉庫の枠が足りません/);
+  assert.match(zeroSlotRes.toast ?? '', /倉庫と陳列棚の枠が足りません/);
 
   // 3. トースト判定: 素材を使い切ってENも残り少ない場合は「EN不足で途中停止」に誤表示しない
   const finishCleanState = createDefaultState();
@@ -2450,6 +2491,291 @@ test('サルベージの営業中ガードと保管先待ちミッションの�
 
   // 待機報酬がない通常の倉庫拡張ではトーストなし
   assert.equal(upgradeFacility(sStore, 'store', false).toast, undefined);
+});
+
+test('倉庫満杯時は陳列棚の空き枠へ配置し、優先順位・在庫0棚保護・全経路の通知と満杯エラーを検証する', () => {
+  // 1. セレクタと優先順位: 倉庫に空きがあるときは空き棚があっても倉庫が優先される
+  const preferStorage = createDefaultState();
+  assert.equal(getEmptyShelfSlotCount(preferStorage), 2);
+  assert.equal(hasEmptyShelfSlot(preferStorage), true);
+  assert.equal(getTotalFreeItemSlots(preferStorage), 5);
+  assert.equal(canStoreItem(preferStorage, 'food_r1_base'), true);
+
+  const storageRes = grantItemWithDestination(preferStorage, 'food_r1_base', 2);
+  assert.deepEqual(storageRes, { ok: true, destination: 'storage_new' });
+  assert.equal(preferStorage.inv.food_r1_base, 2);
+  assert.equal(preferStorage.shelf[0].id, null);
+
+  // 既存棚・既存倉庫枠への加算優先
+  preferStorage.shelf[0] = { id: 'med_r1_base', q: 0 };
+  assert.deepEqual(grantItemWithDestination(preferStorage, 'med_r1_base', 3), {
+    ok: true,
+    destination: 'shelf_existing',
+  });
+  assert.equal(preferStorage.shelf[0].q, 3);
+  assert.equal(hasStorageSlot(preferStorage, 'med_r1_base'), false);
+
+  preferStorage.inv.food_r1_base = 0;
+  assert.deepEqual(grantItemWithDestination(preferStorage, 'food_r1_base', 1), {
+    ok: true,
+    destination: 'storage_existing',
+  });
+  assert.equal(preferStorage.inv.food_r1_base, 1);
+
+  // 2. 在庫0でも商品がセット済みの棚 (id !== null, q === 0) は空き枠扱いしない
+  const zeroStockShelf = createDefaultState();
+  zeroStockShelf.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 };
+  zeroStockShelf.shelf = [
+    { id: 'gad_r1_base', q: 0 },
+    { id: null, q: 0 },
+  ];
+  assert.equal(getEmptyShelfSlotCount(zeroStockShelf), 1);
+  assert.equal(getFirstEmptyShelfSlot(zeroStockShelf), zeroStockShelf.shelf[1]);
+  assert.equal(getTotalFreeItemSlots(zeroStockShelf), 1);
+  assert.equal(canStoreItem(zeroStockShelf, 'food_sp_base'), true);
+
+  const skipZeroShelf = grantItemWithDestination(zeroStockShelf, 'food_sp_base', 4);
+  assert.deepEqual(skipZeroShelf, { ok: true, destination: 'shelf_new' });
+  assert.equal(zeroStockShelf.shelf[0].id, 'gad_r1_base');
+  assert.equal(zeroStockShelf.shelf[0].q, 0);
+  assert.equal(zeroStockShelf.shelf[1].id, 'food_sp_base');
+  assert.equal(zeroStockShelf.shelf[1].q, 4);
+
+  // 棚も在庫0棚のみで埋まっている場合は格納不可
+  assert.equal(getEmptyShelfSlotCount(zeroStockShelf), 0);
+  assert.equal(hasEmptyShelfSlot(zeroStockShelf), false);
+  assert.equal(getFirstEmptyShelfSlot(zeroStockShelf), undefined);
+  assert.equal(getTotalFreeItemSlots(zeroStockShelf), 0);
+  assert.equal(canStoreItem(zeroStockShelf, 'med_sp_base'), false);
+  assert.deepEqual(grantItemWithDestination(zeroStockShelf, 'med_sp_base', 1), { ok: false });
+  assert.equal(grantItemToInventory(zeroStockShelf, 'med_sp_base', 1), false);
+
+  // 3. 購入系（市場・行商・卸）: 倉庫満杯かつ空き棚ありで先頭空き棚に入り、トーストとログが出る
+  const buyState = createDefaultState();
+  buyState.phase = 2;
+  buyState.cr = 100000;
+  buyState.lv.shelf = 2;
+  buyState.shelf = [
+    { id: 'food_r1_mid', q: 0 }, // 在庫0セット済み棚はスキップされる
+    { id: null, q: 0 },
+    { id: null, q: 0 },
+    { id: null, q: 0 },
+  ];
+  buyState.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 };
+  buyState.sold.gad_r1_base = 999;
+  buyState.trader = {
+    nextArrivalDay: 4,
+    arrivalCount: 1,
+    route: 'e1',
+    stock: { food_e1_base: 5 },
+  };
+
+  const marketRes = buyItem(buyState, 'gad_r1_base', 2);
+  assert.equal(marketRes.ok, true);
+  assert.equal(marketRes.toast, '倉庫が満杯のため陳列棚へ配置しました');
+  assert.equal(buyState.shelf[0].id, 'food_r1_mid');
+  assert.equal(buyState.shelf[0].q, 0);
+  assert.equal(buyState.shelf[1].id, 'gad_r1_base');
+  assert.equal(buyState.shelf[1].q, 2);
+  assert.ok(
+    buyState.log.some(
+      (e) => e.c === 'sys' && e.t === `陳列棚へ配置: ${getItem('gad_r1_base')!.name} ×2（倉庫満杯）`
+    )
+  );
+
+  const traderRes = buyTraderItem(buyState, 'food_e1_base', 3);
+  assert.equal(traderRes.ok, true);
+  assert.equal(traderRes.toast, '倉庫が満杯のため陳列棚へ配置しました');
+  assert.equal(buyState.shelf[2].id, 'food_e1_base');
+  assert.equal(buyState.shelf[2].q, 3);
+  assert.ok(
+    buyState.log.some(
+      (e) => e.c === 'sys' && e.t === `陳列棚へ配置: ${getItem('food_e1_base')!.name} ×3（倉庫満杯）`
+    )
+  );
+
+  buyState.sold.med_sp_base = 999;
+  const wholesaleOk = buyWholesaleItem(buyState, 'med_sp_base', 4);
+  assert.equal(wholesaleOk.ok, true);
+  assert.equal(wholesaleOk.toast, '倉庫が満杯のため陳列棚へ配置しました');
+  assert.equal(buyState.shelf[3].id, 'med_sp_base');
+  assert.equal(buyState.shelf[3].q, 4);
+  assert.ok(
+    buyState.log.some(
+      (e) => e.c === 'sys' && e.t === `陳列棚へ配置: ${getItem('med_sp_base')!.name} ×4（倉庫満杯）`
+    )
+  );
+
+  // 購入系で倉庫・棚とも満杯のエラー文言
+  const marketFull = buyItem(buyState, 'arm_sp_base', 1);
+  assert.equal(marketFull.ok, false);
+  assert.equal(marketFull.toast, '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）');
+  buyState.trader.stock.med_e1_base = 2;
+  const traderFull = buyTraderItem(buyState, 'med_e1_base', 1);
+  assert.equal(traderFull.ok, false);
+  assert.equal(traderFull.toast, '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）');
+  buyState.sold.arm_sp_base = 999;
+  const wholesaleFull = buyWholesaleItem(buyState, 'arm_sp_base', 1);
+  assert.equal(wholesaleFull.ok, false);
+  assert.equal(wholesaleFull.toast, '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）');
+
+  // 4. リビルド成果物（通常・変異）と副産物が空き棚へ入る
+  const rebuildState = createDefaultState();
+  rebuildState.en = 100;
+  rebuildState.sold.food_r1_base = 15;
+  rebuildState.inv = { food_r1_base: 3, med_r1_base: 1, arm_r1_base: 1 };
+  // rng = 0.0 -> 副産物発生 (variant 1 -> food_g_by1)
+  const rebuildRes = rebuildItem(rebuildState, 'food_r1_base', 1, false, () => 0);
+  assert.equal(rebuildRes.ok, true);
+  assert.equal(rebuildState.shelf[0].id, 'food_r1_mid');
+  assert.equal(rebuildState.shelf[0].q, 1);
+  assert.equal(rebuildState.shelf[1].id, 'food_g_by1');
+  assert.equal(rebuildState.shelf[1].q, 1);
+  assert.match(rebuildRes.toast ?? '', /（倉庫満杯のため陳列棚へ配置）/);
+  assert.ok(
+    rebuildState.log.some(
+      (e) =>
+        e.t ===
+        `リビルド: ${getItem('food_r1_base')!.name} ×3 → ${getItem('food_r1_mid')!.name} ×1（陳列棚へ配置）`
+    )
+  );
+  assert.ok(
+    rebuildState.log.some(
+      (e) => e.t === `副産物回収: ${getItem('food_g_by1')!.name} ×1（陳列棚へ配置）`
+    )
+  );
+
+  // 変異成果物も空き棚へ入る
+  const mutState = createDefaultState();
+  mutState.en = 100;
+  mutState.sold.med_r1_mid = 25;
+  mutState.inv = { med_r1_mid: 3, food_r1_base: 1, arm_r1_base: 1 };
+  mutState.shelf = [
+    { id: 'gad_r1_base', q: 0 },
+    { id: null, q: 0 },
+  ];
+  const mutRes = rebuildItem(mutState, 'med_r1_mid', 1, false, () => 0);
+  assert.equal(mutRes.ok, true);
+  assert.equal(mutRes.mutationCount, 1);
+  assert.equal(mutState.shelf[1].id, 'med_r1_mut');
+  assert.equal(mutState.shelf[1].q, 1);
+  assert.match(mutRes.toast ?? '', /（倉庫満杯のため陳列棚へ配置）/);
+  assert.match(mutRes.toast ?? '', /（倉庫・陳列棚満杯で副産物を見送り）/);
+  assert.ok(
+    mutState.log.some(
+      (e) => e.c === 'mut' && e.t === `変異発生！ ${getItem('med_r1_mut')!.name} ×1 を入手（陳列棚へ配置）`
+    )
+  );
+
+  // 5. ゴミ回収: 倉庫満杯でも空き棚があれば未所持品も抽選対象になり、空き棚へ配置される
+  const scavengeState = createDefaultState();
+  scavengeState.en = 60;
+  scavengeState.inv = { food_r1_mid: 1, med_r1_mid: 1, arm_r1_mid: 1 };
+  scavengeState.shelf = [
+    { id: 'gad_r1_mid', q: 0 },
+    { id: null, q: 0 },
+  ];
+  const scavRes = scavengeJunk(scavengeState, false, () => 0.5); // r1_base (arm_r1_base)
+  assert.equal(scavRes.ok, true);
+  assert.equal(scavengeState.en, 30);
+  assert.ok(scavengeState.shelf[1].id !== null);
+  assert.match(scavRes.toast ?? '', /陳列棚へ配置・残 30 EN/);
+  assert.ok(
+    scavengeState.log.some((e) => e.t.includes('ゴミ回収:') && e.t.includes('陳列棚へ配置・−30 EN'))
+  );
+
+  // 6. サルベージ自動回収・ドック受取・棚増設連動
+  const salvageAutoState = createDefaultState();
+  salvageAutoState.phase = 4;
+  salvageAutoState.lv.salvage = 1;
+  salvageAutoState.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 };
+  salvageAutoState.shelf = [
+    { id: 'gad_r1_base', q: 0 },
+    { id: null, q: 0 },
+  ];
+  salvageAutoState.salvageMissions = [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: true,
+      rewardItemId: 'med_f_base1',
+      rewardQty: 2,
+    },
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+  ];
+  salvageAutoState.day = 2;
+  resolveArrivingSalvage(salvageAutoState, () => 0);
+  // 1件目は空き棚[1]に入り、2件目(food_f_base1)は倉庫・棚ともに満杯で一時保管ドックへ退避される
+  assert.equal(salvageAutoState.shelf[1].id, 'med_f_base1');
+  assert.equal(salvageAutoState.shelf[1].q, 2);
+  assert.ok(
+    salvageAutoState.log.some(
+      (e) => e.t === `サルベージ回収: ${getItem('med_f_base1')!.name} ×2（陳列棚へ配置）`
+    )
+  );
+  assert.equal(salvageAutoState.salvageDock.food_f_base1, 2);
+
+  // 別アイテムで満杯時ドック受取と満杯拒否・棚増設連動を検証
+  const dockState = createDefaultState();
+  dockState.phase = 4;
+  dockState.cr = 10000;
+  dockState.lv.salvage = 1;
+  dockState.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 };
+  dockState.shelf = [
+    { id: 'gad_r1_base', q: 1 },
+    { id: 'food_sp_base', q: 1 },
+  ];
+  dockState.salvageDock = { med_f_base1: 3 };
+  const dockFull = claimSalvageDockItem(dockState, 'med_f_base1', 3);
+  assert.equal(dockFull.ok, false);
+  assert.equal(dockFull.toast, '倉庫と陳列棚に空きがありません');
+
+  // 棚を増設すると待機ミッションが自動回収されて新設棚に入る
+  dockState.salvageMissions = [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: true,
+      rewardItemId: 'arm_f_base1',
+      rewardQty: 2,
+    },
+  ];
+  dockState.day = 2;
+  const shelfUpgradeRes = upgradeFacility(dockState, 'shelf', false);
+  assert.equal(shelfUpgradeRes.ok, true);
+  assert.equal(shelfUpgradeRes.toast, 'サルベージ待機報酬 1件を回収しました');
+  assert.equal(dockState.salvageMissions.length, 0);
+  assert.equal(dockState.shelf[2].id, 'arm_f_base1');
+  assert.equal(dockState.shelf[2].q, 2);
+  assert.ok(
+    dockState.log.some(
+      (e) => e.t === `サルベージ回収: ${getItem('arm_f_base1')!.name} ×2（陳列棚へ配置）`
+    )
+  );
+
+  // さらに棚をもう1枠増設してドックから受け取る
+  const shelfUpgradeEmpty = upgradeFacility(dockState, 'shelf', false);
+  assert.equal(shelfUpgradeEmpty.ok, true);
+  assert.equal(shelfUpgradeEmpty.toast, undefined);
+  const dockOk = claimSalvageDockItem(dockState, 'med_f_base1', 3);
+  assert.equal(dockOk.ok, true);
+  assert.equal(dockOk.toast, '倉庫が満杯のため陳列棚へ配置しました');
+  assert.equal(dockState.shelf[3].id, 'med_f_base1');
+  assert.equal(dockState.shelf[3].q, 3);
+  assert.equal(dockState.salvageDock.med_f_base1, undefined);
+  assert.ok(
+    dockState.log.some(
+      (e) => e.t === `ドック受け取り: ${getItem('med_f_base1')!.name} ×3（陳列棚へ配置）`
+    )
+  );
 });
 
 

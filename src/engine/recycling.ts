@@ -4,8 +4,8 @@
 import { RECYCLING_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import type { GameState, GenreId, RngFn } from '../types.ts';
-import { getStorageCapacity, getStorageUsed, hasStorageSlot, isOnShelf } from './selectors.ts';
-import { grantItemToInventory } from './inventory.ts';
+import { canStoreItem } from './selectors.ts';
+import { grantItemWithDestination } from './inventory.ts';
 import { appendLog } from './state.ts';
 
 export type ByproductResult = 'none' | 'gained' | 'skipped';
@@ -26,14 +26,15 @@ export function tryGenerateByproduct(
   const item = getItem(itemId);
   if (!item) return 'none';
 
-  const alreadyStored = isOnShelf(state, itemId) || hasStorageSlot(state, itemId);
-  if (!alreadyStored && getStorageUsed(state) >= getStorageCapacity(state)) {
+  if (!canStoreItem(state, itemId)) {
     const displayName = state.disc[itemId] ? item.name : '？？？';
-    appendLog(state, `副産物: ${displayName} は倉庫満杯のため回収を見送りました`, 'sys');
+    appendLog(state, `副産物: ${displayName} は倉庫・陳列棚満杯のため回収を見送りました`, 'sys');
     return 'skipped';
   }
 
-  grantItemToInventory(state, itemId, 1);
-  appendLog(state, `副産物回収: ${item.name} ×1`, 'sys');
+  const grant = grantItemWithDestination(state, itemId, 1);
+  if (!grant.ok) return 'none';
+  const logSuffix = grant.destination === 'shelf_new' ? '（陳列棚へ配置）' : '';
+  appendLog(state, `副産物回収: ${item.name} ×1${logSuffix}`, 'sys');
   return 'gained';
 }

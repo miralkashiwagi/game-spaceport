@@ -151,6 +151,27 @@ export function getShelfSlotByItemId(state: GameState, itemId: string): ShelfSlo
   return state.shelf.find((slot) => slot.id === itemId);
 }
 
+export function getEmptyShelfSlotCount(state: GameState): number {
+  return state.shelf.filter((slot) => slot.id === null).length;
+}
+
+export function hasEmptyShelfSlot(state: GameState): boolean {
+  return state.shelf.some((slot) => slot.id === null);
+}
+
+export function getFirstEmptyShelfSlot(state: GameState): ShelfSlot | undefined {
+  return state.shelf.find((slot) => slot.id === null);
+}
+
+export function getTotalFreeItemSlots(state: GameState): number {
+  const freeStorage = Math.max(0, getStorageCapacity(state) - getStorageUsed(state));
+  return freeStorage + getEmptyShelfSlotCount(state);
+}
+
+export function canStoreItem(state: GameState, itemId: string): boolean {
+  return isOnShelf(state, itemId) || hasStorageSlot(state, itemId) || getTotalFreeItemSlots(state) > 0;
+}
+
 export function getOwnedStockForRebuild(state: GameState, itemId: string): number {
   const shelfSlot = getShelfSlotByItemId(state, itemId);
   return shelfSlot ? shelfSlot.q : getInventoryCount(state, itemId);

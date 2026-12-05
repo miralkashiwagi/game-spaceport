@@ -27,6 +27,7 @@ import {
   canBuyFromTrader,
   canBuyInterstellarRoute,
   canPromoteToNextRank,
+  canStoreItem,
   getCurrentBuyPrice,
   getCurrentPrice,
   getCurrentTraderPrice,
@@ -42,6 +43,7 @@ import {
   getShelfSlotByItemId,
   getStorageCapacity,
   getStorageUsed,
+  getTotalFreeItemSlots,
   getTraderStock,
   getTurnover,
   getZeroStockStorageItemIds,
@@ -55,13 +57,27 @@ import {
 } from './selectors.ts';
 import { appendLog, createFullMarketStock } from './state.ts';
 import { markStorySeen } from './stories.ts';
-import { grantItemToInventory } from './inventory.ts';
+import { grantItemWithDestination } from './inventory.ts';
 import { purchaseTraderStock } from './shops.ts';
 import { dispatchSalvageMission, flushResolvedMissions, receiveSalvageDockItem } from './salvage.ts';
 import { tryGenerateByproduct } from './recycling.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
+}
+
+function finalizePurchasedItem(
+  state: GameState,
+  itemId: string,
+  itemName: string,
+  qty: number
+): ActionResult {
+  const grant = grantItemWithDestination(state, itemId, qty);
+  if (grant.destination === 'shelf_new') {
+    appendLog(state, `陳列棚へ配置: ${itemName} ×${qty}（倉庫満杯）`, 'sys');
+    return { ok: true, toast: '倉庫が満杯のため陳列棚へ配置しました' };
+  }
+  return { ok: true };
 }
 
 function syncMarketStockAfterRankUp(state: GameState, prevPhase: PhaseNumber): void {
@@ -115,16 +131,14 @@ export function buyItem(
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !hasStorageSlot(state, itemId);
-  if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
-    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+  if (!canStoreItem(state, itemId)) {
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
   state.marketStock[item.id] = stock - qty;
-  grantItemToInventory(state, itemId, qty);
-  return { ok: true };
+  return finalizePurchasedItem(state, itemId, item.name, qty);
 }
 
 export function buyTraderItem(
@@ -149,16 +163,14 @@ export function buyTraderItem(
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !hasStorageSlot(state, itemId);
-  if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
-    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+  if (!canStoreItem(state, itemId)) {
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   if (!purchaseTraderStock(state, itemId, qty)) {
     return { ok: false, toast: '行商在庫が更新されました。もう一度お試しください' };
   }
-  grantItemToInventory(state, itemId, qty);
-  return { ok: true };
+  return finalizePurchasedItem(state, itemId, item.name, qty);
 }
 
 export function buyWholesaleItem(
@@ -180,15 +192,13 @@ export function buyWholesaleItem(
     return { ok: false, toast: 'CRが不足しています' };
   }
 
-  const needsNewStorageSlot = !isOnShelf(state, itemId) && !hasStorageSlot(state, itemId);
-  if (needsNewStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
-    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+  if (!canStoreItem(state, itemId)) {
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
-  grantItemToInventory(state, itemId, qty);
-  return { ok: true };
+  return finalizePurchasedItem(state, itemId, item.name, qty);
 }
 
 export function rebuildItem(
@@ -224,7 +234,7 @@ export function rebuildItem(
     (outId) => !isOnShelf(state, outId) && !hasStorageSlot(state, outId)
   );
   const neededSlots = hasUnstoredCandidate ? 1 : 0;
-  const freeSlots = getStorageCapacity(state) - getStorageUsed(state);
+  const freeSlots = getTotalFreeItemSlots(state);
 
   if (getAvailableStock() < k) {
     return { ok: false, toast: `素材が不足しています（必要: ${k}個）` };
@@ -233,7 +243,7 @@ export function rebuildItem(
     return { ok: false, toast: `ENが不足しています（必要: ${energyCost} EN）` };
   }
   if (freeSlots < neededSlots) {
-    return { ok: false, toast: '倉庫の枠が足りません（成果物の保管先が必要）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠が足りません（成果物の保管先が必要）' };
   }
 
   const isMut = Boolean(recipe.mutation && rng() < getMutationProbability(state, itemId));
@@ -244,6 +254,7 @@ export function rebuildItem(
   let mutationCount = 0;
   let bonusCount = 0;
   let byproductSkippedCount = 0;
+  let placedOnEmptyShelf = false;
   let iterations = 0;
   let energySpent = 0;
   let xpGained = 0;
@@ -261,7 +272,10 @@ export function rebuildItem(
 
     const gotBonus = bonusChance > 0 && rng() < bonusChance;
     const qty = gotBonus ? 2 : 1;
-    grantItemToInventory(state, outputId, qty);
+    const grant = grantItemWithDestination(state, outputId, qty);
+    if (grant.destination === 'shelf_new') {
+      placedOnEmptyShelf = true;
+    }
 
     if (isMut && recipe.mutation) {
       mutationCount += qty;
@@ -278,17 +292,18 @@ export function rebuildItem(
   }
 
   state.xp += xpGained;
+  const shelfSuffix = placedOnEmptyShelf ? '（陳列棚へ配置）' : '';
   const targetItem = getItem(recipe.to);
   if (mutationCount > 0 && recipe.mutation) {
     const mutItem = getItem(recipe.mutation.itemId);
     if (mutItem) {
-      appendLog(state, `変異発生！ ${mutItem.name} ×${mutationCount} を入手`, 'mut');
+      appendLog(state, `変異発生！ ${mutItem.name} ×${mutationCount} を入手${shelfSuffix}`, 'mut');
     }
   }
   if (normalCount > 0 && targetItem) {
     appendLog(
       state,
-      `リビルド: ${item.name} ×${k * normalIterations} → ${targetItem.name} ×${normalCount}`,
+      `リビルド: ${item.name} ×${k * normalIterations} → ${targetItem.name} ×${normalCount}${shelfSuffix}`,
       'sys'
     );
   }
@@ -303,8 +318,11 @@ export function rebuildItem(
     : `EN −${energySpent} / XP +${xpGained}`;
 
   let toast = bonusCount > 0 ? `量産ボーナス +${bonusCount}！ ${baseToast}` : baseToast;
+  if (placedOnEmptyShelf) {
+    toast += '（倉庫満杯のため陳列棚へ配置）';
+  }
   if (byproductSkippedCount > 0) {
-    toast += '（倉庫満杯で副産物を見送り）';
+    toast += '（倉庫・陳列棚満杯で副産物を見送り）';
   }
 
   return {
@@ -335,18 +353,11 @@ export function scavengeJunk(
     getItem(`${genre.id}_g_by2`),
   ]).filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const isStorageFull = getStorageUsed(state) >= getStorageCapacity(state);
-  const hasSlotForItem = (id: string) => isOnShelf(state, id) || hasStorageSlot(state, id);
-
-  const validR1 = isStorageFull
-    ? r1BaseCandidates.filter((item) => hasSlotForItem(item.id))
-    : r1BaseCandidates;
-  const validByproduct = isStorageFull
-    ? byproductCandidates.filter((item) => hasSlotForItem(item.id))
-    : byproductCandidates;
+  const validR1 = r1BaseCandidates.filter((item) => canStoreItem(state, item.id));
+  const validByproduct = byproductCandidates.filter((item) => canStoreItem(state, item.id));
 
   if (validR1.length === 0 && validByproduct.length === 0) {
-    return { ok: false, toast: '倉庫の枠がいっぱいです（廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   let pool = validR1;
@@ -372,11 +383,20 @@ export function scavengeJunk(
   }
 
   state.en -= cost;
-  grantItemToInventory(state, chosen.id, qty);
-  appendLog(state, `ゴミ回収: ${chosen.name} ×${qty} (−${cost} EN)`, 'sys');
+  const grant = grantItemWithDestination(state, chosen.id, qty);
+  const placedOnShelf = grant.destination === 'shelf_new';
+  appendLog(
+    state,
+    placedOnShelf
+      ? `ゴミ回収: ${chosen.name} ×${qty}（陳列棚へ配置・−${cost} EN）`
+      : `ゴミ回収: ${chosen.name} ×${qty} (−${cost} EN)`,
+    'sys'
+  );
   return {
     ok: true,
-    toast: `ゴミ回収: ${chosen.name} ×${qty}（残 ${state.en} EN）`,
+    toast: placedOnShelf
+      ? `ゴミ回収: ${chosen.name} ×${qty}（陳列棚へ配置・残 ${state.en} EN）`
+      : `ゴミ回収: ${chosen.name} ×${qty}（残 ${state.en} EN）`,
   };
 }
 
@@ -555,6 +575,7 @@ export function upgradeFacility(
   let flushed = 0;
   if (facilityId === 'shelf') {
     state.shelf.push({ id: null, q: 0 });
+    flushed = flushResolvedMissions(state);
   } else if (facilityId === 'store') {
     flushed = flushResolvedMissions(state);
   } else if (facilityId === 'reactor') {
