@@ -59,6 +59,7 @@ import {
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildMaxCost,
+  getRebuildRemainingToImprove,
   getStorageCapacity,
   getStorageUsed,
   getTotalFreeItemSlots,
@@ -364,7 +365,7 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(removeShelfSlot(state, 0).ok, true);
   assert.equal(getStorageUsed(state), 3);
 
-  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3, efficiencyStepSold = 50 (unlockSold = 15)
+  // リビルド効率: food_r1_base (36) -> food_r1_mid (120) => kmax = 3, difficulty = 2, stepSold = 50 (unlockSold = 15)
   assert.equal(getRebuildMaxCost('food_r1_base'), 3);
   state.sold.food_r1_base = 15;
   assert.equal(getRebuildCost(state, 'food_r1_base'), 3);
@@ -384,10 +385,10 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(rbRes.ok, true);
   assert.equal(rbRes.mutationCount, 1);
   assert.equal(state.inv.med_r1_mut, 1);
-  assert.equal(state.en, 64);
-  assert.equal(state.xp, 20);
+  assert.equal(state.en, 56);
+  assert.equal(state.xp, 30);
   assert.equal(getMasteryLevel(state), 0);
-  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 16);
+  assert.equal(getRebuildEnergyCost(state, 'med_r1_mid'), 24);
 });
 
 test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易ルート買収→Clear）を検証', () => {
@@ -989,7 +990,7 @@ test('副産物は一律25%で抽選し、倉庫満杯時は見送り通知と�
   const recycleState = createDefaultState();
   recycleState.cr = 12345;
   recycleState.sold.food_g_final = 35;
-  recycleState.inv.food_g_final = 1;
+  recycleState.inv.food_g_final = 3;
   const creditsBefore = recycleState.cr;
   const recycleResult = rebuildItem(recycleState, 'food_g_final', 1, false, () => 0);
   assert.equal(recycleResult.ok, true);
@@ -1445,13 +1446,13 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
   enState.sold.med_r1_mid = 25;
   enState.inv.med_r1_mid = 3;
   enState.en = 100;
-  // med_r1_mid difficulty = 2 -> base 16 EN; with 0.75x -> 12 EN
-  assert.equal(getRebuildEnergyCost(enState, 'med_r1_mid'), 16);
+  // med_r1_mid difficulty = 3 -> base 24 EN; with 0.75x -> 18 EN
+  assert.equal(getRebuildEnergyCost(enState, 'med_r1_mid'), 24);
   enState.news = 'power_grid_surplus';
-  assert.equal(getRebuildEnergyCost(enState, 'med_r1_mid'), 12);
+  assert.equal(getRebuildEnergyCost(enState, 'med_r1_mid'), 18);
   const rbRes = rebuildItem(enState, 'med_r1_mid', 1, false, () => 0.99);
   assert.equal(rbRes.ok, true);
-  assert.equal(enState.en, 88);
+  assert.equal(enState.en, 82);
 
   // 5. 来客数倍率 (galactic_summit: 1.35)
   const custState = createDefaultState();
@@ -2776,6 +2777,115 @@ test('倉庫満杯時は陳列棚の空き枠へ配置し、優先順位・在�
       (e) => e.t === `ドック受け取り: ${getItem('med_f_base1')!.name} ×3（陳列棚へ配置）`
     )
   );
+});
+
+test('全系統・段階の rebuild.difficulty と難度連動のリビルド必要素材数・熟練度軽減を検証する', () => {
+  // 1. 全ジャンル・全系統・全段階の rebuild.difficulty がテーブル通りであること
+  const expectedDifficultyByGroupStage: Record<string, Record<string, number>> = {
+    r1: { base: 2, mid: 3 },
+    g: { by1: 1, by2: 1, mid: 2, final: 3 },
+    sp: { base: 2, step1: 3, step2: 4 },
+    e1: { base: 2, mid: 3 },
+    f: { base1: 2, base2: 2, mid: 3 },
+    d1: { base: 2, mid: 3 },
+    d2: { base: 3, mid: 4 },
+    e2: { base: 3, mid: 4 },
+    r2: { base: 4 },
+  };
+
+  for (const item of ITEMS) {
+    if (!item.rebuild) continue;
+    const [, group, stage] = item.id.split('_');
+    const expected = expectedDifficultyByGroupStage[group]?.[stage];
+    assert.ok(expected !== undefined, `Unexpected rebuildable item group/stage: ${item.id}`);
+    assert.equal(item.rebuild.difficulty, expected, `${item.id} rebuild.difficulty`);
+  }
+
+  // 2. getRebuildMaxCost が max(1, difficulty, floor(先売値 / 元売値)) になること
+  // 売値比率(3) > 難度(2)
+  assert.equal(getRebuildMaxCost('food_r1_base'), 3);
+  // 難度(3) > 売値比率(floor(1850 / 1600) = 1)
+  assert.equal(getRebuildMaxCost('food_g_final'), 3);
+  // 難度(4) > 売値比率(floor(5800 / 2200) = 2)
+  assert.equal(getRebuildMaxCost('food_r2_base'), 4);
+  // 難度(3) > 売値比率(floor(3400 / 1400) = 2)
+  assert.equal(getRebuildMaxCost('food_sp_step1'), 3);
+  // 売値比率(floor(410 / 36) = 11) > 難度(1)
+  assert.equal(getRebuildMaxCost('food_g_by1'), 11);
+
+  // 3. 販売実績による軽減ペースが difficulty * 25 個ごとであること
+  assert.equal(REBUILD_CONFIG.efficiencyStepPerDifficulty, 25);
+  const salesState = createDefaultState();
+
+  // difficulty = 1 (food_g_by1: unlockSold=15, kmax=11, step=25)
+  salesState.sold.food_g_by1 = 15 + 24;
+  assert.equal(getRebuildCost(salesState, 'food_g_by1'), 11);
+  salesState.sold.food_g_by1 = 15 + 25;
+  assert.equal(getRebuildCost(salesState, 'food_g_by1'), 10);
+
+  // difficulty = 3 (food_g_final: unlockSold=35, kmax=3, step=75)
+  salesState.sold.food_g_final = 35 + 74;
+  assert.equal(getRebuildCost(salesState, 'food_g_final'), 3);
+  salesState.sold.food_g_final = 35 + 75;
+  assert.equal(getRebuildCost(salesState, 'food_g_final'), 2);
+  salesState.sold.food_g_final = 35 + 150;
+  assert.equal(getRebuildCost(salesState, 'food_g_final'), 1);
+
+  // difficulty = 4 (food_r2_base: unlockSold=15, kmax=4, step=100)
+  salesState.sold.food_r2_base = 15 + 99;
+  assert.equal(getRebuildCost(salesState, 'food_r2_base'), 4);
+  salesState.sold.food_r2_base = 15 + 100;
+  assert.equal(getRebuildCost(salesState, 'food_r2_base'), 3);
+
+  // 4. 熟練度Lv 5ごとに必要素材数が -1 されること（最小1個）
+  assert.equal(REBUILD_CONFIG.masteryLevelsPerCostReduction, 5);
+  const masteryState = createDefaultState();
+  masteryState.sold.food_r2_base = 15; // kmax = 4
+  masteryState.sold.food_r1_base = 15; // kmax = 3
+
+  masteryState.xp = 400; // Lv 4 -> reduction 0
+  assert.equal(getMasteryLevel(masteryState), 4);
+  assert.equal(getRebuildCost(masteryState, 'food_r2_base'), 4);
+
+  masteryState.xp = 500; // Lv 5 -> reduction 1
+  assert.equal(getMasteryLevel(masteryState), 5);
+  assert.equal(getRebuildCost(masteryState, 'food_r2_base'), 3);
+  assert.equal(getRebuildCost(masteryState, 'food_r1_base'), 2);
+
+  masteryState.xp = 1000; // Lv 10 -> reduction 2
+  assert.equal(getMasteryLevel(masteryState), 10);
+  assert.equal(getRebuildCost(masteryState, 'food_r2_base'), 2);
+  assert.equal(getRebuildCost(masteryState, 'food_r1_base'), 1);
+
+  masteryState.xp = 1500; // Lv 15 -> reduction 3 (最小1個クランプ)
+  assert.equal(getMasteryLevel(masteryState), 15);
+  assert.equal(getRebuildCost(masteryState, 'food_r2_base'), 1);
+  assert.equal(getRebuildCost(masteryState, 'food_r1_base'), 1);
+
+  // 5. getRebuildRemainingToImprove が熟練度軽減適用後でも正しく次の軽減までの残り販売数を返すこと
+  const remState = createDefaultState();
+  remState.sold.food_r2_base = 15; // unlockSold=15, difficulty=4, step=100, kmax=4
+  remState.xp = 500; // Lv 5 -> masteryReduction = 1 => k = 3
+  assert.equal(getRebuildCost(remState, 'food_r2_base'), 3);
+  assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 100);
+
+  remState.sold.food_r2_base = 114;
+  assert.equal(getRebuildCost(remState, 'food_r2_base'), 3);
+  assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 1);
+
+  remState.sold.food_r2_base = 115; // soldReduction=1, masteryReduction=1 => k = 2
+  assert.equal(getRebuildCost(remState, 'food_r2_base'), 2);
+  assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 100);
+
+  remState.sold.food_r2_base = 215; // soldReduction=2, masteryReduction=1 => k = 1
+  assert.equal(getRebuildCost(remState, 'food_r2_base'), 1);
+  assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 0);
+
+  // 熟練度軽減だけで最小1個に達している場合も 0 を返す
+  remState.sold.food_r2_base = 15;
+  remState.xp = 1500; // Lv 15 -> masteryReduction = 3 => k = 1
+  assert.equal(getRebuildCost(remState, 'food_r2_base'), 1);
+  assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 0);
 });
 
 

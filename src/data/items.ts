@@ -32,6 +32,28 @@ interface ItemInput {
   } | null;
 }
 
+const DEFAULT_REBUILD_DIFFICULTY: Readonly<Record<string, Readonly<Record<string, number>>>> =
+  Object.freeze({
+    r1: Object.freeze({ base: 2, mid: 3 }),
+    g: Object.freeze({ by1: 1, by2: 1, mid: 2, final: 3 }),
+    sp: Object.freeze({ base: 2, step1: 3, step2: 4 }),
+    e1: Object.freeze({ base: 2, mid: 3 }),
+    f: Object.freeze({ base1: 2, base2: 2, mid: 3 }),
+    d1: Object.freeze({ base: 2, mid: 3 }),
+    d2: Object.freeze({ base: 3, mid: 4 }),
+    e2: Object.freeze({ base: 3, mid: 4 }),
+    r2: Object.freeze({ base: 4 }),
+  });
+
+function resolveDefaultRebuildDifficulty(id: string, route: ItemRoute): number {
+  const [, group, stage] = id.split('_');
+  const resolved = DEFAULT_REBUILD_DIFFICULTY[group]?.[stage];
+  if (resolved !== undefined) {
+    return resolved;
+  }
+  return route === 'special' ? 3 : route === 'r2' ? 4 : 2;
+}
+
 function createItem(def: ItemInput): ItemDef {
   const isMutation = Boolean(def.isMutation);
   const [, group] = def.id.split('_');
@@ -88,7 +110,7 @@ function createItem(def: ItemInput): ItemDef {
       ? Object.freeze({
           to: def.rebuild.to,
           unlockSold: def.rebuild.unlockSold,
-          difficulty: def.rebuild.difficulty ?? (def.route === 'special' ? 3 : def.route === 'r2' ? 4 : 2),
+          difficulty: def.rebuild.difficulty ?? resolveDefaultRebuildDifficulty(def.id, def.route),
           mutation: def.rebuild.mutation
             ? Object.freeze({
                 itemId: def.rebuild.mutation.itemId,

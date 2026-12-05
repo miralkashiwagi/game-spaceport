@@ -92,9 +92,9 @@ Phase 1では棚・倉庫の最初の1段階だけ購入できます。Phase 2�
 
 ## 6. リビルド・変異・副産物
 
-- 商品ごとにリビルド先、解放に必要な累計販売数、難度、変異先・基本変異率が定義されています。
-- リビルドは元商品を消費して成果物を得ます。消費数は売値比率と累計販売数に応じて減少します。詳細は `getRebuildMaxCost`、`getRebuildCost` を参照してください。
-- 加工にはENを消費します。基本EN、フェーズ別上限、難度係数、経験値による熟練度軽減は `REBUILD_ENERGY_CONFIG` を参照してください。
+- 商品ごとにリビルド先、解放に必要な累計販売数、加工難度（`difficulty`）、変異先・基本変異率が定義されています。
+- リビルドは元商品を消費して成果物を得ます。最大必要素材数（`getRebuildMaxCost`）は `max(1, difficulty, floor(成果物売値 / 元売値))` で決まり、解放後の累計販売数が「`difficulty` × 25個」（`REBUILD_CONFIG.efficiencyStepPerDifficulty`）増えるごとに1個減少します。さらに熟練度Lvが5上がるごと（`REBUILD_CONFIG.masteryLevelsPerCostReduction`）に1個減少します（最小1個）。詳細は `getRebuildMaxCost`、`getRebuildCost`、`getRebuildRemainingToImprove` を参照してください。
+- 加工にはENを消費します。基本EN（`difficulty` × `baseCostPerDifficulty`）、フェーズ別上限、経験値による熟練度軽減（最大30%）は `REBUILD_ENERGY_CONFIG` を参照してください。
 - 単発リビルド（`リビルド（消費数→1）`）は初期から実行可能で、量子3Dプリンタ導入後は `全リビルド` が利用できます。開始時に必要な倉庫空き枠は未所持の候補出力先がある場合の最大1枠のみで、実行可能であれば開始時に1回だけ変異抽選を行い、その回の全反復で同一の出力先を生成します。倉庫カードだけでなく、陳列棚に置かれた商品も棚の `⋮` メニューから直接リビルド（またはリビルド詳細モーダル表示）を行えます。棚在庫を消費して0になっても棚からは外れません。
 - 変異率は商品ごとの基本率、スキャナLv、スキャナON/OFF、ニュース補正から算出されます。具体的な率は商品マスターと `REBUILD_CONFIG`、`getMutationProbability` が正本です。
 - 量子量産モジュール導入時は、リビルド実行ごとに確率で同じ成果物を追加+1個獲得できます。

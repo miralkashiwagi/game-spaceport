@@ -397,16 +397,20 @@ export function getRebuildMaxCost(itemId: string): number {
   if (!item?.rebuild) return 1;
   const target = getItem(item.rebuild.to);
   if (!target) return 1;
-  return Math.max(1, Math.floor(target.sellPrice / item.sellPrice + 1e-9));
+  return Math.max(1, item.rebuild.difficulty, Math.floor(target.sellPrice / item.sellPrice + 1e-9));
 }
 
 export function getRebuildCost(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item?.rebuild) return 1;
   const kmax = getRebuildMaxCost(itemId);
+  const stepSold = item.rebuild.difficulty * REBUILD_CONFIG.efficiencyStepPerDifficulty;
   const soldOver = Math.max(0, getSoldCount(state, itemId) - item.rebuild.unlockSold);
-  const reduction = Math.floor(soldOver / REBUILD_CONFIG.efficiencyStepSold);
-  return Math.max(1, kmax - reduction);
+  const soldReduction = Math.floor(soldOver / stepSold);
+  const masteryReduction = Math.floor(
+    getMasteryLevel(state) / REBUILD_CONFIG.masteryLevelsPerCostReduction
+  );
+  return Math.max(1, kmax - soldReduction - masteryReduction);
 }
 
 export function getRebuildRemainingToImprove(state: GameState, itemId: string): number {
@@ -414,9 +418,10 @@ export function getRebuildRemainingToImprove(state: GameState, itemId: string): 
   if (!item?.rebuild) return 0;
   const k = getRebuildCost(state, itemId);
   if (k <= 1) return 0;
-  const kmax = getRebuildMaxCost(itemId);
-  const nextThreshold =
-    item.rebuild.unlockSold + (kmax - k + 1) * REBUILD_CONFIG.efficiencyStepSold;
+  const stepSold = item.rebuild.difficulty * REBUILD_CONFIG.efficiencyStepPerDifficulty;
+  const soldOver = Math.max(0, getSoldCount(state, itemId) - item.rebuild.unlockSold);
+  const soldReduction = Math.floor(soldOver / stepSold);
+  const nextThreshold = item.rebuild.unlockSold + (soldReduction + 1) * stepSold;
   return Math.max(0, nextThreshold - getSoldCount(state, itemId));
 }
 

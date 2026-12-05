@@ -283,18 +283,18 @@ test('市場・行商・サルベージ・リビルドENのニュース価格/�
   const salvageShortHtml = renderSalvageContent(salvageState);
   assert.match(salvageShortHtml, /data-action="dispatch-salvage" data-zone="nearbyDebris" disabled>/);
 
-  // 4. リビルドEN軽減 (power_grid_surplus: 0.75x -> med_r1_mid 16 -> 12 EN)
+  // 4. リビルドEN軽減 (power_grid_surplus: 0.75x -> med_r1_mid 24 -> 18 EN)
   const enState = createDefaultState();
   enState.phase = 2;
   enState.news = 'power_grid_surplus';
   enState.sold.med_r1_mid = 25;
   enState.inv.med_r1_mid = 3;
   const warehouseHtml = renderWarehouseBodyHtml(enState, createUiState());
-  assert.match(warehouseHtml, /<span class="mono is-news-down">12EN<\/span>/);
+  assert.match(warehouseHtml, /<span class="mono is-news-down">18EN<\/span>/);
 
   const dialogState = { open: false, innerHTML: '', showModal() { dialogState.open = true; } };
   openRebuildDialog(dialogState as unknown as HTMLDialogElement, enState, 'med_r1_mid', false);
-  assert.match(dialogState.innerHTML, /<b class="mono is-news-down">12 EN<\/b>/);
+  assert.match(dialogState.innerHTML, /<b class="mono is-news-down">18 EN<\/b>/);
 });
 
 test('レアニュース時にティッカーとドロワーへ .is-rare クラスを付与する', () => {

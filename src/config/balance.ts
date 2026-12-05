@@ -362,7 +362,8 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
 });
 
 export const REBUILD_CONFIG = Object.freeze({
-  efficiencyStepSold: 50,
+  efficiencyStepPerDifficulty: 25,
+  masteryLevelsPerCostReduction: 5,
   scannerMultipliers: Object.freeze([0.05, 0.5, 0.8, 1.0] as const),
   massProdBonusChanceByLevel: Object.freeze([0, 0.1, 0.2, 0.3] as const),
 });
