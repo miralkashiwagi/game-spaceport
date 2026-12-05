@@ -8,6 +8,7 @@ import {
   PHASE_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
+  RECYCLING_CONFIG,
   SALVAGE_CONFIG,
   SUPPLY_CONFIG,
   type EffectivePhaseConfig,
@@ -332,27 +333,31 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
     };
   }
 
-  if (
-    canBuyFromMarket(state, item) &&
-    item.autoBuyPrice > 0 &&
-    sold < SUPPLY_CONFIG.morningAutoUnlockSold
-  ) {
-    return {
-      current: sold,
-      target: SUPPLY_CONFIG.morningAutoUnlockSold,
-      nextGoal: '朝イチ自動仕入れ',
-      completed: false,
-    };
+  if (canBuyFromMarket(state, item) && item.autoBuyPrice > 0) {
+    if (sold < SUPPLY_CONFIG.morningAutoUnlockSold) {
+      return {
+        current: sold,
+        target: SUPPLY_CONFIG.morningAutoUnlockSold,
+        nextGoal: '朝イチ自動仕入れ',
+        completed: false,
+      };
+    }
+    if (sold < SUPPLY_CONFIG.realtimeAutoUnlockSold) {
+      return {
+        current: sold,
+        target: SUPPLY_CONFIG.realtimeAutoUnlockSold,
+        nextGoal: '随時自動仕入れ',
+        completed: false,
+      };
+    }
   }
 
   if (sold < SUPPLY_CONFIG.wholesaleUnlockSold) {
     const nextGoal = item.isMutation
       ? '特注量産卸・自動仕入れ'
-      : isItemAutoBuySupported(item) && item.source === 'shop'
-        ? 'メーカー卸契約・随時自動仕入れ'
-        : isItemAutoBuySupported(item)
-          ? 'メーカー卸契約・自動仕入れ'
-          : 'メーカー卸契約';
+      : isItemAutoBuySupported(item) && item.source !== 'shop'
+        ? 'メーカー卸契約・自動仕入れ'
+        : 'メーカー卸契約';
     return {
       current: sold,
       target: SUPPLY_CONFIG.wholesaleUnlockSold,
@@ -444,7 +449,14 @@ export function getRebuildMaxCost(itemId: string): number {
   if (!item?.rebuild) return 1;
   const target = getItem(item.rebuild.to);
   if (!target) return 1;
-  return Math.max(1, item.rebuild.difficulty, Math.floor(target.sellPrice / item.sellPrice + 1e-9));
+  const raw = Math.max(2, Math.floor(target.sellPrice / item.sellPrice + 1e-9));
+  if (itemId.endsWith('_g_by1')) {
+    return Math.min(RECYCLING_CONFIG.byproductMaxRebuildCost.by1, raw);
+  }
+  if (itemId.endsWith('_g_by2')) {
+    return Math.min(RECYCLING_CONFIG.byproductMaxRebuildCost.by2, raw);
+  }
+  return raw;
 }
 
 export function getRebuildCost(state: GameState, itemId: string): number {

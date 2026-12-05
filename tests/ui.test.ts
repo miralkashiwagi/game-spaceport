@@ -472,7 +472,7 @@ test('図鑑詳細モーダルは未発見で開かず、詳細情報・ネタ�
 test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品詳細モーダルを検証', () => {
   const state = createDefaultState();
   state.disc.food_r1_base = 1;
-  state.sold.food_r1_base = 45; // 段階2: 45 / 150
+  state.sold.food_r1_base = 45; // 段階2: 45 / 100
   state.disc.food_r1_final = 1;
   state.sold.food_r1_final = 320; // リビルドなし品: 320 / 999
   state.disc.food_r1_mut = 1;
@@ -482,7 +482,7 @@ test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品�
     state,
     createUiState({ prepTab: 'dex', dexFilter: 'food', analysisFilter: 'all' })
   );
-  assert.match(allHtml, /解析 45 \/ 150/);
+  assert.match(allHtml, /解析 45 \/ 100/);
   assert.match(allHtml, /解析 320 \/ 999/);
   assert.match(allHtml, /★ 解析完了/);
   assert.match(allHtml, /data-action="set-analysis-filter" data-analysis="all"[^>]*>[\s\S]*すべて（34）/);
@@ -521,6 +521,14 @@ test('図鑑の段階的解析ゲージ・解析状態フィルタ・変異品�
 
   openDexDetailDialog(dialog, state, 'food_r1_base', false);
   assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>朝イチ自動仕入れ<\/b>/);
+
+  state.sold.food_r1_base = 120;
+  openDexDetailDialog(dialog, state, 'food_r1_base', false);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>随時自動仕入れ<\/b>/);
+
+  state.sold.food_r1_base = 500;
+  openDexDetailDialog(dialog, state, 'food_r1_base', false);
+  assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約<\/b>/);
 
   openDexDetailDialog(dialog, state, 'food_r1_final', false);
   assert.match(dialogState.innerHTML, /<span>次の解放目標<\/span><b>メーカー卸契約・自動仕入れ<\/b>/);
@@ -950,9 +958,9 @@ test('図鑑タブの一括自動補充ヒント・行商/サルベージ品の�
   const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex' }));
   assert.match(
     dexHtml,
-    /常設店品は累計150個（その他は999個）販売で自動補充が解放されます/
+    /常設店品は累計100個で朝補充・500個で随時補充（その他は999個）が解放されます/
   );
-  assert.doesNotMatch(dexHtml, /累計100個販売で自動補充が解放されます/);
+  assert.doesNotMatch(dexHtml, /累計150個（その他は999個）/);
 
   // 行商・サルベージ品は図鑑詳細で自動補充単価が「—」になる
   const dialogState = {

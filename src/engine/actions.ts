@@ -189,7 +189,7 @@ export function buyWholesaleItem(
   if (!item || qty <= 0) return { ok: false };
 
   if (!isWholesaleUnlocked(state, itemId)) {
-    return { ok: false, toast: '卸発注は累計999個販売で解放されます' };
+    return { ok: false, toast: `卸発注は累計${SUPPLY_CONFIG.wholesaleUnlockSold}個販売で解放されます` };
   }
 
   const totalCost = item.wholesalePrice * qty;

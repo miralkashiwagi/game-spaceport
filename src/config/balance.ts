@@ -98,7 +98,7 @@ export const SALVAGE_CONFIG = Object.freeze({
     deepRuin: Object.freeze({
       unlockFacilityLevel: 3,
       dispatchCost: 2500,
-      outcomes: Object.freeze({ base2: 0.35, processed: 0.35, final: 0.2, mutation: 0.1 }),
+      outcomes: Object.freeze({ base2: 0.2, processed: 0.4, final: 0.25, mutation: 0.15 }),
     }),
   }),
 });
@@ -106,6 +106,7 @@ export const SALVAGE_CONFIG = Object.freeze({
 export const RECYCLING_CONFIG = Object.freeze({
   byproductChance: 0.25,
   gMutationUnlockSold: 35,
+  byproductMaxRebuildCost: Object.freeze({ by1: 5, by2: 3 }),
 });
 
 export const SCAVENGE_CONFIG = Object.freeze({
@@ -328,6 +329,8 @@ export const MARKET_CONFIG = Object.freeze({
   saturationDailyRecovery: 30,
   turnoverMin: 0.3,
   turnoverSaturationFactor: 0.007,
+  turnoverBuyProbExponent: 0.7,
+  turnoverExtraQtyFactor: 1.0,
   baseBuyProbability: 0.8,
   marketingCustomerBonusPerLv: 0.15,
   marketingBuyProbBonusPerLv: 0.05,
@@ -373,9 +376,9 @@ export const REBUILD_CONFIG = Object.freeze({
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  morningAutoUnlockSold: 150,
+  morningAutoUnlockSold: 100,
+  realtimeAutoUnlockSold: 500,
   wholesaleUnlockSold: 999,
-  realtimeAutoUnlockSold: 999,
   morningTargetQty: 20,
   realtimeTargetQty: 20,
   defaultTargetQty: 20,

@@ -495,7 +495,7 @@ function prepStandard(state: GameState, stats: { salvageDispatches: number }, rn
     }
   }
 
-  // 6. 朝イチ自動仕入れの設定（150個解放した有力ショップ品）
+  // 6. 朝イチ自動仕入れの設定（100個解放した有力ショップ品）
   for (const item of ITEMS) {
     if (item.source === 'shop' && isMorningAutoUnlocked(state, item.id)) {
       if (!state.autoMorning[item.id] && (!item.rebuild || isRebuildUnlocked(state, item.id))) {
@@ -1031,7 +1031,7 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
   }
 
   // 10. 自動補充設定:
-  // (a) 999解放した高利益上位2品にリアルタイム自動補充ON（買収貯蓄中は新規購入控えるためOFFのまま）
+  // (a) 500/999解放した高利益上位2品にリアルタイム自動補充ON（買収貯蓄中は新規購入控えるためOFFのまま）
   for (const item of wholesaleCandidates.slice(0, 2)) {
     if (isRealtimeAutoUnlocked(state, item.id) && !state.autoRealtime[item.id]) {
       toggleRealtimeAuto(state, item.id);
@@ -1047,7 +1047,7 @@ function prepOptimal(state: GameState, stats: { salvageDispatches: number }, rng
       if (state.autoMorning[id]) toggleMorningAuto(state, id);
     }
   }
-  // (b) 150解放した高速回転ショップ品で、リビルド元として使わないものに朝イチ自動ON
+  // (b) 100解放した高速回転ショップ品で、リビルド元として使わないものに朝イチ自動ON
   if (!savingForPromotion) {
     for (const item of ITEMS) {
       if (

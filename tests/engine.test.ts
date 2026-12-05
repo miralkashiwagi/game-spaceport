@@ -145,7 +145,7 @@ test('販売目標達成時にリビルド解放通知を生成する', () => {
   ]);
 });
 
-test('累計販売150個で朝イチ自動仕入れの通知を生成する', () => {
+test('累計販売100個で朝イチ自動仕入れ、500個で随時自動仕入れの通知を生成する', () => {
   const state = createDefaultState();
   const item = ITEMS.find(
     (candidate) => candidate.source === 'shop' && candidate.unlockPhase === 1 && candidate.autoBuyPrice > 0
@@ -153,12 +153,28 @@ test('累計販売150個で朝イチ自動仕入れの通知を生成する', ()
   assert.ok(item);
 
   state.shelf[0] = { id: item.id, q: 1 };
-  state.sold[item.id] = 149;
-  const notices: { itemName: string; lines: readonly string[] }[] = [];
+  state.sold[item.id] = SUPPLY_CONFIG.morningAutoUnlockSold - 1;
+  const morningNotices: { itemName: string; lines: readonly string[] }[] = [];
 
-  assert.equal(processCustomer(state, () => 0, (notice) => notices.push(notice)), true);
+  assert.equal(processCustomer(state, () => 0, (notice) => morningNotices.push(notice)), true);
   assert.ok(
-    notices.some((notice) => notice.lines.includes('朝イチ自動仕入れが解放されました。'))
+    morningNotices.some((notice) => notice.lines.includes('朝イチ自動仕入れが解放されました。'))
+  );
+
+  state.shelf[0] = { id: item.id, q: 1 };
+  state.sold[item.id] = SUPPLY_CONFIG.realtimeAutoUnlockSold - 1;
+  const realtimeNotices: { itemName: string; lines: readonly string[] }[] = [];
+
+  assert.equal(processCustomer(state, () => 0, (notice) => realtimeNotices.push(notice)), true);
+  assert.ok(
+    realtimeNotices.some((notice) => notice.lines.includes('随時自動仕入れが解放されました。'))
+  );
+  assert.ok(
+    state.log.some(
+      (entry) =>
+        entry.c === 'unl' &&
+        entry.t === `随時自動仕入れ解放: ${item.name}（棚・図鑑で切替）`
+    )
   );
 });
 
@@ -263,10 +279,10 @@ test('全136種の価格序列・入手元・回転係数・解禁フェーズ�
     byproduct: 8,
   });
   for (const [id, expected] of Object.entries({
-    food_r1_base: [30, 23, 32, 36, 1.2],
-    food_g_mut: [0, 1100, 1438, 1850, 1.6],
-    arm_g_mut: [0, 1500, 2085, 2800, 1.55],
-    gad_sp_base: [450, 338, 520, 650, 1.05],
+    food_r1_base: [30, 23, 32, 36, 1.35],
+    food_g_mut: [0, 2300, 3155, 4200, 1.6],
+    arm_g_mut: [0, 2950, 4053, 5400, 1.55],
+    gad_sp_base: [480, 360, 540, 650, 1.05],
   })) {
     const item = getItem(id);
     assert.ok(item, `${id} must exist`);
@@ -481,13 +497,15 @@ test('9段階フェーズ進行（借金完済→ランクG〜A→星間交易�
   assert.equal(getEffectivePhaseConfig(state).baseCustomers, 60);
 });
 
-test('2段階自動仕入れ（朝イチ150個 / 卸＆随時999個）と市場在庫日次全回復を検証', () => {
+test('3段階自動仕入れ（朝イチ100個 / 随時500個 / 卸999個）と市場在庫日次全回復を検証', () => {
   const state = createDefaultState();
   const runtime = createRuntimeState();
   state.cr = 50000;
 
-  // 累計150個で朝イチ自動仕入れ解放（市場素材）
-  state.sold.food_r1_base = 150;
+  // 累計100個で朝イチ自動仕入れ解放（市場素材）、99個では未解放
+  state.sold.food_r1_base = 99;
+  assert.equal(isMorningAutoUnlocked(state, 'food_r1_base'), false);
+  state.sold.food_r1_base = 100;
   assert.equal(isMorningAutoUnlocked(state, 'food_r1_base'), true);
   assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_base'), false);
   assert.equal(isWholesaleUnlocked(state, 'food_r1_base'), false);
@@ -513,9 +531,28 @@ test('2段階自動仕入れ（朝イチ150個 / 卸＆随時999個）と市場�
     { itemName: getItem('food_r1_base')!.name, qty: 15, cost: 15 * 32 },
   ]);
 
-  // 累計999個で図鑑卸発注（市場在庫非消費・wholesalePrice）＆随時自動仕入れ解放
+  // 常設店品は499個では随時自動未解放、500個で随時自動仕入れ解放（卸は999個で解放）
+  state.sold.food_r1_base = 499;
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_base'), false);
+  state.sold.food_r1_base = 500;
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_base'), true);
+  assert.equal(isWholesaleUnlocked(state, 'food_r1_base'), false);
+  assert.equal(toggleRealtimeAuto(state, 'food_r1_base').ok, true);
+  state.shelf[0] = { id: 'food_r1_base', q: 9 };
+  const crBeforeShopRt = state.cr;
+  assert.equal(tryRealtimeAutoOrderSlot(state, state.shelf[0]), true);
+  assert.equal(state.shelf[0].q, 20);
+  assert.equal(state.cr, crBeforeShopRt - 11 * 32);
+
+  // 市場外リビルド品は500個でも自動仕入れ未開放、累計999個で卸発注＆自動仕入れ解放
+  state.sold.food_r1_mid = 500;
+  assert.equal(isWholesaleUnlocked(state, 'food_r1_mid'), false);
+  assert.equal(isMorningAutoUnlocked(state, 'food_r1_mid'), false);
+  assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mid'), false);
+
   state.sold.food_r1_mid = 999;
   assert.equal(isWholesaleUnlocked(state, 'food_r1_mid'), true);
+  assert.equal(isMorningAutoUnlocked(state, 'food_r1_mid'), true);
   assert.equal(isRealtimeAutoUnlocked(state, 'food_r1_mid'), true);
   assert.equal(toggleRealtimeAuto(state, 'food_r1_mid').ok, true);
 
@@ -560,10 +597,10 @@ test('2段階自動仕入れ（朝イチ150個 / 卸＆随時999個）と市場�
   assert.equal(state.cr, crBeforeMutAuto - 15 * mutItem.autoBuyPrice);
 });
 
-test('段階的解析進捗セレクタと999個到達時の完全解析完了通知(isMastered)を検証', () => {
+test('段階的解析進捗セレクタと100/500/999個到達時の通知(isMastered)を検証', () => {
   const state = createDefaultState();
 
-  // 1. 常設店・リビルドあり: 0..14 -> 15(リビルド) -> 150(朝イチ) -> 999(卸・随時) -> 完了
+  // 1. 常設店・リビルドあり: 0..14 -> 15(リビルド) -> 100(朝イチ) -> 500(随時) -> 999(卸) -> 完了
   assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
     current: 0,
     target: 15,
@@ -573,20 +610,27 @@ test('段階的解析進捗セレクタと999個到達時の完全解析完了�
   state.sold.food_r1_base = 15;
   assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
     current: 15,
-    target: 150,
+    target: 100,
     nextGoal: '朝イチ自動仕入れ',
     completed: false,
   });
-  state.sold.food_r1_base = 150;
+  state.sold.food_r1_base = 100;
   assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
-    current: 150,
+    current: 100,
+    target: 500,
+    nextGoal: '随時自動仕入れ',
+    completed: false,
+  });
+  state.sold.food_r1_base = 500;
+  assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_base'), {
+    current: 500,
     target: 999,
-    nextGoal: 'メーカー卸契約・随時自動仕入れ',
+    nextGoal: 'メーカー卸契約',
     completed: false,
   });
   assert.equal(isItemAnalysisComplete(state, 'food_r1_base'), false);
 
-  // 2. 市場外リビルド品: 朝イチ段階をスキップして 25 -> 999
+  // 2. 市場外リビルド品: 朝イチ・随時段階をスキップして 25 -> 999
   state.sold.food_r1_mid = 25;
   assert.deepEqual(getItemAnalysisProgress(state, 'food_r1_mid'), {
     current: 25,
@@ -604,8 +648,27 @@ test('段階的解析進捗セレクタと999個到達時の完全解析完了�
     completed: false,
   });
 
-  // 4. 通常品999到達時の isMastered 通知とログ
+  // 3b. 常設店品500到達時の随時自動仕入れ通知とログ
   const baseItem = getItem('food_r1_base')!;
+  state.shelf[0] = { id: 'food_r1_base', q: 1 };
+  state.sold.food_r1_base = 499;
+  const rtNotices: ItemUnlockNotice[] = [];
+  assert.equal(processCustomer(state, () => 0, (notice) => rtNotices.push(notice)), true);
+  assert.deepEqual(rtNotices, [
+    {
+      itemName: baseItem.name,
+      lines: ['随時自動仕入れが解放されました。'],
+    },
+  ]);
+  assert.ok(
+    state.log.some(
+      (entry) =>
+        entry.c === 'unl' &&
+        entry.t === `随時自動仕入れ解放: ${baseItem.name}（棚・図鑑で切替）`
+    )
+  );
+
+  // 4. 常設店品999到達時の isMastered 通知とログ（随時自動は500で解放済みのためメーカー卸契約のみ）
   state.shelf[0] = { id: 'food_r1_base', q: 1 };
   state.sold.food_r1_base = 998;
   const normalNotices: ItemUnlockNotice[] = [];
@@ -620,7 +683,7 @@ test('段階的解析進捗セレクタと999個到達時の完全解析完了�
   assert.deepEqual(normalNotices, [
     {
       itemName: baseItem.name,
-      lines: ['完全解析完了！メーカー卸契約・随時自動仕入れが解放されました。'],
+      lines: ['完全解析完了！メーカー卸契約が解放されました。'],
       isMastered: true,
     },
   ]);
@@ -628,7 +691,7 @@ test('段階的解析進捗セレクタと999個到達時の完全解析完了�
     state.log.some(
       (entry) =>
         entry.c === 'unl' &&
-        entry.t === `完全解析完了: ${baseItem.name}（メーカー卸契約・随時自動仕入れ解放）`
+        entry.t === `完全解析完了: ${baseItem.name}（メーカー卸契約解放）`
     )
   );
 
@@ -767,8 +830,8 @@ test('常設専門店とE1/E2行商の購入・周期在庫リセット・自動
   assert.equal(buyItem(state, 'food_e1_base', 1).ok, false);
   assert.equal(buyTraderItem(state, 'food_e1_base', 2).ok, true);
   assert.equal(getTraderStock(state, 'food_e1_base'), 4);
-  assert.equal(state.cr, 8600);
-  assert.equal(state.dayExp, 1400);
+  assert.equal(state.cr, 8740);
+  assert.equal(state.dayExp, 1260);
 
   assert.equal(startBusinessDay(state, runtime, () => 0), true);
   assert.ok(skipBusinessDay(state, runtime, () => 0));
@@ -789,7 +852,7 @@ test('常設専門店とE1/E2行商の購入・周期在庫リセット・自動
   );
   assert.equal(canBuyFromMarket(phaseFour, 'food_d1_base'), true);
   assert.equal(buyItem(phaseFour, 'food_d1_base', 1).ok, true);
-  assert.equal(phaseFour.cr, 680);
+  assert.equal(phaseFour.cr, 692);
 
   state.phase = 5;
   for (let day = 0; day < 3; day += 1) {
@@ -1211,8 +1274,8 @@ test('倍速設定・完売一時停止・自動営業終了・販売イベン�
   assert.deepEqual(sales[0], {
     slotIndex: 1,
     itemId: 'food_r1_base',
-    qty: 1,
-    revenue: 36,
+    qty: 2,
+    revenue: 72,
   });
 
   // 2. 全棚在庫0かつ倉庫在庫ありの場合、stepBusinessTick が pausedForSoldOut: true で一時停止する
@@ -1432,9 +1495,9 @@ test('ニュース新効果軸（仕入値・卸/自動不変・行商割引・�
     route: 'e1',
     stock: { food_e1_base: 5 },
   };
-  assert.equal(getCurrentTraderPrice(traderState, 'food_e1_base'), 560); // 700 * 0.8 = 560
+  assert.equal(getCurrentTraderPrice(traderState, 'food_e1_base'), 504); // 630 * 0.8 = 504
   assert.equal(buyTraderItem(traderState, 'food_e1_base', 2).ok, true);
-  assert.equal(traderState.cr, 10000 - 560 * 2);
+  assert.equal(traderState.cr, 10000 - 504 * 2);
 
   // 3. サルベージ派遣費割引 (debris_storm: 0.7, ancient_signal: 0.6)
   const salvageState = createDefaultState();
@@ -2810,34 +2873,32 @@ test('全系統・段階の rebuild.difficulty と難度連動のリビルド必
     assert.equal(item.rebuild.difficulty, expected, `${item.id} rebuild.difficulty`);
   }
 
-  // 2. getRebuildMaxCost が max(1, difficulty, floor(先売値 / 元売値)) になること
-  // 売値比率(3) > 難度(2)
+  // 2. getRebuildMaxCost が max(2, floor(先売値 / 元売値)) かつ副産物上限(by1:5, by2:3)になること
   assert.equal(getRebuildMaxCost('food_r1_base'), 3);
-  // 難度(3) > 売値比率(floor(1850 / 1600) = 1)
-  assert.equal(getRebuildMaxCost('food_g_final'), 3);
-  // 難度(4) > 売値比率(floor(5800 / 2200) = 2)
+  // floor(4200 / 1600) = 2 (difficulty 3 に引っ張られない)
+  assert.equal(getRebuildMaxCost('food_g_final'), 2);
+  // floor(9000 / 2200) = 4
   assert.equal(getRebuildMaxCost('food_r2_base'), 4);
-  // 難度(3) > 売値比率(floor(3400 / 1400) = 2)
-  assert.equal(getRebuildMaxCost('food_sp_step1'), 3);
-  // 売値比率(floor(410 / 36) = 11) > 難度(1)
-  assert.equal(getRebuildMaxCost('food_g_by1'), 11);
+  // floor(3400 / 1400) = 2
+  assert.equal(getRebuildMaxCost('food_sp_step1'), 2);
+  // 副産物は raw (11 / 4) に対し上限 5 / 3 が適用される
+  assert.equal(getRebuildMaxCost('food_g_by1'), 5);
+  assert.equal(getRebuildMaxCost('food_g_by2'), 3);
 
   // 3. 販売実績による軽減ペースが difficulty * 25 個ごとであること
   assert.equal(REBUILD_CONFIG.efficiencyStepPerDifficulty, 25);
   const salesState = createDefaultState();
 
-  // difficulty = 1 (food_g_by1: unlockSold=15, kmax=11, step=25)
+  // difficulty = 1 (food_g_by1: unlockSold=15, kmax=5, step=25)
   salesState.sold.food_g_by1 = 15 + 24;
-  assert.equal(getRebuildCost(salesState, 'food_g_by1'), 11);
+  assert.equal(getRebuildCost(salesState, 'food_g_by1'), 5);
   salesState.sold.food_g_by1 = 15 + 25;
-  assert.equal(getRebuildCost(salesState, 'food_g_by1'), 10);
+  assert.equal(getRebuildCost(salesState, 'food_g_by1'), 4);
 
-  // difficulty = 3 (food_g_final: unlockSold=35, kmax=3, step=75)
+  // difficulty = 3 (food_g_final: unlockSold=35, kmax=2, step=75)
   salesState.sold.food_g_final = 35 + 74;
-  assert.equal(getRebuildCost(salesState, 'food_g_final'), 3);
-  salesState.sold.food_g_final = 35 + 75;
   assert.equal(getRebuildCost(salesState, 'food_g_final'), 2);
-  salesState.sold.food_g_final = 35 + 150;
+  salesState.sold.food_g_final = 35 + 75;
   assert.equal(getRebuildCost(salesState, 'food_g_final'), 1);
 
   // difficulty = 4 (food_r2_base: unlockSold=15, kmax=4, step=100)
@@ -3287,6 +3348,69 @@ test('平常日ニュースはイベント後に確率で選ばれ、履歴を�
   assert.equal(Boolean(pickedEvent.isCalm), false);
   assert.equal(state.news, pickedEvent.id);
   assert.deepEqual(state.newsHistory, ['cargo_convoy', 'gourmet_fest', pickedEvent.id]);
+});
+
+test('全リビルドレシピで解放直後(kmax)が赤字にならず、副産物g_by1/g_by2のkmax上限(5/3)が適用される', () => {
+  assert.deepEqual(RECYCLING_CONFIG.byproductMaxRebuildCost, { by1: 5, by2: 3 });
+
+  for (const item of ITEMS) {
+    if (!item.rebuild) continue;
+    const target = getItem(item.rebuild.to);
+    assert.ok(target, `Missing rebuild target for ${item.id}`);
+    const kmax = getRebuildMaxCost(item.id);
+    assert.ok(kmax >= 2, `${item.id} kmax should be >= 2`);
+    assert.ok(
+      target.sellPrice >= kmax * item.sellPrice,
+      `${item.id} (${item.sellPrice}) x ${kmax} = ${kmax * item.sellPrice} must not exceed ${target.id} (${target.sellPrice})`
+    );
+  }
+
+  for (const genre of GENRES) {
+    assert.equal(getRebuildMaxCost(`${genre.id}_g_by1`), 5, `${genre.id}_g_by1 kmax`);
+    assert.equal(getRebuildMaxCost(`${genre.id}_g_by2`), 3, `${genre.id}_g_by2 kmax`);
+  }
+});
+
+test('高回転品はまとめ買いが増え、同ジャンル飽和度の上昇が軽減される', () => {
+  // 高回転品 (food_d1_base: turnoverRate = 1.65) vs 低回転品 (arm_d2_final: turnoverRate = 0.68)
+  const highState = createDefaultState();
+  highState.phase = 5; // maxPurchaseQty = 3
+  highState.shelf[0] = { id: 'food_d1_base', q: 20 };
+
+  const lowState = createDefaultState();
+  lowState.phase = 5; // maxPurchaseQty = 3
+  lowState.shelf[0] = { id: 'arm_d2_final', q: 20 };
+
+  // rng = 0.0 -> 購入判定通り、baseQty = 1、highState は extraExp = 0.65 (0 < 0.65 で +1 -> qty=2), lowState は qty=1
+  assert.equal(processCustomer(highState, () => 0), true);
+  assert.equal(processCustomer(lowState, () => 0), true);
+
+  const highQty = highState.sold.food_d1_base;
+  const lowQty = lowState.sold.arm_d2_final;
+  assert.equal(highQty, 2);
+  assert.equal(lowQty, 1);
+
+  const expectedHighSat =
+    (MARKET_CONFIG.saturationGainPerSold / Math.max(MARKET_CONFIG.turnoverMin, 1.65)) * highQty;
+  const expectedLowSat =
+    (MARKET_CONFIG.saturationGainPerSold / Math.max(MARKET_CONFIG.turnoverMin, 0.68)) * lowQty;
+  assert.ok(Math.abs(highState.sat.food - expectedHighSat) < 1e-9);
+  assert.ok(Math.abs(lowState.sat.arm - expectedLowSat) < 1e-9);
+  // 1個あたりの飽和上昇は高回転品の方が確実に小さい
+  assert.ok(highState.sat.food / highQty < lowState.sat.arm / lowQty);
+});
+
+test('d1系リビルド解放数(10/20)とdeepRuinサルベージ確率テーブルを検証する', () => {
+  for (const genre of GENRES) {
+    assert.equal(getItem(`${genre.id}_d1_base`)?.rebuild?.unlockSold, 10);
+    assert.equal(getItem(`${genre.id}_d1_mid`)?.rebuild?.unlockSold, 20);
+  }
+  assert.deepEqual(SALVAGE_CONFIG.zones.deepRuin.outcomes, {
+    base2: 0.2,
+    processed: 0.4,
+    final: 0.25,
+    mutation: 0.15,
+  });
 });
 
 

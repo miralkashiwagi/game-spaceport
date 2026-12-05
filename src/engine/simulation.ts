@@ -125,7 +125,7 @@ export function processCustomer(
   if (!item) return false;
 
   const turnover = getTurnover(state, item.genre);
-  const itemTurnFactor = Math.pow(item.turnoverRate, 0.4);
+  const itemTurnFactor = Math.pow(item.turnoverRate, MARKET_CONFIG.turnoverBuyProbExponent);
   const buyProb = Math.min(
     1,
     (MARKET_CONFIG.baseBuyProbability +
@@ -136,7 +136,13 @@ export function processCustomer(
   if (rng() > buyProb) return false;
 
   const phaseCfg = getEffectivePhaseConfig(state);
-  const qty = Math.min(chosenSlot.q, 1 + Math.floor(rng() * phaseCfg.maxPurchaseQty));
+  const baseQty = 1 + Math.floor(rng() * phaseCfg.maxPurchaseQty);
+  let desiredQty = baseQty;
+  if (item.turnoverRate > 1) {
+    const extraExp = baseQty * (item.turnoverRate - 1) * MARKET_CONFIG.turnoverExtraQtyFactor;
+    desiredQty += Math.floor(extraExp) + (rng() < extraExp % 1 ? 1 : 0);
+  }
+  const qty = Math.min(chosenSlot.q, desiredQty);
   const revenue = getCurrentPrice(state, item.id) * qty;
 
   const prevSold = getSoldCount(state, item.id);
@@ -150,11 +156,13 @@ export function processCustomer(
   state.sold[item.id] = nextSold;
   onSale?.({ slotIndex, itemId: item.id, qty, revenue });
 
+  const satGain =
+    MARKET_CONFIG.saturationGainPerSold / Math.max(MARKET_CONFIG.turnoverMin, item.turnoverRate);
   for (const genre of GENRES) {
     if (genre.id === item.genre) {
       state.sat[genre.id] = Math.min(
         MARKET_CONFIG.saturationMax,
-        (state.sat[genre.id] || 0) + MARKET_CONFIG.saturationGainPerSold * qty
+        (state.sat[genre.id] || 0) + satGain * qty
       );
     } else {
       state.sat[genre.id] = Math.max(
@@ -184,6 +192,15 @@ export function processCustomer(
   }
 
   if (
+    prevSold < SUPPLY_CONFIG.realtimeAutoUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.realtimeAutoUnlockSold &&
+    isAutoEligibleItem(state, item.id)
+  ) {
+    appendLog(state, `随時自動仕入れ解放: ${item.name}（棚・図鑑で切替）`, 'unl');
+    unlockLines.push('随時自動仕入れが解放されました。');
+  }
+
+  if (
     prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
     nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
   ) {
@@ -191,13 +208,9 @@ export function processCustomer(
     if (item.isMutation) {
       appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
       unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
-    } else if (isAutoEligibleItem(state, item.id)) {
-      const unlockLabel =
-        item.source === 'shop'
-          ? 'メーカー卸契約・随時自動仕入れ'
-          : 'メーカー卸契約・自動仕入れ';
-      appendLog(state, `完全解析完了: ${item.name}（${unlockLabel}解放）`, 'unl');
-      unlockLines.push(`完全解析完了！${unlockLabel}が解放されました。`);
+    } else if (isAutoEligibleItem(state, item.id) && item.source !== 'shop') {
+      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・自動仕入れ解放）`, 'unl');
+      unlockLines.push('完全解析完了！メーカー卸契約・自動仕入れが解放されました。');
     } else {
       appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約解放）`, 'unl');
       unlockLines.push('完全解析完了！メーカー卸契約が解放されました。');
