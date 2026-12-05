@@ -34,6 +34,7 @@ import {
 import {
   canBuyFromMarket,
   canBuyFromTrader,
+  canReturnShelfSlotToStorage,
   canStoreItem,
   getCurrentBuyPrice,
   getCurrentSalvageDispatchCost,
@@ -68,6 +69,7 @@ import {
   hasEmptyShelfSlot,
   hasStorageSlot,
   isFacilityLocked,
+  isGenreNewsDebuffed,
   isItemAnalysisComplete,
   isMorningAutoUnlocked,
   isNewsEligibleForState,
@@ -79,6 +81,7 @@ import {
   buyTraderItem,
   claimSalvageDockItem,
   discardInventoryItem,
+  discardShelfSlot,
   dispatchSalvage,
   discardZeroStockItems,
   buyWholesaleItem,
@@ -95,6 +98,7 @@ import {
   toggleRealtimeAuto,
   tryDroneRestockSlot,
   tryMorningAutoOrderSlot,
+  tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
   upgradeFacility,
 } from '../src/engine/actions.ts';
@@ -117,6 +121,7 @@ import {
 import { grantItemToInventory, grantItemWithDestination } from '../src/engine/inventory.ts';
 import { getStoryBeat } from '../src/data/stories.ts';
 import { collectPendingPostDayStories } from '../src/engine/stories.ts';
+import { refreshTraderForDay } from '../src/engine/shops.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -2886,6 +2891,242 @@ test('全系統・段階の rebuild.difficulty と難度連動のリビルド必
   remState.xp = 1500; // Lv 15 -> masteryReduction = 3 => k = 1
   assert.equal(getRebuildCost(remState, 'food_r2_base'), 1);
   assert.equal(getRebuildRemainingToImprove(remState, 'food_r2_base'), 0);
+});
+
+test('isGenreNewsDebuffed と tryDroneRestockSlot はニュースデバフ時の品出しを除外し、高需要非デバフ別ジャンルへ切り替える', () => {
+  // 1. bio_expo (food 売値0.85, med 売値1.5/仕入0.85): food のみデバフ、需要1.0の棚でも高需要非デバフ別ジャンルへ切替
+  const bioState = createDefaultState();
+  bioState.lv.drone = 1;
+  bioState.news = 'bio_expo';
+  assert.equal(isGenreNewsDebuffed(bioState, 'food'), true);
+  assert.equal(isGenreNewsDebuffed(bioState, 'med'), false);
+  assert.equal(isGenreNewsDebuffed(bioState, 'gad'), false);
+
+  bioState.sat = { food: 0, med: 0, arm: 0, gad: 0 };
+  bioState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  bioState.inv = {
+    food_r1_final: 3, // 同ジャンル（デバフ中なので除外）
+    med_r1_mid: 2, // 需要1.0 >= 0.85, 非デバフ
+  };
+  assert.equal(tryDroneRestockSlot(bioState, bioState.shelf[0]), true);
+  assert.equal(bioState.shelf[0].id, 'med_r1_mid');
+
+  // 非デバフの他ジャンル在庫がなく、デバフ中の同ジャンルしか倉庫にない場合は品出ししない
+  const onlyDebuffedState = createDefaultState();
+  onlyDebuffedState.lv.drone = 1;
+  onlyDebuffedState.news = 'bio_expo';
+  onlyDebuffedState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  onlyDebuffedState.inv = { food_r1_mid: 2 };
+  assert.equal(tryDroneRestockSlot(onlyDebuffedState, onlyDebuffedState.shelf[0]), false);
+  assert.equal(onlyDebuffedState.shelf[0].id, 'food_r1_base');
+
+  // 2. luxury_banquet (food 売値1.7, arm 需要0.75): arm が需要デバフで除外される
+  const luxuryState = createDefaultState();
+  luxuryState.lv.drone = 1;
+  luxuryState.news = 'luxury_banquet';
+  assert.equal(isGenreNewsDebuffed(luxuryState, 'arm'), true);
+  assert.equal(isGenreNewsDebuffed(luxuryState, 'food'), false);
+
+  luxuryState.sat = { food: 30, med: 0, arm: 0, gad: 0 }; // food は飽和気味だが、arm はデバフ除外・med は非デバフ
+  luxuryState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  luxuryState.inv = {
+    arm_r1_final: 2, // 高売値だが需要デバフで除外
+    med_r1_base: 2, // 非デバフ
+  };
+  assert.equal(tryDroneRestockSlot(luxuryState, luxuryState.shelf[0]), true);
+  assert.equal(luxuryState.shelf[0].id, 'med_r1_base');
+
+  // 3. military_inspection (arm 売値1.7, 需要1.5, 市場仕入れ1.2): 仕入れ値高騰だけではデバフ扱いにならない
+  const milState = createDefaultState();
+  milState.lv.drone = 1;
+  milState.news = 'military_inspection';
+  assert.equal(isGenreNewsDebuffed(milState, 'arm'), false);
+
+  milState.sat.food = 30; // food 需要 0.79 < 0.85
+  milState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  milState.inv = {
+    arm_r1_mid: 3, // 需要 1.5, 非デバフ
+    gad_r1_mid: 3, // 需要 1.0
+  };
+  assert.equal(tryDroneRestockSlot(milState, milState.shelf[0]), true);
+  assert.equal(milState.shelf[0].id, 'arm_r1_mid');
+});
+
+test('canReturnShelfSlotToStorage と discardShelfSlot は倉庫満杯時の棚廃棄・ログ記録・待機サルベージ回収を処理する', () => {
+  const state = createDefaultState();
+  state.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 }; // 容量3満杯
+  state.shelf = [
+    { id: 'gad_r1_base', q: 4 },
+    { id: 'food_r1_base', q: 2 },
+  ];
+
+  // 新規枠が必要なスロット[0]は戻せないが、倉庫に既存枠があるスロット[1]は戻せる、空スロットはfalse
+  assert.equal(canReturnShelfSlotToStorage(state, 0), false);
+  assert.equal(canReturnShelfSlotToStorage(state, 1), true);
+  assert.equal(canReturnShelfSlotToStorage(state, 99), false);
+
+  // canEditShelf = false では失敗し棚は変わらない
+  const blocked = discardShelfSlot(state, 0, false);
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(state.shelf[0], { id: 'gad_r1_base', q: 4 });
+
+  // 通常廃棄: 棚が空になりログ記録
+  const itemName = getItem('gad_r1_base')!.name;
+  const okRes = discardShelfSlot(state, 0, true);
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.toast, undefined);
+  assert.deepEqual(state.shelf[0], { id: null, q: 0 });
+  assert.ok(state.log.some((entry) => entry.c === 'sys' && entry.t === `廃棄: ${itemName}`));
+
+  // 空枠廃棄は失敗
+  assert.equal(discardShelfSlot(state, 0, true).ok, false);
+
+  // 棚を空けたことでサルベージ待機報酬が自動回収される
+  const missionState = createDefaultState();
+  missionState.phase = 4;
+  missionState.lv.salvage = 1;
+  missionState.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 };
+  missionState.shelf = [
+    { id: 'gad_r1_base', q: 3 },
+    { id: 'gad_r1_mid', q: 1 },
+  ];
+  missionState.day = 2;
+  missionState.salvageMissions = [
+    {
+      zoneId: 'nearbyDebris',
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: true,
+      rewardItemId: 'food_f_base1',
+      rewardQty: 2,
+    },
+  ];
+  const flushRes = discardShelfSlot(missionState, 0, true);
+  assert.equal(flushRes.ok, true);
+  assert.equal(flushRes.toast, 'サルベージ待機報酬 1件を回収しました');
+  assert.equal(missionState.salvageMissions.length, 0);
+  assert.deepEqual(missionState.shelf[0], { id: 'food_f_base1', q: 2 });
+});
+
+test('refreshTraderForDay の入港ログには外縁便・深域便を含めない', () => {
+  const state = createDefaultState();
+  state.phase = 5;
+  state.day = 4;
+  state.trader = {
+    nextArrivalDay: 4,
+    arrivalCount: 0,
+    route: null,
+    stock: {},
+  };
+
+  refreshTraderForDay(state, () => 0);
+  assert.equal(state.trader.route, 'e1');
+  const arrivalLog1 = state.log.find((e) => e.t.includes('定期行商が入港しました'));
+  assert.ok(arrivalLog1);
+  assert.doesNotMatch(arrivalLog1.t, /外縁便|深域便/);
+
+  state.day = 8;
+  refreshTraderForDay(state, () => 0);
+  assert.equal(state.trader.route, 'e2');
+  const arrivalLog2 = state.log.find((e) => e !== arrivalLog1 && e.t.includes('定期行商が入港しました'));
+  assert.ok(arrivalLog2);
+  assert.doesNotMatch(arrivalLog2.t, /外縁便|深域便/);
+});
+
+test('朝イチ自動補充ONの商品が倉庫にある場合（在庫0枠・在庫不足枠）はfinishBusinessDayで目標数まで補充され、棚重複や倉庫枠外は補充されない', () => {
+  const state = createDefaultState();
+  const runtime = createRuntimeState();
+  state.cr = 50000;
+
+  const food = getItem('food_r1_base')!;
+  const med = getItem('med_r1_base')!;
+  const arm = getItem('arm_r1_base')!;
+
+  // 4商品すべてで朝イチ自動補充を解放・ON化
+  state.sold.food_r1_base = 150;
+  state.sold.med_r1_base = 150;
+  state.sold.arm_r1_base = 150;
+  state.sold.gad_r1_base = 150;
+
+  assert.equal(toggleMorningAuto(state, 'food_r1_base').ok, true);
+  assert.equal(toggleMorningAuto(state, 'med_r1_base').ok, true);
+  assert.equal(toggleMorningAuto(state, 'arm_r1_base').ok, true);
+  assert.equal(toggleMorningAuto(state, 'gad_r1_base').ok, true);
+  assert.equal(setMorningAutoTargetQty(state, 'arm_r1_base', 15).ok, true);
+
+  // food_r1_base は棚[0]にあり（倉庫側にも0枠があっても二重補充しない）、
+  // med_r1_base は倉庫の在庫0枠、arm_r1_base は倉庫の在庫不足枠、gad_r1_base は倉庫枠なし
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  state.inv = {
+    food_r1_base: 0,
+    med_r1_base: 0,
+    arm_r1_base: 7,
+  };
+
+  assert.equal(tryMorningAutoOrderStorageItem(state, 'food_r1_base'), null);
+  assert.equal(tryMorningAutoOrderStorageItem(state, 'gad_r1_base'), null);
+
+  const crBeforeEnd = state.cr;
+  const summary = finishBusinessDay(state, runtime, () => 0.99);
+
+  const expectedCost =
+    15 * food.autoBuyPrice + 20 * med.autoBuyPrice + 8 * arm.autoBuyPrice;
+
+  assert.equal(state.shelf[0].q, 20);
+  assert.equal(state.inv.food_r1_base, 0);
+  assert.equal(state.inv.med_r1_base, 20);
+  assert.equal(state.inv.arm_r1_base, 15);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, 'gad_r1_base'), false);
+  assert.equal(state.cr, crBeforeEnd - expectedCost);
+  assert.equal(state.dayExp, expectedCost);
+  assert.deepEqual(summary.morningAutoOrders, [
+    { itemName: food.name, qty: 15, cost: 15 * food.autoBuyPrice },
+    { itemName: med.name, qty: 20, cost: 20 * med.autoBuyPrice },
+    { itemName: arm.name, qty: 8, cost: 8 * arm.autoBuyPrice },
+  ]);
+});
+
+test('自動陳列ドローンは同ジャンル在庫が倉庫にない場合、非飽和時・全ジャンル飽和時ともに非デバフ他ジャンルの高需要・高売値商品へフォールバックする', () => {
+  // 1. 現在ジャンルが非飽和 (>= 0.85) かつ同ジャンル在庫が倉庫に無い場合
+  const nonSatState = createDefaultState();
+  nonSatState.lv.drone = 1;
+  nonSatState.news = 'gourmet_fest'; // デバフなし
+  nonSatState.sat = { food: 0, med: 20, arm: 0, gad: 0 }; // food=1.0>=0.85, med=0.86, arm=1.0, gad=1.0
+  nonSatState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  nonSatState.inv = {
+    med_r1_final: 2, // 需要0.86, 売値540
+    arm_r1_mid: 2, // 需要1.0, 売値280
+    gad_r1_final: 2, // 需要1.0, 売値900 -> 需要最上位かつ最高売値
+  };
+  assert.equal(tryDroneRestockSlot(nonSatState, nonSatState.shelf[0]), true);
+  assert.equal(nonSatState.shelf[0].id, 'gad_r1_final');
+
+  // 2. 全ジャンルが飽和 (< 0.85) かつ同ジャンル在庫が倉庫に無い場合でも非デバフ他ジャンルへフォールバック
+  const allSatState = createDefaultState();
+  allSatState.lv.drone = 1;
+  allSatState.news = 'luxury_banquet'; // arm 需要0.75でデバフ中、food/med/gad は非デバフ
+  allSatState.sat = { food: 30, med: 30, arm: 25, gad: 40 }; // food=0.79, med=0.79, arm=デバフ除外, gad=0.72 (<0.85)
+  allSatState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  allSatState.inv = {
+    arm_r1_final: 3, // デバフ中のためフォールバック対象外
+    gad_r1_final: 3, // 非デバフだが需要0.72 < med(0.79)
+    med_r1_mid: 3, // 非デバフ需要0.79, 売値220
+    med_r1_final: 3, // 非デバフ需要0.79, 売値540 -> 最優先
+  };
+  assert.equal(tryDroneRestockSlot(allSatState, allSatState.shelf[0]), true);
+  assert.equal(allSatState.shelf[0].id, 'med_r1_final');
+
+  // 3. 倉庫にニュースデバフ中の他ジャンルしか無い場合はフォールバックでも選ばれない
+  const onlyDebuffedFallbackState = createDefaultState();
+  onlyDebuffedFallbackState.lv.drone = 1;
+  onlyDebuffedFallbackState.news = 'luxury_banquet'; // arm デバフ
+  onlyDebuffedFallbackState.sat = { food: 30, med: 30, arm: 0, gad: 30 };
+  onlyDebuffedFallbackState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  onlyDebuffedFallbackState.inv = {
+    arm_r1_final: 3,
+  };
+  assert.equal(tryDroneRestockSlot(onlyDebuffedFallbackState, onlyDebuffedFallbackState.shelf[0]), false);
+  assert.equal(onlyDebuffedFallbackState.shelf[0].id, 'food_r1_base');
 });
 
 

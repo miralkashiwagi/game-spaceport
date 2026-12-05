@@ -8,7 +8,7 @@ import {
   REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
-import { GENRES, getItem } from '../data/registry.ts';
+import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import type {
   DayEndReason,
   DaySummary,
@@ -25,6 +25,7 @@ import type {
 import {
   tryDroneRestockSlot,
   tryMorningAutoOrderSlot,
+  tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
 } from './actions.ts';
 import {
@@ -320,6 +321,12 @@ export function finishBusinessDay(
   const morningAutoOrders: MorningAutoOrderNotice[] = [];
   for (const slot of state.shelf) {
     const order = tryMorningAutoOrderSlot(state, slot);
+    if (order) {
+      morningAutoOrders.push(order);
+    }
+  }
+  for (const item of ITEMS) {
+    const order = tryMorningAutoOrderStorageItem(state, item.id);
     if (order) {
       morningAutoOrders.push(order);
     }

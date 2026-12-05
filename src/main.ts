@@ -10,6 +10,7 @@ import {
   claimSalvageDockItem,
   dispatchSalvage,
   discardInventoryItem,
+  discardShelfSlot,
   discardZeroStockItems,
   promoteRank,
   purchaseInterstellarRoute,
@@ -64,6 +65,7 @@ import type {
 } from './types.ts';
 import { ITEMS, getItem } from './data/registry.ts';
 import {
+  canReturnShelfSlotToStorage,
   getInventoryCount,
   getStartDayShelfWarnings,
   isMorningAutoUnlocked,
@@ -74,6 +76,7 @@ import {
   createDayResultModalPayload,
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
+  openDiscardShelfConfirmDialog,
   openImportSaveConfirmDialog,
   openInfoDialog,
   openLogDialog,
@@ -833,6 +836,17 @@ document.addEventListener('click', (event) => {
     case 'pick-slot-item': {
       const slotIndex = Number(btn.dataset.slot);
       const nextItemId = btn.dataset.id || null;
+      if (
+        nextItemId === null &&
+        canEditShelf &&
+        Number.isInteger(slotIndex) &&
+        state.shelf[slotIndex]?.id &&
+        !canReturnShelfSlotToStorage(state, slotIndex)
+      ) {
+        dom.pickDialog.close();
+        openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
+        break;
+      }
       const res = setShelfSlot(state, slotIndex, nextItemId, canEditShelf);
       dom.pickDialog.close();
       if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
@@ -844,11 +858,31 @@ document.addEventListener('click', (event) => {
 
     case 'remove-slot': {
       const slotIndex = Number(btn.dataset.slot);
+      if (
+        canEditShelf &&
+        Number.isInteger(slotIndex) &&
+        state.shelf[slotIndex]?.id &&
+        !canReturnShelfSlotToStorage(state, slotIndex)
+      ) {
+        openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
+        break;
+      }
       const res = removeShelfSlot(state, slotIndex, canEditShelf);
       if (res.ok && dom.infoDialog.open && dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
         dom.infoDialog.close();
       }
       handleActionResult(res);
+      break;
+    }
+
+    case 'confirm-discard-shelf-slot': {
+      if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
+      const slotIndex = Number(btn.dataset.slot);
+      if (Number.isInteger(slotIndex)) {
+        handleActionResult(discardShelfSlot(state, slotIndex, canEditShelf));
+      }
       break;
     }
 

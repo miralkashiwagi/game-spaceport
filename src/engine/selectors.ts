@@ -120,6 +120,11 @@ export function getNewsCustomerMultiplier(state: GameState): number {
   return getCurrentNews(state).customerMultiplier ?? 1;
 }
 
+export function isGenreNewsDebuffed(state: GameState, genreId: GenreId): boolean {
+  const news = getCurrentNews(state);
+  return (news.priceMultipliers[genreId] ?? 1) < 1 || (news.turnoverMultipliers[genreId] ?? 1) < 1;
+}
+
 export function getTurnover(state: GameState, genreId: GenreId): number {
   const sat = state.sat[genreId] ?? 0;
   const base = Math.max(
@@ -170,6 +175,12 @@ export function getTotalFreeItemSlots(state: GameState): number {
 
 export function canStoreItem(state: GameState, itemId: string): boolean {
   return isOnShelf(state, itemId) || hasStorageSlot(state, itemId) || getTotalFreeItemSlots(state) > 0;
+}
+
+export function canReturnShelfSlotToStorage(state: GameState, slotIndex: number): boolean {
+  const slot = state.shelf[slotIndex];
+  if (!slot?.id) return false;
+  return hasStorageSlot(state, slot.id) || getStorageUsed(state) < getStorageCapacity(state);
 }
 
 export function getOwnedStockForRebuild(state: GameState, itemId: string): number {

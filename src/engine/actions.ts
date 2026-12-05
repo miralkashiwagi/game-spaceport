@@ -49,6 +49,7 @@ import {
   getZeroStockStorageItemIds,
   hasStorageSlot,
   isFacilityLocked,
+  isGenreNewsDebuffed,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -477,6 +478,26 @@ export function discardInventoryItem(
   return { ok: true };
 }
 
+export function discardShelfSlot(
+  state: GameState,
+  slotIndex: number,
+  canEditShelf = true
+): ActionResult {
+  if (!canEditShelf) return { ok: false };
+  const slot = state.shelf[slotIndex];
+  if (!slot || !slot.id) return { ok: false };
+  const item = getItem(slot.id);
+  const itemName = item?.name ?? slot.id;
+  slot.id = null;
+  slot.q = 0;
+  appendLog(state, `廃棄: ${itemName}`, 'sys');
+  const flushed = flushResolvedMissions(state);
+  if (flushed > 0) {
+    return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
+  }
+  return { ok: true };
+}
+
 export function discardZeroStockItems(state: GameState, isRunning = false): ActionResult {
   if (isRunning) return { ok: false };
   const emptyIds = getZeroStockStorageItemIds(state);
@@ -739,19 +760,20 @@ export function claimSalvageDockItem(
   return receiveSalvageDockItem(state, itemId, qty, isRunning);
 }
 
-export function tryMorningAutoOrderSlot(
+function applyMorningAutoOrder(
   state: GameState,
-  slot: ShelfSlot
+  itemId: string,
+  currentQty: number,
+  onOrder: (qty: number) => void
 ): MorningAutoOrderNotice | null {
-  if (!slot.id) return null;
-  if (!state.autoMorning[slot.id] || !isMorningAutoUnlocked(state, slot.id)) return null;
-  const target = getMorningAutoTargetQty(state, slot.id);
-  if (slot.q >= target) return null;
+  if (!state.autoMorning[itemId] || !isMorningAutoUnlocked(state, itemId)) return null;
+  const target = getMorningAutoTargetQty(state, itemId);
+  if (currentQty >= target) return null;
 
-  const item = getItem(slot.id);
+  const item = getItem(itemId);
   if (!item || item.autoBuyPrice <= 0) return null;
 
-  const needed = target - slot.q;
+  const needed = target - currentQty;
   const affordable = Math.floor(state.cr / item.autoBuyPrice);
   const qty = Math.min(needed, affordable);
   if (qty < 1) return null;
@@ -759,9 +781,30 @@ export function tryMorningAutoOrderSlot(
   const spend = qty * item.autoBuyPrice;
   state.cr -= spend;
   state.dayExp += spend;
-  slot.q += qty;
+  onOrder(qty);
   appendLog(state, `朝補充: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
   return { itemName: item.name, qty, cost: spend };
+}
+
+export function tryMorningAutoOrderSlot(
+  state: GameState,
+  slot: ShelfSlot
+): MorningAutoOrderNotice | null {
+  if (!slot.id) return null;
+  return applyMorningAutoOrder(state, slot.id, slot.q, (qty) => {
+    slot.q += qty;
+  });
+}
+
+export function tryMorningAutoOrderStorageItem(
+  state: GameState,
+  itemId: string
+): MorningAutoOrderNotice | null {
+  if (!hasStorageSlot(state, itemId) || isOnShelf(state, itemId)) return null;
+  const currentQty = state.inv[itemId] || 0;
+  return applyMorningAutoOrder(state, itemId, currentQty, (qty) => {
+    state.inv[itemId] = currentQty + qty;
+  });
 }
 
 export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boolean {
@@ -799,26 +842,34 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
     (item) =>
       item.id !== currentItem.id &&
       (state.inv[item.id] || 0) > 0 &&
-      !isOnShelf(state, item.id)
+      !isOnShelf(state, item.id) &&
+      !isGenreNewsDebuffed(state, item.genre)
   );
 
+  const compareByDemandThenPrice = (
+    a: (typeof ITEMS)[number],
+    b: (typeof ITEMS)[number]
+  ): number => {
+    const turnoverDiff = getTurnover(state, b.genre) - getTurnover(state, a.genre);
+    if (Math.abs(turnoverDiff) > 1e-9) return turnoverDiff;
+    return getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id);
+  };
+
   let next = undefined;
-  if (currentGenreTurnover < threshold) {
-    const highDemandCandidates = inWarehouse
+  if (currentGenreTurnover < threshold || isGenreNewsDebuffed(state, currentItem.genre)) {
+    next = inWarehouse
       .filter((item) => getTurnover(state, item.genre) >= threshold)
-      .sort((a, b) => {
-        const turnoverDiff = getTurnover(state, b.genre) - getTurnover(state, a.genre);
-        if (Math.abs(turnoverDiff) > 1e-9) return turnoverDiff;
-        return getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id);
-      });
-    next = highDemandCandidates[0];
+      .sort(compareByDemandThenPrice)[0];
   }
 
   if (!next) {
-    const sameGenreCandidates = inWarehouse
+    next = inWarehouse
       .filter((item) => item.genre === currentItem.genre)
-      .sort((a, b) => getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id));
-    next = sameGenreCandidates[0];
+      .sort((a, b) => getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id))[0];
+  }
+
+  if (!next) {
+    next = [...inWarehouse].sort(compareByDemandThenPrice)[0];
   }
 
   if (!next) return false;

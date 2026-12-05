@@ -32,6 +32,7 @@ import {
   createDayResultModalPayload,
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
+  openDiscardShelfConfirmDialog,
   openImportSaveConfirmDialog,
   openInfoDialog,
   openLogDialog,
@@ -1301,7 +1302,7 @@ test('enterMarketTab は1日の初回訪問時のみ初期ロビーを解決し�
   assert.equal(uiState.lastMarketVisitDay, 6);
 });
 
-test('createDayResultModalPayload は営業結果・朝補充明細・2回目以降の行商(外縁便/深域便)・サルベージ帰還を描画する', () => {
+test('createDayResultModalPayload は営業結果・朝補充明細・2回目以降の行商(便名非表示)・サルベージ帰還を描画する', () => {
   const state = createDefaultState();
   const summary = {
     finishedDay: 4,
@@ -1334,8 +1335,9 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
   assert.equal(secondTraderModal.lines?.some((l) => l.includes('定期行商')), false);
   assert.deepEqual(secondTraderModal.dialogue, {
     speaker: 'owner',
-    text: '明日は定期行商（深域便）が来る日だな。珍しい品があるか覗いてみるか。',
+    text: '明日は定期行商が来る日だな。珍しい品があるか覗いてみるか。',
   });
+  assert.doesNotMatch(secondTraderModal.dialogue!.text, /外縁便|深域便/);
 
   const dialogState = {
     open: false,
@@ -1348,8 +1350,8 @@ test('createDayResultModalPayload は営業結果・朝補充明細・2回目以
   openInfoDialog(dialogState as unknown as HTMLDialogElement, secondTraderModal);
   assert.match(dialogState.innerHTML, /class="story-card is-compact is-owner"/);
   assert.doesNotMatch(dialogState.innerHTML, /story-hint/);
-  assert.match(dialogState.innerHTML, /明日は定期行商（深域便）が来る日だな。珍しい品があるか覗いてみるか。/);
-  assert.doesNotMatch(dialogState.innerHTML, /「明日は定期行商/);
+  assert.match(dialogState.innerHTML, /明日は定期行商が来る日だな。珍しい品があるか覗いてみるか。/);
+  assert.doesNotMatch(dialogState.innerHTML, /外縁便|深域便|「明日は定期行商/);
   const statsIdx = dialogState.innerHTML.indexOf('dialog-stats');
   const linesIdx = dialogState.innerHTML.indexOf('dialog-lines');
   const dialogueIdx = dialogState.innerHTML.indexOf('story-card is-compact is-owner');
@@ -1761,4 +1763,47 @@ test('renderSalvageViewHtml と renderMain は独立した探査機タブ2カラ
   assert.match(container.innerHTML, /<section class="pane" aria-label="一時保管ドック">/);
   assert.match(container.innerHTML, /一時保管ドック（1\/10種類）/);
   assert.match(container.innerHTML, /data-action="claim-salvage-all"/);
+});
+
+test('倉庫満杯時は棚メニュー・商品選択で廃棄ラベルを表示し、openDiscardShelfConfirmDialog が確認内容を描画する', () => {
+  const createMockDialog = () => ({
+    open: false,
+    innerHTML: '',
+    dataset: {} as Record<string, string>,
+    showModal() {
+      this.open = true;
+    },
+  });
+
+  const state = createDefaultState();
+  state.inv = { food_r1_base: 1, med_r1_base: 1, arm_r1_base: 1 }; // 容量3満杯
+  state.shelf = [
+    { id: 'gad_r1_base', q: 5 }, // 倉庫に枠なし -> 廃棄ラベル
+    { id: 'food_r1_base', q: 2 }, // 倉庫に既存枠あり -> 戻すラベル
+  ];
+
+  const menuDialog = createMockDialog();
+  openShelfMenuDialog(menuDialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.match(menuDialog.innerHTML, /data-action="remove-slot" data-slot="0">棚から外して廃棄（倉庫満杯）<\/button>/);
+
+  openShelfMenuDialog(menuDialog as unknown as HTMLDialogElement, state, 1, false, false);
+  assert.match(menuDialog.innerHTML, /data-action="remove-slot" data-slot="1">棚から外す<\/button>/);
+
+  const pickDialog = createMockDialog();
+  openPickDialog(pickDialog as unknown as HTMLDialogElement, state, 0);
+  assert.match(pickDialog.innerHTML, /data-action="pick-slot-item" data-slot="0" data-id="">\s*<span>✕ 棚から外して廃棄（倉庫満杯）<\/span>/);
+
+  openPickDialog(pickDialog as unknown as HTMLDialogElement, state, 1);
+  assert.match(pickDialog.innerHTML, /data-action="pick-slot-item" data-slot="1" data-id="">\s*<span>✕ 棚から外して倉庫へ戻す<\/span>/);
+
+  const confirmDialog = createMockDialog();
+  openDiscardShelfConfirmDialog(confirmDialog as unknown as HTMLDialogElement, state, 0);
+  assert.equal(confirmDialog.open, true);
+  assert.match(confirmDialog.innerHTML, /棚から外して廃棄しますか？/);
+  assert.match(confirmDialog.innerHTML, /倉庫がいっぱいのため戻せません。棚からこの商品を廃棄します。/);
+  assert.match(confirmDialog.innerHTML, /対象商品/);
+  assert.match(confirmDialog.innerHTML, new RegExp(getItem('gad_r1_base')!.name));
+  assert.match(confirmDialog.innerHTML, /廃棄される在庫/);
+  assert.match(confirmDialog.innerHTML, /5 個/);
+  assert.match(confirmDialog.innerHTML, /data-action="confirm-discard-shelf-slot" data-slot="0">廃棄する<\/button>/);
 });

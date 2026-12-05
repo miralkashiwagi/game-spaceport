@@ -56,7 +56,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'drone',
     name: '自動陳列ドローン',
     costs: Object.freeze([4000]),
-    description: '営業中、棚が売り切れたら同ジャンルの倉庫内最高額品を自動陳列（飽和気味なら需要の高い別ジャンルを優先・ON/OFF可）',
+    description: '営業中、棚が売り切れたら同ジャンルの倉庫内最高額品を自動陳列（飽和・ニュース不利・同ジャンル在庫切れ時は需要の高い別ジャンルへ切替、ニュース不利ジャンルは陳列しない・ON/OFF可）',
     allowPhase1FirstLevel: false,
     toggle: Object.freeze({
       stateKey: 'droneOff',

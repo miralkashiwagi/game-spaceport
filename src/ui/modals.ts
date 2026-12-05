@@ -7,6 +7,7 @@ import { STORY_BEATS, getStorySpeaker } from '../data/stories.ts';
 import {
   canBuyInterstellarRoute,
   canPromoteToNextRank,
+  canReturnShelfSlotToStorage,
   getCurrentNews,
   getCurrentPrice,
   getDiscoveredCount,
@@ -21,7 +22,6 @@ import {
   getRebuildEnergyCost,
   getRebuildRemainingToImprove,
   getSoldCount,
-  getTraderRouteLabel,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isOnShelf,
@@ -235,7 +235,7 @@ export function createDayResultModalPayload(
     route !== null && hasSeenStory(state, 'first_trader')
       ? {
           speaker: 'owner' as const,
-          text: `明日は定期行商（${getTraderRouteLabel(route)}）が来る日だな。珍しい品があるか覗いてみるか。`,
+          text: '明日は定期行商が来る日だな。珍しい品があるか覗いてみるか。',
         }
       : undefined;
 
@@ -500,8 +500,10 @@ export function openPickDialog(
 
   let listHtml = '';
   if (slot.id) {
+    const canReturn = canReturnShelfSlotToStorage(state, slotIndex);
+    const removeLabel = canReturn ? '✕ 棚から外して倉庫へ戻す' : '✕ 棚から外して廃棄（倉庫満杯）';
     listHtml += `<button type="button" class="pick-opt btn-danger" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="">
-      <span>✕ 棚から外して倉庫へ戻す</span>
+      <span>${removeLabel}</span>
     </button>`;
   }
 
@@ -834,6 +836,7 @@ export function openShelfMenuDialog(
   if (!slot || !item) return;
 
   const canEditShelf = !isRunning || isPaused;
+  const canReturn = canReturnShelfSlotToStorage(state, slotIndex);
   const currentPrice = getCurrentPrice(state, item.id);
   const escapedId = escapeHtml(item.id);
   const hasRebuild = Boolean(item.rebuild && isRebuildUnlocked(state, item.id));
@@ -887,7 +890,7 @@ export function openShelfMenuDialog(
     <div class="menu-modal-actions">
       ${rebuildDetailBtnHtml}
       <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
-      <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>棚から外す</button>
+      <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>${canReturn ? '棚から外す' : '棚から外して廃棄（倉庫満杯）'}</button>
     </div>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
@@ -963,6 +966,36 @@ export function openDiscardInventoryConfirmDialog(
     confirmLabel: '廃棄する',
     confirmAction: 'confirm-discard-item',
     confirmAttrs: { 'data-id': itemId },
+    variant: 'danger',
+  });
+}
+
+export function openDiscardShelfConfirmDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  slotIndex: number
+): void {
+  const slot = state.shelf[slotIndex];
+  const item = slot?.id ? getItem(slot.id) : null;
+  if (!slot || !item) return;
+
+  openConfirmDialog(dialogEl, {
+    title: '棚から外して廃棄しますか？',
+    lines: ['倉庫がいっぱいのため戻せません。棚からこの商品を廃棄します。'],
+    stats: [
+      {
+        label: '対象商品',
+        valueHtml: renderItemLabel(item.id, { small: true }),
+      },
+      {
+        label: '廃棄される在庫',
+        value: `${formatNumber(slot.q)} 個`,
+        mono: true,
+      },
+    ],
+    confirmLabel: '廃棄する',
+    confirmAction: 'confirm-discard-shelf-slot',
+    confirmAttrs: { 'data-slot': slotIndex },
     variant: 'danger',
   });
 }
