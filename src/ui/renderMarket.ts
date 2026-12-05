@@ -173,9 +173,8 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
   const ownedQty =
     getInventoryCount(state, item.id) +
     state.shelf.reduce((sum, slot) => (slot.id === item.id ? sum + slot.q : sum), 0);
-  const isDiscovered = Boolean(state.disc[item.id]);
-  const sellPrice = isDiscovered ? getCurrentPrice(state, item.id) : 0;
-  const sellArrow = isDiscovered ? renderSellPriceArrow(sellPrice, item.sellPrice) : '';
+  const sellPrice = getCurrentPrice(state, item.id);
+  const sellArrow = renderSellPriceArrow(sellPrice, item.sellPrice);
   const scheduleBadgeHtml = todayOnly
     ? '<span class="market-schedule-badge is-today-only">明日入荷なし</span>'
     : '';
@@ -194,11 +193,7 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
           <span class="market-price-label">仕入</span>
           <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
         </span>
-        ${
-          isDiscovered
-            ? `<small class="market-sell-line">売値 <span class="mono">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>`
-            : ''
-        }
+        <small class="market-sell-line">売値 <span class="mono">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>
       </div>
       <div class="stock-meter">
         <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
