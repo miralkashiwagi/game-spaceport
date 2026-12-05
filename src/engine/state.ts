@@ -23,6 +23,7 @@ import {
   newsMap,
 } from '../data/registry.ts';
 import { isStoryBeatId } from '../data/stories.ts';
+import { isMarketItemAvailableOnDay } from './selectors.ts';
 import type {
   FacilityId,
   GameState,
@@ -38,11 +39,20 @@ import type {
 
 const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
 
-export function createFullMarketStock(phase: PhaseNumber, end: boolean): Record<string, number> {
+export function createFullMarketStock(
+  phase: PhaseNumber,
+  end: boolean,
+  day: number = INITIAL_STATE_CONFIG.day
+): Record<string, number> {
   const cfg = end ? CLEAR_PHASE_CONFIG : PHASE_CONFIG[phase];
   const stock: Record<string, number> = {};
   for (const item of ITEMS) {
-    if (item.source === 'shop' && item.buyPrice > 0 && phase >= item.unlockPhase) {
+    if (
+      item.source === 'shop' &&
+      item.buyPrice > 0 &&
+      phase >= item.unlockPhase &&
+      isMarketItemAvailableOnDay(day, item)
+    ) {
       stock[item.id] = cfg.marketCaps[item.route];
     }
   }
@@ -83,7 +93,7 @@ export function createDefaultState(): GameState {
     newsDaysLeft: NEWS_CONFIG.initialDurationDays,
     newsHistory: [INITIAL_STATE_CONFIG.initialNewsId],
     log: [],
-    marketStock: createFullMarketStock(INITIAL_STATE_CONFIG.phase, false),
+    marketStock: createFullMarketStock(INITIAL_STATE_CONFIG.phase, false, INITIAL_STATE_CONFIG.day),
     trader: {
       nextArrivalDay: INITIAL_STATE_CONFIG.day + TRADER_CONFIG.cycleDays - 1,
       arrivalCount: 0,
@@ -238,7 +248,7 @@ export function normalizeState(raw: unknown): GameState {
   state.autoRealtimeQty = normalizeItemRecord<number>(r.autoRealtimeQty, normalizeAutoQty);
 
   // 市場の日次在庫（未設定なら現在ランクの上限で満タン初期化）
-  const fullStock = createFullMarketStock(state.phase, state.end);
+  const fullStock = createFullMarketStock(state.phase, state.end, state.day);
   if (r.marketStock && typeof r.marketStock === 'object') {
     const normalizedStock = normalizeItemRecord<number>(r.marketStock, (v) => {
       const n = Math.floor(Number(v));

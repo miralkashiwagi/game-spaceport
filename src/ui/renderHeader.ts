@@ -53,6 +53,7 @@ export function renderNewsTicker(container: HTMLElement, state: GameState): void
   const daysLeft = getDaysUntilNewsUpdate(state);
   const nextText = `${news.text}（更新まであと${daysLeft}日）`;
   container.classList.toggle('is-rare', Boolean(news.isRare));
+  container.classList.toggle('is-calm', Boolean(news.isCalm));
   container.setAttribute('role', 'button');
   container.tabIndex = 0;
   const expanded = container.classList.contains('is-expanded');

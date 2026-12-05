@@ -340,6 +340,7 @@ export function renderRankContentHtml(state: GameState, isRunning: boolean): str
     if (
       next.marketCaps.r1 > curr.marketCaps.r1 ||
       next.marketCaps.special > curr.marketCaps.special ||
+      next.marketCaps.shopMid > curr.marketCaps.shopMid ||
       next.marketCaps.r2 > curr.marketCaps.r2
     ) {
       perks.push('市場の在庫数アップ');

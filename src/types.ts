@@ -5,7 +5,7 @@
 
 export type GenreId = 'food' | 'med' | 'arm' | 'gad';
 
-export type ItemRoute = 'r1' | 'r2' | 'special';
+export type ItemRoute = 'r1' | 'r2' | 'special' | 'shopMid';
 
 export type ItemSource = 'shop' | 'rebuild' | 'trader' | 'salvage' | 'byproduct' | 'mutation';
 
@@ -127,6 +127,7 @@ export interface NewsEventDef {
   readonly weight?: number;
   readonly durationDays?: readonly [number, number];
   readonly isRare?: boolean;
+  readonly isCalm?: boolean;
   readonly priceMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly turnoverMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly mutationBonus: Readonly<Partial<Record<GenreId, number>>>;

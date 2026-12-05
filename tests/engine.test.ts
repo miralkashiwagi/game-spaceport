@@ -71,6 +71,10 @@ import {
   isFacilityLocked,
   isGenreNewsDebuffed,
   isItemAnalysisComplete,
+  isMarketItemAvailableOnDay,
+  isMarketItemAvailableToday,
+  isMarketItemAvailableTomorrow,
+  isMarketItemRotating,
   isMorningAutoUnlocked,
   isNewsEligibleForState,
   isRealtimeAutoUnlocked,
@@ -333,12 +337,12 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
   assert.equal(state.cr, 2000);
   assert.equal(state.debt, 10000);
   assert.equal(state.shelf.length, 2);
-  assert.equal(getMarketDailyCap(state, 'food_r1_base'), 12);
-  assert.equal(getMarketStock(state, 'food_r1_base'), 12);
+  assert.equal(getMarketDailyCap(state, 'food_r1_base'), 10);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 10);
 
   // 市場日次在庫を消費し、上限超過・売り切れ時は購入不可
   state.cr = 2000;
-  assert.equal(buyItem(state, 'food_r1_base', 10).ok, true);
+  assert.equal(buyItem(state, 'food_r1_base', 8).ok, true);
   assert.equal(getMarketStock(state, 'food_r1_base'), 2);
   assert.equal(buyItem(state, 'food_r1_base', 5).ok, false);
   assert.equal(buyItem(state, 'food_r1_base', 2).ok, true);
@@ -365,7 +369,7 @@ test('初期値・市場日次在庫消費・倉庫枠制限・リビルド効�
     { id: null, q: 0 },
   ];
   assert.equal(setShelfSlot(state, 0, 'food_r1_base').ok, true);
-  assert.equal(state.shelf[0].q, 12);
+  assert.equal(state.shelf[0].q, 10);
   assert.equal(getStorageUsed(state), 2);
   assert.equal(removeShelfSlot(state, 0).ok, true);
   assert.equal(getStorageUsed(state), 3);
@@ -1236,9 +1240,9 @@ test('倍速設定・完売一時停止・自動営業終了・販売イベン�
   assert.equal(endRuntime.soldOutPaused, false);
 });
 
-test('銀河ニュース22種の定義・フェーズ別プール・履歴重複回避・重み付き抽選・持続日数を検証', () => {
-  assert.equal(NEWS_EVENTS.length, 22);
-  assert.equal(new Set(NEWS_EVENTS.map((n) => n.id)).size, 22);
+test('銀河ニュース23種（イベント22種＋平常日1種）の定義・フェーズ別プール・履歴重複回避・重み付き抽選・持続日数を検証', () => {
+  assert.equal(NEWS_EVENTS.length, 23);
+  assert.equal(new Set(NEWS_EVENTS.map((n) => n.id)).size, 23);
 
   // 1. フェーズ別出現プール
   const p1 = createDefaultState();
@@ -1304,7 +1308,7 @@ test('銀河ニュース22種の定義・フェーズ別プール・履歴重複
     'medical_corps',
     'frontier_supply_surplus',
   ];
-  const onlyLeft = selectNextNewsEvent(histState, () => 0);
+  const onlyLeft = selectNextNewsEvent(histState, () => 0.6);
   assert.equal(onlyLeft?.id, 'dock_festival');
   assert.equal(histState.news, 'dock_festival');
   assert.equal(histState.newsHistory.length, NEWS_CONFIG.historySize);
@@ -1318,7 +1322,7 @@ test('銀河ニュース22種の定義・フェーズ別プール・履歴重複
   const fallbackState = createDefaultState();
   fallbackState.news = 'cargo_convoy';
   fallbackState.newsHistory = getEligibleNewsEvents(fallbackState).map((n) => n.id);
-  const fallbackPicked = selectNextNewsEvent(fallbackState, () => 0);
+  const fallbackPicked = selectNextNewsEvent(fallbackState, () => 0.6);
   assert.ok(fallbackPicked);
   assert.notEqual(fallbackPicked.id, 'cargo_convoy');
 
@@ -1336,7 +1340,7 @@ test('銀河ニュース22種の定義・フェーズ別プール・履歴重複
   assert.equal(normalPickState.newsDaysLeft, 3);
 
   const rarePickMinDuration = structuredClone(weightState);
-  const rareRollsMin = [10.1 / 13, 0];
+  const rareRollsMin = [0.6, 10.1 / 13, 0];
   assert.equal(
     selectNextNewsEvent(rarePickMinDuration, () => rareRollsMin.shift() ?? 0)?.id,
     'meteor_market_rush'
@@ -1344,7 +1348,7 @@ test('銀河ニュース22種の定義・フェーズ別プール・履歴重複
   assert.equal(rarePickMinDuration.newsDaysLeft, 1);
 
   const rarePickMaxDuration = structuredClone(weightState);
-  const rareRollsMax = [10.1 / 13, 0.99];
+  const rareRollsMax = [0.6, 10.1 / 13, 0.99];
   assert.equal(
     selectNextNewsEvent(rarePickMaxDuration, () => rareRollsMax.shift() ?? 0)?.id,
     'meteor_market_rush'
@@ -2344,15 +2348,15 @@ test('新解禁スケジュール（F:サルベージ・スキャナ / E:バイ�
 });
 
 test('ランク昇格時の市場在庫差分加算・当日EN即時加算・リアクター即時EN加算を検証する', () => {
-  // 1. 借金完済 (Phase 1 -> 2): 既存商品は上限差分の+4が加算され、新規解禁品は満タン、ENも+20される
+  // 1. 借金完済 (Phase 1 -> 2): 既存商品は上限差分の+2が加算され、新規解禁品は満タン、ENも+20される
   const repayState = createDefaultState();
   repayState.cr = 10000;
   repayState.en = 50; // Phase 1 max 80 -> Phase 2 max 100 (+20)
-  repayState.marketStock.food_r1_base = 5; // Phase 1 cap 12 -> Phase 2 cap 16 (+4 => 9)
+  repayState.marketStock.food_r1_base = 5; // Phase 1 cap 10 -> Phase 2 cap 12 (+2 => 7)
   assert.equal(repayDebt(repayState, true).ok, true);
   assert.equal(repayState.phase, 2);
   assert.equal(repayState.en, 70);
-  assert.equal(getMarketStock(repayState, 'food_r1_base'), 9);
+  assert.equal(getMarketStock(repayState, 'food_r1_base'), 7);
   assert.equal(getMarketStock(repayState, 'food_sp_base'), PHASE_CONFIG[2].marketCaps.special);
 
   // 2. ランク昇格 (Phase 2 -> 3): 既存在庫に上限差分が加算され、ENも差分加算される
@@ -2362,12 +2366,12 @@ test('ランク昇格時の市場在庫差分加算・当日EN即時加算・リ
   repayState.total = PHASE_CONFIG[2].requiredTotalSales;
   repayState.cr = PHASE_CONFIG[2].examFee + 50000;
   repayState.en = 95; // Phase 2 max 100 -> Phase 3 max 110 (+10 => 105)
-  repayState.marketStock.food_r1_base = 10; // cap 16 -> 20 (+4 => 14)
+  repayState.marketStock.food_r1_base = 10; // cap 12 -> 14 (+2 => 12)
   repayState.marketStock.food_sp_base = 6; // cap 6 -> 8 (+2 => 8)
   assert.equal(promoteRank(repayState).ok, true);
   assert.equal(repayState.phase, 3);
   assert.equal(repayState.en, 105);
-  assert.equal(getMarketStock(repayState, 'food_r1_base'), 14);
+  assert.equal(getMarketStock(repayState, 'food_r1_base'), 12);
   assert.equal(getMarketStock(repayState, 'food_sp_base'), 8);
 
   // 3. リアクター投資時は当日残ENにも+20（新上限クランプ）即時加算される
@@ -2613,7 +2617,7 @@ test('倉庫満杯時は陳列棚の空き枠へ配置し、優先順位・在�
   );
 
   // 購入系で倉庫・棚とも満杯のエラー文言
-  const marketFull = buyItem(buyState, 'arm_sp_base', 1);
+  const marketFull = buyItem(buyState, 'food_sp_base', 1);
   assert.equal(marketFull.ok, false);
   assert.equal(marketFull.toast, '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）');
   buyState.trader.stock.med_e1_base = 2;
@@ -3127,6 +3131,162 @@ test('自動陳列ドローンは同ジャンル在庫が倉庫にない場合�
   };
   assert.equal(tryDroneRestockSlot(onlyDebuffedFallbackState, onlyDebuffedFallbackState.shelf[0]), false);
   assert.equal(onlyDebuffedFallbackState.shelf[0].id, 'food_r1_base');
+});
+
+test('市場の2日ローテーション（奇数日・偶数日・R1毎日・未入荷品購入不可）を検証する', () => {
+  const state = createDefaultState();
+  const runtime = createRuntimeState();
+  state.phase = 6;
+  state.cr = 100000;
+  state.day = 1; // 奇数日
+  state.marketStock = {};
+
+  // R1 はローテーション対象外で毎日購入可能
+  assert.equal(isMarketItemRotating('food_r1_base'), false);
+  assert.equal(isMarketItemRotating('food_sp_base'), true);
+  assert.equal(isMarketItemRotating('food_d1_base'), true);
+  assert.equal(isMarketItemRotating('food_d2_base'), true);
+  assert.equal(isMarketItemRotating('food_r2_base'), true);
+
+  assert.equal(isMarketItemAvailableOnDay(1, 'food_r1_base'), true);
+  assert.equal(isMarketItemAvailableOnDay(2, 'food_r1_base'), true);
+
+  // 奇数日: sp/r2 は food/med が入荷、arm/gad は未入荷。d1 は入荷、d2 は未入荷
+  assert.equal(isMarketItemAvailableToday(state, 'food_sp_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'med_sp_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_sp_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'gad_sp_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'food_r2_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_r2_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'food_d1_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_d1_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'food_d2_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_d2_base'), false);
+
+  assert.equal(isMarketItemAvailableTomorrow(state, 'food_sp_base'), false);
+  assert.equal(isMarketItemAvailableTomorrow(state, 'arm_sp_base'), true);
+  assert.equal(isMarketItemAvailableTomorrow(state, 'food_d1_base'), false);
+  assert.equal(isMarketItemAvailableTomorrow(state, 'food_d2_base'), true);
+
+  // 未入荷品は手動購入不可
+  const offdayBuy = buyItem(state, 'arm_sp_base', 1);
+  assert.equal(offdayBuy.ok, false);
+  assert.equal(offdayBuy.toast, '本日は入荷していません（明日入荷予定）');
+  assert.equal(buyItem(state, 'food_d2_base', 1).ok, false);
+  assert.equal(buyItem(state, 'arm_r2_base', 1).ok, false);
+  assert.equal(buyItem(state, 'food_r1_base', 1).ok, true);
+
+  // 営業終了してDay 2（偶数日）へ進むと入れ替わる
+  finishBusinessDay(state, runtime, () => 0.99);
+  assert.equal(state.day, 2);
+  assert.equal(isMarketItemAvailableToday(state, 'food_sp_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_sp_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'gad_sp_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'food_r2_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_r2_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'food_d1_base'), false);
+  assert.equal(isMarketItemAvailableToday(state, 'food_d2_base'), true);
+  assert.equal(isMarketItemAvailableToday(state, 'arm_d2_base'), true);
+
+  assert.equal(buyItem(state, 'food_sp_base', 1).ok, false);
+  assert.equal(buyItem(state, 'arm_sp_base', 1).ok, true);
+  assert.equal(buyItem(state, 'food_d2_base', 1).ok, true);
+  assert.equal(buyItem(state, 'arm_r2_base', 1).ok, true);
+  assert.equal(buyItem(state, 'food_r1_base', 1).ok, true);
+});
+
+test('d1/d2 の route === shopMid とフェーズ別市場在庫上限を検証する', () => {
+  for (const genre of GENRES) {
+    for (const group of ['d1', 'd2'] as const) {
+      for (const stage of ['base', 'mid', 'final'] as const) {
+        const item = getItem(`${genre.id}_${group}_${stage}`);
+        assert.ok(item, `${genre.id}_${group}_${stage} must exist`);
+        assert.equal(item.route, 'shopMid');
+      }
+    }
+  }
+
+  const state = createDefaultState();
+  state.phase = 4;
+  state.day = 1; // 奇数日
+  assert.equal(getMarketDailyCap(state, 'food_d1_base'), 8);
+  assert.equal(getMarketDailyCap(state, 'food_d2_base'), 0);
+
+  state.day = 2; // 偶数日
+  assert.equal(getMarketDailyCap(state, 'food_d1_base'), 0);
+  assert.equal(getMarketDailyCap(state, 'food_d2_base'), 8);
+
+  state.phase = 8;
+  assert.equal(getMarketDailyCap(state, 'food_d2_base'), 16);
+  state.end = true;
+  assert.equal(getMarketDailyCap(state, 'food_d2_base'), 16);
+});
+
+test('朝イチ自動仕入れは市場ローテーション外の日でも毎日補充される', () => {
+  const state = createDefaultState();
+  const runtime = createRuntimeState();
+  state.phase = 4;
+  state.cr = 100000;
+  state.day = 1; // 奇数日（arm_sp_base, food_d2_base は市場未入荷日）
+
+  state.sold.arm_sp_base = 150;
+  state.sold.food_d2_base = 150;
+  assert.equal(canBuyFromMarket(state, 'arm_sp_base'), true);
+  assert.equal(canBuyFromMarket(state, 'food_d2_base'), true);
+  assert.equal(isMorningAutoUnlocked(state, 'arm_sp_base'), true);
+  assert.equal(isMorningAutoUnlocked(state, 'food_d2_base'), true);
+
+  assert.equal(toggleMorningAuto(state, 'arm_sp_base').ok, true);
+  assert.equal(toggleMorningAuto(state, 'food_d2_base').ok, true);
+  state.shelf[0] = { id: 'arm_sp_base', q: 5 };
+  state.inv.food_d2_base = 4;
+
+  // Day 1 -> Day 2（arm_sp_base は Day 1 未入荷、food_d2_base は Day 2 入荷）
+  const summary1 = finishBusinessDay(state, runtime, () => 0.99);
+  assert.equal(state.day, 2);
+  assert.equal(state.shelf[0].q, 20);
+  assert.equal(state.inv.food_d2_base, 20);
+  assert.ok(summary1.morningAutoOrders && summary1.morningAutoOrders.length === 2);
+
+  // 再び在庫を減らして Day 2 -> Day 3（food_d2_base は Day 3 未入荷日）でも補充される
+  state.shelf[0].q = 10;
+  state.inv.food_d2_base = 10;
+  const summary2 = finishBusinessDay(state, runtime, () => 0.99);
+  assert.equal(state.day, 3);
+  assert.equal(state.shelf[0].q, 20);
+  assert.equal(state.inv.food_d2_base, 20);
+  assert.ok(summary2.morningAutoOrders && summary2.morningAutoOrders.length === 2);
+});
+
+test('平常日ニュースはイベント後に確率で選ばれ、履歴を汚さず、平常日の次は必ずイベントになる', () => {
+  const calmDef = NEWS_EVENTS.find((n) => n.id === NEWS_CONFIG.calmNewsId);
+  assert.ok(calmDef);
+  assert.equal(calmDef.isCalm, true);
+
+  const state = createDefaultState();
+  assert.equal(isNewsEligibleForState(calmDef, state), false);
+  assert.equal(
+    getEligibleNewsEvents(state).some((n) => n.id === NEWS_CONFIG.calmNewsId),
+    false
+  );
+
+  // イベントニュースの後: rng < calmChanceAfterEvent (0.6) で平常日ニュースが選ばれ、newsHistory は維持される
+  state.news = 'cargo_convoy';
+  state.newsHistory = ['cargo_convoy', 'gourmet_fest'];
+  const calmRolls = [0.2, 0.9]; // 0.2 < 0.6 -> 平常日選択、0.9 -> durationDays [1,2] の 2日
+  const pickedCalm = selectNextNewsEvent(state, () => calmRolls.shift() ?? 0);
+  assert.equal(pickedCalm?.id, NEWS_CONFIG.calmNewsId);
+  assert.equal(state.news, NEWS_CONFIG.calmNewsId);
+  assert.equal(state.newsDaysLeft, 2);
+  assert.deepEqual(state.newsHistory, ['cargo_convoy', 'gourmet_fest']);
+
+  // 平常日ニュースの次: rng が 0.0 でも必ず通常イベントニュースが選ばれる
+  const pickedEvent = selectNextNewsEvent(state, () => 0);
+  assert.ok(pickedEvent);
+  assert.notEqual(pickedEvent.id, NEWS_CONFIG.calmNewsId);
+  assert.equal(Boolean(pickedEvent.isCalm), false);
+  assert.equal(state.news, pickedEvent.id);
+  assert.deepEqual(state.newsHistory, ['cargo_convoy', 'gourmet_fest', pickedEvent.id]);
 });
 
 

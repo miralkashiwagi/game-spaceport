@@ -8,7 +8,7 @@ import {
   REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
-import { GENRES, ITEMS, getItem } from '../data/registry.ts';
+import { GENRES, ITEMS, getItem, getNews } from '../data/registry.ts';
 import type {
   DayEndReason,
   DaySummary,
@@ -29,6 +29,7 @@ import {
   tryRealtimeAutoOrderSlot,
 } from './actions.ts';
 import {
+  getCurrentNews,
   getCurrentPrice,
   getEffectivePhaseConfig,
   getEligibleNewsEvents,
@@ -234,6 +235,22 @@ function pickWeightedNews(candidates: readonly NewsEventDef[], rng: RngFn): News
 }
 
 export function selectNextNewsEvent(state: GameState, rng: RngFn = Math.random): NewsEventDef | null {
+  const currentNews = getCurrentNews(state);
+  if (!currentNews.isCalm && rng() < NEWS_CONFIG.calmChanceAfterEvent) {
+    const calmNews = getNews(NEWS_CONFIG.calmNewsId);
+    const [minDays, maxDays] = calmNews.durationDays ?? NEWS_CONFIG.calmDurationDays;
+    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+    const duration =
+      minDays >= maxDays
+        ? Math.max(1, minDays)
+        : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+
+    state.news = calmNews.id;
+    state.newsDaysLeft = duration;
+    appendLog(state, `銀河ニュース: ${calmNews.text}`, 'news');
+    return calmNews;
+  }
+
   const eligible = getEligibleNewsEvents(state);
   if (eligible.length === 0) return null;
 
@@ -313,7 +330,7 @@ export function finishBusinessDay(
   state.day += 1;
   state.dayRev = 0;
   state.dayExp = 0;
-  state.marketStock = createFullMarketStock(state.phase, state.end);
+  state.marketStock = createFullMarketStock(state.phase, state.end, state.day);
 
   const endDetail = endReason === 'soldOut' ? `（${formatTickClock(endTick)} 完売終了）` : '';
   appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');

@@ -226,4 +226,14 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
     turnoverMultipliers: Object.freeze({ food: 1.5, med: 1.5, arm: 1.5, gad: 1.5 }),
     mutationBonus: Object.freeze({}),
   }),
+  Object.freeze({
+    id: NEWS_CONFIG.calmNewsId,
+    text: '穏やかな宇宙港日和。各相場は平常通り（特記事項なし）',
+    minPhase: 1,
+    durationDays: NEWS_CONFIG.calmDurationDays,
+    isCalm: true,
+    priceMultipliers: Object.freeze({}),
+    turnoverMultipliers: Object.freeze({}),
+    mutationBonus: Object.freeze({}),
+  }),
 ]);

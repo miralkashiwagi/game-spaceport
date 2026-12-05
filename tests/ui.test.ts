@@ -627,7 +627,7 @@ test('市場の常設店舗は在庫あり時に店舗バッジを非表示に�
   assert.doesNotMatch(inStockLobby, /<span class="venue-badge is-available/);
   assert.doesNotMatch(inStockLobby, /在庫切れ/);
   // 各商品行の在庫ラベルは維持される
-  assert.match(inStockLobby, /<span class="stock-label mono ">在庫 12<\/span>/);
+  assert.match(inStockLobby, /<span class="stock-label mono ">在庫 10<\/span>/);
 
   // ジャンク屋の全取扱商品を在庫0にする
   for (const item of ITEMS) {
@@ -1806,4 +1806,97 @@ test('倉庫満杯時は棚メニュー・商品選択で廃棄ラベルを表�
   assert.match(confirmDialog.innerHTML, /廃棄される在庫/);
   assert.match(confirmDialog.innerHTML, /5 個/);
   assert.match(confirmDialog.innerHTML, /data-action="confirm-discard-shelf-slot" data-slot="0">廃棄する<\/button>/);
+});
+
+test('市場UIはローテーション品に「明日入荷なし」バッジと末尾の「明日入荷予定」控えめ表示（購入ボタンなし）を描画する', () => {
+  const state = createDefaultState();
+  state.phase = 4;
+  state.day = 1; // 奇数日: sp(food/med)は当日入荷、sp(arm/gad)は未入荷、d1は当日入荷、d2は未入荷
+  state.inv.arm_sp_base = 3;
+
+  // 辺境ジャンク屋: R1(明日入荷なしなし), sp_food/med(明日入荷なしあり), sp_arm/gad(明日入荷予定・購入ボタンなし)
+  const junkHtml = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'junk' })
+  );
+  const [todayPart, offdayPart] = junkHtml.split('<div class="market-offday-section">');
+  assert.ok(todayPart);
+  assert.ok(offdayPart);
+
+  // R1行には「明日入荷なし」が付かない
+  const r1BlockMatch = todayPart.match(/圧縮栄養ブロック[\s\S]*?data-id="food_r1_base"[\s\S]*?<\/div>/);
+  assert.ok(r1BlockMatch);
+  assert.doesNotMatch(r1BlockMatch[0], /明日入荷なし/);
+
+  // 奇数日入荷の特殊素材（food_sp_base）には「明日入荷なし」が付く
+  const spFoodMatch = todayPart.match(/異星植物の乾燥種子[\s\S]*?data-id="food_sp_base"/);
+  assert.ok(spFoodMatch);
+  assert.match(spFoodMatch[0], /<span class="market-schedule-badge is-today-only">明日入荷なし<\/span>/);
+
+  // 末尾の「明日入荷予定」セクションに arm_sp_base が .is-offday で描画され、購入ボタンがない
+  assert.match(offdayPart, /<small class="hint market-offday-heading">明日入荷予定<\/small>/);
+  assert.match(offdayPart, /class="row market-row is-offday"/);
+  assert.match(offdayPart, /破損した高出力コイル基部/);
+  assert.match(offdayPart, /<span class="market-schedule-badge is-offday">明日入荷<\/span>/);
+  assert.match(offdayPart, /所持 3<\/span>/);
+  assert.doesNotMatch(offdayPart, /data-action="buy"/);
+
+  // バイオ商会: d1 が上、d2 が末尾「明日入荷予定」
+  const bioHtml = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'bio' })
+  );
+  const [bioToday, bioOffday] = bioHtml.split('<div class="market-offday-section">');
+  assert.ok(bioToday && bioOffday);
+  assert.match(bioToday, /培養クロレラ原液/);
+  assert.match(bioToday, /明日入荷なし/);
+  assert.match(bioOffday, /未発酵の星間酵母/);
+  assert.doesNotMatch(bioOffday, /data-action="buy"/);
+});
+
+test('平常日ニュース時にティッカーへ .is-calm クラスを付与し .is-rare を外す', () => {
+  const createMockTicker = () => {
+    const classes = new Set<string>();
+    const attrs = new Map<string, string>();
+    return {
+      classes,
+      attrs,
+      dataset: {} as Record<string, string>,
+      tabIndex: -1,
+      title: '',
+      innerHTML: '',
+      classList: {
+        toggle(name: string, force?: boolean) {
+          if (force === undefined) {
+            if (classes.has(name)) {
+              classes.delete(name);
+              return false;
+            }
+            classes.add(name);
+            return true;
+          }
+          if (force) classes.add(name);
+          else classes.delete(name);
+          return force;
+        },
+        contains(name: string) {
+          return classes.has(name);
+        },
+      },
+      setAttribute(k: string, v: string) {
+        attrs.set(k, v);
+      },
+    };
+  };
+
+  const state = createDefaultState();
+  const ticker = createMockTicker();
+  renderNewsTicker(ticker as unknown as HTMLElement, state);
+  assert.equal(ticker.classes.has('is-calm'), false);
+
+  state.news = 'calm_port';
+  state.newsDaysLeft = 1;
+  renderNewsTicker(ticker as unknown as HTMLElement, state);
+  assert.equal(ticker.classes.has('is-calm'), true);
+  assert.equal(ticker.classes.has('is-rare'), false);
 });

@@ -142,10 +142,18 @@ function createCatalogItem(genre: GenreId, def: CatalogItemInput): ItemDef {
     (group === 'd1' || group === 'd2') && (genre === 'arm' || genre === 'gad')
       ? 5
       : UNLOCK_PHASE_BY_GROUP[group] ?? 1;
+  const route: ItemRoute =
+    group === 'r2'
+      ? 'r2'
+      : group === 'sp'
+        ? 'special'
+        : group === 'd1' || group === 'd2'
+          ? 'shopMid'
+          : 'r1';
   return createItem({
     ...def,
     genre,
-    route: group === 'r2' ? 'r2' : group === 'sp' ? 'special' : 'r1',
+    route,
     unlockPhase,
   });
 }

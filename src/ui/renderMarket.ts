@@ -14,6 +14,8 @@ import {
   getShopItems,
   getTraderRouteLabel,
   getTraderStock,
+  isMarketItemAvailableToday,
+  isMarketItemAvailableTomorrow,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, PhaseNumber, ShopId, UiState } from '../types.ts';
 import {
@@ -159,10 +161,11 @@ interface MarketItemRowOptions {
   readonly basePrice: number;
   readonly action: 'buy' | 'buy-trader';
   readonly bulkQty: number;
+  readonly todayOnly?: boolean;
 }
 
 function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): string {
-  const { item, stock, price, basePrice, action, bulkQty } = options;
+  const { item, stock, price, basePrice, action, bulkQty, todayOnly = false } = options;
   const soldOut = stock <= 0;
   const maxQty = Math.min(stock, Math.floor(state.cr / price));
   const { diffClass, arrow } = getCostDiffMeta(price, basePrice);
@@ -173,11 +176,17 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
   const isDiscovered = Boolean(state.disc[item.id]);
   const sellPrice = isDiscovered ? getCurrentPrice(state, item.id) : 0;
   const sellArrow = isDiscovered ? renderSellPriceArrow(sellPrice, item.sellPrice) : '';
+  const scheduleBadgeHtml = todayOnly
+    ? '<span class="market-schedule-badge is-today-only">明日入荷なし</span>'
+    : '';
 
   return `<div class="row market-row ${soldOut ? 'is-soldout' : ''}">
     <div class="market-title-line">
       ${renderItemLabel(item.id)}
-      ${renderGenreBadge(item.genre)}
+      <span class="market-title-badges">
+        ${scheduleBadgeHtml}
+        ${renderGenreBadge(item.genre)}
+      </span>
     </div>
     <div class="row-main">
       <div class="market-meta-line">
@@ -201,6 +210,35 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
       <button type="button" class="btn-pri" data-action="${action}" data-id="${escapedId}" data-qty="${bulkQty}"${stock < bulkQty || state.cr < price * bulkQty ? ' disabled' : ''}>+${bulkQty}</button>
       <button type="button" class="btn-sm" data-action="${action}" data-id="${escapedId}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
     </span>
+  </div>`;
+}
+
+function renderOffdayMarketItemRow(state: GameState, item: ItemDef): string {
+  const price = getCurrentBuyPrice(state, item.id);
+  const { diffClass, arrow } = getCostDiffMeta(price, item.buyPrice);
+  const ownedQty =
+    getInventoryCount(state, item.id) +
+    state.shelf.reduce((sum, slot) => (slot.id === item.id ? sum + slot.q : sum), 0);
+
+  return `<div class="row market-row is-offday">
+    <div class="market-title-line">
+      ${renderItemLabel(item.id)}
+      <span class="market-title-badges">
+        <span class="market-schedule-badge is-offday">明日入荷</span>
+        ${renderGenreBadge(item.genre)}
+      </span>
+    </div>
+    <div class="market-offday-meta">
+      <span class="market-price-wrap">
+        <span class="market-price-label">仕入</span>
+        <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
+      </span>
+      ${
+        ownedQty > 0
+          ? `<span class="owned-label mono qty-accent">所持 ${formatNumber(ownedQty)}</span>`
+          : ''
+      }
+    </div>
   </div>`;
 }
 
@@ -239,20 +277,33 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
   const shopItems = ITEMS.filter(
     (item) => canBuyFromMarket(state, item) && item.shopId === shopId
   );
-  let html = shopItems.length
-    ? shopItems
-        .map((item) =>
-          renderMarketItemRow(state, {
-            item,
-            stock: getMarketStock(state, item),
-            price: getCurrentBuyPrice(state, item.id),
-            basePrice: item.buyPrice,
-            action: 'buy',
-            bulkQty: 10,
-          })
-        )
-        .join('')
-    : '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
+  const todayItems = shopItems.filter((item) => isMarketItemAvailableToday(state, item));
+  const offdayItems = shopItems.filter((item) => !isMarketItemAvailableToday(state, item));
+
+  let html = '';
+  if (todayItems.length > 0) {
+    html += todayItems
+      .map((item) =>
+        renderMarketItemRow(state, {
+          item,
+          stock: getMarketStock(state, item),
+          price: getCurrentBuyPrice(state, item.id),
+          basePrice: item.buyPrice,
+          action: 'buy',
+          bulkQty: 10,
+          todayOnly: !isMarketItemAvailableTomorrow(state, item),
+        })
+      )
+      .join('');
+  } else if (offdayItems.length === 0) {
+    html += '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
+  }
+
+  if (offdayItems.length > 0) {
+    html += `<div class="market-offday-section"><small class="hint market-offday-heading">明日入荷予定</small>${offdayItems
+      .map((item) => renderOffdayMarketItemRow(state, item))
+      .join('')}</div>`;
+  }
 
   if (shopId === 'junk') {
     if (state.phase + 1 === 2) {

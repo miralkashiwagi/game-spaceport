@@ -71,6 +71,7 @@ export function getCurrentNews(state: GameState): NewsEventDef {
 }
 
 export function isNewsEligibleForState(news: NewsEventDef, state: GameState): boolean {
+  if (news.isCalm) return false;
   const effectivePhase = state.end ? 8 : state.phase;
   const minPhase = news.minPhase ?? 1;
   if (effectivePhase < minPhase) return false;
@@ -214,6 +215,41 @@ export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): 
   return item.source === 'shop' && item.buyPrice > 0 && state.phase >= item.unlockPhase;
 }
 
+export function isMarketItemRotating(itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || item.source !== 'shop') return false;
+  const [, group] = item.id.split('_');
+  return group !== 'r1';
+}
+
+export function isMarketItemAvailableOnDay(day: number, itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || item.source !== 'shop') return false;
+  const [, group] = item.id.split('_');
+  if (group === 'r1') return true;
+  const isOddDay = day % 2 === 1;
+  if (group === 'sp' || group === 'r2') {
+    return isOddDay
+      ? item.genre === 'food' || item.genre === 'med'
+      : item.genre === 'arm' || item.genre === 'gad';
+  }
+  if (group === 'd1') return isOddDay;
+  if (group === 'd2') return !isOddDay;
+  return true;
+}
+
+export function isMarketItemAvailableToday(state: GameState, itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item) return false;
+  return canBuyFromMarket(state, item) && isMarketItemAvailableOnDay(state.day, item);
+}
+
+export function isMarketItemAvailableTomorrow(state: GameState, itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item) return false;
+  return canBuyFromMarket(state, item) && isMarketItemAvailableOnDay(state.day + 1, item);
+}
+
 export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef[] {
   return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
 }
@@ -237,7 +273,7 @@ export function canBuyFromTrader(state: GameState, itemOrId: ItemDef | string): 
 
 export function getMarketDailyCap(state: GameState, itemOrId: ItemDef | string): number {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || !canBuyFromMarket(state, item)) return 0;
+  if (!item || !isMarketItemAvailableToday(state, item)) return 0;
   return getEffectivePhaseConfig(state).marketCaps[item.route];
 }
 

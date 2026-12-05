@@ -50,6 +50,7 @@ import {
   hasStorageSlot,
   isFacilityLocked,
   isGenreNewsDebuffed,
+  isMarketItemAvailableToday,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -82,8 +83,8 @@ function finalizePurchasedItem(
 }
 
 function syncMarketStockAfterRankUp(state: GameState, prevPhase: PhaseNumber): void {
-  const prevFull = createFullMarketStock(prevPhase, false);
-  const nextFull = createFullMarketStock(state.phase, state.end);
+  const prevFull = createFullMarketStock(prevPhase, false, state.day);
+  const nextFull = createFullMarketStock(state.phase, state.end, state.day);
   for (const [id, cap] of Object.entries(nextFull)) {
     if (!(id in state.marketStock)) {
       state.marketStock[id] = cap;
@@ -117,6 +118,9 @@ export function buyItem(
 
   if (!canBuyFromMarket(state, item)) {
     return { ok: false, toast: '現在この商品は市場から仕入れできません' };
+  }
+  if (!isMarketItemAvailableToday(state, item)) {
+    return { ok: false, toast: '本日は入荷していません（明日入荷予定）' };
   }
 
   const stock = getMarketStock(state, item);
@@ -670,6 +674,7 @@ export function promoteRank(state: GameState, isRunning = false): ActionResult {
   if (
     nextCfg.marketCaps.r1 > currCfg.marketCaps.r1 ||
     nextCfg.marketCaps.special > currCfg.marketCaps.special ||
+    nextCfg.marketCaps.shopMid > currCfg.marketCaps.shopMid ||
     nextCfg.marketCaps.r2 > currCfg.marketCaps.r2
   ) {
     perks.push('市場の在庫数アップ');

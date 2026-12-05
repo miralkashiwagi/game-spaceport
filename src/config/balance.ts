@@ -130,6 +130,7 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
 export interface MarketCapByRoute {
   readonly r1: number;
   readonly special: number;
+  readonly shopMid: number;
   readonly r2: number;
 }
 
@@ -195,7 +196,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: 正規ショップ認可(ランクG)・特殊素材・定期行商解禁',
     baseCustomers: 14,
     maxPurchaseQty: 1,
-    marketCaps: Object.freeze({ r1: 12, special: 0, r2: 0 }),
+    marketCaps: Object.freeze({ r1: 10, special: 0, shopMid: 0, r2: 0 }),
     debtTotal: 10000,
     partialRepayStep: 1000,
     repayCalloutMinDay: 4,
@@ -211,7 +212,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: サルベージ探査機・高精度スキャナ解禁',
     baseCustomers: 20,
     maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 16, special: 6, r2: 0 }),
+    marketCaps: Object.freeze({ r1: 12, special: 6, shopMid: 0, r2: 0 }),
     requiredTotalSales: 100000,
     requiredDiscovered: 14,
     examFee: 10000,
@@ -226,7 +227,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: 新たな店舗・自動陳列ドローン解禁',
     baseCustomers: 25,
     maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 20, special: 8, r2: 0 }),
+    marketCaps: Object.freeze({ r1: 14, special: 8, shopMid: 0, r2: 0 }),
     requiredTotalSales: 200000,
     requiredDiscovered: 22,
     examFee: 20000,
@@ -241,7 +242,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: 新たな店舗・定期行商 深域便・亜空間マーケティング解禁',
     baseCustomers: 30,
     maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 25, special: 10, r2: 0 }),
+    marketCaps: Object.freeze({ r1: 16, special: 8, shopMid: 8, r2: 0 }),
     requiredTotalSales: 330000,
     requiredDiscovered: 32,
     examFee: 28000,
@@ -256,7 +257,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: ランク2素材(R2)・新たな店舗解禁',
     baseCustomers: 36,
     maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 30, special: 13, r2: 0 }),
+    marketCaps: Object.freeze({ r1: 18, special: 10, shopMid: 10, r2: 0 }),
     requiredTotalSales: 750000,
     requiredDiscovered: 44,
     examFee: 65000,
@@ -271,7 +272,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: 量子量産モジュール解禁・市場規模拡大',
     baseCustomers: 42,
     maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 36, special: 16, r2: 4 }),
+    marketCaps: Object.freeze({ r1: 22, special: 12, shopMid: 12, r2: 4 }),
     requiredTotalSales: 1650000,
     requiredDiscovered: 58,
     examFee: 150000,
@@ -286,7 +287,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: 星間交易ルート買収の解禁',
     baseCustomers: 48,
     maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 42, special: 20, r2: 7 }),
+    marketCaps: Object.freeze({ r1: 26, special: 14, shopMid: 14, r2: 6 }),
     requiredTotalSales: 3600000,
     requiredDiscovered: 72,
     examFee: 350000,
@@ -301,7 +302,7 @@ export const PHASE_CONFIG: {
     rewardSummary: '報酬: クリア＆エンドレス営業解放',
     baseCustomers: 55,
     maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 50, special: 25, r2: 10 }),
+    marketCaps: Object.freeze({ r1: 30, special: 16, shopMid: 16, r2: 8 }),
     routePrice: 3500000,
   }),
 });
@@ -316,7 +317,7 @@ export const CLEAR_PHASE_CONFIG: ClearPhaseConfig = Object.freeze({
   rewardSummary: 'エンドレス営業中',
   baseCustomers: 60,
   maxPurchaseQty: 3,
-  marketCaps: Object.freeze({ r1: 50, special: 25, r2: 10 }),
+  marketCaps: Object.freeze({ r1: 30, special: 16, shopMid: 16, r2: 8 }),
 });
 
 export const MARKET_CONFIG = Object.freeze({
@@ -339,6 +340,9 @@ export const NEWS_CONFIG = Object.freeze({
   historySize: 3,
   initialDurationDays: 3,
   defaultDurationDays: Object.freeze([3, 3] as const),
+  calmNewsId: 'calm_port',
+  calmChanceAfterEvent: 0.6,
+  calmDurationDays: Object.freeze([1, 2] as const),
 });
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({
