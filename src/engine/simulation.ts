@@ -471,28 +471,45 @@ export function finishBusinessDay(
   }
 
   let overdueDebtDeducted = 0;
+  let overdueDebtInterest = 0;
   let overdueDebtRemaining: number | undefined;
   let overdueDebtCleared = false;
-  if (!state.debtCleared && state.debt > 0 && finishedDay > state.debtDueDay && revenue > 0) {
-    const rawDeduct = Math.min(
-      state.debt,
-      Math.max(1, Math.round(revenue * DEBT_CONFIG.overdueDeductionRate))
-    );
-    const deduct = Math.min(state.cr, rawDeduct);
-    if (deduct > 0) {
-      state.cr -= deduct;
-      state.debt = Math.max(0, state.debt - deduct);
+  if (!state.debtCleared && state.debt > 0 && finishedDay > state.debtDueDay) {
+    if (revenue > 0) {
+      const unit = DEBT_CONFIG.overdueDeductionRoundUnit;
+      const roundedDeduct = Math.ceil((revenue * DEBT_CONFIG.overdueDeductionRate) / unit) * unit;
+      const rawDeduct = Math.min(state.debt, Math.max(1, roundedDeduct));
+      const deduct = Math.min(state.cr, rawDeduct);
+      if (deduct > 0) {
+        state.cr -= deduct;
+        state.debt = Math.max(0, state.debt - deduct);
+        appendLog(
+          state,
+          `延滞自動返済：-${formatCr(deduct)} CR（残債 ${formatCr(state.debt)} CR）`,
+          'sys'
+        );
+        overdueDebtDeducted = deduct;
+        overdueDebtRemaining = state.debt;
+        if (state.debt === 0) {
+          completeDebtRepayment(state, finishedDay);
+          overdueDebtCleared = true;
+        }
+      }
+    }
+
+    if (!state.debtCleared && state.debt > 0) {
+      const interest = Math.min(
+        DEBT_CONFIG.overdueInterestDailyCap,
+        Math.max(1, Math.ceil(state.debt * DEBT_CONFIG.overdueInterestRate))
+      );
+      state.debt += interest;
       appendLog(
         state,
-        `延滞自動返済：-${formatCr(deduct)} CR（残債 ${formatCr(state.debt)} CR）`,
+        `延滞利息：+${formatCr(interest)} CR（残債 ${formatCr(state.debt)} CR）`,
         'sys'
       );
-      overdueDebtDeducted = deduct;
+      overdueDebtInterest = interest;
       overdueDebtRemaining = state.debt;
-      if (state.debt === 0) {
-        completeDebtRepayment(state, finishedDay);
-        overdueDebtCleared = true;
-      }
     }
   }
 
@@ -540,9 +557,10 @@ export function finishBusinessDay(
     endTick,
     isNewRecord,
     topItem,
-    ...(overdueDebtDeducted > 0
+    ...(overdueDebtDeducted > 0 || overdueDebtInterest > 0
       ? {
-          overdueDebtDeducted,
+          ...(overdueDebtDeducted > 0 ? { overdueDebtDeducted } : {}),
+          ...(overdueDebtInterest > 0 ? { overdueDebtInterest } : {}),
           overdueDebtRemaining,
           ...(overdueDebtCleared ? { overdueDebtCleared: true } : {}),
         }

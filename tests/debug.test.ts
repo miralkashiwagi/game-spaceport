@@ -278,7 +278,7 @@ test('デバッグリソース操作: CR加算・TP加算・EN全回復・賑わ
   state.bustle = 12;
 
   assert.equal(debugAddCredits(state, 50000).ok, true);
-  assert.equal(state.cr, 51000);
+  assert.equal(state.cr, 53000);
   assert.equal(debugAddCredits(state, 0).ok, false);
 
   assert.equal(debugAddTp(state, 250).ok, true);

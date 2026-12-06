@@ -285,13 +285,23 @@ export function createDayResultModalPayload(
   if (summary.isNewRecord) {
     lines.push('★ 最高売上更新！（NEW RECORD!）');
   }
-  if (summary.overdueDebtDeducted && summary.overdueDebtDeducted > 0) {
+  const hasOverdueDeducted = Boolean(summary.overdueDebtDeducted && summary.overdueDebtDeducted > 0);
+  const hasOverdueInterest = Boolean(summary.overdueDebtInterest && summary.overdueDebtInterest > 0);
+  const finalOverdueRemaining = summary.overdueDebtRemaining ?? state.debt;
+  if (hasOverdueDeducted) {
     lines.push(
-      `延滞自動返済：-${formatNumber(summary.overdueDebtDeducted)} CR（残債 ${formatNumber(summary.overdueDebtRemaining ?? state.debt)} CR）`
+      hasOverdueInterest
+        ? `延滞自動返済：-${formatNumber(summary.overdueDebtDeducted!)} CR`
+        : `延滞自動返済：-${formatNumber(summary.overdueDebtDeducted!)} CR（残債 ${formatNumber(finalOverdueRemaining)} CR）`
     );
     if (summary.overdueDebtCleared) {
       lines.push('借金完済！正規ショップ認可＆星間ゲート修復プロジェクトが解禁されました。');
     }
+  }
+  if (hasOverdueInterest) {
+    lines.push(
+      `延滞利息：+${formatNumber(summary.overdueDebtInterest!)} CR（残債 ${formatNumber(finalOverdueRemaining)} CR）`
+    );
   }
   for (const prod of summary.morningAutoProducers ?? []) {
     const luckyTag = prod.isLucky ? '（好調！）' : '';
@@ -319,8 +329,8 @@ export function createDayResultModalPayload(
     lines.push(`🔥 ブーム継続中！（あと${summary.boomDaysRemaining}日・賑わい100%維持）`);
   }
 
-  const hasOverdueDeductionWithDebt =
-    Boolean(summary.overdueDebtDeducted && summary.overdueDebtDeducted > 0) &&
+  const hasOverduePenaltyWithDebt =
+    (hasOverdueDeducted || hasOverdueInterest) &&
     !state.debtCleared &&
     state.debt > 0;
   const dialogue =
@@ -329,7 +339,7 @@ export function createDayResultModalPayload(
           speaker: 'trader' as const,
           text: '港に着いたぞ！掘り出し物を揃えてあるから、市場タブを覗いていきな。',
         }
-      : hasOverdueDeductionWithDebt
+      : hasOverduePenaltyWithDebt
         ? {
             speaker: 'debtDrone' as const,
             text: DEBT_DRONE_OVERDUE_LINES[0],
@@ -366,9 +376,11 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
   const disc = getDiscoveredCount(state);
 
   if (progress.mode === 'debt') {
-    const paid = DEBT_CONFIG.total - state.debt;
+    const paid = Math.max(0, DEBT_CONFIG.total - state.debt);
     const { dueDay, isOverdue, daysRemaining } = getDebtDeadlineStatus(state);
     const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
+    const interestPct = Math.round(DEBT_CONFIG.overdueInterestRate * 100);
+    const interestCap = formatNumber(DEBT_CONFIG.overdueInterestDailyCap);
     const canPartial =
       !isRunning &&
       state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt) &&
@@ -377,7 +389,7 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
     const deadlineRow: StatRow = isOverdue
       ? {
           label: '返済期日',
-          value: `期日超過中（日次売上の${overduePct}%を自動天引き）`,
+          value: `期日超過中（売上${overduePct}%自動天引き＋日利${interestPct}%・上限${interestCap}CRの延滞利息）`,
           color: 'var(--err)',
           wrap: true,
         }
@@ -387,7 +399,7 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
           mono: true,
         };
     const hintText = isOverdue
-      ? `期日超過中（日次売上の${overduePct}%を自動天引き）。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
+      ? `期日超過中：日次売上の${overduePct}%（1の位切り上げ）を自動天引きし、残債に毎日${interestPct}%（上限${interestCap} CR）の延滞利息が加算されます。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
       : `返済期日：Day ${dueDay}（残り${daysRemaining}日）。期日内に完済すると早期完済ボーナス（+${DEBT_CONFIG.earlyRepayBonusTp} TP）を獲得できます。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
 
     return `${renderDetailSection(

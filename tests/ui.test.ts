@@ -163,11 +163,11 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、4ステー�
 
   // 借金状態
   renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
-  assert.match(headerEl.innerHTML, /<span class="rank-badge">借金 20,000<\/span>/);
+  assert.match(headerEl.innerHTML, /<span class="rank-badge">借金 10,000<\/span>/);
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 
   // 借金完済可能コールアウト
-  state.cr = 20000;
+  state.cr = 10000;
   renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
   assert.match(headerEl.innerHTML, /完済可能!/);
 
@@ -630,47 +630,53 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
   const uiState = createUiState();
   const dialog = createMockDialog();
 
-  // 1) 期日内表示（Day 2: 残り23日、取り立てドローン2番目の期日告知セリフ）
+  // 1) 期日内表示（Day 2: 残り28日、取り立てドローン2番目の期日告知セリフ）
   const onTimeState = createDefaultState();
   onTimeState.day = 2;
   renderHeaderTop(headerEl as unknown as HTMLElement, onTimeState, uiState);
-  assert.match(headerEl.innerHTML, /返済期日：Day 25 \/ 残り23日/);
+  assert.match(headerEl.innerHTML, /返済期日：Day 30 \/ 残り28日/);
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 
   const onTimeShopHtml = renderShelfSlotsHtml(onTimeState, uiState);
-  assert.match(onTimeShopHtml, /返済期日：Day 25（残り23日）/);
+  assert.match(onTimeShopHtml, /返済期日：Day 30（残り28日）/);
   assert.ok(
     onTimeShopHtml.includes(
-      '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 25、自動監視されています。'
+      '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 30、自動監視されています。'
     )
   );
   assert.equal(
     DEBT_DRONE_MORNING_LINES[1],
-    '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 25、自動監視されています。'
+    '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 30、自動監視されています。'
   );
 
   const onTimeGateHtml = renderGateContentHtml(onTimeState, false);
-  assert.match(onTimeGateHtml, /<span>返済期日<\/span><b class="mono">Day 25（残り23日）<\/b>/);
+  assert.match(onTimeGateHtml, /<span>返済期日<\/span><b class="mono">Day 30（残り28日）<\/b>/);
   assert.match(onTimeGateHtml, /早期完済ボーナス（\+30 TP）/);
 
-  // 2) 期日超過表示（Day 26: 期日超過中、ミニバー赤色 #ff6b7a、超過セリフ）
+  // 2) 期日超過表示（Day 31: 期日超過中、ミニバー赤色 #ff6b7a、超過セリフ）
   const overdueState = createDefaultState();
-  overdueState.day = 26;
+  overdueState.day = 31;
   overdueState.cr = 2000; // 一部返済可能だが完済不可
   renderHeaderTop(headerEl as unknown as HTMLElement, overdueState, uiState);
   assert.match(headerEl.innerHTML, /期日超過中/);
   assert.match(headerEl.innerHTML, /background:#ff6b7a/);
 
   const overdueShopHtml = renderShelfSlotsHtml(overdueState, uiState);
-  assert.match(overdueShopHtml, /期日超過中（日次売上の5%を自動天引き）/);
+  assert.match(
+    overdueShopHtml,
+    /期日超過中（売上5%自動天引き＋日利1%・上限100CRの延滞利息）/
+  );
   assert.ok(DEBT_DRONE_OVERDUE_LINES.some((line) => overdueShopHtml.includes(line)));
 
   const overdueGateHtml = renderGateContentHtml(overdueState, false);
-  assert.match(overdueGateHtml, /期日超過中（日次売上の5%を自動天引き）/);
+  assert.match(
+    overdueGateHtml,
+    /期日超過中（売上5%自動天引き＋日利1%・上限100CRの延滞利息）/
+  );
 
   const drawer = createMockDialog();
   renderDrawer(drawer as unknown as HTMLDialogElement, onTimeState, uiState);
-  assert.match(drawer.innerHTML, /期日Day 25・残り23日/);
+  assert.match(drawer.innerHTML, /期日Day 30・残り28日/);
   renderDrawer(drawer as unknown as HTMLDialogElement, overdueState, uiState);
   assert.match(drawer.innerHTML, /期日超過中/);
 
@@ -683,18 +689,32 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
   assert.ok(clearRes.modal);
   openInfoDialog(dialog as unknown as HTMLDialogElement, clearRes.modal!);
   assert.ok(dialog.innerHTML.includes(DEBT_DRONE_EARLY_CLEAR_LINE));
-  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 25）：\+30 TP/);
+  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：\+30 TP/);
 
-  // 4) 延滞自動天引きが発生した日のリザルトモーダル表示
+  // 4) 延滞自動天引き＋延滞利息が発生した日のリザルトモーダル表示
   const summaryState = createDefaultState();
-  summaryState.day = 26;
+  summaryState.day = 31;
   summaryState.cr = 3000;
   summaryState.debt = 5000;
   summaryState.dayRev = 2000;
   const summary = finishBusinessDay(summaryState, createRuntimeState(), () => 0.5);
   const resultPayload = createDayResultModalPayload(summary, summaryState);
   openInfoDialog(dialog as unknown as HTMLDialogElement, resultPayload);
-  assert.match(dialog.innerHTML, /延滞自動返済：-100 CR（残債 4,900 CR）/);
+  assert.match(dialog.innerHTML, /延滞自動返済：-100 CR/);
+  assert.match(dialog.innerHTML, /延滞利息：\+49 CR（残債 4,949 CR）/);
+  assert.ok(dialog.innerHTML.includes(DEBT_DRONE_OVERDUE_LINES[0]));
+
+  // 5) 売上0で延滞利息のみ発生した日のリザルトモーダル表示
+  const interestOnlyState = createDefaultState();
+  interestOnlyState.day = 31;
+  interestOnlyState.cr = 500;
+  interestOnlyState.debt = 5000;
+  interestOnlyState.dayRev = 0;
+  const interestOnlySummary = finishBusinessDay(interestOnlyState, createRuntimeState(), () => 0.5);
+  const interestOnlyPayload = createDayResultModalPayload(interestOnlySummary, interestOnlyState);
+  openInfoDialog(dialog as unknown as HTMLDialogElement, interestOnlyPayload);
+  assert.doesNotMatch(dialog.innerHTML, /延滞自動返済/);
+  assert.match(dialog.innerHTML, /延滞利息：\+50 CR（残債 5,050 CR）/);
   assert.ok(dialog.innerHTML.includes(DEBT_DRONE_OVERDUE_LINES[0]));
 });
 

@@ -23,8 +23,8 @@ export const SCHEMA_VERSION = 2;
 
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
-  credits: 1000,
-  debt: 20000,
+  credits: 3000,
+  debt: 10000,
   partialRepayStep: 1000,
   debtCleared: false,
   gateStage: 0 as GateStage,
@@ -39,11 +39,14 @@ export const INITIAL_STATE_CONFIG = Object.freeze({
 });
 
 export const DEBT_CONFIG = Object.freeze({
-  total: 20000,
+  total: 10000,
   partialRepayStep: 1000,
-  dueDay: 25,
+  dueDay: 30,
   earlyRepayBonusTp: 30,
   overdueDeductionRate: 0.05,
+  overdueDeductionRoundUnit: 10,
+  overdueInterestRate: 0.01,
+  overdueInterestDailyCap: 100,
   repayCalloutMinDay: 4,
   repayCalloutBuffer: 2000,
 });
@@ -327,21 +330,21 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'hydroponic' as AutoProducerId,
     name: '水耕バイオ培養槽',
-    description: '毎朝「軌道スピルリナ株」×3〜5を自動生産（定額・最大5台・維持費 0 CR）',
-    baseCost: 1500,
+    description: '毎朝「軌道スピルリナ株」×4〜6を自動生産（定額・最大5台・維持費 0 CR）',
+    baseCost: 1000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
-    outputQtyRange: Object.freeze([3, 5] as const),
+    outputQtyRange: Object.freeze([4, 6] as const),
     outputItemIds: Object.freeze(['food_p1_base']),
   }),
   Object.freeze({
     id: 'solar' as AutoProducerId,
     name: 'ソーラー蓄電ラック',
-    description: '毎朝「太陽光蓄電セル」×2〜4を自動生産（定額・最大5台・維持費 0 CR）',
-    baseCost: 3500,
+    description: '毎朝「太陽光蓄電セル」×3〜5を自動生産（定額・最大5台・維持費 0 CR）',
+    baseCost: 2000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
-    outputQtyRange: Object.freeze([2, 4] as const),
+    outputQtyRange: Object.freeze([3, 5] as const),
     outputItemIds: Object.freeze(['gad_p1_base']),
   }),
   Object.freeze({

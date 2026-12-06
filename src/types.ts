@@ -397,6 +397,7 @@ export interface DaySummary {
   readonly traderArrivedRoutes?: readonly TraderRoute[];
   readonly salvageArrivedCount?: number;
   readonly overdueDebtDeducted?: number;
+  readonly overdueDebtInterest?: number;
   readonly overdueDebtRemaining?: number;
   readonly overdueDebtCleared?: boolean;
   readonly boomEnded?: boolean;

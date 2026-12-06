@@ -54,8 +54,10 @@ function renderDebtDroneMorningBanner(state: GameState): string {
   const lineIdx = Math.max(0, state.day - 1) % lines.length;
   const line = lines[lineIdx] ?? lines[0];
   const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
+  const interestPct = Math.round(DEBT_CONFIG.overdueInterestRate * 100);
+  const interestCap = formatNumber(DEBT_CONFIG.overdueInterestDailyCap);
   const statusText = isOverdue
-    ? `期日超過中（日次売上の${overduePct}%を自動天引き）`
+    ? `期日超過中（売上${overduePct}%自動天引き＋日利${interestPct}%・上限${interestCap}CRの延滞利息）`
     : `返済期日：Day ${dueDay}（残り${daysRemaining}日）`;
   return `<div class="debt-drone-banner" style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid rgba(255,107,122,${isOverdue ? '0.6' : '0.35'});border-left:3px solid #ff6b7a;border-radius:var(--radius-sm);background:rgba(33,18,28,${isOverdue ? '0.82' : '0.65'});font-size:11.5px;line-height:1.4">
     <span style="width:28px;height:28px;flex:0 0 28px;display:inline-block">${renderSpeakerPortraitSvg('debtDrone')}</span>
