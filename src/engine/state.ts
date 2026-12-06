@@ -373,7 +373,9 @@ export function normalizeState(raw: unknown): GameState {
   for (const producer of AUTO_PRODUCERS) {
     const count = rawProducers?.[producer.id];
     state.autoProducers[producer.id] =
-      typeof count === 'number' && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+      typeof count === 'number' && Number.isFinite(count)
+        ? Math.max(0, Math.min(producer.maxCount, Math.floor(count)))
+        : 0;
     const enabled = rawProducerEnabled?.[producer.id];
     state.autoProducerEnabled[producer.id] = typeof enabled === 'boolean' ? enabled : true;
   }

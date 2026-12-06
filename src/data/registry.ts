@@ -207,6 +207,18 @@ export function validateMasterData(): string[] {
   }
 
   for (const producer of AUTO_PRODUCERS) {
+    if (!Number.isInteger(producer.maxCount) || producer.maxCount < 1) {
+      errors.push(`AutoProducer "${producer.id}" has invalid maxCount "${producer.maxCount}"`);
+    }
+    const [minQty, maxQty] = producer.outputQtyRange;
+    if (
+      !Number.isInteger(minQty) ||
+      !Number.isInteger(maxQty) ||
+      minQty < 1 ||
+      minQty > maxQty
+    ) {
+      errors.push(`AutoProducer "${producer.id}" has invalid outputQtyRange`);
+    }
     for (const itemId of producer.outputItemIds) {
       if (!itemMap.has(itemId)) {
         errors.push(`AutoProducer "${producer.id}" references unknown item "${itemId}"`);

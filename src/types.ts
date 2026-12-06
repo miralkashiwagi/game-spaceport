@@ -5,13 +5,13 @@
 
 export type GenreId = 'food' | 'med' | 'arm' | 'gad';
 
-export type ItemRoute = 'g' | 'r1' | 'f1' | 'd1' | 'e1' | 'd2' | 'f2' | 'r2' | 'e2' | 'f3';
+export type ItemRoute = 'g' | 'r1' | 'f1' | 'd1' | 'e1' | 'd2' | 'f2' | 'r2' | 'e2' | 'f3' | 'p1' | 'p2';
 
 export type ItemTier = 'base' | 'mid' | 'final' | 'mut' | 'mut_a' | 'mut_b';
 
 export type MutationKind = 'profit' | 'use' | 'key';
 
-export type ItemSource = 'shop' | 'rebuild' | 'trader' | 'salvage' | 'byproduct' | 'mutation';
+export type ItemSource = 'shop' | 'rebuild' | 'trader' | 'salvage' | 'byproduct' | 'producer' | 'mutation';
 
 export type ShopId = 'junk' | 'bio' | 'defense' | 'deepSpace';
 
@@ -161,9 +161,9 @@ export interface AutoProducerDef {
   readonly name: string;
   readonly description: string;
   readonly baseCost: number;
-  readonly costScale: number;
+  readonly maxCount: number;
   readonly requiredGateStage: GateStage;
-  readonly outputQty: number;
+  readonly outputQtyRange: readonly [number, number];
   readonly outputItemIds: readonly string[];
 }
 
@@ -373,6 +373,7 @@ export interface MorningAutoProducerNotice {
   readonly itemName: string;
   readonly qty: number;
   readonly storedToOverflow: boolean;
+  readonly isLucky?: boolean;
 }
 
 export interface DayTopItem {

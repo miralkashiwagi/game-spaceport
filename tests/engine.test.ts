@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ANALYZE_TP_CONFIG,
   AUTO_PRODUCERS,
-  AUTO_PRODUCER_COST_SCALE,
+  AUTO_PRODUCER_MAX_COUNT,
   BUSTLE_CONFIG,
   DEBT_CONFIG,
   FACILITY_COSTS,
@@ -193,16 +193,17 @@ function fillShelfAndStorage(state: ReturnType<typeof createDefaultState>, fille
 // ===========================================================================
 // 1. マスターデータ整合性
 // ===========================================================================
-test('マスターデータ整合性: 154アイテム・エラー0・全10ルート×4ジャンルの基本3段階存在確認', () => {
+test('マスターデータ整合性: 167アイテム・エラー0・全10ルート×4ジャンルの基本3段階＋自動生産専用13種存在確認', () => {
   assert.equal(STORAGE_KEY, 'starport_rebuilder_v2');
   assert.equal(SCHEMA_VERSION, 2);
-  assert.equal(ITEMS.length, 154);
-  assert.equal(new Set(ITEMS.map((item) => item.id)).size, 154);
+  assert.equal(ITEMS.length, 167);
+  assert.equal(new Set(ITEMS.map((item) => item.id)).size, 167);
   assert.deepEqual(validateMasterData(), []);
 
   assert.equal(GENRES.length, 4);
   assert.equal(FACILITIES.length, 7);
   assert.equal(AUTO_PRODUCERS.length, 5);
+  assert.equal(AUTO_PRODUCER_MAX_COUNT, 5);
   assert.equal(TP_UPGRADES.length, 4);
   assert.equal(GATE_STAGES.length, 5);
 
@@ -218,6 +219,25 @@ test('マスターデータ整合性: 154アイテム・エラー0・全10ルー
       assert.equal(base.rebuild?.to, mid.id);
       assert.equal(mid.rebuild?.to, fin.id);
       assert.equal(fin.rebuild, null);
+    }
+  }
+
+  // 自動生産専用13種（p1: 8種, p2: 5種）と市場非対象検証
+  const producerState = createDefaultState();
+  producerState.unlockedShops = { junk: true, bio: true, defense: true, deepSpace: true };
+  const producerBaseIds = ['food_p1_base', 'gad_p1_base', 'med_p1_base', 'arm_p2_base'] as const;
+  for (const id of producerBaseIds) {
+    const item = getItem(id);
+    assert.ok(item, `Missing ${id}`);
+    assert.equal(item.source, 'producer');
+    assert.equal(canBuyFromMarket(producerState, item), false);
+  }
+  for (const producer of AUTO_PRODUCERS) {
+    assert.equal(producer.maxCount, 5);
+    for (const outputId of producer.outputItemIds) {
+      const outItem = getItem(outputId);
+      assert.ok(outItem);
+      assert.notEqual(outItem.source, 'shop', `AutoProducer ${producer.id} must not output shop item ${outputId}`);
     }
   }
   assert.equal(FACILITY_COSTS.shelf.length, 4);
@@ -363,7 +383,7 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   state.autoProducers.hydroponic = 1;
   const runtime = createRuntimeState();
   finishBusinessDay(state, runtime, () => 0.99);
-  assert.equal(state.overflowDock.food_r1_base, 4);
+  assert.equal(state.overflowDock.food_p1_base, 5);
 
   // 4) サルベージ帰還も満杯時は overflowDock へ入る
   state.salvageMissions.push({
@@ -378,7 +398,7 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   const arrived = resolveArrivingSalvage(state, () => 0);
   assert.equal(arrived, 1);
   assert.equal(state.overflowDock.arm_f1_base, 3);
-  assert.equal(getOverflowDockCount(state), 8);
+  assert.equal(getOverflowDockCount(state), 9);
 
   // 5) 50%現金化 (sellOverflowDockItem / sellAllOverflowDock)
   const crBeforeSell = state.cr;
@@ -722,7 +742,12 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
     } else if (item.tier === 'mid') {
       assert.deepEqual(item.useEffect, { kind: 'boost_buzz', buzzAmount: 30 }, `${item.id} should boost 30`);
     } else if (item.tier === 'final') {
-      assert.deepEqual(item.useEffect, { kind: 'boost_buzz', buzzAmount: 50 }, `${item.id} should boost 50`);
+      const expectedBuzz = item.id === 'food_p1_final' ? 35 : 50;
+      assert.deepEqual(
+        item.useEffect,
+        { kind: 'boost_buzz', buzzAmount: expectedBuzz },
+        `${item.id} should boost ${expectedBuzz}`
+      );
     }
   }
   assert.deepEqual(getItem('food_e1_mut')?.useEffect, { kind: 'boost_buzz', buzzAmount: 70 });
@@ -1094,39 +1119,92 @@ test('サルベージ収支: Lv0・各宙域base最低売値・最低個数で�
 // ===========================================================================
 // 10. 自動生産ユニット
 // ===========================================================================
-test('自動生産ユニット: 1.8倍価格スケール・個別ON/OFF・毎朝納品・debrisのゲート60%解禁', () => {
+test('自動生産ユニット: 定額＆最大5台上限・個別抽選レンジ＆好調判定・ON/OFF・debrisのゲート60%解禁', () => {
   const state = createDefaultState();
   state.cr = 1000000;
 
   const hydro = getAutoProducer('hydroponic')!;
+  assert.equal(hydro.maxCount, 5);
+  assert.deepEqual(hydro.outputQtyRange, [3, 5]);
   assert.equal(getAutoProducerPrice('hydroponic', 0), hydro.baseCost);
-  assert.equal(
-    getAutoProducerPrice('hydroponic', 1),
-    Math.round(hydro.baseCost * (AUTO_PRODUCER_COST_SCALE ** 1))
-  );
-  assert.equal(
-    getAutoProducerPrice('hydroponic', 2),
-    Math.round(hydro.baseCost * (AUTO_PRODUCER_COST_SCALE ** 2))
-  );
+  assert.equal(getAutoProducerPrice('hydroponic', 1), hydro.baseCost);
+  assert.equal(getAutoProducerPrice('hydroponic', 4), hydro.baseCost);
 
-  // debris は gateStage >= 3 (60%) で解禁
+  // 最大5台上限・6台目拒否
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(buyAutoProducer(state, 'hydroponic').ok, true);
+  }
+  assert.equal(state.autoProducers.hydroponic, 5);
+  assert.deepEqual(buyAutoProducer(state, 'hydroponic'), {
+    ok: false,
+    toast: '設置上限に達しています',
+  });
+
+  // normalizeState の上限クランプ
+  const clamped = normalizeState({ autoProducers: { hydroponic: 99, solar: -2 } });
+  assert.equal(clamped.autoProducers.hydroponic, 5);
+  assert.equal(clamped.autoProducers.solar, 0);
+
+  // debris（星間ダスト凝縮炉）は gateStage >= 3 (60%) で解禁
   assert.equal(isAutoProducerUnlocked(state, 'debris'), false);
   assert.equal(buyAutoProducer(state, 'debris').ok, false);
   state.gateStage = 3;
   assert.equal(isAutoProducerUnlocked(state, 'debris'), true);
 
-  // 導入＆ON/OFF切替＆毎朝納品
-  assert.equal(buyAutoProducer(state, 'hydroponic').ok, true);
-  assert.equal(buyAutoProducer(state, 'solar').ok, true);
-  assert.equal(toggleAutoProducer(state, 'solar').ok, true); // OFF
-  assert.equal(state.autoProducerEnabled.solar, false);
+  // 導入＆ON/OFF切替＆毎朝納品（個別抽選＆好調判定）
+  const singleState = createDefaultState();
+  singleState.cr = 100000;
+  assert.equal(buyAutoProducer(singleState, 'hydroponic').ok, true);
+  assert.equal(buyAutoProducer(singleState, 'solar').ok, true);
+  assert.equal(toggleAutoProducer(singleState, 'solar').ok, true); // OFF
+  assert.equal(singleState.autoProducerEnabled.solar, false);
 
-  const runtime = createRuntimeState();
-  const summary = finishBusinessDay(state, runtime, () => 0.0);
-  assert.equal(state.inv.food_r1_base, hydro.outputQty);
-  assert.equal('gad_r1_base' in state.inv, false); // OFFなので生産されない
-  assert.equal(summary.morningAutoProducers?.length, 1);
-  assert.equal(summary.morningAutoProducers?.[0].itemName, getItem('food_r1_base')!.name);
+  // rng=0.0 -> 最小個数(3), 好調なし
+  const minSummary = finishBusinessDay(singleState, createRuntimeState(), () => 0.0);
+  assert.equal(singleState.inv.food_p1_base, 3);
+  assert.equal('gad_p1_base' in singleState.inv, false); // OFFなので生産されない
+  assert.equal(minSummary.morningAutoProducers?.length, 1);
+  assert.equal(minSummary.morningAutoProducers?.[0].itemName, getItem('food_p1_base')!.name);
+  assert.equal(minSummary.morningAutoProducers?.[0].qty, 3);
+  assert.equal(minSummary.morningAutoProducers?.[0].isLucky, undefined);
+
+  // rng=0.99 -> 最大個数(5), 好調あり + ログ表記
+  const luckySingleState = createDefaultState();
+  luckySingleState.autoProducers.hydroponic = 1;
+  const luckySummary = finishBusinessDay(luckySingleState, createRuntimeState(), () => 0.99);
+  assert.equal(luckySingleState.inv.food_p1_base, 5);
+  assert.equal(luckySummary.morningAutoProducers?.[0].qty, 5);
+  assert.equal(luckySummary.morningAutoProducers?.[0].isLucky, true);
+  assert.ok(
+    luckySingleState.log.some((entry) =>
+      entry.t.includes('自動生産（水耕バイオ培養槽）: 軌道スピルリナ株 ×5（好調！）')
+    )
+  );
+
+  // 複数台(2台)の個別抽選合算＆好調境界: avg=8, threshold=ceil(8 + 2*0.35*sqrt(2))=9
+  const multiState = createDefaultState();
+  multiState.autoProducers.hydroponic = 2;
+  const mixedSummary = finishBusinessDay(
+    multiState,
+    createRuntimeState(),
+    createSequenceRng([0.0, 0.0, 0.99], 0.5) // itemIdx(0.0) -> unit1(0.0->3) -> unit2(0.99->5) = 8
+  );
+  assert.equal(multiState.inv.food_p1_base, 8);
+  assert.equal(mixedSummary.morningAutoProducers?.[0].isLucky, undefined);
+
+  // 倉庫・棚満杯時の一時保管ドック格納＋好調併記
+  const dockState = createDefaultState();
+  fillShelfAndStorage(dockState);
+  dockState.autoProducers.hydroponic = 2;
+  const dockLuckySummary = finishBusinessDay(dockState, createRuntimeState(), () => 0.99);
+  assert.equal(dockState.overflowDock.food_p1_base, 10);
+  assert.equal(dockLuckySummary.morningAutoProducers?.[0].storedToOverflow, true);
+  assert.equal(dockLuckySummary.morningAutoProducers?.[0].isLucky, true);
+  assert.ok(
+    dockState.log.some((entry) =>
+      entry.t.includes('自動生産（水耕バイオ培養槽）: 軌道スピルリナ株 ×10（好調！）（一時保管ドックへ）')
+    )
+  );
 });
 
 // ===========================================================================

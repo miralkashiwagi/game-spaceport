@@ -527,11 +527,10 @@ export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZ
   return Math.max(1, Math.round(zone.dispatchCost * mult));
 }
 
-export function getAutoProducerPrice(id: AutoProducerId, count: number): number {
+export function getAutoProducerPrice(id: AutoProducerId, _count = 0): number {
   const producer = getAutoProducer(id);
   if (!producer) return 0;
-  const n = Math.max(0, Math.floor(count));
-  return Math.round(producer.baseCost * (producer.costScale ** n));
+  return producer.baseCost;
 }
 
 export function isAutoProducerUnlocked(state: GameState, id: AutoProducerId): boolean {

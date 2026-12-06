@@ -373,18 +373,37 @@ function runMorningAutoProducers(
     const item = getItem(itemId);
     if (!item) continue;
 
-    const qty = producer.outputQty * count;
+    const [minQty, maxQty] = producer.outputQtyRange;
+    let qty = 0;
+    for (let i = 0; i < count; i += 1) {
+      if (maxQty <= minQty) {
+        qty += minQty;
+      } else {
+        const qtyRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+        qty += minQty + Math.floor(qtyRoll * (maxQty - minQty + 1));
+      }
+    }
+    const avg = ((minQty + maxQty) / 2) * count;
+    const isLucky =
+      maxQty > minQty && qty >= Math.ceil(avg + (maxQty - minQty) * 0.35 * Math.sqrt(count));
+
     const grant = grantItemOrDock(state, itemId, qty);
     if (!grant.ok) continue;
 
     const storedToOverflow = grant.destination === 'dock';
-    const suffix = storedToOverflow ? '（一時保管ドックへ）' : '';
-    appendLog(state, `自動生産（${producer.name}）: ${item.name} ×${qty}${suffix}`, 'sys');
+    const luckyTag = isLucky ? '（好調！）' : '';
+    const dockTag = storedToOverflow ? '（一時保管ドックへ）' : '';
+    appendLog(
+      state,
+      `自動生産（${producer.name}）: ${item.name} ×${qty}${luckyTag}${dockTag}`,
+      'sys'
+    );
     notices.push({
       producerName: producer.name,
       itemName: item.name,
       qty,
       storedToOverflow,
+      ...(isLucky ? { isLucky: true } : {}),
     });
   }
 

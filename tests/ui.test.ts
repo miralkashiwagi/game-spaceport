@@ -32,7 +32,7 @@ import {
 } from '../src/ui/modals.ts';
 import { formatMutationTargetsText, renderSoldProgress } from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
-import { renderDexViewHtml } from '../src/ui/renderDex.ts';
+import { renderDexViewHtml, renderItemSource } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import {
   renderAutoProducerListHtml,
@@ -138,9 +138,9 @@ function createMockClassListTarget() {
 }
 
 // ===========================================================================
-// 1. アイコンSVG 154件過不足ゼロ検証
+// 1. アイコンSVG 167件過不足ゼロ検証
 // ===========================================================================
-test('全154件のitem.iconに対応する.svgがpublic/assets/icons/items/に過不足なく存在する', () => {
+test('全167件のitem.iconに対応する.svgがpublic/assets/icons/items/に過不足なく存在する', () => {
   const iconDir = join(__dirname, '../public/assets/icons/items');
   const actualFiles = readdirSync(iconDir).filter((f) => f.endsWith('.svg')).sort();
   const expectedFiles = ITEMS.map((item) => {
@@ -148,8 +148,8 @@ test('全154件のitem.iconに対応する.svgがpublic/assets/icons/items/に�
     return rel.split('/').pop()!;
   }).sort();
 
-  assert.equal(ITEMS.length, 154);
-  assert.equal(actualFiles.length, 154);
+  assert.equal(ITEMS.length, 167);
+  assert.equal(actualFiles.length, 167);
   assert.deepEqual(actualFiles, expectedFiles);
 });
 
@@ -414,12 +414,22 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
     '水耕バイオ培養槽',
     'ソーラー蓄電ラック',
     'スクラップ回収ドローン',
-    '自動ナノ培養タンク',
-    '星間デブリ抽出機',
+    '無重力菌糸ラボ',
+    '星間ダスト凝縮炉',
   ]) {
     assert.match(prodHtml, new RegExp(name));
   }
+  assert.match(prodHtml, /0\/5台/);
   assert.match(prodHtml, /ゲート60%で解放/);
+  assert.match(leftHtml, /自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）/);
+
+  // 5台MAX表示
+  const maxProdState = createDefaultState();
+  maxProdState.autoProducers.hydroponic = 5;
+  const maxProdHtml = renderAutoProducerListHtml(maxProdState);
+  assert.match(maxProdHtml, /5\/5台/);
+  assert.match(maxProdHtml, /<span class="mono qty-accent">MAX<\/span>/);
+  assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="hydroponic"/);
 
   // 右ペインの描画
   const container = createMockClassListTarget();
@@ -466,13 +476,23 @@ test('図鑑・モーダル: 未発見マスク・2種変異マスク・変異�
   state.disc.med_d1_mut_a = 1;
   assert.equal(formatMutationTargetsText(state, twoMut), '[利] 細胞再生エリクサー / ？？？');
 
-  // 図鑑一覧: 未発見マスク
+  // 図鑑一覧: 未発見マスク & 自動生産フィルタ/入手元ラベル
   state.disc.food_r1_base = 1;
   state.sold.food_r1_base = 10;
   const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex', dexFilter: 'food' }));
-  assert.match(dexHtml, /登録 2 \/ 154/);
+  assert.match(dexHtml, /登録 2 \/ 167/);
+  assert.match(dexHtml, /data-source="producer"/);
   assert.match(dexHtml, /<b class="item-name">？？？<\/b>/);
   assert.doesNotMatch(dexHtml, /data-action="open-dex-detail" data-id="food_r1_mid"/);
+  assert.equal(renderItemSource(getItem('food_p1_base')!), '自動生産ユニット');
+  assert.equal(renderItemSource(getItem('food_p1_final')!), '自動生産（リビルド）');
+  assert.equal(renderItemSource(getItem('med_p1_mut')!), '自動生産（変異）');
+
+  const producerDexHtml = renderDexViewHtml(
+    state,
+    createUiState({ prepTab: 'dex', dexFilter: 'all', sourceFilter: 'producer' })
+  );
+  assert.match(producerDexHtml, /自動生産（4）/);
 
   // 図鑑詳細 & リビルド詳細モーダル
   const dialog = createMockDialog();
@@ -791,10 +811,32 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzzボタン�
       endReason: 'time',
       endTick: 120,
       boomEnded: true,
+      morningAutoProducers: [
+        {
+          producerName: '水耕バイオ培養槽',
+          itemName: '軌道スピルリナ株',
+          qty: 5,
+          storedToOverflow: false,
+          isLucky: true,
+        },
+        {
+          producerName: 'ソーラー蓄電ラック',
+          itemName: '太陽光蓄電セル',
+          qty: 8,
+          storedToOverflow: true,
+          isLucky: true,
+        },
+      ],
     },
     state
   );
   assert.ok(boomEndPayload.lines?.includes('ブームが去りました（店の賑わい 10% から再スタート）'));
+  assert.ok(boomEndPayload.lines?.includes('自動生産（水耕バイオ培養槽）: 軌道スピルリナ株 ×5（好調！）'));
+  assert.ok(
+    boomEndPayload.lines?.includes(
+      '自動生産（ソーラー蓄電ラック）: 太陽光蓄電セル ×8（好調！）（一時保管ドックへ）'
+    )
+  );
 });
 
 // ===========================================================================

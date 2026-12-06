@@ -1,5 +1,5 @@
 /**
- * 仮アイテムアイコン（24x24px シンプル幾何学SVG）生成スクリプト（v2・全154種対応）。
+ * 仮アイテムアイコン（24x24px シンプル幾何学SVG）生成スクリプト（v2・全167種対応）。
  * 既存ファイルはデフォルトで上書きしない（--force で上書き）。
  * 後からアイテムを追加した際の仮画像生成にも利用できる。
  */
@@ -43,6 +43,8 @@ const ROUTE_SUB_COLOR = {
   f1: '#4de2c5',
   f2: '#60a5fa',
   f3: '#ff5ccf',
+  p1: '#86efac',
+  p2: '#a78bfa',
 };
 
 function resolveMutationKind(item) {
@@ -89,6 +91,9 @@ function renderRouteBadge(route) {
     case 'f2':
     case 'f3':
       return `<polygon points="19.4,2.6 21.3,4.6 19.4,6.6 17.5,4.6" fill="${fill}"/>`;
+    case 'p1':
+    case 'p2':
+      return `<polygon points="19.4,2.7 21.1,3.6 21.1,5.6 19.4,6.5 17.7,5.6 17.7,3.6" fill="${fill}"/>`;
     default:
       return '';
   }

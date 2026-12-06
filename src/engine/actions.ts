@@ -975,6 +975,9 @@ export function buyAutoProducer(
   }
 
   const currentCount = state.autoProducers[id] || 0;
+  if (currentCount >= producer.maxCount) {
+    return { ok: false, toast: '設置上限に達しています' };
+  }
   const cost = getAutoProducerPrice(id, currentCount);
   if (state.cr < cost) {
     return { ok: false, toast: 'CRが不足しています' };

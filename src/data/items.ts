@@ -1,5 +1,5 @@
 /**
- * 全154種アイテム定義（v2）。
+ * 全167種アイテム定義（v2）。
  * ID規則: {genre}_{route}_{tier}
  *   - tier: base / mid / final / mut（単一変異） / mut_a（2種変異・利益型） / mut_b（2種変異・使う型）
  */
@@ -45,6 +45,7 @@ function resolveSource(route: ItemRoute, tier: ItemTier): ItemSource {
   }
   if (tier === 'base') {
     if (route === 'g') return 'byproduct';
+    if (route === 'p1' || route === 'p2') return 'producer';
     if (route === 'e1' || route === 'e2') return 'trader';
     if (route === 'f1' || route === 'f2' || route === 'f3') return 'salvage';
     return 'shop';
@@ -1862,6 +1863,164 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 18000,
     demand: 8,
     mutationKind: 'key',
+    rebuild: null,
+  }),
+
+  // =========================================================================
+  // 11. p1: 自動生産ユニット専用（序盤〜中盤）
+  // =========================================================================
+  createItem({
+    id: 'food_p1_base',
+    genre: 'food',
+    route: 'p1',
+    tier: 'base',
+    name: '軌道スピルリナ株',
+    sellPrice: 30,
+    demand: 90,
+    rebuild: { to: 'food_p1_final', difficulty: 1 },
+  }),
+  createItem({
+    id: 'food_p1_final',
+    genre: 'food',
+    route: 'p1',
+    tier: 'final',
+    name: '港名物クロレラシェイク',
+    sellPrice: 110,
+    demand: 90,
+    useEffect: { kind: 'boost_buzz', buzzAmount: 35 },
+    rebuild: null,
+  }),
+  createItem({
+    id: 'gad_p1_base',
+    genre: 'gad',
+    route: 'p1',
+    tier: 'base',
+    name: '太陽光蓄電セル',
+    sellPrice: 40,
+    demand: 65,
+    useEffect: { kind: 'charge_en', enAmount: 25 },
+    rebuild: { to: 'gad_p1_final', difficulty: 2 },
+  }),
+  createItem({
+    id: 'gad_p1_final',
+    genre: 'gad',
+    route: 'p1',
+    tier: 'final',
+    name: '高密度ソーラーパック',
+    sellPrice: 160,
+    demand: 60,
+    useEffect: { kind: 'charge_en', enAmount: 95 },
+    rebuild: null,
+  }),
+  createItem({
+    id: 'med_p1_base',
+    genre: 'med',
+    route: 'p1',
+    tier: 'base',
+    name: '発光マイセリウム',
+    sellPrice: 110,
+    demand: 75,
+    rebuild: { to: 'med_p1_mid', difficulty: 2 },
+  }),
+  createItem({
+    id: 'med_p1_mid',
+    genre: 'med',
+    route: 'p1',
+    tier: 'mid',
+    name: '星港バイオ培養液',
+    sellPrice: 340,
+    demand: 70,
+    rebuild: { to: 'med_p1_final', difficulty: 3, mutationIds: ['med_p1_mut'] },
+  }),
+  createItem({
+    id: 'med_p1_final',
+    genre: 'med',
+    route: 'p1',
+    tier: 'final',
+    name: '無重力ナノ再生アンプル',
+    sellPrice: 950,
+    demand: 65,
+    useEffect: { kind: 'tune_success', successBonus: 35 },
+    rebuild: null,
+  }),
+  createItem({
+    id: 'med_p1_mut',
+    genre: 'med',
+    route: 'p1',
+    tier: 'mut',
+    name: '銀光菌糸エリクサー',
+    sellPrice: 2100,
+    demand: 60,
+    mutationKind: 'profit',
+    rebuild: null,
+  }),
+
+  // =========================================================================
+  // 12. p2: 自動生産ユニット専用（終盤・高TP解析特化）
+  // =========================================================================
+  createItem({
+    id: 'arm_p2_base',
+    genre: 'arm',
+    route: 'p2',
+    tier: 'base',
+    name: '星間ダスト結晶塊',
+    sellPrice: 360,
+    demand: 40,
+    isHighlight: true,
+    useEffect: { kind: 'analyze_tp', tpMultiplier: 1.5 },
+    analyzeTpMultiplier: 1.5,
+    rebuild: { to: 'arm_p2_mid', difficulty: 3 },
+  }),
+  createItem({
+    id: 'arm_p2_mid',
+    genre: 'arm',
+    route: 'p2',
+    tier: 'mid',
+    name: '凝縮ダスト振動刃',
+    sellPrice: 1150,
+    demand: 32,
+    isHighlight: true,
+    useEffect: { kind: 'analyze_tp', tpMultiplier: 1.5 },
+    analyzeTpMultiplier: 1.5,
+    rebuild: { to: 'arm_p2_final', difficulty: 4, mutationIds: ['arm_p2_mut_a', 'arm_p2_mut_b'] },
+  }),
+  createItem({
+    id: 'arm_p2_final',
+    genre: 'arm',
+    route: 'p2',
+    tier: 'final',
+    name: '星港工房の試作レールガン',
+    sellPrice: 3200,
+    demand: 25,
+    isHighlight: true,
+    useEffect: { kind: 'analyze_tp', tpMultiplier: 1.5 },
+    analyzeTpMultiplier: 1.5,
+    rebuild: null,
+  }),
+  createItem({
+    id: 'arm_p2_mut_a',
+    genre: 'arm',
+    route: 'p2',
+    tier: 'mut_a',
+    name: 'メタマテリアル絶界武装',
+    sellPrice: 7200,
+    demand: 25,
+    isHighlight: true,
+    mutationKind: 'profit',
+    rebuild: null,
+  }),
+  createItem({
+    id: 'arm_p2_mut_b',
+    genre: 'arm',
+    route: 'p2',
+    tier: 'mut_b',
+    name: '超密度ダスト解析コア',
+    sellPrice: 3600,
+    demand: 15,
+    isHighlight: true,
+    mutationKind: 'use',
+    useEffect: { kind: 'analyze_tp', tpMultiplier: 3.5 },
+    analyzeTpMultiplier: 3.5,
     rebuild: null,
   }),
 ]);

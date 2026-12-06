@@ -290,9 +290,10 @@ export function createDayResultModalPayload(
     }
   }
   for (const prod of summary.morningAutoProducers ?? []) {
-    const suffix = prod.storedToOverflow ? '（一時保管ドックへ）' : '';
+    const luckyTag = prod.isLucky ? '（好調！）' : '';
+    const dockTag = prod.storedToOverflow ? '（一時保管ドックへ）' : '';
     lines.push(
-      `自動生産（${prod.producerName}）: ${prod.itemName} ×${formatNumber(prod.qty)}${suffix}`
+      `自動生産（${prod.producerName}）: ${prod.itemName} ×${formatNumber(prod.qty)}${luckyTag}${dockTag}`
     );
   }
   if (summary.salvageArrivedCount && summary.salvageArrivedCount > 0) {

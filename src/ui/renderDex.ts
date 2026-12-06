@@ -1,5 +1,5 @@
 /**
- * 図鑑タブ・自動補充トグル・入手元ラベル・「使う」効果説明描画（v2・全154種対応）。
+ * 図鑑タブ・自動補充トグル・入手元ラベル・「使う」効果説明描画（v2・全167種対応）。
  */
 import { SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
@@ -56,9 +56,15 @@ export function renderItemSource(item: ItemDef): string {
   if (item.source === 'byproduct') {
     return '失敗副産物 / 回収ドローン';
   }
+  if (item.source === 'producer') {
+    return '自動生産ユニット';
+  }
   if (item.source === 'mutation') {
     if (item.route === 'g') {
       return '失敗副産物（変異）';
+    }
+    if (item.route === 'p1' || item.route === 'p2') {
+      return '自動生産（変異）';
     }
     if (isSalvageRoute(item.route)) {
       return `宙域サルベージ（${SALVAGE_CONFIG.zones[item.route].name}）・変異`;
@@ -70,6 +76,9 @@ export function renderItemSource(item: ItemDef): string {
   }
   if (item.route === 'g') {
     return '失敗副産物（リビルド）';
+  }
+  if (item.route === 'p1' || item.route === 'p2') {
+    return '自動生産（リビルド）';
   }
   return 'リビルド';
 }
@@ -288,6 +297,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
     ['trader', '行商'],
     ['salvage', 'サルベージ'],
     ['byproduct', '副産物'],
+    ['producer', '自動生産'],
     ['rebuild', 'リビルド'],
     ['mutation', '変異'],
   ];
