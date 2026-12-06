@@ -940,7 +940,7 @@
   /* Diverging Turnover Meter */
   .turnover-row {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
     align-items: center;
     gap: 4px;
     margin-bottom: 8px;
@@ -958,24 +958,24 @@
     min-width: 4em;
   }
 
-  .turnover-row.is-boom .turnover-status {
+  .turnover-col.is-boom .turnover-status {
     color: #ffd666;
     text-shadow: var(--glow-warn);
   }
 
-  .turnover-row.is-high .turnover-status {
+  .turnover-col.is-high .turnover-status {
     color: var(--accent);
   }
 
-  .turnover-row.is-normal .turnover-status {
+  .turnover-col.is-normal .turnover-status {
     color: var(--text);
   }
 
-  .turnover-row.is-low .turnover-status {
+  .turnover-col.is-low .turnover-status {
     color: #f5a642;
   }
 
-  .turnover-row.is-critical .turnover-status {
+  .turnover-col.is-critical .turnover-status {
     color: var(--err);
   }
 

@@ -170,19 +170,9 @@ export function renderBustleHtml(state: GameState): string {
     const turnover = getTurnover(state, genre.id);
     const pct = Math.round(turnover * 100);
     const { label, toneClass } = getTurnoverStatus(pct);
-    const barHtml =
-      pct > 100
-        ? `<span class="turnover-bar is-positive" style="left:50%;width:${Math.min(50, ((pct - 100) / 100) * 50).toFixed(1)}%"></span>`
-        : pct < 100
-          ? `<span class="turnover-bar is-negative" style="right:50%;width:${Math.min(50, ((100 - pct) / 100) * 50).toFixed(1)}%"></span>`
-          : '<span class="turnover-bar is-neutral" style="left:50%;width:0%"></span>';
 
-    return `<div class="turnover-row ${toneClass}">
+    return `<div class="turnover-col ${toneClass}">
       <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
-      <div class="turnover-meter" aria-label="${escapeHtml(genre.name)} 需要 ${escapeHtml(label)}">
-        <span class="turnover-center-line" aria-hidden="true"></span>
-        ${barHtml}
-      </div>
       <span class="turnover-status">${escapeHtml(label)}</span>
     </div>`;
   }).join('');
@@ -190,7 +180,9 @@ export function renderBustleHtml(state: GameState): string {
   return `${bustlePanelHtml}
     <div class="demand-subsection">
       <div class="demand-subhead">港の需要動向</div>
+      <div class="turnover-row">
       ${rowsHtml}
+      </div>
       <small class="hint">銀河ニュースによってジャンルごとの需要が変動します。</small>
     </div>`;
 }
