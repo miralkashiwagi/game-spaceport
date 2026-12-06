@@ -35,6 +35,7 @@ import {
 } from '../src/data/registry.ts';
 import { DEBT_DRONE_EARLY_CLEAR_LINE } from '../src/data/stories.ts';
 import {
+  autoArrangeShelves,
   buyAutoProducer,
   buyItem,
   buyTraderItem,
@@ -342,6 +343,151 @@ test('在庫0自動消滅: 消費・撤去・正規化でstate.invに0以下の�
   assert.ok(scavenge);
   assert.equal(scavenge.itemId, 'food_g_base');
   assert.equal(normalized.inv.food_g_base, 2);
+});
+
+test('自動補充ONの倉庫枠維持: consumeItemStock・cleanupZeroInventory・normalizeStateで0保持と負数消去', () => {
+  const state = createDefaultState();
+  state.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  state.sold.med_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  state.sold.gad_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  state.sold.arm_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold - 1; // 未解禁
+  state.autoMorning.food_r1_base = true;
+  state.autoRealtime.med_r1_base = true;
+  state.autoRealtime.gad_r1_base = true;
+  state.autoMorning.arm_r1_base = true;
+  state.inv = {
+    food_r1_base: 0,
+    med_r1_base: 0,
+    gad_r1_base: -3,
+    arm_r1_base: 0,
+    food_r1_mid: 0,
+  };
+
+  const normalized = normalizeState(state);
+  assert.equal(hasStorageSlot(normalized, 'food_r1_base'), true);
+  assert.equal(normalized.inv.food_r1_base, 0);
+  assert.equal(hasStorageSlot(normalized, 'med_r1_base'), true);
+  assert.equal(normalized.inv.med_r1_base, 0);
+  // 負数・未解禁・自動補充OFFは消去
+  assert.equal(hasStorageSlot(normalized, 'gad_r1_base'), false);
+  assert.equal(hasStorageSlot(normalized, 'arm_r1_base'), false);
+  assert.equal(hasStorageSlot(normalized, 'food_r1_mid'), false);
+
+  // consumeItemStock で 0 になっても自動補充ONなら枠維持
+  normalized.inv.food_r1_base = 2;
+  assert.equal(consumeItemStock(normalized, 'food_r1_base', 2), true);
+  assert.equal(hasStorageSlot(normalized, 'food_r1_base'), true);
+  assert.equal(normalized.inv.food_r1_base, 0);
+
+  cleanupZeroInventory(normalized);
+  assert.equal(hasStorageSlot(normalized, 'food_r1_base'), true);
+  assert.equal(normalized.inv.food_r1_base, 0);
+  assert.equal(hasStorageSlot(normalized, 'med_r1_base'), true);
+  assert.equal(normalized.inv.med_r1_base, 0);
+});
+
+test('自動補充ONの倉庫枠維持: 満杯リビルドで枠を奪われず随時/翌朝補充され、OFF自動消滅・手動撤去・自動編成で整合する', () => {
+  // 1) 倉庫満杯 + 随時補充ON: リビルドで在庫0になっても成果物に枠を奪われず直後に随時補充される
+  const rtState = createDefaultState();
+  rtState.cr = 100000;
+  rtState.en = 100;
+  rtState.shelf[0] = { id: 'arm_r1_base', q: 1 };
+  rtState.shelf[1] = { id: 'gad_r1_base', q: 1 };
+  rtState.inv = {
+    med_r1_base: 2,
+    arm_r1_mid: 1,
+    gad_r1_mid: 1,
+    food_r1_mid: 1,
+    arm_r1_final: 1,
+    gad_r1_final: 1,
+    food_r1_final: 1,
+    med_r1_final: 1,
+  };
+  assert.equal(getStorageUsed(rtState), getStorageCapacity(rtState));
+  rtState.sold.med_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  rtState.autoRealtime.med_r1_base = true;
+  rtState.autoRealtimeQty.med_r1_base = 10;
+
+  const rtRebuild = rebuildItem(rtState, 'med_r1_base', 1, false, () => 0.5);
+  assert.equal(rtRebuild.ok, true);
+  assert.equal(rtRebuild.normalCount, 1);
+  assert.equal(getStorageUsed(rtState), getStorageCapacity(rtState));
+  assert.equal(hasStorageSlot(rtState, 'med_r1_mid'), false);
+  assert.equal(rtState.overflowDock.med_r1_mid, 1);
+  assert.equal(rtState.inv.med_r1_base, 10);
+
+  // 2) 倉庫満杯 + 朝補充ON: リビルドで在庫0になっても枠維持され、翌朝の朝補充でその枠に補充される
+  const morningState = createDefaultState();
+  morningState.cr = 100000;
+  morningState.en = 100;
+  morningState.shelf[0] = { id: 'arm_r1_base', q: 1 };
+  morningState.shelf[1] = { id: 'gad_r1_base', q: 1 };
+  morningState.inv = {
+    food_r1_base: 2,
+    arm_r1_mid: 1,
+    gad_r1_mid: 1,
+    med_r1_mid: 1,
+    arm_r1_final: 1,
+    gad_r1_final: 1,
+    food_r1_final: 1,
+    med_r1_final: 1,
+  };
+  morningState.sold.food_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold; // 素材2個、朝補充のみ解禁
+  morningState.autoMorning.food_r1_base = true;
+  morningState.autoMorningQty.food_r1_base = 8;
+
+  const morningRebuild = rebuildItem(morningState, 'food_r1_base', 1, false, () => 0.5);
+  assert.equal(morningRebuild.ok, true);
+  assert.equal(morningRebuild.normalCount, 1);
+  assert.equal(hasStorageSlot(morningState, 'food_r1_base'), true);
+  assert.equal(morningState.inv.food_r1_base, 0);
+  assert.equal(hasStorageSlot(morningState, 'food_r1_mid'), false);
+  assert.equal(morningState.overflowDock.food_r1_mid, 1);
+
+  const summary = finishBusinessDay(morningState, createRuntimeState(), () => 0.5);
+  assert.equal(morningState.inv.food_r1_base, 8);
+  assert.ok(summary.morningAutoOrders?.some((order) => order.itemName === getItem('food_r1_base')!.name));
+
+  // 3) 在庫0で倉庫に残っている商品の自動補充をすべてOFFにすると枠が自動消滅する
+  const toggleState = createDefaultState();
+  toggleState.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  toggleState.autoMorning.food_r1_base = true;
+  toggleState.autoRealtime.food_r1_base = true;
+  toggleState.inv.food_r1_base = 0;
+
+  assert.equal(toggleMorningAuto(toggleState, 'food_r1_base').ok, true);
+  assert.equal(hasStorageSlot(toggleState, 'food_r1_base'), true);
+  assert.equal(toggleState.inv.food_r1_base, 0);
+
+  assert.equal(toggleRealtimeAuto(toggleState, 'food_r1_base').ok, true);
+  assert.equal(hasStorageSlot(toggleState, 'food_r1_base'), false);
+
+  // 4) 自動補充ONのままでも手動 discardInventoryItem なら確実に枠撤去できる
+  toggleState.autoMorning.food_r1_base = true;
+  toggleState.autoRealtime.food_r1_base = true;
+  toggleState.inv.food_r1_base = 0;
+  assert.equal(discardInventoryItem(toggleState, 'food_r1_base').ok, true);
+  assert.equal(hasStorageSlot(toggleState, 'food_r1_base'), false);
+
+  // 5) autoArrangeShelves: 在庫0かつ自動補充ONの枠を保持し、在庫なし失敗時は破壊しない
+  const arrangeState = createDefaultState();
+  arrangeState.lv.drone = 2;
+  arrangeState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  arrangeState.autoMorning.med_r1_base = true;
+  arrangeState.inv = { med_r1_base: 0 };
+  assert.equal(autoArrangeShelves(arrangeState).ok, false);
+  assert.equal(hasStorageSlot(arrangeState, 'med_r1_base'), true);
+  assert.equal(arrangeState.inv.med_r1_base, 0);
+
+  arrangeState.inv = {
+    med_r1_base: 0,
+    food_r1_base: 3,
+    food_r1_mid: 3,
+    arm_r1_base: 3,
+  };
+  assert.equal(autoArrangeShelves(arrangeState).ok, true);
+  assert.equal(hasStorageSlot(arrangeState, 'med_r1_base'), true);
+  assert.equal(arrangeState.inv.med_r1_base, 0);
 });
 
 // ===========================================================================

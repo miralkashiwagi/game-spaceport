@@ -577,6 +577,11 @@
     margin-bottom: 0;
   }
 
+  .card-item.is-zero-stock {
+    border-color: rgba(255, 92, 108, 0.55);
+    background: rgba(26, 14, 22, 0.85);
+  }
+
   .card-top {
     display: flex;
     align-items: center;

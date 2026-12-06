@@ -217,6 +217,27 @@ function deleteNonPositiveEntries(record: Record<string, number>): void {
   }
 }
 
+function isAutoSupplyEnabledForNormalizedState(state: GameState, itemId: string): boolean {
+  const sold = state.sold[itemId] || 0;
+  return (
+    (sold >= SUPPLY_CONFIG.autoMorningUnlockSold && Boolean(state.autoMorning[itemId])) ||
+    (sold >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold && Boolean(state.autoRealtime[itemId]))
+  );
+}
+
+function cleanupNormalizedInventory(state: GameState): void {
+  for (const key of Object.keys(state.inv)) {
+    const val = state.inv[key];
+    if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) {
+      if (isAutoSupplyEnabledForNormalizedState(state, key)) {
+        state.inv[key] = 0;
+      } else {
+        delete state.inv[key];
+      }
+    }
+  }
+}
+
 /**
  * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する（v2専用）。
  */
@@ -441,7 +462,7 @@ export function normalizeState(raw: unknown): GameState {
         .slice(-NEWS_CONFIG.historySize)
     : [];
 
-  // アイテム関連マップ（在庫0自動消滅）
+  // アイテム関連マップ（在庫0自動消滅・自動補充ONの倉庫枠は維持）
   const sumNum = (a: number, b: number): number => a + b;
   const orBool = (a: boolean, b: boolean): boolean => a || b;
   const maxNum = (a: number, b: number): number => Math.max(a, b);
@@ -452,8 +473,15 @@ export function normalizeState(raw: unknown): GameState {
     const floored = Math.floor(n);
     return floored > 0 ? floored : undefined;
   };
+  const normalizeNonNegativeQty = (v: unknown): number | undefined => {
+    if (v === null || v === '' || typeof v === 'boolean') return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    const floored = Math.floor(n);
+    return floored >= 0 ? floored : undefined;
+  };
 
-  state.inv = normalizeItemRecord<number>(r.inv, normalizePositiveQty, sumNum);
+  state.inv = normalizeItemRecord<number>(r.inv, normalizeNonNegativeQty, sumNum);
   state.overflowDock = normalizeItemRecord<number>(r.overflowDock, normalizePositiveQty, sumNum);
   state.disc = normalizeItemRecord<1>(r.disc, (v) => (v ? 1 : undefined), () => 1);
   state.sold = normalizeItemRecord<number>(r.sold, normalizePositiveQty, sumNum);
@@ -658,7 +686,7 @@ export function normalizeState(raw: unknown): GameState {
     }
   }
 
-  deleteNonPositiveEntries(state.inv);
+  cleanupNormalizedInventory(state);
   deleteNonPositiveEntries(state.overflowDock);
 
   // ログ

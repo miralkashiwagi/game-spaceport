@@ -965,4 +965,26 @@ test('棚・倉庫のメニューモーダル統一構造・二次モーダル�
   const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
   assert.match(warehouseHtml, /<div class="card-meta-line">[\s\S]*?CR<\/span> <span class="price-up">▲<\/span><\/span>/);
   assert.match(warehouseHtml, /<div class="slot-auto-chips"><span class="status-chip is-auto mono">朝12<\/span><span class="status-chip is-auto mono">随時8<\/span><\/div>/);
+
+  // 5) 在庫0の倉庫枠（自動補充ON）が is-zero-stock と ×0 付きで描画されること
+  const zeroState = createDefaultState();
+  zeroState.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  zeroState.autoMorning.food_r1_base = true;
+  zeroState.autoMorningQty.food_r1_base = 12;
+  zeroState.inv = { food_r1_base: 0 };
+
+  const zeroWarehouseHtml = renderWarehouseBodyHtml(zeroState, createUiState(), false);
+  assert.match(
+    zeroWarehouseHtml,
+    /1枠1種類・在庫0で自動消滅（自動補充ONは枠を維持）。棚に出した商品は倉庫枠を使いません。/
+  );
+  assert.match(zeroWarehouseHtml, /枠 1\/8/);
+  assert.match(zeroWarehouseHtml, /<div class="card-item is-zero-stock">/);
+  assert.match(zeroWarehouseHtml, /<span class="mono qty-zero">×0<\/span>/);
+  assert.match(zeroWarehouseHtml, /<span class="status-chip is-auto mono">朝12<\/span>/);
+  assert.doesNotMatch(zeroWarehouseHtml, /倉庫は空です/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 'food_r1_base', false, false);
+  assert.match(dialog.innerHTML, /<span>倉庫在庫<\/span><b class="mono qty-zero">0 個<\/b>/);
+  assert.match(dialog.innerHTML, /data-action="confirm-discard-dialog" data-id="food_r1_base"[^>]*>撤去<\/button>/);
 });

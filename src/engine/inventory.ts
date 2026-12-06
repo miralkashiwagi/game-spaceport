@@ -1,5 +1,5 @@
 /**
- * 共通の商品付与・在庫消費・在庫0自動消滅・一時保管ドック格納処理（v2）。
+ * 共通の商品付与・在庫消費・在庫0自動消滅（自動補充ONは枠維持）・一時保管ドック格納処理（v2）。
  */
 import { getItem } from '../data/registry.ts';
 import type { GameState } from '../types.ts';
@@ -9,6 +9,7 @@ import {
   getStorageCapacity,
   getStorageUsed,
   hasStorageSlot,
+  isAnyAutoEnabled,
 } from './selectors.ts';
 import { appendLog } from './state.ts';
 
@@ -25,32 +26,39 @@ export interface GrantOrDockResult {
   readonly destination?: GrantOrDockDestination;
 }
 
-/**
- * 倉庫内の在庫が0以下のキーを自動削除する。
- * itemId を指定した場合はそのキーのみ検査し、省略時は倉庫全体を対象にする。
- */
-export function cleanupZeroInventory(state: GameState, itemId?: string): void {
-  if (itemId !== undefined) {
-    if (
-      Object.prototype.hasOwnProperty.call(state.inv, itemId) &&
-      (!Number.isFinite(state.inv[itemId]) || state.inv[itemId] <= 0)
-    ) {
-      delete state.inv[itemId];
-    }
-    return;
-  }
-
-  for (const key of Object.keys(state.inv)) {
-    if (!Number.isFinite(state.inv[key]) || state.inv[key] <= 0) {
+function cleanupZeroInventoryKey(state: GameState, key: string): void {
+  const val = state.inv[key];
+  if (!Number.isFinite(val) || val <= 0) {
+    if (isAnyAutoEnabled(state, key)) {
+      state.inv[key] = 0;
+    } else {
       delete state.inv[key];
     }
   }
 }
 
 /**
+ * 倉庫内の在庫が0以下のキーを自動削除する。
+ * ただし自動補充（朝補充・随時補充）がONの商品は0として枠を維持する。
+ * itemId を指定した場合はそのキーのみ検査し、省略時は倉庫全体を対象にする。
+ */
+export function cleanupZeroInventory(state: GameState, itemId?: string): void {
+  if (itemId !== undefined) {
+    if (Object.prototype.hasOwnProperty.call(state.inv, itemId)) {
+      cleanupZeroInventoryKey(state, itemId);
+    }
+    return;
+  }
+
+  for (const key of Object.keys(state.inv)) {
+    cleanupZeroInventoryKey(state, key);
+  }
+}
+
+/**
  * 棚または倉庫から指定数量の在庫を消費する。
  * 棚の場合は棚枠を維持したまま数量のみ減算し（売り切れ・自動補充用）、
- * 倉庫の場合は残数が0になったらキーを自動削除する。
+ * 倉庫の場合は残数が0になったら自動削除する（自動補充ONの商品は枠を維持）。
  */
 export function consumeItemStock(state: GameState, itemId: string, qty: number): boolean {
   if (!Number.isFinite(qty) || qty <= 0) return false;

@@ -370,14 +370,14 @@ export function renderWarehouseBodyHtml(
     renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
     scannerToggleHtml +
     `<div class="warehouse-toolbar">
-      <small class="hint">1枠1種類・在庫0で自動消滅。棚に出した商品は倉庫枠を使いません。</small>
+      <small class="hint">1枠1種類・在庫0で自動消滅（自動補充ONは枠を維持）。棚に出した商品は倉庫枠を使いません。</small>
     </div>`;
 
   const hasEmptyShelf = state.shelf.some((slot) => !slot.id);
   let hasInventory = false;
   for (const item of ITEMS) {
     const qty = getInventoryCount(state, item.id);
-    if (!hasStorageSlot(state, item.id) || qty <= 0) continue;
+    if (!hasStorageSlot(state, item.id)) continue;
     hasInventory = true;
 
     const escapedId = escapeHtml(item.id);
@@ -396,8 +396,9 @@ export function renderWarehouseBodyHtml(
             ${useActions
               .map((kind) => {
                 const meta = getUseActionButtonMeta(state, item, kind);
-                const disabled = isRunning || meta.disabledReason !== null;
-                return `<button type="button" class="btn-sm lock-run" data-action="use-item" data-id="${escapedId}" data-use-kind="${kind}"${meta.disabledReason ? ` title="${escapeHtml(meta.disabledReason)}"` : ''}${disabled ? ' disabled' : ''}>${escapeHtml(meta.label)}</button>`;
+                const disabledReason = meta.disabledReason ?? (qty <= 0 ? '在庫がありません' : null);
+                const disabled = isRunning || disabledReason !== null;
+                return `<button type="button" class="btn-sm lock-run" data-action="use-item" data-id="${escapedId}" data-use-kind="${kind}"${disabledReason ? ` title="${escapeHtml(disabledReason)}"` : ''}${disabled ? ' disabled' : ''}>${escapeHtml(meta.label)}</button>`;
               })
               .join('')}
           </div>`
@@ -435,11 +436,11 @@ export function renderWarehouseBodyHtml(
             ? ' style="border-color:rgba(244,114,255,0.6)"'
             : '';
 
-    invBody += `<div class="card-item"${mutCardStyle}>
+    invBody += `<div class="card-item${qty <= 0 ? ' is-zero-stock' : ''}"${mutCardStyle}>
       <div class="card-top">
         <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapedId}" aria-label="${escapeHtml(stockActionLabel)}">
           ${renderItemLabel(item.id)}
-          <span class="mono qty-accent">×${qty}</span>
+          <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>

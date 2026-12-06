@@ -358,7 +358,7 @@ function syncOpenInfoDialog(): void {
     }
   } else if (dom.infoDialog.dataset.warehouseMenuItemId) {
     const itemId = dom.infoDialog.dataset.warehouseMenuItemId;
-    if (hasStorageSlot(state, itemId) && getInventoryCount(state, itemId) > 0) {
+    if (hasStorageSlot(state, itemId)) {
       openWarehouseMenuDialog(dom.infoDialog, state, itemId, runtime.running, runtime.paused);
     } else {
       dom.infoDialog.close();
@@ -1060,7 +1060,7 @@ document.addEventListener('click', (event) => {
         }
       } else if (returnMenu.startsWith('warehouse:')) {
         const itemId = returnMenu.slice('warehouse:'.length);
-        if (itemId && hasStorageSlot(state, itemId) && getInventoryCount(state, itemId) > 0) {
+        if (itemId && hasStorageSlot(state, itemId)) {
           openWarehouseMenuDialog(dom.infoDialog, state, itemId, runtime.running, runtime.paused);
         } else if (dom.infoDialog.open) {
           dom.infoDialog.close();

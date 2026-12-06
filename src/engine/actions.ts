@@ -74,6 +74,7 @@ import {
   getTraderStock,
   hasOverflowDockItems,
   hasStorageSlot,
+  isAnyAutoEnabled,
   isAutoProducerUnlocked,
   isBustleBoomActive,
   isFacilityLevelUnlocked,
@@ -1228,12 +1229,14 @@ export function changeSalvagePolicy(
 export function toggleMorningAuto(state: GameState, itemId: string): ActionResult {
   if (!isMorningAutoUnlocked(state, itemId)) return { ok: false };
   state.autoMorning[itemId] = !state.autoMorning[itemId];
+  cleanupZeroInventory(state, itemId);
   return { ok: true };
 }
 
 export function toggleRealtimeAuto(state: GameState, itemId: string): ActionResult {
   if (!isRealtimeAutoUnlocked(state, itemId)) return { ok: false };
   state.autoRealtime[itemId] = !state.autoRealtime[itemId];
+  cleanupZeroInventory(state, itemId);
   return { ok: true };
 }
 
@@ -1416,18 +1419,18 @@ export function autoArrangeShelves(state: GameState, isRunning = false): ActionR
   }
 
   const ownedPool: Record<string, number> = {};
+  const zeroAutoStorageIds: string[] = [];
   for (const slot of state.shelf) {
     if (slot.id && slot.q > 0) {
       ownedPool[slot.id] = (ownedPool[slot.id] || 0) + slot.q;
     }
-    slot.id = null;
-    slot.q = 0;
   }
   for (const [itemId, qty] of Object.entries(state.inv)) {
     if (qty > 0) {
       ownedPool[itemId] = (ownedPool[itemId] || 0) + qty;
+    } else if (isAnyAutoEnabled(state, itemId)) {
+      zeroAutoStorageIds.push(itemId);
     }
-    delete state.inv[itemId];
   }
 
   const sortedIds = Object.keys(ownedPool).sort((a, b) => {
@@ -1441,6 +1444,14 @@ export function autoArrangeShelves(state: GameState, isRunning = false): ActionR
     return { ok: false, toast: '陳列できる在庫がありません' };
   }
 
+  for (const slot of state.shelf) {
+    slot.id = null;
+    slot.q = 0;
+  }
+  for (const itemId of Object.keys(state.inv)) {
+    delete state.inv[itemId];
+  }
+
   for (let i = 0; i < sortedIds.length; i += 1) {
     const id = sortedIds[i];
     const qty = ownedPool[id];
@@ -1449,6 +1460,16 @@ export function autoArrangeShelves(state: GameState, isRunning = false): ActionR
       state.shelf[i].q = qty;
     } else {
       state.inv[id] = qty;
+    }
+  }
+
+  for (const itemId of zeroAutoStorageIds) {
+    if (
+      !isOnShelf(state, itemId) &&
+      !hasStorageSlot(state, itemId) &&
+      getStorageUsed(state) < getStorageCapacity(state)
+    ) {
+      state.inv[itemId] = 0;
     }
   }
 
