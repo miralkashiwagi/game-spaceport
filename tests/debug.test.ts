@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BUSTLE_CONFIG } from '../src/config/balance.ts';
-import { getItem } from '../src/data/registry.ts';
+import { AUTO_PRODUCER_MAX_COUNT, BUSTLE_CONFIG, DEBT_CONFIG } from '../src/config/balance.ts';
+import { AUTO_PRODUCERS, getItem } from '../src/data/registry.ts';
 import { STORY_BEATS } from '../src/data/stories.ts';
 import { createDebugSession, isDebugQueryEnabled } from '../src/debug/debugMode.ts';
 import {
@@ -20,7 +20,9 @@ import {
   getDailyEnergyMax,
   getStorageCapacity,
   getStorageUsed,
+  hasStorageSlot,
   isMorningAutoUnlocked,
+  isOnShelf,
   isRebuildUnlocked,
   isSalvageZoneUnlocked,
 } from '../src/engine/selectors.ts';
@@ -105,10 +107,10 @@ test('isDebugQueryEnabled と createDebugSession の判定と memoryOnly 保護'
 });
 
 // ===========================================================================
-// 2. 全7プリセット整合性＆1日営業完走テスト
+// 2. 全8プリセット整合性＆1日営業完走テスト
 // ===========================================================================
-test('全7プリセットのアイテムID実在・正規化整合・棚在庫あり・1日営業完走を検証', () => {
-  assert.equal(DEBUG_PRESETS.length, 7);
+test('全8プリセットのアイテムID実在・正規化整合・棚在庫あり・1日営業完走を検証', () => {
+  assert.equal(DEBUG_PRESETS.length, 8);
 
   for (const preset of DEBUG_PRESETS) {
     const state = createDebugPresetState(preset.id);
@@ -117,6 +119,10 @@ test('全7プリセットのアイテムID実在・正規化整合・棚在庫�
     // 棚と倉庫の整合・全アイテムID実在確認
     assert.equal(state.shelf.length, reNormalized.shelf.length);
     assert.equal(hasAnyShelfStock(state), true, `${preset.id} must have shelf stock`);
+    assert.ok(
+      getStorageUsed(state) <= getStorageCapacity(state),
+      `${preset.id} storage used (${getStorageUsed(state)}) exceeds capacity (${getStorageCapacity(state)})`
+    );
     assert.ok(state.en <= getDailyEnergyMax(state));
     assert.ok(state.log.some((entry) => entry.t.includes('[DEBUG]')));
 
@@ -137,11 +143,23 @@ test('全7プリセットのアイテムID実在・正規化整合・棚在庫�
     for (const id of Object.keys(state.sold)) {
       assert.ok(getItem(id), `${preset.id} invalid sold item: ${id}`);
     }
-    for (const id of Object.keys(state.autoMorning)) {
+    for (const [id, enabled] of Object.entries(state.autoMorning)) {
       assert.ok(getItem(id), `${preset.id} invalid autoMorning item: ${id}`);
+      if (enabled) {
+        assert.ok(
+          isOnShelf(state, id) || hasStorageSlot(state, id),
+          `${preset.id} autoMorning item ${id} must exist in shelf or inv`
+        );
+      }
     }
-    for (const id of Object.keys(state.autoRealtime)) {
+    for (const [id, enabled] of Object.entries(state.autoRealtime)) {
       assert.ok(getItem(id), `${preset.id} invalid autoRealtime item: ${id}`);
+      if (enabled) {
+        assert.ok(
+          isOnShelf(state, id) || hasStorageSlot(state, id),
+          `${preset.id} autoRealtime item ${id} must exist in shelf or inv`
+        );
+      }
     }
 
     // 1日営業がエラーなく完走すること
@@ -158,12 +176,14 @@ test('全7プリセットのアイテムID実在・正規化整合・棚在庫�
 
 test('各プリセットの進行帯固有要件（借金・店舗・設備・サルベージ・ストーリー）を検証', () => {
   const debtMid = createDebugPresetState('debt_mid');
-  assert.equal(debtMid.day, 6);
-  assert.equal(debtMid.debt, 10000);
+  assert.equal(debtMid.day, 5);
+  assert.equal(debtMid.debt, 5000);
+  assert.ok(debtMid.debt < DEBT_CONFIG.total);
   assert.equal(debtMid.debtCleared, false);
   assert.equal(debtMid.cr, 3500);
   assert.equal(debtMid.lv.shelf, 1);
   assert.equal(debtMid.lv.store, 1);
+  assert.equal(debtMid.autoProducers.hydroponic, 1);
   assert.equal(debtMid.salvageCounts.f1, 2);
   assert.equal(isRebuildUnlocked(debtMid, 'food_r1_base'), true);
   assert.equal(isMorningAutoUnlocked(debtMid, 'gad_r1_base'), true);
@@ -176,13 +196,39 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
     assert.ok(debtMid.seenStories.includes(beatId));
   }
 
+  const debtOverdue = createDebugPresetState('debt_overdue');
+  assert.equal(debtOverdue.day, 31);
+  assert.ok(debtOverdue.day > debtOverdue.debtDueDay);
+  assert.equal(debtOverdue.debt, 4000);
+  assert.equal(debtOverdue.debtCleared, false);
+  assert.equal(debtOverdue.cr, 2500);
+  assert.equal(debtOverdue.lv.shelf, 1);
+  assert.equal(debtOverdue.lv.store, 2);
+  assert.equal(debtOverdue.autoProducers.hydroponic, 1);
+  assert.equal(debtOverdue.autoProducers.solar, 1);
+  assert.equal(debtOverdue.salvageCounts.f1, 3);
+  let seed = 42;
+  const deterministicRng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const overdueRuntime = createRuntimeState();
+  assert.equal(startBusinessDay(debtOverdue, overdueRuntime, deterministicRng), true);
+  const overdueSummary = skipBusinessDay(debtOverdue, overdueRuntime, deterministicRng);
+  assert.ok(overdueSummary);
+  assert.ok(overdueSummary.revenue > 0);
+  assert.ok((overdueSummary.overdueDebtDeducted ?? 0) > 0);
+  assert.ok((overdueSummary.overdueDebtInterest ?? 0) > 0);
+
   const debtCleared = createDebugPresetState('debt_cleared');
-  assert.equal(debtCleared.day, 14);
+  assert.equal(debtCleared.day, 11);
   assert.equal(debtCleared.debtCleared, true);
+  assert.equal(debtCleared.debtRepaidOnDay, 10);
   assert.equal(debtCleared.debt, 0);
   assert.equal(debtCleared.gateStage, 0);
   assert.equal(debtCleared.traderBeacon, true);
   assert.equal(debtCleared.unlockedShops.bio, true);
+  assert.equal(debtCleared.autoProducers.hydroponic, 2);
   assert.equal(isSalvageZoneUnlocked(debtCleared, 'f2'), true);
   assert.ok(debtCleared.seenStories.includes('debt_cleared'));
 
@@ -213,7 +259,10 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   const gate5 = createDebugPresetState('gate_5_clear');
   assert.equal(gate5.gateStage, 5);
   assert.equal(gate5.end, true);
-  assert.equal(gate5.clearDay, 108);
+  assert.equal(gate5.clearDay, 103);
+  for (const producer of AUTO_PRODUCERS) {
+    assert.equal(gate5.autoProducers[producer.id], AUTO_PRODUCER_MAX_COUNT);
+  }
   for (const keyId of ['food_f3_mut', 'med_f3_mut', 'gad_f3_mut', 'arm_f3_mut']) {
     assert.equal(gate5.disc[keyId], 1);
   }
@@ -224,14 +273,16 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
 // 3. prepareNextMilestone（借金完済・Stage 1〜5 修復準備）
 // ===========================================================================
 test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から修復可能状態になり実行成功する', () => {
-  // 借金返済中
-  const debtState = createDebugPresetState('debt_mid');
-  const debtPrep = prepareNextMilestone(debtState);
-  assert.equal(debtPrep.ok, true);
-  assert.ok(debtState.cr >= debtState.debt);
-  const repayRes = repayDebt(debtState, true);
-  assert.equal(repayRes.ok, true);
-  assert.equal(debtState.debtCleared, true);
+  // 借金返済中・延滞中
+  for (const debtPresetId of ['debt_mid', 'debt_overdue'] as const) {
+    const debtState = createDebugPresetState(debtPresetId);
+    const debtPrep = prepareNextMilestone(debtState);
+    assert.equal(debtPrep.ok, true);
+    assert.ok(debtState.cr >= debtState.debt);
+    const repayRes = repayDebt(debtState, true);
+    assert.equal(repayRes.ok, true);
+    assert.equal(debtState.debtCleared, true);
+  }
 
   // ゲート Stage 0 -> 1 -> 2 -> 3 -> 4 -> 5
   const presetIds = ['debt_cleared', 'gate_1', 'gate_2', 'gate_3', 'gate_4'] as const;

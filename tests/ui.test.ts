@@ -519,7 +519,7 @@ test('図鑑・モーダル: 未発見マスク・2種変異マスク・変異�
   state.debtCleared = true;
   state.gateStage = 0;
   openGateDialog(dialog as unknown as HTMLDialogElement, state, false);
-  assert.match(dialog.innerHTML, /外縁ビーコン復旧/);
+  assert.match(dialog.innerHTML, /外縁ビーコン＆補給処復旧/);
   assert.match(dialog.innerHTML, /GATE 0%/);
 
   state.gateStage = 5;

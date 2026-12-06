@@ -558,29 +558,30 @@ test('スモークシミュレーション: Day 1 から借金完済・店舗開
   // Phase B: Stage 1..5 ゲート段階修復スモーク検証（残段階を順次達成）
   state.cr = 100000000;
   if (state.gateStage < 1) {
-    for (const id of ['food_r1_final', 'med_r1_final', 'gad_r1_final', 'arm_r1_final']) {
+    for (const id of ['food_r1_mid', 'gad_r1_mid']) {
       state.inv[id] = 5;
     }
     assert.equal(repairGateStage(state).ok, true);
     assert.equal(state.gateStage, 1);
   }
   if (state.gateStage < 2) {
-    state.inv.food_g_final = 10;
+    for (const id of ['food_f1_mid', 'arm_f1_mid']) {
+      state.inv[id] = 5;
+    }
     assert.equal(repairGateStage(state).ok, true);
     assert.equal(state.gateStage, 2);
   }
   if (state.gateStage < 3) {
-    for (const g of ['food', 'med', 'gad', 'arm'] as const) {
-      state.inv[`${g}_d1_final`] = 10;
+    for (const id of ['gad_d2_final', 'med_d1_final']) {
+      state.inv[id] = 10;
     }
     assert.equal(repairGateStage(state).ok, true);
     assert.equal(state.gateStage, 3);
   }
   if (state.gateStage < 4) {
-    for (const g of ['food', 'med', 'gad', 'arm'] as const) {
-      state.inv[`${g}_r2_final`] = 10;
+    for (const id of ['med_r2_final', 'arm_r2_final']) {
+      state.inv[id] = 10;
     }
-    state.inv.food_r1_mut = 10;
     assert.equal(repairGateStage(state).ok, true);
     assert.equal(state.gateStage, 4);
   }

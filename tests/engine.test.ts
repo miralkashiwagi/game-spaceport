@@ -1118,7 +1118,7 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   assert.equal(getMarketStock(state, 'arm_r1_base'), 25); // 15 + (25 - 15)
 
   // Stage 1 (25 -> 40, delta +15)
-  for (const id of ['food_r1_final', 'med_r1_final', 'gad_r1_final', 'arm_r1_final']) {
+  for (const id of ['food_r1_mid', 'gad_r1_mid']) {
     state.inv[id] = 5;
   }
   const stage1Res = repairGateStage(state);
@@ -1433,29 +1433,32 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
   assert.equal(hasSeenStory(state, 'debt_cleared'), true);
   assert.ok(clearRes.modal?.story?.id === 'debt_cleared');
 
-  // Stage 1: specific 4品 x 5
+  // Stage 1: specific 2品 x 5
   assert.equal(canRepairGateStage(state), false);
-  for (const id of ['food_r1_final', 'med_r1_final', 'gad_r1_final', 'arm_r1_final']) {
+  for (const id of ['food_r1_mid', 'gad_r1_mid']) {
     grantItemToInventory(state, id, 5);
   }
   assert.equal(canRepairGateStage(state), true);
   const s1Res = repairGateStage(state);
   assert.equal(s1Res.ok, true);
   assert.equal(state.gateStage, 1);
-  assert.equal('food_r1_final' in state.inv, false);
+  assert.equal('food_r1_mid' in state.inv, false);
+  assert.equal('gad_r1_mid' in state.inv, false);
   assert.equal(hasSeenStory(state, 'gate_stage_1'), true);
   assert.ok(getBaseCustomerCount(state) > 12); // ステージ1来客ボーナス
 
-  // Stage 2: pool g/f1 final x 10（倉庫と棚両方から消費できること）
+  // Stage 2: specific 2品 x 5（倉庫と棚両方から消費できること）
   assert.equal(upgradeFacility(state, 'drone').ok, true);
   assert.equal(upgradeFacility(state, 'drone').ok, false); // Lv2はゲート40%未達でロック
-  state.inv.food_g_final = 6;
-  state.shelf[0] = { id: 'med_f1_final', q: 4 };
+  state.inv.food_f1_mid = 3;
+  state.shelf[0] = { id: 'food_f1_mid', q: 2 };
+  state.inv.arm_f1_mid = 5;
   assert.equal(canRepairGateStage(state), true);
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 2);
   assert.equal(upgradeFacility(state, 'drone').ok, true); // Stage 2 で Lv2 解放
-  assert.equal('food_g_final' in state.inv, false);
+  assert.equal('food_f1_mid' in state.inv, false);
+  assert.equal('arm_f1_mid' in state.inv, false);
   assert.equal(state.shelf[0].q, 0);
   assert.equal(getMaxPurchaseQty(state), 3); // base 2 + gateStage2 1 = 3
   const savedMktLv = state.lv.mkt;
@@ -1463,10 +1466,9 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
   assert.equal(getMaxPurchaseQty(state), 8); // フル強化時: base 2 + mkt 5 + gateStage2 1 = 8
   state.lv.mkt = savedMktLv;
 
-  // Stage 3: pool d1/d2 各ジャンル final x 10
-  for (const g of ['food', 'med', 'gad', 'arm'] as const) {
-    state.inv[`${g}_d1_final`] = 5;
-    state.inv[`${g}_d2_final`] = 5;
+  // Stage 3: specific 2品 x 10
+  for (const id of ['gad_d2_final', 'med_d1_final']) {
+    state.inv[id] = 10;
   }
   assert.equal(getGatePartRequirementStatus(state, 3).every((p) => p.fulfilled), true);
   assert.equal(repairGateStage(state).ok, true);
@@ -1474,11 +1476,10 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
   assert.equal(isAutoProducerUnlocked(state, 'debris'), true);
   assert.equal(getMaxEnChargesPerDay(state), 4);
 
-  // Stage 4: specific r2 final 4種x10 + pool 変異品x10
-  for (const g of ['food', 'med', 'gad', 'arm'] as const) {
-    state.inv[`${g}_r2_final`] = 10;
+  // Stage 4: specific 2品 x 10
+  for (const id of ['med_r2_final', 'arm_r2_final']) {
+    state.inv[id] = 10;
   }
-  state.inv.food_r1_mut = 10;
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 4);
   assert.equal(getTraderCycleDays(state), 3);

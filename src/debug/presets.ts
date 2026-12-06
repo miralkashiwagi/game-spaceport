@@ -1,7 +1,7 @@
 /**
  * デバッグ用フェーズプリセット・進行ショートカット・リソース操作（DOM非依存・v2）。
  */
-import { BUSTLE_CONFIG, GATE_STAGES } from '../config/balance.ts';
+import { AUTO_PRODUCER_MAX_COUNT, BUSTLE_CONFIG, GATE_STAGES } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { STORY_BEATS } from '../data/stories.ts';
 import {
@@ -24,6 +24,7 @@ import type {
 
 export type DebugPresetId =
   | 'debt_mid'
+  | 'debt_overdue'
   | 'debt_cleared'
   | 'gate_1'
   | 'gate_2'
@@ -41,37 +42,42 @@ export const DEBUG_PRESETS: readonly DebugPresetMeta[] = Object.freeze([
   Object.freeze({
     id: 'debt_mid',
     label: '借金返済中盤',
-    summary: 'Day 6 / 借金残10,000 / r1主力解放済',
+    summary: 'Day 5 / 借金残5,000 / 水耕1基・r1主力解放済',
+  }),
+  Object.freeze({
+    id: 'debt_overdue',
+    label: '借金延滞中',
+    summary: 'Day 31 / 期日超過・残4,000 / 延滞利息確認用',
   }),
   Object.freeze({
     id: 'debt_cleared',
     label: '借金完済直後（0%）',
-    summary: 'Day 14 / ビーコン設置 / bio契約済',
+    summary: 'Day 11 / ビーコン設置 / bio契約・自動生産3基',
   }),
   Object.freeze({
     id: 'gate_1',
     label: 'ゲート20%（Stage 1）',
-    summary: 'Day 26 / bio・defense契約 / 自動生産3基',
+    summary: 'Day 23 / bio・defense契約 / 自動生産5基',
   }),
   Object.freeze({
     id: 'gate_2',
     label: 'ゲート40%（Stage 2）',
-    summary: 'Day 42 / 中宙域6回 / 自動陳列Lv2',
+    summary: 'Day 38 / 中宙域6回 / 自動陳列Lv2',
   }),
   Object.freeze({
     id: 'gate_3',
     label: 'ゲート60%（Stage 3）',
-    summary: 'Day 62 / 全常設店契約 / 深宙域解放',
+    summary: 'Day 58 / 全常設店契約 / 深宙域解放',
   }),
   Object.freeze({
     id: 'gate_4',
     label: 'ゲート80%（Stage 4）',
-    summary: 'Day 85 / 設備ほぼ最大 / 深宙域・変異品',
+    summary: 'Day 80 / 設備ほぼ最大 / 深宙域・変異品',
   }),
   Object.freeze({
     id: 'gate_5_clear',
     label: 'クリア後（100%）',
-    summary: 'Day 110 / 全設備MAX / [鍵]変異4種発見',
+    summary: 'Day 105 / 全設備＆自動生産MAX / [鍵]変異4種',
   }),
 ]);
 
@@ -108,21 +114,21 @@ interface PresetSpec {
 
 const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   debt_mid: {
-    day: 6,
+    day: 5,
     cr: 3500,
-    debt: 10000,
+    debt: 5000,
     debtCleared: false,
     debtRepaidOnDay: null,
     debtEarlyBonusClaimed: false,
     gateStage: 0,
-    total: 18500,
+    total: 16500,
     totalRebuilds: 8,
-    bestDayRev: 4200,
+    bestDayRev: 4000,
     bustle: 25,
     traderBeacon: false,
     unlockedShops: { junk: true },
     lv: { shelf: 1, store: 1 },
-    autoProducers: {},
+    autoProducers: { hydroponic: 1 },
     tp: 15,
     tpLv: {},
     salvageCounts: { f1: 2, f2: 0, f3: 0 },
@@ -137,6 +143,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
       food_f1_base: 5,
       food_g_base: 6,
       gad_g_base: 4,
+      food_p1_base: 6,
     },
     sold: {
       food_r1_base: 65,
@@ -153,22 +160,69 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     seenStories: ['opening', 'first_day_end', 'first_auto_supply', 'first_rebuild_unlock'],
   },
 
+  debt_overdue: {
+    day: 31,
+    cr: 2500,
+    debt: 4000,
+    debtCleared: false,
+    debtRepaidOnDay: null,
+    debtEarlyBonusClaimed: false,
+    gateStage: 0,
+    total: 28000,
+    totalRebuilds: 18,
+    bestDayRev: 4800,
+    bustle: 30,
+    traderBeacon: false,
+    unlockedShops: { junk: true },
+    lv: { shelf: 1, store: 2 },
+    autoProducers: { hydroponic: 1, solar: 1 },
+    tp: 20,
+    tpLv: {},
+    salvageCounts: { f1: 3, f2: 0, f3: 0 },
+    shelf: [
+      { id: 'food_r1_mid', q: 12 },
+      { id: 'gad_r1_mid', q: 10 },
+      { id: 'food_f1_base', q: 12 },
+    ],
+    inv: {
+      food_r1_base: 12,
+      gad_r1_base: 10,
+      med_r1_base: 8,
+      arm_r1_base: 6,
+      food_p1_base: 10,
+      gad_p1_base: 8,
+    },
+    sold: {
+      food_r1_base: 95,
+      gad_r1_base: 75,
+      food_r1_mid: 28,
+      gad_r1_mid: 18,
+      med_r1_base: 34,
+      food_f1_base: 20,
+    },
+    autoMorning: {
+      food_r1_base: true,
+      gad_r1_base: true,
+    },
+    seenStories: ['opening', 'first_day_end', 'first_auto_supply', 'first_rebuild_unlock'],
+  },
+
   debt_cleared: {
-    day: 14,
+    day: 11,
     cr: 8000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 13,
+    debtRepaidOnDay: 10,
     debtEarlyBonusClaimed: true,
     gateStage: 0,
-    total: 72000,
+    total: 52000,
     totalRebuilds: 35,
-    bestDayRev: 9500,
+    bestDayRev: 8500,
     bustle: 40,
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true },
     lv: { shelf: 2, store: 2, reactor: 1, drone: 1 },
-    autoProducers: { hydroponic: 1, solar: 1 },
+    autoProducers: { hydroponic: 2, solar: 1 },
     tp: 40,
     tpLv: { techCraft: 1 },
     salvageCounts: { f1: 5, f2: 0, f3: 0 },
@@ -214,11 +268,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_1: {
-    day: 26,
+    day: 23,
     cr: 35000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 13,
+    debtRepaidOnDay: 10,
     debtEarlyBonusClaimed: true,
     gateStage: 1,
     total: 280000,
@@ -228,7 +282,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true },
     lv: { shelf: 2, store: 3, reactor: 2, scan: 1, mkt: 1, drone: 1, probe: 1 },
-    autoProducers: { hydroponic: 2, solar: 1, scrap: 1 },
+    autoProducers: { hydroponic: 2, solar: 2, scrap: 1 },
     tp: 65,
     tpLv: { techCraft: 3, techEnergy: 1, techReputation: 1 },
     salvageCounts: { f1: 7, f2: 2, f3: 0 },
@@ -239,12 +293,14 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
       { id: 'gad_d1_mid', q: 10 },
     ],
     inv: {
+      food_r1_base: 12,
       food_r1_mid: 12,
       med_r1_final: 6,
       gad_r1_final: 6,
       arm_r1_final: 6,
       food_d1_base: 18,
       med_d1_base: 15,
+      gad_d1_base: 10,
       gad_d2_base: 12,
       arm_d2_base: 10,
       food_p1_base: 14,
@@ -282,11 +338,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_2: {
-    day: 42,
+    day: 38,
     cr: 180000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 13,
+    debtRepaidOnDay: 10,
     debtEarlyBonusClaimed: true,
     gateStage: 2,
     total: 1250000,
@@ -296,7 +352,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true },
     lv: { shelf: 3, store: 4, reactor: 3, scan: 2, mkt: 2, drone: 2, probe: 1 },
-    autoProducers: { hydroponic: 2, solar: 2, scrap: 2, nano: 1 },
+    autoProducers: { hydroponic: 3, solar: 2, scrap: 2, nano: 1 },
     tp: 140,
     tpLv: { techCraft: 7, techEnergy: 3, techReputation: 3, techMutation: 2 },
     salvageCounts: { f1: 8, f2: 6, f3: 0 },
@@ -308,6 +364,8 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
       { id: 'arm_d2_mid', q: 10 },
     ],
     inv: {
+      food_r1_base: 15,
+      med_d1_base: 12,
       food_d1_final: 10,
       gad_d1_final: 8,
       arm_d1_final: 8,
@@ -357,11 +415,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_3: {
-    day: 62,
+    day: 58,
     cr: 900000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 13,
+    debtRepaidOnDay: 10,
     debtEarlyBonusClaimed: true,
     gateStage: 3,
     total: 5800000,
@@ -371,7 +429,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true, deepSpace: true },
     lv: { shelf: 3, store: 5, reactor: 4, scan: 3, mkt: 3, drone: 2, probe: 2 },
-    autoProducers: { hydroponic: 2, solar: 2, scrap: 2, nano: 2, debris: 1 },
+    autoProducers: { hydroponic: 3, solar: 3, scrap: 2, nano: 2, debris: 1 },
     tp: 280,
     tpLv: { techCraft: 14, techEnergy: 6, techReputation: 5, techMutation: 4 },
     salvageCounts: { f1: 10, f2: 10, f3: 0 },
@@ -383,6 +441,8 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
       { id: 'arm_r2_mid', q: 12 },
     ],
     inv: {
+      med_d1_base: 12,
+      gad_d2_base: 15,
       food_r2_base: 30,
       med_r2_base: 24,
       gad_r2_base: 25,
@@ -434,11 +494,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_4: {
-    day: 85,
+    day: 80,
     cr: 4500000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 13,
+    debtRepaidOnDay: 10,
     debtEarlyBonusClaimed: true,
     gateStage: 4,
     total: 24000000,
@@ -448,7 +508,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true, deepSpace: true },
     lv: { shelf: 4, store: 6, reactor: 5, scan: 4, mkt: 4, drone: 2, probe: 3 },
-    autoProducers: { hydroponic: 3, solar: 3, scrap: 2, nano: 2, debris: 2 },
+    autoProducers: { hydroponic: 4, solar: 4, scrap: 3, nano: 3, debris: 2 },
     tp: 600,
     tpLv: { techCraft: 24, techEnergy: 10, techReputation: 8, techMutation: 6 },
     salvageCounts: { f1: 12, f2: 14, f3: 5 },
@@ -528,15 +588,15 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_5_clear: {
-    day: 110,
+    day: 105,
     cr: 12000000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 13,
+    debtRepaidOnDay: 10,
     debtEarlyBonusClaimed: true,
     gateStage: 5,
     end: true,
-    clearDay: 108,
+    clearDay: 103,
     total: 85000000,
     totalRebuilds: 1350,
     bestDayRev: 1850000,
@@ -545,7 +605,13 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true, deepSpace: true },
     lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 2, mkt: 5, probe: 3 },
-    autoProducers: { hydroponic: 3, solar: 3, scrap: 3, nano: 3, debris: 3 },
+    autoProducers: {
+      hydroponic: AUTO_PRODUCER_MAX_COUNT,
+      solar: AUTO_PRODUCER_MAX_COUNT,
+      scrap: AUTO_PRODUCER_MAX_COUNT,
+      nano: AUTO_PRODUCER_MAX_COUNT,
+      debris: AUTO_PRODUCER_MAX_COUNT,
+    },
     tp: 1200,
     tpLv: { techCraft: 40, techEnergy: 16, techReputation: 12, techMutation: 9 },
     salvageCounts: { f1: 15, f2: 18, f3: 12 },

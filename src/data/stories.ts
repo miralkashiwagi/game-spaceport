@@ -68,7 +68,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gate_stage_1',
-    title: '外縁ビーコン復旧（20%）',
+    title: '外縁ビーコン＆補給処復旧（20%）',
     speaker: 'trader',
     text: 'おい、さび付いてた誘導ビーコンが光ってるぞ。あんたが直したのか？ これで航路の寄り道がしやすくなるな。',
     hint: '定期行商の来航周期が短縮され、来客数も増加した。次の「大型旅客ドック再生」を目指す',
