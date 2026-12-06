@@ -582,6 +582,9 @@ function startTickTimer(): void {
     for (const notice of stepResult.unlocks ?? []) {
       showUnlockNotice(notice);
     }
+    if (stepResult.boomStarted) {
+      showToast(`🔥 ブーム到来！${state.boomDaysLeft}日間、店の賑わいが100%持続します`, 'unlock');
+    }
     if (stepResult.pausedForSoldOut) {
       stopTickTimer();
       playSoldOutPauseSound();

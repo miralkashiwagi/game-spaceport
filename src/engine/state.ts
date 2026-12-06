@@ -111,6 +111,7 @@ export function createDefaultState(): GameState {
     dayFoodUsed: false,
     dayMedBuff: null,
     bustle: 0,
+    boomDaysLeft: 0,
     daySoldGenres: [],
     news: INITIAL_STATE_CONFIG.initialNewsId,
     newsPhase: INITIAL_STATE_CONFIG.initialNewsPhase,
@@ -401,6 +402,13 @@ export function normalizeState(raw: unknown): GameState {
     typeof r.bustle === 'number' && Number.isFinite(r.bustle)
       ? Math.max(BUSTLE_CONFIG.bustleMin, Math.min(BUSTLE_CONFIG.bustleMax, r.bustle))
       : 0;
+  state.boomDaysLeft =
+    typeof r.boomDaysLeft === 'number' && Number.isFinite(r.boomDaysLeft)
+      ? Math.max(0, Math.floor(r.boomDaysLeft))
+      : 0;
+  if (state.boomDaysLeft > 0) {
+    state.bustle = BUSTLE_CONFIG.bustleMax;
+  }
   if (Array.isArray(r.daySoldGenres)) {
     const soldGenreSet = new Set<GenreId>();
     for (const g of r.daySoldGenres) {

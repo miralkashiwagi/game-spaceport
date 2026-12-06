@@ -295,6 +295,7 @@ export interface GameState {
   dayFoodUsed: boolean;
   dayMedBuff: DayMedBuff | null;
   bustle: number;
+  boomDaysLeft: number;
   daySoldGenres: GenreId[];
   news: string;
   newsPhase: NewsPhase;
@@ -397,6 +398,8 @@ export interface DaySummary {
   readonly overdueDebtDeducted?: number;
   readonly overdueDebtRemaining?: number;
   readonly overdueDebtCleared?: boolean;
+  readonly boomEnded?: boolean;
+  readonly boomDaysRemaining?: number;
 }
 
 export interface ItemUnlockNotice {
@@ -420,6 +423,7 @@ export interface TickStepResult {
   readonly unlocks?: readonly ItemUnlockNotice[];
   readonly sales?: readonly SaleEvent[];
   readonly pausedForSoldOut?: boolean;
+  readonly boomStarted?: boolean;
 }
 
 export interface UiState {

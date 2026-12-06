@@ -75,6 +75,7 @@ import {
   hasOverflowDockItems,
   hasStorageSlot,
   isAutoProducerUnlocked,
+  isBustleBoomActive,
   isFacilityLevelUnlocked,
   isGenreNewsDebuffed,
   isMorningAutoUnlocked,
@@ -434,11 +435,28 @@ export function rebuildItem(
 // 「使う」4アクション & TP恒久強化
 // ===========================================================================
 
+export function tryTriggerBustleBoom(state: GameState, rng: RngFn = Math.random): boolean {
+  if (isBustleBoomActive(state)) return false;
+  if (state.bustle < BUSTLE_CONFIG.bustleMax) return false;
+
+  state.bustle = BUSTLE_CONFIG.bustleMax;
+  const [minDays, maxDays] = BUSTLE_CONFIG.bustleBoomDurationDays;
+  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  const duration =
+    minDays >= maxDays
+      ? Math.max(1, minDays)
+      : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+  state.boomDaysLeft = duration;
+  appendLog(state, `🔥 ブーム到来！店の賑わいが100%に到達（${duration}日間持続）`, 'news');
+  return true;
+}
+
 export function useItem(
   state: GameState,
   itemId: string,
   kind: ItemUseKind,
-  isRunning = false
+  isRunning = false,
+  rng: RngFn = Math.random
 ): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
@@ -491,6 +509,9 @@ export function useItem(
     case 'boost_buzz': {
       const effect = item.useEffect;
       if (!effect || effect.kind !== 'boost_buzz') return { ok: false };
+      if (isBustleBoomActive(state)) {
+        return { ok: false, toast: 'すでにブーム中です' };
+      }
       if (state.dayFoodUsed) {
         return { ok: false, toast: '店頭振る舞いは1日1回までです' };
       }
@@ -506,8 +527,15 @@ export function useItem(
         );
       }
       state.dayFoodUsed = true;
+      const boomStarted = tryTriggerBustleBoom(state, rng);
       const bustleVal = Math.round(state.bustle);
       appendLog(state, `店頭振る舞い: ${item.name}（賑わい ${bustleVal}%）`, 'sys');
+      if (boomStarted) {
+        return {
+          ok: true,
+          toast: `店頭振る舞い完了！🔥 ブーム到来（${state.boomDaysLeft}日間・賑わい100%持続）`,
+        };
+      }
       return { ok: true, toast: `店頭振る舞い完了！賑わいが ${bustleVal}% になりました` };
     }
 

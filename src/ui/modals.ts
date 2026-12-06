@@ -3,6 +3,7 @@
  * showModal() + closedby="any" + <form method="dialog"> でアクセシビリティと背面スクロール防止を保証する。
  */
 import {
+  BUSTLE_CONFIG,
   DEBT_CONFIG,
   GATE_STAGES,
   REBUILD_CONFIG,
@@ -40,6 +41,7 @@ import {
   getTraderRouteLabel,
   hasOverflowDockItems,
   hasStorageSlot,
+  isBustleBoomActive,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -290,6 +292,11 @@ export function createDayResultModalPayload(
     lines.push(
       `朝補充: ${order.itemName} ×${formatNumber(order.qty)}（−${formatNumber(order.cost)} CR）`
     );
+  }
+  if (summary.boomEnded) {
+    lines.push(`ブームが去りました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}% から再スタート）`);
+  } else if (summary.boomDaysRemaining && summary.boomDaysRemaining > 0) {
+    lines.push(`🔥 ブーム継続中！（あと${summary.boomDaysRemaining}日・賑わい100%維持）`);
   }
 
   const hasOverdueDeductionWithDebt =
@@ -1045,8 +1052,13 @@ function renderUseMenuButtonsHtml(
           break;
         }
         case 'boost_buzz':
-          label = state.dayFoodUsed ? '🍽 店頭振る舞い（本日済）' : '🍽 店頭振る舞いに使う';
-          disabled = disabled || state.dayFoodUsed;
+          if (isBustleBoomActive(state)) {
+            label = '🍽 店頭振る舞い（すでにブーム中）';
+            disabled = true;
+          } else {
+            label = state.dayFoodUsed ? '🍽 店頭振る舞い（本日済）' : '🍽 店頭振る舞いに使う';
+            disabled = disabled || state.dayFoodUsed;
+          }
           break;
         case 'tune_success':
           label = '🧪 工房チューニングに使う';

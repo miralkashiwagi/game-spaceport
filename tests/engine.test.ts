@@ -84,6 +84,8 @@ import {
   canRepairGateStage,
   getAutoProducerPrice,
   getBaseCustomerCount,
+  getBoomDaysLeft,
+  getBustle,
   getCurrentBuyPrice,
   getCurrentPrice,
   getCurrentTraderPrice,
@@ -115,6 +117,7 @@ import {
   hasOverflowDockItems,
   hasStorageSlot,
   isAutoProducerUnlocked,
+  isBustleBoomActive,
   isMorningAutoUnlocked,
   isNewsEffectActive,
   isRealtimeAutoUnlocked,
@@ -130,6 +133,7 @@ import {
   createRuntimeState,
   finishBusinessDay,
   processCustomer,
+  stepBusinessTick,
 } from '../src/engine/simulation.ts';
 import { createDefaultState, loadState, normalizeState } from '../src/engine/state.ts';
 import { hasSeenStory } from '../src/engine/stories.ts';
@@ -1370,4 +1374,142 @@ test('借金返済期日: Day 25営業終了では天引きなし・Day 26以降
   assert.equal(clearByOverdueState.debtEarlyBonusClaimed, false);
   assert.equal(clearByOverdueState.tp, 15);
   assert.equal(hasSeenStory(clearByOverdueState, 'debt_cleared'), true);
+});
+
+// ===========================================================================
+// 14. 店の賑わいバランス・ブームサイクル・振る舞い防止
+// ===========================================================================
+test('店の賑わい: 通常時の加算(0.8×ジャンル倍率)と営業終了時の90%持ち越し', () => {
+  const state = createDefaultState();
+  state.shelf[0] = { id: 'food_r1_base', q: 10 };
+  state.shelf[1] = { id: 'med_r1_base', q: 10 };
+
+  // 1ジャンル目（food）を1個販売: 0.8 * 1 * 0.85 = 0.68
+  assert.equal(processCustomer(state, createSequenceRng([0.0, 0.0, 0.0])), true);
+  assert.ok(Math.abs(state.bustle - 0.68) < 1e-9);
+  assert.deepEqual(state.daySoldGenres, ['food']);
+
+  // 2ジャンル目（med）を1個販売: + 0.8 * 1 * 1.05 = +0.84 -> 1.52
+  // weights: food_r1_base と med_r1_base。roll=0.99 で後ろのスロット(med)を選択
+  assert.equal(processCustomer(state, createSequenceRng([0.99, 0.0, 0.0])), true);
+  assert.ok(Math.abs(state.bustle - 1.52) < 1e-9);
+  assert.deepEqual(state.daySoldGenres, ['food', 'med']);
+
+  // 営業終了時の90%持ち越し（端数四捨五入）
+  state.bustle = 55;
+  const summary = finishBusinessDay(state, createRuntimeState(), () => 0.5);
+  assert.equal(state.bustle, Math.round(55 * 0.9)); // 50
+  assert.equal(state.boomDaysLeft, 0);
+  assert.deepEqual(state.daySoldGenres, []);
+  assert.equal(summary.boomEnded, undefined);
+  assert.equal(summary.boomDaysRemaining, undefined);
+});
+
+test('店の賑わい: 100%到達でブーム発動(2〜4日持続)・期間中100%維持・終了後10%リセット', () => {
+  const state = createDefaultState();
+  state.shelf[0] = { id: 'food_r1_base', q: 10 };
+  state.bustle = 99.5;
+
+  let boomStartedNotified = false;
+  // rng sequence: slot=0.0, buyProb=0.0, qty=0.0, boomDuration=0.5 -> [2,4]の中央値 3日
+  const sold = processCustomer(
+    state,
+    createSequenceRng([0.0, 0.0, 0.0, 0.5]),
+    undefined,
+    undefined,
+    () => {
+      boomStartedNotified = true;
+    }
+  );
+  assert.equal(sold, true);
+  assert.equal(boomStartedNotified, true);
+  assert.equal(isBustleBoomActive(state), true);
+  assert.equal(state.boomDaysLeft, 3);
+  assert.equal(getBoomDaysLeft(state), 3);
+  assert.equal(getBustle(state), 100);
+  assert.ok(state.log.some((entry) => entry.t.includes('🔥 ブーム到来！店の賑わいが100%に到達（3日間持続）')));
+
+  // 1日目終了: 残り2日になり、100%維持
+  const runtime = createRuntimeState();
+  const day1Summary = finishBusinessDay(state, runtime, () => 0.5);
+  assert.equal(state.boomDaysLeft, 2);
+  assert.equal(getBustle(state), 100);
+  assert.equal(day1Summary.boomDaysRemaining, 2);
+  assert.equal(day1Summary.boomEnded, undefined);
+
+  // ブーム中の販売ではboomDaysLeftやbustleが変わらない
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  let reTriggered = false;
+  assert.equal(
+    processCustomer(
+      state,
+      createSequenceRng([0.0, 0.0, 0.0]),
+      undefined,
+      undefined,
+      () => {
+        reTriggered = true;
+      }
+    ),
+    true
+  );
+  assert.equal(reTriggered, false);
+  assert.equal(state.boomDaysLeft, 2);
+  assert.equal(getBustle(state), 100);
+
+  // 2日目終了: 残り1日になり、100%維持
+  const day2Summary = finishBusinessDay(state, runtime, () => 0.5);
+  assert.equal(state.boomDaysLeft, 1);
+  assert.equal(getBustle(state), 100);
+  assert.equal(day2Summary.boomDaysRemaining, 1);
+  assert.equal(day2Summary.boomEnded, undefined);
+
+  // 3日目終了: ブーム終了し、10%へリセット
+  const day3Summary = finishBusinessDay(state, runtime, () => 0.5);
+  assert.equal(state.boomDaysLeft, 0);
+  assert.equal(isBustleBoomActive(state), false);
+  assert.equal(state.bustle, BUSTLE_CONFIG.bustlePostBoomValue);
+  assert.equal(getBustle(state), 10);
+  assert.equal(day3Summary.boomEnded, true);
+  assert.equal(day3Summary.boomDaysRemaining, undefined);
+  assert.ok(state.log.some((entry) => entry.t.includes('ブームが去りました（店の賑わい 10%）')));
+
+  // 抽選範囲(rng=0.0 -> 2日, rng=0.99 -> 4日)と stepBusinessTick の boomStarted 通知
+  const tickState = createDefaultState();
+  tickState.shelf[0] = { id: 'food_r1_base', q: 10 };
+  tickState.bustle = 99.5;
+  const tickRuntime = createRuntimeState();
+  tickRuntime.running = true;
+  tickRuntime.dayFactor = 10; // ratePerTick = 120/120 = 1 -> 確実に1人来客
+  // rng: [arrivals=0.0, slot=0.0, buyProb=0.0, qty=0.0, boomDuration=0.99] -> 4日間
+  const stepRes = stepBusinessTick(tickState, tickRuntime, createSequenceRng([0.0, 0.0, 0.0, 0.0, 0.99]));
+  assert.equal(stepRes.boomStarted, true);
+  assert.equal(tickState.boomDaysLeft, 4);
+
+  // normalizeState で boomDaysLeft > 0 のとき bustle が 100 に揃うこと
+  const normalizedBoom = normalizeState({ bustle: 35, boomDaysLeft: 2.9 });
+  assert.equal(normalizedBoom.boomDaysLeft, 2);
+  assert.equal(normalizedBoom.bustle, 100);
+});
+
+test('店の賑わい: ブーム中のboost_buzz拒否と振る舞いによる100%到達時即ブーム発動', () => {
+  const state = createDefaultState();
+  state.inv.food_r1_mid = 3;
+  state.bustle = 75;
+  state.dayFoodUsed = false;
+
+  // 75% + 30% = 100%到達で即ブーム発動（rng=0.0 -> 2日間）
+  const triggerRes = useItem(state, 'food_r1_mid', 'boost_buzz', false, () => 0.0);
+  assert.equal(triggerRes.ok, true);
+  assert.equal(state.inv.food_r1_mid, 2);
+  assert.equal(state.dayFoodUsed, true);
+  assert.equal(state.bustle, 100);
+  assert.equal(state.boomDaysLeft, 2);
+  assert.match(triggerRes.toast ?? '', /ブーム到来（2日間・賑わい100%持続）/);
+
+  // 翌日になってもブーム中であれば boost_buzz は拒否され、在庫も dayFoodUsed も消費しない
+  state.dayFoodUsed = false;
+  const blockedRes = useItem(state, 'food_r1_mid', 'boost_buzz', false, () => 0.5);
+  assert.deepEqual(blockedRes, { ok: false, toast: 'すでにブーム中です' });
+  assert.equal(state.inv.food_r1_mid, 2);
+  assert.equal(state.dayFoodUsed, false);
 });

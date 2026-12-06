@@ -31,12 +31,14 @@ import {
   tryMorningAutoOrderSlot,
   tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
+  tryTriggerBustleBoom,
 } from './actions.ts';
 import { grantItemOrDock } from './inventory.ts';
 import { tryMorningAutoScavenge } from './recycling.ts';
 import { resolveArrivingSalvage } from './salvage.ts';
 import {
   getBaseCustomerCount,
+  getBoomDaysLeft,
   getBustle,
   getBustleBuyProbBonus,
   getCurrentPrice,
@@ -45,6 +47,7 @@ import {
   getMaxPurchaseQty,
   getNewsDemandMultiplier,
   getSoldCount,
+  isBustleBoomActive,
 } from './selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from './shops.ts';
 import { appendLog } from './state.ts';
@@ -111,7 +114,8 @@ export function processCustomer(
   state: GameState,
   rng: RngFn = Math.random,
   onUnlock?: (notice: ItemUnlockNotice) => void,
-  onSale?: (sale: SaleEvent) => void
+  onSale?: (sale: SaleEvent) => void,
+  onBoomStart?: () => void
 ): boolean {
   const activeSlots = state.shelf.filter(
     (slot): slot is ShelfSlot & { id: string } => slot.id !== null && slot.q > 0
@@ -173,15 +177,20 @@ export function processCustomer(
   if (!state.daySoldGenres.includes(item.genre)) {
     state.daySoldGenres.push(item.genre);
   }
-  const genreCount = Math.max(
-    1,
-    Math.min(BUSTLE_CONFIG.bustleGenreMultipliers.length, state.daySoldGenres.length)
-  );
-  const genreMult = BUSTLE_CONFIG.bustleGenreMultipliers[genreCount - 1] ?? 1;
-  state.bustle = Math.min(
-    BUSTLE_CONFIG.bustleMax,
-    getBustle(state) + BUSTLE_CONFIG.bustleGainPerSold * qty * genreMult
-  );
+  if (!isBustleBoomActive(state)) {
+    const genreCount = Math.max(
+      1,
+      Math.min(BUSTLE_CONFIG.bustleGenreMultipliers.length, state.daySoldGenres.length)
+    );
+    const genreMult = BUSTLE_CONFIG.bustleGenreMultipliers[genreCount - 1] ?? 1;
+    state.bustle = Math.min(
+      BUSTLE_CONFIG.bustleMax,
+      getBustle(state) + BUSTLE_CONFIG.bustleGainPerSold * qty * genreMult
+    );
+    if (tryTriggerBustleBoom(state, rng)) {
+      onBoomStart?.();
+    }
+  }
 
   if (state.end && rng() < 0.35) {
     appendLog(state, `星間旅行客が購入: ${item.name} ×${qty} +${formatCr(revenue)} CR`);
@@ -393,7 +402,26 @@ export function finishBusinessDay(
   runtime.paused = false;
   runtime.soldOutPaused = false;
 
-  state.bustle = Math.round(getBustle(state) * BUSTLE_CONFIG.bustleDailyCarryoverRate);
+  let boomEnded = false;
+  let boomDaysRemaining = 0;
+  if (isBustleBoomActive(state)) {
+    state.boomDaysLeft = Math.max(0, getBoomDaysLeft(state) - 1);
+    if (state.boomDaysLeft <= 0) {
+      state.boomDaysLeft = 0;
+      state.bustle = BUSTLE_CONFIG.bustlePostBoomValue;
+      appendLog(
+        state,
+        `ブームが去りました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}%）`,
+        'sys'
+      );
+      boomEnded = true;
+    } else {
+      state.bustle = BUSTLE_CONFIG.bustleMax;
+      boomDaysRemaining = state.boomDaysLeft;
+    }
+  } else {
+    state.bustle = Math.round(getBustle(state) * BUSTLE_CONFIG.bustleDailyCarryoverRate);
+  }
   state.daySoldGenres = [];
 
   const finishedDay = state.day;
@@ -506,6 +534,8 @@ export function finishBusinessDay(
       ? { traderArrivedRoutes: [...state.trader.activeRoutes] }
       : {}),
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
+    ...(boomEnded ? { boomEnded: true } : {}),
+    ...(boomDaysRemaining > 0 ? { boomDaysRemaining } : {}),
   };
 }
 
@@ -524,6 +554,7 @@ export function stepBusinessTick(
 
   const unlocks: ItemUnlockNotice[] = [];
   const sales: SaleEvent[] = [];
+  let boomStarted = false;
 
   for (let i = 0; i < arrivals; i += 1) {
     processCustomer(
@@ -535,26 +566,52 @@ export function stepBusinessTick(
         runtime.dayItemRevenue[sale.itemId] =
           (runtime.dayItemRevenue[sale.itemId] || 0) + sale.revenue;
         runtime.dayItemQty[sale.itemId] = (runtime.dayItemQty[sale.itemId] || 0) + sale.qty;
+      },
+      () => {
+        boomStarted = true;
       }
     );
   }
 
   if (runtime.tick >= BUSINESS_DAY_CONFIG.totalTicks) {
     const summary = finishBusinessDay(state, runtime, rng, 'time');
-    return { ended: true, summary, unlocks, sales };
+    return {
+      ended: true,
+      summary,
+      unlocks,
+      sales,
+      ...(boomStarted ? { boomStarted: true } : {}),
+    };
   }
 
   if (!hasAnyShelfStock(state)) {
     if (options?.autoPauseOnSoldOut !== false && hasRestockableInventory(state)) {
       runtime.paused = true;
       runtime.soldOutPaused = true;
-      return { ended: false, pausedForSoldOut: true, unlocks, sales };
+      return {
+        ended: false,
+        pausedForSoldOut: true,
+        unlocks,
+        sales,
+        ...(boomStarted ? { boomStarted: true } : {}),
+      };
     }
     const summary = finishBusinessDay(state, runtime, rng, 'soldOut');
-    return { ended: true, summary, unlocks, sales };
+    return {
+      ended: true,
+      summary,
+      unlocks,
+      sales,
+      ...(boomStarted ? { boomStarted: true } : {}),
+    };
   }
 
-  return { ended: false, unlocks, sales };
+  return {
+    ended: false,
+    unlocks,
+    sales,
+    ...(boomStarted ? { boomStarted: true } : {}),
+  };
 }
 
 export function skipBusinessDay(

@@ -675,3 +675,122 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
   assert.match(dialog.innerHTML, /延滞自動返済：-100 CR（残債 4,900 CR）/);
   assert.ok(dialog.innerHTML.includes(DEBT_DRONE_OVERDUE_LINES[0]));
 });
+
+// ===========================================================================
+// 10. 港の市場動向（売値UPバッジ表示）
+// ===========================================================================
+test('店頭: 港の市場動向で売値UPバッジがニュース状態に応じて表示されること', () => {
+  // 1) 平常時（calm）: 売値UPバッジが出ないこと
+  const calmState = createDefaultState();
+  const calmHtml = renderBustleHtml(calmState);
+  assert.match(calmHtml, /<div class="demand-subhead">港の市場動向<\/div>/);
+  assert.match(calmHtml, /銀河ニュースによってジャンルごとの需要や売値が変動します。/);
+  assert.doesNotMatch(calmHtml, /売値UP/);
+
+  // 2) うわさ期間（rumor）: 売値UPバッジが出ないこと
+  const rumorState = createDefaultState();
+  rumorState.news = 'pirate_fleet';
+  rumorState.newsPhase = 'rumor';
+  rumorState.newsDaysLeft = 2;
+  const rumorHtml = renderBustleHtml(rumorState);
+  assert.doesNotMatch(rumorHtml, /売値UP/);
+
+  // 3) 売値UP特需発動中（active, interstellar_virus）: 薬品のみ売値UP、他ジャンルには出ないこと
+  const virusState = createDefaultState();
+  virusState.news = 'interstellar_virus';
+  virusState.newsPhase = 'active';
+  virusState.newsDaysLeft = 3;
+  const virusHtml = renderBustleHtml(virusState);
+  assert.match(virusHtml, /<div class="demand-subhead">港の市場動向<\/div>/);
+  assert.match(virusHtml, /銀河ニュースによってジャンルごとの需要や売値が変動します。/);
+  const virusUpMatches = virusHtml.match(/turnover-price-badge is-up">売値UP<\/span>/g) ?? [];
+  assert.equal(virusUpMatches.length, 1);
+  assert.match(
+    virusHtml,
+    /<div class="turnover-col is-normal">\s*<div class="turnover-main">[\s\S]*?>薬品<\/span>[\s\S]*?<span class="turnover-status">安定<\/span>\s*<\/div>\s*<span class="turnover-price-badge is-up">売値UP<\/span>/
+  );
+  for (const genreName of ['食品', '武具', '機器']) {
+    const colRegex = new RegExp(
+      `<div class="turnover-col [^"]+">\\s*<div class="turnover-main">[\\s\\S]*?>${genreName}<\\/span>[\\s\\S]*?<\\/div>\\s*<\\/div>`
+    );
+    assert.match(virusHtml, colRegex);
+  }
+
+  // 4) 全ジャンル売値UP突発（surprise, rich_cruiser_visit）: 4ジャンルすべてに売値UPが表示されること
+  const surpriseState = createDefaultState();
+  surpriseState.news = 'rich_cruiser_visit';
+  surpriseState.newsPhase = 'surprise';
+  surpriseState.newsDaysLeft = 1;
+  const surpriseHtml = renderBustleHtml(surpriseState);
+  const surpriseUpMatches = surpriseHtml.match(/turnover-price-badge is-up">売値UP<\/span>/g) ?? [];
+  assert.equal(surpriseUpMatches.length, 4);
+});
+
+// ===========================================================================
+// 11. 店の賑わいブームUI表示・振る舞いボタン無効化・リザルト文言
+// ===========================================================================
+test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzzボタン・操作ドック・モーダル表示を検証', () => {
+  const state = createDefaultState();
+  state.inv.food_r1_mid = 2;
+  state.bustle = 100;
+  state.boomDaysLeft = 3;
+
+  // renderBustleHtml にブーム中バッジ・残り日数が表示されること
+  const bustleHtml = renderBustleHtml(state);
+  assert.match(bustleHtml, /class="bustle-panel is-boom"/);
+  assert.match(bustleHtml, /class="bustle-boom-badge">🔥 ブーム中（あと3日）<\/span>/);
+  assert.match(bustleHtml, /class="bustle-gauge is-boom"/);
+  assert.match(bustleHtml, /🔥 ブーム中 100%（あと3日）/);
+
+  // 倉庫HTMLで boost_buzz ボタンが disabled かつブーム中表示になること
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(
+    warehouseHtml,
+    /data-id="food_r1_mid" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>🔥 ブーム中<\/button>/
+  );
+
+  // 倉庫メニューモーダルでも boost_buzz ボタンが disabled かつブーム中表示になること
+  const dialog = createMockDialog();
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false);
+  assert.match(
+    dialog.innerHTML,
+    /data-id="food_r1_mid" data-use-kind="boost_buzz" disabled>🍽 店頭振る舞い（すでにブーム中）<\/button>/
+  );
+
+  // 操作ドック（準備中・営業中）のブーム表示
+  const opsEl = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  renderOpsBox(opsEl as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'shop' }));
+  assert.match(opsEl.innerHTML, /class="mono ops-bustle-inline is-boom">🔥 ブーム中 100%（残3日）<\/span>/);
+
+  runtime.running = true;
+  renderOpsBox(opsEl as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'shop' }));
+  assert.match(opsEl.innerHTML, /class="live-bustle mono is-boom" id="live-bustle">🔥 ブーム中 残3日<\/div>/);
+
+  // 日次リザルトモーダル（ブーム継続・ブーム終了）
+  const boomContinuePayload = createDayResultModalPayload(
+    {
+      finishedDay: 4,
+      revenue: 5000,
+      profit: 2000,
+      endReason: 'time',
+      endTick: 120,
+      boomDaysRemaining: 2,
+    },
+    state
+  );
+  assert.ok(boomContinuePayload.lines?.includes('🔥 ブーム継続中！（あと2日・賑わい100%維持）'));
+
+  const boomEndPayload = createDayResultModalPayload(
+    {
+      finishedDay: 6,
+      revenue: 4000,
+      profit: 1500,
+      endReason: 'time',
+      endTick: 120,
+      boomEnded: true,
+    },
+    state
+  );
+  assert.ok(boomEndPayload.lines?.includes('ブームが去りました（店の賑わい 10% から再スタート）'));
+});

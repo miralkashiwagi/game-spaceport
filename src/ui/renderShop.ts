@@ -1,10 +1,11 @@
 /**
- * 店頭タブ（陳列棚・港の需要動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
+ * 店頭タブ（陳列棚・港の市場動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
  */
 import { BUSTLE_CONFIG, DEBT_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../data/stories.ts';
 import {
+  getBoomDaysLeft,
   getBustle,
   getCurrentNews,
   getCurrentPrice,
@@ -15,6 +16,7 @@ import {
   getItemUseActions,
   getMaxEnChargesPerDay,
   getMorningAutoTargetQty,
+  getNewsPriceMultiplier,
   getOverflowDockCount,
   getRealtimeAutoTargetQty,
   getRebuildCost,
@@ -26,6 +28,7 @@ import {
   getTurnover,
   hasOverflowDockItems,
   hasStorageSlot,
+  isBustleBoomActive,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isRebuildEfficient,
@@ -150,40 +153,71 @@ function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
 
 export function renderBustleHtml(state: GameState): string {
   const bustle = Math.round(getBustle(state));
-  const hasSynergy = state.daySoldGenres.length >= 2;
-  const bustleToneClass =
-    bustle >= 70 ? 'is-high' : bustle >= 30 ? 'is-warm' : 'is-normal';
+  const isBoom = isBustleBoomActive(state);
+  const boomDaysLeft = getBoomDaysLeft(state);
+  const hasSynergy = !isBoom && state.daySoldGenres.length >= 2;
+  const bustleToneClass = isBoom
+    ? 'is-boom'
+    : bustle >= 70
+      ? 'is-high'
+      : bustle >= 30
+        ? 'is-warm'
+        : 'is-normal';
 
-  const bustlePanelHtml = `<div class="bustle-panel">
+  const badgeHtml = isBoom
+    ? `<span class="bustle-boom-badge">🔥 ブーム中（あと${boomDaysLeft}日）</span>`
+    : hasSynergy
+      ? '<span class="bustle-synergy-badge">✨ 複数ジャンル相乗中</span>'
+      : '';
+
+  const gaugeText = isBoom
+    ? `🔥 ブーム中 100%（あと${boomDaysLeft}日）`
+    : `賑わい ${bustle}%`;
+
+  const hintText = isBoom
+    ? `ブーム到来中！期間中は賑わい100%が持続し、来客や購入意欲が最大になります。終了後は${BUSTLE_CONFIG.bustlePostBoomValue}%まで落ち着きます。`
+    : '商品を売るほど賑わいが積み上がり、100%に達すると2〜4日間のブームが到来します。複数ジャンルが売れるとさらに伸びやすくなります。';
+
+  const bustlePanelHtml = `<div class="bustle-panel${isBoom ? ' is-boom' : ''}">
     <div class="bustle-head">
       <span class="bustle-title">店の賑わい</span>
-      ${hasSynergy ? '<span class="bustle-synergy-badge">✨ 複数ジャンル相乗中</span>' : ''}
+      ${badgeHtml}
     </div>
     <div class="bustle-gauge ${bustleToneClass}">
-      <progress class="bustle-progress" max="${BUSTLE_CONFIG.bustleMax}" value="${bustle}" aria-label="店の賑わい ${bustle}%"></progress>
-      <b class="gauge-text">賑わい ${bustle}%</b>
+      <progress class="bustle-progress" max="${BUSTLE_CONFIG.bustleMax}" value="${bustle}" aria-label="${escapeHtml(isBoom ? `店の賑わい ブーム中 100%（あと${boomDaysLeft}日）` : `店の賑わい ${bustle}%`)}"></progress>
+      <b class="gauge-text">${gaugeText}</b>
     </div>
-    <small class="hint">商品を売るほど賑わいが高まり、来客や購入意欲がアップします。複数ジャンルが売れると相乗効果でさらに盛り上がります。</small>
+    <small class="hint">${escapeHtml(hintText)}</small>
   </div>`;
 
   const rowsHtml = GENRES.map((genre) => {
     const turnover = getTurnover(state, genre.id);
     const pct = Math.round(turnover * 100);
     const { label, toneClass } = getTurnoverStatus(pct);
+    const priceMult = getNewsPriceMultiplier(state, genre.id);
+    const priceBadgeHtml =
+      priceMult > 1
+        ? '<span class="turnover-price-badge is-up">売値UP</span>'
+        : priceMult < 1
+          ? '<span class="turnover-price-badge is-down">売値DOWN</span>'
+          : '';
 
     return `<div class="turnover-col ${toneClass}">
-      <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
-      <span class="turnover-status">${escapeHtml(label)}</span>
+      <div class="turnover-main">
+        <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
+        <span class="turnover-status">${escapeHtml(label)}</span>
+      </div>
+      ${priceBadgeHtml}
     </div>`;
   }).join('');
 
   return `${bustlePanelHtml}
     <div class="demand-subsection">
-      <div class="demand-subhead">港の需要動向</div>
+      <div class="demand-subhead">港の市場動向</div>
       <div class="turnover-row">
       ${rowsHtml}
       </div>
-      <small class="hint">銀河ニュースによってジャンルごとの需要が変動します。</small>
+      <small class="hint">銀河ニュースによってジャンルごとの需要や売値が変動します。</small>
     </div>`;
 }
 
@@ -258,6 +292,9 @@ function getUseActionButtonMeta(
       };
     }
     case 'boost_buzz': {
+      if (isBustleBoomActive(state)) {
+        return { label: '🔥 ブーム中', disabledReason: 'すでにブーム中です' };
+      }
       const effect = item.useEffect;
       let detail = '振る舞い';
       if (effect?.kind === 'boost_buzz') {

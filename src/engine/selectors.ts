@@ -751,13 +751,15 @@ export function getNewsCustomerMultiplier(state: GameState): number {
   return getCurrentNews(state).customerMultiplier ?? 1;
 }
 
+export function getNewsPriceMultiplier(state: GameState, genreId: GenreId): number {
+  if (!isNewsEffectActive(state)) return 1;
+  return getCurrentNews(state).priceMultipliers[genreId] ?? 1;
+}
+
 export function getCurrentPrice(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
-  const mult = isNewsEffectActive(state)
-    ? (getCurrentNews(state).priceMultipliers[item.genre] ?? 1)
-    : 1;
-  return Math.round(item.sellPrice * mult);
+  return Math.round(item.sellPrice * getNewsPriceMultiplier(state, item.genre));
 }
 
 export function getNewsDemandMultiplier(state: GameState, genreId: GenreId): number {
@@ -779,7 +781,18 @@ export function getDaysUntilNewsUpdate(state: GameState): number {
   return Math.max(1, Math.floor(state.newsDaysLeft || 1));
 }
 
+export function isBustleBoomActive(state: GameState): boolean {
+  return (state.boomDaysLeft || 0) > 0;
+}
+
+export function getBoomDaysLeft(state: GameState): number {
+  return Math.max(0, Math.floor(state.boomDaysLeft || 0));
+}
+
 export function getBustle(state: GameState): number {
+  if (isBustleBoomActive(state)) {
+    return BUSTLE_CONFIG.bustleMax;
+  }
   return Math.max(
     BUSTLE_CONFIG.bustleMin,
     Math.min(BUSTLE_CONFIG.bustleMax, state.bustle || 0)

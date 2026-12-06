@@ -2,10 +2,27 @@
  * 下部操作ドック・時計表示・営業ログ描画（v2）。
  */
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
-import { getBustle } from '../engine/selectors.ts';
+import { getBoomDaysLeft, getBustle, isBustleBoomActive } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderGauge } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
+
+function getLiveBustleDisplay(state: GameState): {
+  readonly isBoom: boolean;
+  readonly boomDaysLeft: number;
+  readonly bustle: number;
+  readonly hasSynergy: boolean;
+  readonly liveText: string;
+} {
+  const isBoom = isBustleBoomActive(state);
+  const boomDaysLeft = getBoomDaysLeft(state);
+  const bustle = Math.round(getBustle(state));
+  const hasSynergy = !isBoom && state.daySoldGenres.length >= 2;
+  const liveText = isBoom
+    ? `🔥 ブーム中 残${boomDaysLeft}日`
+    : `賑わい ${bustle}%${hasSynergy ? ' ✨' : ''}`;
+  return { isBoom, boomDaysLeft, bustle, hasSynergy, liveText };
+}
 
 export function renderOpsBox(
   container: HTMLElement,
@@ -24,14 +41,14 @@ export function renderOpsBox(
     return;
   }
 
-  const bustle = Math.round(getBustle(state));
-  const hasSynergy = state.daySoldGenres.length >= 2;
+  const { isBoom, boomDaysLeft, bustle, hasSynergy, liveText } = getLiveBustleDisplay(state);
 
   if (runtime.running) {
     container.classList.toggle('is-soldout-paused', runtime.soldOutPaused);
     const alertHtml = runtime.soldOutPaused
       ? '<div class="ops-alert">⚠ 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>'
       : '';
+    const liveClass = `live-bustle mono${isBoom ? ' is-boom' : hasSynergy ? ' is-synergy' : ''}`;
     container.innerHTML = `
       <div class="ops-run-row">
         <div class="ops-btns">
@@ -49,7 +66,7 @@ export function renderOpsBox(
           </div>
           <div class="live-metrics">
             <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
-            <div class="live-bustle mono${hasSynergy ? ' is-synergy' : ''}" id="live-bustle">賑わい ${bustle}%${hasSynergy ? ' ✨' : ''}</div>
+            <div class="${liveClass}" id="live-bustle">${liveText}</div>
           </div>
         </div>
       </div>
@@ -64,12 +81,15 @@ export function renderOpsBox(
     const summaryHtml = summary
       ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span>${endBadgeHtml}</div>`
       : '';
+    const inlineBustleHtml = isBoom
+      ? `<span class="mono ops-bustle-inline is-boom">🔥 ブーム中 100%（残${boomDaysLeft}日）</span>`
+      : `<span class="mono ops-bustle-inline">${bustle}%</span>`;
     container.innerHTML = `
       <div class="ops-prep-row">
         <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
         <div class="ops-prep-meta">
           ${summaryHtml}
-          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span> <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: <span class="mono ops-bustle-inline">${bustle}%</span></small>
+          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span> <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: ${inlineBustleHtml}</small>
         </div>
       </div>`;
   }
@@ -91,9 +111,9 @@ export function updateClockDisplay(state: GameState, runtime: RuntimeState): voi
     liveRevEl.textContent = `+${formatNumber(state.dayRev)} CR`;
   }
   if (liveBustleEl) {
-    const bustle = Math.round(getBustle(state));
-    const hasSynergy = state.daySoldGenres.length >= 2;
-    liveBustleEl.textContent = `賑わい ${bustle}%${hasSynergy ? ' ✨' : ''}`;
+    const { isBoom, hasSynergy, liveText } = getLiveBustleDisplay(state);
+    liveBustleEl.textContent = liveText;
+    liveBustleEl.classList.toggle('is-boom', isBoom);
     liveBustleEl.classList.toggle('is-synergy', hasSynergy);
   }
 }

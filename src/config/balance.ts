@@ -225,11 +225,13 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
 export const BUSTLE_CONFIG = Object.freeze({
   bustleMin: 0,
   bustleMax: 100,
-  bustleGainPerSold: 1.8,
-  bustleGenreMultipliers: Object.freeze([1.0, 1.2, 1.4, 1.6] as const),
+  bustleGainPerSold: 0.8,
+  bustleGenreMultipliers: Object.freeze([0.85, 1.05, 1.35, 1.75] as const),
   bustleMaxCustomerBonus: 0.5, // 最大1.5倍
   bustleMaxBuyProbBonus: 0.2,
-  bustleDailyCarryoverRate: 0.3,
+  bustleDailyCarryoverRate: 0.9,
+  bustleBoomDurationDays: Object.freeze([2, 4] as const), // 到達日含む2〜4日持続
+  bustlePostBoomValue: 10, // ブーム終了後に10%へリセット
 });
 
 export const MARKET_CONFIG = Object.freeze({
