@@ -96,6 +96,10 @@ export function renderHeaderTop(container: HTMLElement, state: GameState, uiStat
     document.body.setAttribute('data-gate-stage', String(state.gateStage));
   }
 
+  const debugBadgeHtml = uiState.debugEnabled
+    ? `<button type="button" class="debug-badge${uiState.debugMemoryOnly ? ' is-memory-only' : ''}" data-action="open-debug-modal" title="${escapeHtml(uiState.debugMemoryOnly ? 'デバッグツールを開く（保存OFF・メモリ動作中）' : 'デバッグツールを開く')}" aria-label="デバッグツールを開く">DBG</button>`
+    : '';
+
   container.innerHTML = `
     <div class="header-left">
       <button type="button" class="btn-icon" data-action="open-drawer" aria-label="メニューを開く" aria-controls="nav-drawer" aria-expanded="${uiState.drawerOpen}">☰</button>
@@ -103,6 +107,7 @@ export function renderHeaderTop(container: HTMLElement, state: GameState, uiStat
         <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="mono day-val">${state.day}</b></div>
         <div class="header-shop-sign" title="${escapeHtml(signName)}" style="font-size:10px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:118px">${escapeHtml(signName)}</div>
       </div>
+      ${debugBadgeHtml}
     </div>
     <div class="header-credits">
       <span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span><span class="inline-unit">CR</span>

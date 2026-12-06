@@ -3,6 +3,17 @@
  * イベント委譲・タイマー制御・描画同期・ストレージ永続化を束ねる。
  */
 import { BUSINESS_DAY_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
+import { createDebugSession } from './debug/debugMode.ts';
+import {
+  DEBUG_PRESETS,
+  createDebugPresetState,
+  debugAddCredits,
+  debugAddTp,
+  debugMaxBustle,
+  debugRestoreEnergy,
+  prepareNextMilestone,
+  type DebugPresetId,
+} from './debug/presets.ts';
 import {
   autoArrangeShelves,
   buyAutoProducer,
@@ -92,6 +103,7 @@ import {
 import { formatClock, formatNumber } from './ui/format.ts';
 import {
   createDayResultModalPayload,
+  openDebugDialog,
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
   openDiscardShelfConfirmDialog,
@@ -154,6 +166,7 @@ const dom = {
   saveFile: requireElement<HTMLInputElement>('save-file'),
 };
 
+const debugSession = createDebugSession({ isDev: import.meta.env.DEV });
 let state = loadState();
 const runtime = createRuntimeState();
 const uiState: UiState = {
@@ -170,7 +183,20 @@ const uiState: UiState = {
   lastDaySummary: null,
   soldFlashUntil: {},
   muted: isMuted(),
+  debugEnabled: debugSession.enabled,
+  debugMemoryOnly: debugSession.memoryOnly,
 };
+
+function persistState(): void {
+  if (!debugSession.memoryOnly) {
+    saveState(state);
+  }
+}
+
+function activateDebugMemoryMode(): void {
+  debugSession.activateMemoryOnly();
+  uiState.debugMemoryOnly = debugSession.memoryOnly;
+}
 
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -190,7 +216,7 @@ function showInfoDialog(payload: InfoModalPayload, options?: { replace?: boolean
 function maybeShowOpeningStory(): void {
   if (state.day === 1 && state.total === 0 && !hasSeenStory(state, 'opening')) {
     markStorySeen(state, 'opening');
-    saveState(state);
+    persistState();
     showInfoDialog(createStoryModalPayload('opening'));
   }
 }
@@ -212,6 +238,7 @@ dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.returnMenu;
   delete dom.infoDialog.dataset.gateModal;
   delete dom.infoDialog.dataset.tpModal;
+  delete dom.infoDialog.dataset.debugModal;
   pendingImportState = null;
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
@@ -304,6 +331,8 @@ function syncOpenInfoDialog(): void {
     openGateDialog(dom.infoDialog, state, runtime.running);
   } else if (dom.infoDialog.dataset.tpModal === '1') {
     openTpUpgradeDialog(dom.infoDialog, state, runtime.running);
+  } else if (dom.infoDialog.dataset.debugModal === '1') {
+    openDebugDialog(dom.infoDialog, state, debugSession.memoryOnly);
   } else if (dom.infoDialog.dataset.rebuildItemId) {
     openRebuildDialog(
       dom.infoDialog,
@@ -471,7 +500,7 @@ function handleActionResult(
     showToast(result.toast);
   }
   if (result?.ok) {
-    saveState(state);
+    persistState();
     renderAll();
   }
   if (result?.modal) {
@@ -588,7 +617,7 @@ function showDaySummary(
 
   const pendingStories = collectPendingPostDayStories(state);
   if (pendingStories.length > 0) {
-    saveState(state);
+    persistState();
     if (dom.navDrawer.open) {
       renderDrawer(dom.navDrawer, state, uiState);
     }
@@ -613,7 +642,7 @@ function startTickTimer(): void {
     if (stepResult.pausedForSoldOut) {
       stopTickTimer();
       playSoldOutPauseSound();
-      saveState(state);
+      persistState();
       renderAll();
       spawnSaleFeedback(stepResult.sales);
       showToast('全棚が完売したため一時停止しました。倉庫から補充するか本日終了できます', 'unlock');
@@ -622,7 +651,7 @@ function startTickTimer(): void {
       if (stepResult.summary) {
         uiState.lastDaySummary = stepResult.summary;
       }
-      saveState(state);
+      persistState();
       renderAll();
       spawnSaleFeedback(stepResult.sales);
       showDaySummary(stepResult.summary, {
@@ -656,7 +685,9 @@ function handleReset(): void {
 
   if (resetTimer !== null) clearTimeout(resetTimer);
   stopTickTimer();
-  clearState();
+  if (!debugSession.memoryOnly) {
+    clearState();
+  }
   runtime.running = false;
   runtime.paused = false;
   runtime.soldOutPaused = false;
@@ -679,7 +710,7 @@ function handleReset(): void {
   state = createDefaultState();
   ensureInitialLogs(state);
   uiState.displayCredits = state.cr;
-  saveState(state);
+  persistState();
   renderAll();
   showToast('セーブデータを初期化しました');
   maybeShowOpeningStory();
@@ -813,7 +844,7 @@ document.addEventListener('click', (event) => {
         changed = changed || result.ok;
       }
       if (changed) {
-        saveState(state);
+        persistState();
         renderAll();
         showToast(enabled ? '対象商品の自動補充をONにしました' : '対象商品の自動補充をOFFにしました');
       } else {
@@ -918,6 +949,93 @@ document.addEventListener('click', (event) => {
       }
       openStoryLogDialog(dom.infoDialog, state);
       break;
+
+    case 'open-debug-modal':
+      if (!debugSession.enabled) break;
+      if (dom.navDrawer.open) {
+        dom.navDrawer.close();
+      }
+      openDebugDialog(dom.infoDialog, state, debugSession.memoryOnly);
+      break;
+
+    case 'debug-apply-preset': {
+      if (!debugSession.enabled) break;
+      const presetId = btn.dataset.preset as DebugPresetId | undefined;
+      const meta = DEBUG_PRESETS.find((entry) => entry.id === presetId);
+      if (!presetId || !meta) break;
+      activateDebugMemoryMode();
+      if (runtime.running) {
+        stopTickTimer();
+      }
+      runtime.running = false;
+      runtime.paused = false;
+      runtime.soldOutPaused = false;
+      runtime.tick = 0;
+      runtime.dayItemRevenue = {};
+      runtime.dayItemQty = {};
+      state = createDebugPresetState(presetId);
+      uiState.prepTab = 'shop';
+      uiState.marketVenue = 'lobby';
+      uiState.lastMarketVisitDay = null;
+      uiState.displayCredits = state.cr;
+      uiState.lastDaySummary = null;
+      uiState.soldFlashUntil = {};
+      dom.fxLayer.innerHTML = '';
+      renderAll();
+      syncOpenInfoDialog();
+      showToast(`[DEBUG] プリセット「${meta.label}」を適用しました`);
+      break;
+    }
+
+    case 'debug-prepare-milestone': {
+      if (!debugSession.enabled) break;
+      activateDebugMemoryMode();
+      const res = prepareNextMilestone(state);
+      if (res.toast) showToast(res.toast);
+      renderAll();
+      syncOpenInfoDialog();
+      break;
+    }
+
+    case 'debug-add-cr': {
+      if (!debugSession.enabled) break;
+      activateDebugMemoryMode();
+      const res = debugAddCredits(state, Number(btn.dataset.amount));
+      if (res.toast) showToast(res.toast);
+      renderAll();
+      syncOpenInfoDialog();
+      break;
+    }
+
+    case 'debug-add-tp': {
+      if (!debugSession.enabled) break;
+      activateDebugMemoryMode();
+      const res = debugAddTp(state, Number(btn.dataset.amount));
+      if (res.toast) showToast(res.toast);
+      renderAll();
+      syncOpenInfoDialog();
+      break;
+    }
+
+    case 'debug-restore-en': {
+      if (!debugSession.enabled) break;
+      activateDebugMemoryMode();
+      const res = debugRestoreEnergy(state);
+      if (res.toast) showToast(res.toast);
+      renderAll();
+      syncOpenInfoDialog();
+      break;
+    }
+
+    case 'debug-max-bustle': {
+      if (!debugSession.enabled) break;
+      activateDebugMemoryMode();
+      const res = debugMaxBustle(state);
+      if (res.toast) showToast(res.toast);
+      renderAll();
+      syncOpenInfoDialog();
+      break;
+    }
 
     case 'open-rebuild': {
       const id = btn.dataset.id;
@@ -1394,7 +1512,7 @@ document.addEventListener('click', (event) => {
       if (summary) {
         uiState.lastDaySummary = summary;
       }
-      saveState(state);
+      persistState();
       renderAll();
       showDaySummary(summary, { isAutoEnd: false });
       break;
@@ -1452,7 +1570,7 @@ document.addEventListener('click', (event) => {
       if (dom.navDrawer.open) {
         dom.navDrawer.close();
       }
-      saveState(state);
+      persistState();
       renderAll();
       showToast('セーブデータを読み込みました');
       break;
@@ -1481,7 +1599,7 @@ dom.infoDialog.addEventListener('input', (event) => {
       ? setMorningAutoTargetQty(state, id, val)
       : setRealtimeAutoTargetQty(state, id, val);
   if (res.ok) {
-    saveState(state);
+    persistState();
     if (runtime.running) {
       renderMainTickFrame(state, uiState);
     } else {
@@ -1503,7 +1621,7 @@ dom.infoDialog.addEventListener('change', (event) => {
         ? setMorningAutoTargetQty(state, id, val)
         : setRealtimeAutoTargetQty(state, id, val);
     if (res.ok) {
-      saveState(state);
+      persistState();
       renderAll();
     }
   }

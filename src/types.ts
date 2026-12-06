@@ -441,6 +441,8 @@ export interface UiState {
   lastDaySummary: DaySummary | null;
   soldFlashUntil: Record<number, number>;
   muted: boolean;
+  debugEnabled?: boolean;
+  debugMemoryOnly?: boolean;
 }
 
 export interface StorageLike {

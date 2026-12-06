@@ -3353,4 +3353,99 @@
       padding: 13px;
     }
   }
+
+  /* Debug Mode UI */
+  .debug-badge {
+    min-height: 24px;
+    padding: 2px 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(245, 197, 66, 0.55);
+    background: rgba(245, 197, 66, 0.12);
+    color: var(--warn);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .debug-badge.is-memory-only {
+    border-color: rgba(255, 107, 122, 0.72);
+    background: rgba(255, 107, 122, 0.16);
+    color: #ff9aa4;
+  }
+
+  .debug-save-status {
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  .debug-save-status.is-memory-only {
+    border-color: rgba(255, 107, 122, 0.55);
+    background: rgba(255, 107, 122, 0.12);
+    color: #ffb3bc;
+  }
+
+  .debug-save-status.is-persistent {
+    border-color: rgba(245, 197, 66, 0.45);
+    background: rgba(245, 197, 66, 0.1);
+    color: var(--warn);
+  }
+
+  .debug-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 6px;
+  }
+
+  .debug-preset-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 2px;
+    padding: 7px 9px;
+    min-height: 44px;
+    background: rgba(10, 17, 28, 0.85);
+  }
+
+  .debug-preset-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .debug-preset-desc {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: var(--text-dim);
+  }
+
+  .debug-action-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .debug-action-grid > button {
+    flex: 1 1 auto;
+    min-width: 96px;
+  }
+
+  @media (max-width: 390px) {
+    .debug-badge {
+      padding: 2px 5px;
+      font-size: 9.5px;
+    }
+
+    .debug-preset-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
 }

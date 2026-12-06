@@ -69,6 +69,18 @@ export function renderDrawer(
     .filter(Boolean)
     .join(' ');
 
+  const debugSectionHtml = uiState.debugEnabled
+    ? `<section class="drawer-section" aria-label="デバッグ">
+      <div class="drawer-section-title">デバッグ</div>
+      <div class="debug-save-status ${uiState.debugMemoryOnly ? 'is-memory-only' : 'is-persistent'}">
+        ${uiState.debugMemoryOnly ? '保存OFF（メモリ専用動作中）' : '通常保存中（操作時に保存OFFへ切替）'}
+      </div>
+      <div class="drawer-actions-col">
+        <button type="button" class="btn-full btn-warn" data-action="open-debug-modal">デバッグツールを開く</button>
+      </div>
+    </section>`
+    : '';
+
   dialogEl.innerHTML = `<div class="drawer-inner">
     <div class="drawer-head">
       <div>
@@ -126,5 +138,7 @@ export function renderDrawer(
         </button>
       </div>
     </section>
+
+    ${debugSectionHtml}
   </div>`;
 }
