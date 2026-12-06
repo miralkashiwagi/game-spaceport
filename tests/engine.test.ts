@@ -44,18 +44,18 @@ import {
   claimAllOverflowDock,
   claimOverflowDockItem,
   completeDebtRepayment,
+  deliverGateRepairPart,
   discardAllOverflowDock,
   discardInventoryItem,
   discardOverflowDockItem,
   discardShelfSlot,
   dispatchSalvage,
   installTraderBeacon,
+  payGateRepairCredits,
   rebuildItem,
   removeShelfSlot,
   repairGateStage,
   repayDebt,
-  sellAllOverflowDock,
-  sellOverflowDockItem,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
@@ -123,6 +123,7 @@ import {
   isNewsEffectActive,
   isRealtimeAutoUnlocked,
   isRebuildEfficient,
+  isRebuildEnergyReduced,
   isRebuildUnlocked,
   isSalvageZoneUnlocked,
   isShopUnlocked,
@@ -493,7 +494,7 @@ test('自動補充ONの倉庫枠維持: 満杯リビルドで枠を奪われず�
 // ===========================================================================
 // 4. 一時保管ドック
 // ===========================================================================
-test('一時保管ドック: 満杯時の副産物・自動生産・サルベージ帰還格納とロック・回収・処分・破棄', () => {
+test('一時保管ドック: 満杯時の副産物・自動生産・サルベージ帰還格納とロック・回収・破棄', () => {
   const state = createDefaultState();
   fillShelfAndStorage(state);
   assert.equal(getStorageUsed(state), getStorageCapacity(state));
@@ -546,34 +547,13 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   assert.equal(state.overflowDock.arm_f1_base, 3);
   assert.equal(getOverflowDockCount(state), 10);
 
-  // 5) 50%現金化 (sellOverflowDockItem / sellAllOverflowDock)
-  const crBeforeSell = state.cr;
-  const foodGBase = getItem('food_g_base')!;
-  const expectedHalfPrice = Math.max(
-    1,
-    Math.round(foodGBase.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate)
-  );
-  assert.equal(sellOverflowDockItem(state, 'food_g_base', 1).ok, true);
-  assert.equal(state.cr, crBeforeSell + expectedHalfPrice);
-  assert.equal('food_g_base' in state.overflowDock, false);
-
-  // 倉庫に1枠空けて claimAllOverflowDock（1種だけ入り、残りはドックに残る）
+  // 5) 倉庫に1枠空けて claimAllOverflowDock（1種だけ入り、残りはドックに残る）
   const firstInvId = Object.keys(state.inv)[0];
   delete state.inv[firstInvId];
   const claimPartial = claimAllOverflowDock(state);
   assert.equal(claimPartial.ok, true);
   assert.equal(getStorageUsed(state), getStorageCapacity(state));
   assert.equal(hasOverflowDockItems(state), true);
-
-  // sellAllOverflowDock で一括50%処分
-  state.overflowDock = { food_r1_mid: 2, med_r1_base: 1 };
-  const expectedGain =
-    Math.max(1, Math.round(getItem('food_r1_mid')!.sellPrice * 0.5)) * 2 +
-    Math.max(1, Math.round(getItem('med_r1_base')!.sellPrice * 0.5));
-  const crBeforeAllSell = state.cr;
-  assert.equal(sellAllOverflowDock(state).ok, true);
-  assert.equal(state.cr, crBeforeAllSell + expectedGain);
-  assert.equal(hasOverflowDockItems(state), false);
 
   // discardAllOverflowDock / discardOverflowDockItem で破棄
   state.overflowDock = { food_g_base: 2, med_g_base: 3 };
@@ -1414,6 +1394,29 @@ test('銀河ニュース4ステート遷移: calm→rumor/surprise→active→ca
   assert.ok(NEWS_EVENTS.some((n) => n.id === surprise.id));
 });
 
+test('isRebuildEnergyReduced: rumorフェーズでは無効でactiveフェーズ・薬品バフ中のみtrueになる', () => {
+  const state = createDefaultState();
+  state.news = 'power_grid_surplus';
+  state.newsPhase = 'rumor';
+  assert.equal(isRebuildEnergyReduced(state), false);
+  assert.equal(getRebuildEnergyCost(state, 'med_r2_mid'), 30);
+
+  state.newsPhase = 'active';
+  assert.equal(isRebuildEnergyReduced(state), true);
+  assert.ok(getRebuildEnergyCost(state, 'med_r2_mid') < 30);
+
+  state.newsPhase = 'rumor';
+  state.dayMedBuff = {
+    itemId: 'med_e1_mut_b',
+    itemName: '試験薬',
+    successBonus: 0,
+    enCostMultiplier: 0.5,
+    guaranteeSuccess: false,
+  };
+  assert.equal(isRebuildEnergyReduced(state), true);
+  assert.equal(getRebuildEnergyCost(state, 'med_r2_mid'), 15);
+});
+
 // ===========================================================================
 // 12. 借金返済＆星間ゲート5段階修復
 // ===========================================================================
@@ -1809,4 +1812,154 @@ test('店の賑わい: ブーム中のboost_buzz拒否と振る舞いによる10
   assert.deepEqual(blockedRes, { ok: false, toast: 'すでにブーム中です' });
   assert.equal(state.inv.food_r1_mid, 2);
   assert.equal(state.dayFoodUsed, false);
+});
+
+// ===========================================================================
+// 15. 星間ゲート修復: 費用支払い・パーツ分割納品・normalizeState
+// ===========================================================================
+test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉庫優先消費）・重複防止・費用先払い・repairGateStageリセット', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0; // Stage 1: cost 30000, food_r1_mid x5, gad_r1_mid x5
+  state.cr = 10000;
+
+  // 営業中ガード
+  assert.equal(payGateRepairCredits(state, true).ok, false);
+  assert.equal(deliverGateRepairPart(state, 0, true).ok, false);
+
+  // 資金不足・在庫なし
+  const poorRes = payGateRepairCredits(state);
+  assert.equal(poorRes.ok, false);
+  assert.match(poorRes.toast ?? '', /修復資金が不足しています/);
+
+  const noPartRes = deliverGateRepairPart(state, 0);
+  assert.equal(noPartRes.ok, false);
+  assert.match(noPartRes.toast ?? '', /所持在庫がありません/);
+
+  // 部分納品: 倉庫2個 + 棚1個 = 3個納品（倉庫優先消費）
+  state.inv.food_r1_mid = 2;
+  state.shelf[0] = { id: 'food_r1_mid', q: 1 };
+  const partialRes = deliverGateRepairPart(state, 0);
+  assert.equal(partialRes.ok, true);
+  assert.match(partialRes.toast ?? '', /3個 納品しました（3\/5）/);
+  assert.equal(state.gateRepair.partsDelivered[0], 3);
+  assert.equal('food_r1_mid' in state.inv, false);
+  assert.equal(state.shelf[0].q, 0);
+
+  const partialStatus = getGatePartRequirementStatus(state, 1)[0];
+  assert.equal(partialStatus.delivered, 3);
+  assert.equal(partialStatus.owned, 0);
+  assert.equal(partialStatus.remaining, 2);
+  assert.equal(partialStatus.deliverable, 0);
+  assert.equal(partialStatus.deliveredComplete, false);
+  assert.equal(partialStatus.fulfilled, false);
+
+  // 残数以上の在庫を持って完了納品 -> 余剰2個が倉庫に残ること
+  state.inv.food_r1_mid = 4;
+  const completePartRes = deliverGateRepairPart(state, 0);
+  assert.equal(completePartRes.ok, true);
+  assert.match(completePartRes.toast ?? '', /納品が完了しました（5\/5）/);
+  assert.equal(state.gateRepair.partsDelivered[0], 5);
+  assert.equal(state.inv.food_r1_mid, 2);
+  assert.equal(getGatePartRequirementStatus(state, 1)[0].deliveredComplete, true);
+
+  // 納品済みパーツの再納品拒否 & 不正index拒否
+  const dupPartRes = deliverGateRepairPart(state, 0);
+  assert.equal(dupPartRes.ok, false);
+  assert.match(dupPartRes.toast ?? '', /すでに納品完了しています/);
+  assert.equal(deliverGateRepairPart(state, -1).ok, false);
+  assert.equal(deliverGateRepairPart(state, 99).ok, false);
+
+  // 費用の先払い & 二重払い防止
+  state.cr = 35000;
+  const payRes = payGateRepairCredits(state);
+  assert.equal(payRes.ok, true);
+  assert.equal(state.cr, 5000);
+  assert.equal(state.gateRepair.creditsPaid, true);
+  const progressAfterPay = getGateRepairProgress(state);
+  assert.equal(progressAfterPay.creditsPaid, true);
+  assert.equal(progressAfterPay.remainingCredits, 0);
+  assert.equal(progressAfterPay.creditsReady, true);
+
+  const dupPayRes = payGateRepairCredits(state);
+  assert.equal(dupPayRes.ok, false);
+  assert.match(dupPayRes.toast ?? '', /すでに支払い済みです/);
+
+  // 2つ目のパーツも納品して repairGateStage 実行 -> 追加消費なしで次ステージへ進み gateRepair がリセット
+  state.inv.gad_r1_mid = 5;
+  assert.equal(deliverGateRepairPart(state, 1).ok, true);
+  assert.equal(canRepairGateStage(state), true);
+
+  const repairRes = repairGateStage(state);
+  assert.equal(repairRes.ok, true);
+  assert.equal(state.gateStage, 1);
+  assert.equal(state.cr, 5000);
+  assert.equal(state.inv.food_r1_mid, 2);
+  assert.deepEqual(state.gateRepair, { creditsPaid: false, partsDelivered: [] });
+});
+
+test('ゲート修復分割納品＆差分修復: 一部納品済＋未払いの状態で残り手持ちがあるときに差分のみ消費して修復できる', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.cr = 50000;
+
+  state.inv.food_r1_mid = 2;
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  assert.equal(state.gateRepair.partsDelivered[0], 2);
+
+  state.inv.food_r1_mid = 4; // 必要残3 -> 余剰1残るはず
+  state.inv.gad_r1_mid = 6; // 必要残5 -> 余剰1残るはず
+  assert.equal(canRepairGateStage(state), true);
+
+  const res = repairGateStage(state);
+  assert.equal(res.ok, true);
+  assert.equal(state.gateStage, 1);
+  assert.equal(state.cr, 20000);
+  assert.equal(state.inv.food_r1_mid, 1);
+  assert.equal(state.inv.gad_r1_mid, 1);
+  assert.deepEqual(state.gateRepair, { creditsPaid: false, partsDelivered: [] });
+});
+
+test('ゲート修復分割納品: normalizeStateのgateRepair正規化・クランプ検証', () => {
+  const debtState = normalizeState({
+    debt: 5000,
+    debtCleared: false,
+    gateRepair: { creditsPaid: true, partsDelivered: [3, 2] },
+  });
+  assert.deepEqual(debtState.gateRepair, { creditsPaid: false, partsDelivered: [] });
+
+  const clearedGateState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 5,
+    end: true,
+    gateRepair: { creditsPaid: true, partsDelivered: [1, 1, 1, 1] },
+  });
+  assert.deepEqual(clearedGateState.gateRepair, { creditsPaid: false, partsDelivered: [] });
+
+  const clampedState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+    gateRepair: { creditsPaid: 1, partsDelivered: [99, -2] },
+  });
+  assert.deepEqual(clampedState.gateRepair, { creditsPaid: true, partsDelivered: [5, 0] });
+
+  const malformedState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+    gateRepair: { creditsPaid: false, partsDelivered: [2.8, 'bad', Number.NaN] },
+  });
+  assert.deepEqual(malformedState.gateRepair, { creditsPaid: false, partsDelivered: [2, 0] });
+
+  const missingState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+  });
+  assert.deepEqual(missingState.gateRepair, { creditsPaid: false, partsDelivered: [0, 0] });
 });

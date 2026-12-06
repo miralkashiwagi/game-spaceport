@@ -11,7 +11,7 @@ import {
   DEBT_DRONE_MORNING_LINES,
   DEBT_DRONE_OVERDUE_LINES,
 } from '../src/data/stories.ts';
-import { repayDebt } from '../src/engine/actions.ts';
+import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
@@ -257,8 +257,12 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   assert.match(dockHtml, /<details class="overflow-dock-bar card-item"/);
   assert.match(dockHtml, /一時保管ドック（1種 \/ 3個）/);
   assert.match(dockHtml, /data-action="claim-all-dock"/);
-  assert.match(dockHtml, /data-action="sell-all-dock"/);
   assert.match(dockHtml, /data-action="discard-all-dock"/);
+  assert.match(dockHtml, /data-action="claim-dock-item"/);
+  assert.match(dockHtml, /data-action="discard-dock-item"/);
+  assert.doesNotMatch(dockHtml, /data-action="sell-all-dock"/);
+  assert.doesNotMatch(dockHtml, /data-action="sell-dock-item"/);
+  assert.doesNotMatch(dockHtml, /50%処分/);
 
   const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
   assert.match(warehouseHtml, /枠 5\/8/);
@@ -987,4 +991,115 @@ test('棚・倉庫のメニューモーダル統一構造・二次モーダル�
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /<span>倉庫在庫<\/span><b class="mono qty-zero">0 個<\/b>/);
   assert.match(dialog.innerHTML, /data-action="confirm-discard-dialog" data-id="food_r1_base"[^>]*>撤去<\/button>/);
+});
+
+// ===========================================================================
+// 12. ゲート修復UI（費用先払い・パーツ分割納品・完了チップ・費用省略）
+// ===========================================================================
+test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分納品表示・支払済/納品済チップ・修復ボタン費用省略を検証', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0; // Stage 1: 30,000 CR, food_r1_mid x5, gad_r1_mid x5
+  state.cr = 10000;
+  state.inv.food_r1_mid = 2;
+
+  const initialHtml = renderGateContentHtml(state, false);
+  assert.match(initialHtml, /class="gate-req-list"/);
+  assert.match(initialHtml, /class="gate-req-row"/);
+  assert.match(initialHtml, /data-action="pay-gate-credits" disabled>支払う<\/button>/);
+  assert.match(
+    initialHtml,
+    /data-action="deliver-gate-part" data-part-index="0">納品 \+2<\/button>/
+  );
+  assert.match(initialHtml, /納品 <span class="mono">0 \/ 5<\/span>（所持 <span class="mono">2<\/span>）/);
+  assert.match(
+    initialHtml,
+    /data-action="deliver-gate-part" data-part-index="1" disabled>納品<\/button>/
+  );
+  assert.match(
+    initialHtml,
+    /data-action="repair-gate" disabled>🔧 外縁ビーコン＆補給処復旧 を修復（−30,000 CR）<\/button>/
+  );
+
+  // 部分納品後 + 資金充足後
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  state.inv.food_r1_mid = 3;
+  state.inv.gad_r1_mid = 5;
+  state.cr = 30000;
+
+  const partialHtml = renderGateContentHtml(state, false);
+  assert.match(partialHtml, /data-action="pay-gate-credits">支払う<\/button>/);
+  assert.match(partialHtml, /納品 <span class="mono">2 \/ 5<\/span>（所持 <span class="mono">3<\/span>）/);
+  assert.match(
+    partialHtml,
+    /data-action="deliver-gate-part" data-part-index="0">納品 \+3<\/button>/
+  );
+  assert.match(
+    partialHtml,
+    /data-action="deliver-gate-part" data-part-index="1">納品 \+5<\/button>/
+  );
+
+  // 営業中は個別操作ボタン・修復ボタンともに無効
+  const runningHtml = renderGateContentHtml(state, true);
+  assert.match(runningHtml, /data-action="pay-gate-credits" disabled>支払う<\/button>/);
+  assert.match(
+    runningHtml,
+    /data-action="deliver-gate-part" data-part-index="0" disabled>納品 \+3<\/button>/
+  );
+
+  // 支払い完了・全パーツ納品完了後
+  assert.equal(payGateRepairCredits(state).ok, true);
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  assert.equal(deliverGateRepairPart(state, 1).ok, true);
+
+  const paidAndDeliveredHtml = renderGateContentHtml(state, false);
+  assert.match(paidAndDeliveredHtml, /30,000 CR 支払済 ✓/);
+  assert.match(paidAndDeliveredHtml, /<span class="status-chip is-auto">✓ 支払済<\/span>/);
+  assert.match(paidAndDeliveredHtml, /納品済 5 \/ 5 ✓/);
+  assert.match(paidAndDeliveredHtml, /<span class="status-chip is-auto">✓ 納品済<\/span>/);
+  assert.doesNotMatch(paidAndDeliveredHtml, /data-action="pay-gate-credits"/);
+  assert.doesNotMatch(paidAndDeliveredHtml, /data-action="deliver-gate-part"/);
+  assert.match(
+    paidAndDeliveredHtml,
+    /data-action="repair-gate">🔧 外縁ビーコン＆補給処復旧 を修復<\/button>/
+  );
+  assert.doesNotMatch(paidAndDeliveredHtml, /−30,000 CR/);
+
+  // Stage 5 で支払済みのときは費用表記なしになること
+  state.gateStage = 4;
+  state.gateRepair = { creditsPaid: true, partsDelivered: [1, 1, 1, 1] };
+  const stage5PaidHtml = renderGateContentHtml(state, false);
+  assert.match(stage5PaidHtml, /data-action="repair-gate">🚀 星間ゲート再起動<\/button>/);
+  assert.doesNotMatch(stage5PaidHtml, /−20,000,000 CR/);
+});
+
+// ===========================================================================
+// 13. リビルド消費EN軽減ハイライト（うわさ/発動中）
+// ===========================================================================
+test('リビルド消費EN軽減表示: power_grid_surplus の rumor では is-news-down が付かず active で付く', () => {
+  const state = createDefaultState();
+  state.inv.med_r1_base = 5;
+  state.sold.med_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.news = 'power_grid_surplus';
+  state.newsPhase = 'rumor';
+
+  const rumorWarehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.doesNotMatch(rumorWarehouseHtml, /class="mono is-news-down">[^<]*EN<\/span>/);
+  assert.match(rumorWarehouseHtml, /<span class="mono">12EN<\/span>/);
+
+  const dialog = createMockDialog();
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /class="mono is-news-down">[^<]*EN<\/span>/);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false);
+  assert.doesNotMatch(dialog.innerHTML, /is-news-down/);
+
+  state.newsPhase = 'active';
+  const activeWarehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(activeWarehouseHtml, /<span class="mono is-news-down">9EN<\/span>/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.match(dialog.innerHTML, /<span class="mono is-news-down">9EN<\/span>/);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false);
+  assert.match(dialog.innerHTML, /class="mono is-news-down">9 EN<\/b>/);
 });

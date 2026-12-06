@@ -287,7 +287,6 @@ export const SUPPLY_CONFIG = Object.freeze({
   autoRealtimeAndWholesaleUnlockSold: 300,
   normalBuyPriceRate: 0.7, // 売値の70%
   wholesaleBuyPriceRate: 0.55, // 売値の55%
-  overflowJunkDisposeRate: 0.5, // 一時保管ドックのジャンク処分：売値の50%
   defaultTargetQty: 20,
   minTargetQty: 1,
   maxTargetQty: 999,

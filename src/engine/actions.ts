@@ -701,65 +701,6 @@ export function claimAllOverflowDock(state: GameState, isRunning = false): Actio
   return { ok: true, toast: `一時保管ドックから${movedQty}個をすべて回収しました` };
 }
 
-export function sellOverflowDockItem(
-  state: GameState,
-  itemId: string,
-  qty?: number,
-  isRunning = false
-): ActionResult {
-  if (isRunning) return { ok: false };
-  const item = getItem(itemId);
-  const available = state.overflowDock[itemId] || 0;
-  const amount = qty === undefined ? available : Math.floor(qty);
-  if (!item || available <= 0 || !Number.isFinite(amount) || amount <= 0 || amount > available) {
-    return { ok: false };
-  }
-
-  const unitPrice = Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate));
-  const gain = unitPrice * amount;
-
-  const remaining = available - amount;
-  if (remaining > 0) {
-    state.overflowDock[itemId] = remaining;
-  } else {
-    delete state.overflowDock[itemId];
-  }
-
-  state.cr += gain;
-  appendLog(state, `ジャンク処分: ${item.name} ×${amount} +${formatCr(gain)} CR`, 'sys');
-  return { ok: true, toast: `${item.name} ×${amount} を ${formatCr(gain)} CR で処分しました` };
-}
-
-export function sellAllOverflowDock(state: GameState, isRunning = false): ActionResult {
-  if (isRunning) return { ok: false };
-  const entries = Object.entries(state.overflowDock);
-  if (entries.length === 0) {
-    return { ok: false, toast: '一時保管ドックは空です' };
-  }
-
-  let totalGain = 0;
-  let totalQty = 0;
-  for (const [itemId, qty] of entries) {
-    const item = getItem(itemId);
-    if (!item || qty <= 0) {
-      delete state.overflowDock[itemId];
-      continue;
-    }
-    const unitPrice = Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate));
-    totalGain += unitPrice * qty;
-    totalQty += qty;
-    delete state.overflowDock[itemId];
-  }
-
-  if (totalQty <= 0) {
-    return { ok: false, toast: '一時保管ドックは空です' };
-  }
-
-  state.cr += totalGain;
-  appendLog(state, `ドック一括処分: ${totalQty}個 +${formatCr(totalGain)} CR`, 'sys');
-  return { ok: true, toast: `${totalQty}個を ${formatCr(totalGain)} CR で処分しました` };
-}
-
 export function discardOverflowDockItem(
   state: GameState,
   itemId: string,
@@ -1121,6 +1062,73 @@ function consumeGatePartsFromStorageFirst(
   }
 }
 
+export function payGateRepairCredits(state: GameState, isRunning = false): ActionResult {
+  if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
+  const progress = getGateRepairProgress(state);
+  if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
+
+  if (progress.creditsPaid) {
+    return { ok: false, toast: '修復費用はすでに支払い済みです' };
+  }
+  if (state.cr < progress.requiredCredits) {
+    return {
+      ok: false,
+      toast: `修復資金が不足しています（必要: ${formatCr(progress.requiredCredits)} CR）`,
+    };
+  }
+
+  state.cr -= progress.requiredCredits;
+  state.gateRepair.creditsPaid = true;
+  appendLog(
+    state,
+    `ゲート修復費用支払い: ${progress.nextStage.name}（−${formatCr(progress.requiredCredits)} CR）`,
+    'sys'
+  );
+  return {
+    ok: true,
+    toast: `修復費用（${formatCr(progress.requiredCredits)} CR）を支払いました`,
+  };
+}
+
+export function deliverGateRepairPart(
+  state: GameState,
+  partIndex: number,
+  isRunning = false
+): ActionResult {
+  if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
+  if (!Number.isInteger(partIndex) || partIndex < 0) return { ok: false };
+  const progress = getGateRepairProgress(state);
+  if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
+
+  const partStatus = progress.parts[partIndex];
+  if (!partStatus) return { ok: false };
+
+  if (partStatus.deliveredComplete) {
+    return { ok: false, toast: `${partStatus.label}はすでに納品完了しています` };
+  }
+  if (partStatus.deliverable <= 0) {
+    return { ok: false, toast: `${partStatus.label}の所持在庫がありません` };
+  }
+
+  const deliverQty = partStatus.deliverable;
+  consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, deliverQty);
+  const nextDeliveredList = progress.parts.map((p) => p.delivered);
+  nextDeliveredList[partIndex] = partStatus.delivered + deliverQty;
+  state.gateRepair.partsDelivered = nextDeliveredList;
+
+  const nextDelivered = nextDeliveredList[partIndex];
+  appendLog(
+    state,
+    `ゲート修復パーツ納品: ${partStatus.label} ×${deliverQty}（${nextDelivered}/${partStatus.required}）`,
+    'sys'
+  );
+  const toast =
+    nextDelivered >= partStatus.required
+      ? `${partStatus.label} の納品が完了しました（${nextDelivered}/${partStatus.required}）`
+      : `${partStatus.label} を ${deliverQty}個 納品しました（${nextDelivered}/${partStatus.required}）`;
+  return { ok: true, toast };
+}
+
 export function repairGateStage(state: GameState, isRunning = false): ActionResult {
   if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
   const progress = getGateRepairProgress(state);
@@ -1137,13 +1145,18 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
   }
 
   const nextStage = progress.nextStage;
-  state.cr -= progress.requiredCredits;
+  if (!progress.creditsPaid) {
+    state.cr -= progress.remainingCredits;
+  }
   for (const partStatus of progress.parts) {
-    consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, partStatus.required);
+    if (partStatus.remaining > 0) {
+      consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, partStatus.remaining);
+    }
   }
 
   const prevDailyStock = getMarketDailyStock(state);
   state.gateStage = nextStage.stage;
+  state.gateRepair = { creditsPaid: false, partsDelivered: [] };
   applyMarketStockGrowth(state, prevDailyStock);
   const storyId = getGateStageStoryId(nextStage.stage);
   markStorySeen(state, storyId);

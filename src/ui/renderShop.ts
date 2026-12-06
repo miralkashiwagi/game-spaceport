@@ -7,7 +7,6 @@ import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../data/stor
 import {
   getBoomDaysLeft,
   getBustle,
-  getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
   getDebtDeadlineStatus,
@@ -32,6 +31,7 @@ import {
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isRebuildEfficient,
+  isRebuildEnergyReduced,
   isRebuildUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, ItemUseKind, UiState } from '../types.ts';
@@ -236,11 +236,6 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
     .map(([itemId, qty]) => {
       const item = getItem(itemId);
       if (!item) return '';
-      const unitSell = Math.max(
-        1,
-        Math.round(item.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate)
-      );
-      const totalSell = unitSell * qty;
       const escapedId = escapeHtml(itemId);
       return `<div class="salvage-dock-row" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:6px 0;border-top:1px dashed var(--line)">
         <div style="display:flex;align-items:center;gap:6px;min-width:0">
@@ -249,7 +244,6 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
         </div>
         <div class="row-actions">
           <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>回収</button>
-          <button type="button" class="btn-sm lock-run" data-action="sell-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>50%処分 (+${formatNumber(totalSell)} CR)</button>
           <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>破棄</button>
         </div>
       </div>`;
@@ -265,7 +259,6 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
       <small class="hint" style="display:block;margin:0 0 6px;color:#ffe27a">倉庫満杯時の受取品を一時保管中（未回収の間は市場での手動購入がロックされます）</small>
       <div class="row-actions" style="margin-bottom:8px">
         <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-all-dock"${isRunning ? ' disabled' : ''}>倉庫へ一括回収</button>
-        <button type="button" class="btn-sm btn-warn lock-run" data-action="sell-all-dock"${isRunning ? ' disabled' : ''}>50%処分</button>
         <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-all-dock"${isRunning ? ' disabled' : ''}>破棄</button>
       </div>
       <div class="overflow-dock-list">${rowsHtml}</div>
@@ -351,9 +344,7 @@ export function renderWarehouseBodyHtml(
   const energyMax = getDailyEnergyMax(state);
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
-  const isEnReduced =
-    (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1 ||
-    (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
+  const isEnReduced = isRebuildEnergyReduced(state);
 
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
 

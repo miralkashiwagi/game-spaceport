@@ -816,7 +816,7 @@ export function prepareNextMilestone(state: GameState): ActionResult {
     return { ok: false, toast: '[DEBUG] 次のゲート修復段階が見つかりません' };
   }
 
-  const neededCr = Math.max(0, stageDef.cost - state.cr);
+  const neededCr = state.gateRepair.creditsPaid ? 0 : Math.max(0, stageDef.cost - state.cr);
   if (neededCr > 0) {
     state.cr += neededCr;
   }

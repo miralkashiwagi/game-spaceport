@@ -23,18 +23,18 @@ import {
   changeSalvagePolicy,
   claimAllOverflowDock,
   claimOverflowDockItem,
+  deliverGateRepairPart,
   discardAllOverflowDock,
   discardInventoryItem,
   discardOverflowDockItem,
   discardShelfSlot,
   dispatchSalvage,
   installTraderBeacon,
+  payGateRepairCredits,
   rebuildItem,
   removeShelfSlot,
   repairGateStage,
   repayDebt,
-  sellAllOverflowDock,
-  sellOverflowDockItem,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
@@ -884,10 +884,6 @@ document.addEventListener('click', (event) => {
       handleActionResult(claimAllOverflowDock(state, runtime.running));
       break;
 
-    case 'sell-all-dock':
-      handleActionResult(sellAllOverflowDock(state, runtime.running));
-      break;
-
     case 'discard-all-dock':
       handleActionResult(discardAllOverflowDock(state, runtime.running));
       break;
@@ -898,16 +894,6 @@ document.addEventListener('click', (event) => {
       const qty = rawQty !== undefined && Number.isFinite(rawQty) ? rawQty : undefined;
       if (id) {
         handleActionResult(claimOverflowDockItem(state, id, qty, runtime.running));
-      }
-      break;
-    }
-
-    case 'sell-dock-item': {
-      const id = btn.dataset.id;
-      const rawQty = btn.dataset.qty !== undefined ? Number(btn.dataset.qty) : undefined;
-      const qty = rawQty !== undefined && Number.isFinite(rawQty) ? rawQty : undefined;
-      if (id) {
-        handleActionResult(sellOverflowDockItem(state, id, qty, runtime.running));
       }
       break;
     }
@@ -1446,6 +1432,27 @@ document.addEventListener('click', (event) => {
       if (res.ok && res.modal) {
         spawnGateCelebrationFx(false);
       } else if (res.ok) {
+        syncOpenInfoDialog();
+      }
+      break;
+    }
+
+    case 'pay-gate-credits': {
+      const res = payGateRepairCredits(state, runtime.running);
+      handleActionResult(res);
+      if (res.ok) {
+        syncOpenInfoDialog();
+      }
+      break;
+    }
+
+    case 'deliver-gate-part': {
+      const rawPartIndex = btn.dataset.partIndex;
+      const partIndex =
+        rawPartIndex !== undefined && rawPartIndex !== '' ? Number(rawPartIndex) : Number.NaN;
+      const res = deliverGateRepairPart(state, partIndex, runtime.running);
+      handleActionResult(res);
+      if (res.ok) {
         syncOpenInfoDialog();
       }
       break;

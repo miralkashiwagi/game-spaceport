@@ -21,7 +21,6 @@ import { DEBUG_PRESETS } from '../debug/presets.ts';
 import {
   canReturnShelfSlotToStorage,
   getBustle,
-  getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
   getDebtDeadlineStatus,
@@ -49,6 +48,7 @@ import {
   isOnShelf,
   isRealtimeAutoUnlocked,
   isRebuildEfficient,
+  isRebuildEnergyReduced,
   isRebuildUnlocked,
   isWholesaleUnlocked,
   type StartDayShelfWarnings,
@@ -462,19 +462,44 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
     </div>`;
   }).join('');
 
-  const partsRows: StatRow[] = progress.parts.map((part) => ({
-    label: part.label,
-    value: `${formatNumber(part.current)} / ${formatNumber(part.required)} ${part.fulfilled ? '✓' : ''}`,
-    mono: true,
-    color: part.fulfilled ? 'var(--accent)' : 'var(--text)',
-    wrap: true,
-  }));
+  const creditsMetaHtml = progress.creditsPaid
+    ? `<span class="mono" style="color:var(--accent)">${formatNumber(nextStage.cost)} CR 支払済 ✓</span>`
+    : `必要 <span class="mono">${formatNumber(nextStage.cost)} CR</span>（所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
+  const creditsActionHtml = progress.creditsPaid
+    ? '<span class="status-chip is-auto">✓ 支払済</span>'
+    : `<button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits"${!isRunning && state.cr >= nextStage.cost ? '' : ' disabled'}>支払う</button>`;
+  const creditsRowHtml = `<div class="gate-req-row${progress.creditsPaid ? ' is-done' : ''}">
+    <div class="gate-req-info">
+      <div class="gate-req-title">修復費用</div>
+      <div class="gate-req-meta">${creditsMetaHtml}</div>
+    </div>
+    ${creditsActionHtml}
+  </div>`;
+
+  const partRowsHtml = progress.parts
+    .map((part) => {
+      const partMetaHtml = part.deliveredComplete
+        ? `<span class="mono" style="color:var(--accent)">納品済 ${formatNumber(part.delivered)} / ${formatNumber(part.required)} ✓</span>`
+        : `納品 <span class="mono">${formatNumber(part.delivered)} / ${formatNumber(part.required)}</span>${part.owned > 0 ? `（所持 <span class="mono">${formatNumber(part.owned)}</span>）` : ''}`;
+      const partActionHtml = part.deliveredComplete
+        ? '<span class="status-chip is-auto">✓ 納品済</span>'
+        : `<button type="button" class="btn-pri gate-req-btn" data-action="deliver-gate-part" data-part-index="${part.index}"${!isRunning && part.deliverable > 0 ? '' : ' disabled'}>${part.deliverable > 0 ? `納品 +${formatNumber(part.deliverable)}` : '納品'}</button>`;
+      return `<div class="gate-req-row${part.deliveredComplete ? ' is-done' : ''}">
+        <div class="gate-req-info">
+          <div class="gate-req-title">${escapeHtml(part.label)}</div>
+          <div class="gate-req-meta">${partMetaHtml}</div>
+        </div>
+        ${partActionHtml}
+      </div>`;
+    })
+    .join('');
 
   const canRepair = !isRunning && progress.ready;
+  const costSuffix = progress.creditsPaid ? '' : `（−${formatNumber(nextStage.cost)} CR）`;
   const actionLabel =
     nextStage.stage === 5
-      ? `🚀 星間ゲート再起動（−${formatNumber(nextStage.cost)} CR）`
-      : `🔧 ${nextStage.name} を修復（−${formatNumber(nextStage.cost)} CR）`;
+      ? `🚀 星間ゲート再起動${costSuffix}`
+      : `🔧 ${nextStage.name} を修復${costSuffix}`;
 
   return `${renderDetailSection(
     `ゲート修復進捗: ${progress.pct}% → ${nextStage.repairPercent}%`,
@@ -486,17 +511,12 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
   )}
   ${renderDetailSection(
     `次の修復: ${nextStage.name}（${nextStage.repairPercent}%）`,
-    `${renderStatList([
-      {
-        label: '必要資金（所持CR）',
-        value: `${formatNumber(state.cr)} / ${formatNumber(nextStage.cost)} CR ${progress.creditsReady ? '✓' : ''}`,
-        mono: true,
-        color: progress.creditsReady ? 'var(--accent)' : 'var(--text)',
-      },
-      ...partsRows,
-    ])}
+    `<div class="gate-req-list">
+      ${creditsRowHtml}
+      ${partRowsHtml}
+    </div>
     <div class="rank-reward-main" style="margin-top:6px">解放特典: ${escapeHtml(nextStage.rewardSummary)}</div>
-    <small class="hint" style="display:block;margin-top:4px">※ 代替パーツは倉庫または陳列棚の所持品から納品（消費）されます。</small>`,
+    <small class="hint" style="display:block;margin-top:4px">※ 費用の支払いとパーツの納品は別々のタイミングで行えます。パーツは1個から先に納品でき、倉庫優先で消費されます。</small>`,
     { tag: 'div' }
   )}
   ${isRunning ? '<small class="hint">※ 営業中はゲート修復手続きを行えません</small>' : ''}
@@ -619,9 +639,7 @@ export function openRebuildDialog(
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
   const successRate = getRebuildSuccessRate(state, itemId);
-  const isEnReduced =
-    (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1 ||
-    (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
+  const isEnReduced = isRebuildEnergyReduced(state);
   const sold = getSoldCount(state, itemId);
   const remainingToEff = isRebuildEfficient(state, itemId)
     ? 0
@@ -1178,9 +1196,7 @@ function openItemMenuDialog(
     const cost = getRebuildCost(state, item.id);
     const energy = getRebuildEnergyCost(state, item.id);
     const successRate = getRebuildSuccessRate(state, item.id);
-    const isEnReduced =
-      (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1 ||
-      (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
+    const isEnReduced = isRebuildEnergyReduced(state);
     const remaining = isRebuildEfficient(state, item.id)
       ? 0
       : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);

@@ -257,6 +257,11 @@ export interface DayMedBuff {
   readonly guaranteeSuccess: boolean;
 }
 
+export interface GateRepairDeposit {
+  creditsPaid: boolean;
+  partsDelivered: number[];
+}
+
 export interface LogEntry {
   t: string;
   c: LogTone;
@@ -272,6 +277,7 @@ export interface GameState {
   debtRepaidOnDay: number | null;
   debtEarlyBonusClaimed: boolean;
   gateStage: GateStage;
+  gateRepair: GateRepairDeposit;
   end: boolean;
   clearDay: number | null;
   total: number;

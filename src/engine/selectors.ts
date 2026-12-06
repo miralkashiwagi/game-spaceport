@@ -44,10 +44,16 @@ import type {
 } from '../types.ts';
 
 export interface GatePartStatus {
+  readonly index: number;
   readonly requirement: GatePartRequirement;
   readonly label: string;
+  readonly delivered: number;
+  readonly owned: number;
   readonly current: number;
   readonly required: number;
+  readonly remaining: number;
+  readonly deliverable: number;
+  readonly deliveredComplete: boolean;
   readonly fulfilled: boolean;
   readonly matchingItemIds: readonly string[];
 }
@@ -63,6 +69,8 @@ export interface GateRepairProgressInfo {
   readonly gateStage: GateStage;
   readonly nextStage: GateStageDef | null;
   readonly requiredCredits: number;
+  readonly creditsPaid: boolean;
+  readonly remainingCredits: number;
   readonly creditsReady: boolean;
   readonly parts: readonly GatePartStatus[];
   readonly partsReady: boolean;
@@ -366,6 +374,13 @@ export function getRebuildEnergyCost(state: GameState, itemId: string): number {
   return Math.max(1, Math.ceil(baseCost * newsMult * buffMult));
 }
 
+export function isRebuildEnergyReduced(state: GameState): boolean {
+  const newsReduced =
+    isNewsEffectActive(state) && (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
+  const buffReduced = (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
+  return newsReduced || buffReduced;
+}
+
 export function getRebuildSuccessRate(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item?.rebuild) return 0;
@@ -573,31 +588,38 @@ export function getGatePartRequirementStatus(
   const stageDef = GATE_STAGES.find((entry) => entry.stage === stage);
   if (!stageDef) return [];
 
-  return stageDef.parts.map((part) => {
-    if (part.kind === 'specific') {
-      const current = getTotalOwnedCount(state, part.itemId);
-      return {
-        requirement: part,
-        label: part.label,
-        current,
-        required: part.qty,
-        fulfilled: current >= part.qty,
-        matchingItemIds: [part.itemId],
-      };
-    }
+  const isCurrentTargetStage = state.debtCleared && state.gateStage < 5 && stage === state.gateStage + 1;
 
-    const matchingItems = getMatchingItemsForPool(part);
-    const matchingItemIds = matchingItems.map((item) => item.id);
-    let current = 0;
+  return stageDef.parts.map((part, index) => {
+    const rawDelivered = isCurrentTargetStage ? (state.gateRepair?.partsDelivered?.[index] ?? 0) : 0;
+    const delivered = Math.max(
+      0,
+      Math.min(part.qty, Math.floor(Number.isFinite(rawDelivered) ? rawDelivered : 0))
+    );
+    const matchingItemIds =
+      part.kind === 'specific' ? [part.itemId] : getMatchingItemsForPool(part).map((item) => item.id);
+    let owned = 0;
     for (const itemId of matchingItemIds) {
-      current += getTotalOwnedCount(state, itemId);
+      owned += getTotalOwnedCount(state, itemId);
     }
+    const remaining = Math.max(0, part.qty - delivered);
+    const deliverable = Math.min(owned, remaining);
+    const current = delivered + owned;
+    const deliveredComplete = delivered >= part.qty;
+    const fulfilled = current >= part.qty;
+
     return {
+      index,
       requirement: part,
       label: part.label,
+      delivered,
+      owned,
       current,
       required: part.qty,
-      fulfilled: current >= part.qty,
+      remaining,
+      deliverable,
+      deliveredComplete,
+      fulfilled,
       matchingItemIds,
     };
   });
@@ -658,6 +680,8 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
       gateStage: 0,
       nextStage: null,
       requiredCredits: state.debt,
+      creditsPaid: false,
+      remainingCredits: state.debt,
       creditsReady: canFullRepay,
       parts: [],
       partsReady: true,
@@ -677,6 +701,8 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
       gateStage: 5,
       nextStage: null,
       requiredCredits: 0,
+      creditsPaid: false,
+      remainingCredits: 0,
       creditsReady: true,
       parts: [],
       partsReady: true,
@@ -689,7 +715,9 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
   const parts = getGatePartRequirementStatus(state, nextStageNum);
   const partsReady = parts.every((part) => part.fulfilled);
   const requiredCredits = nextStage?.cost ?? 0;
-  const creditsReady = state.cr >= requiredCredits;
+  const creditsPaid = Boolean(state.gateRepair?.creditsPaid);
+  const remainingCredits = creditsPaid ? 0 : requiredCredits;
+  const creditsReady = creditsPaid || state.cr >= requiredCredits;
   const ready = Boolean(nextStage) && creditsReady && partsReady;
 
   return {
@@ -707,6 +735,8 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
     gateStage: state.gateStage,
     nextStage,
     requiredCredits,
+    creditsPaid,
+    remainingCredits,
     creditsReady,
     parts,
     partsReady,
