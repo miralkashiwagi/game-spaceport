@@ -2,39 +2,69 @@
  * 状態から派生値を計算する純粋関数群（DOM非依存）。
  */
 import {
+  ANALYZE_TP_CONFIG,
   BUSTLE_CONFIG,
-  CLEAR_PHASE_CONFIG,
-  INITIAL_STATE_CONFIG,
-  PHASE_CONFIG,
+  DEBT_CONFIG,
+  GATE_STAGES,
+  MARKET_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
-  RECYCLING_CONFIG,
   SALVAGE_CONFIG,
   SUPPLY_CONFIG,
-  type EffectivePhaseConfig,
-  type PhaseConfig,
+  TRADER_CONFIG,
+  WAREHOUSE_CONFIG,
 } from '../config/balance.ts';
-import { GENRES, ITEMS, NEWS_EVENTS, getItem, getNews } from '../data/registry.ts';
+import {
+  GENRES,
+  ITEMS,
+  NEWS_EVENTS,
+  getAutoProducer,
+  getFacility,
+  getItem,
+  getNews,
+  getTpUpgrade,
+} from '../data/registry.ts';
 import type {
-  FacilityDef,
+  AutoProducerId,
+  FacilityId,
   GameState,
+  GatePartRequirement,
+  GateStage,
+  GateStageDef,
   GenreId,
   ItemDef,
+  ItemUseKind,
   NewsEventDef,
-  PhaseNumber,
   SalvageZoneId,
   ShelfSlot,
   ShopId,
+  TpUpgradeId,
   TraderRoute,
 } from '../types.ts';
 
-export interface RankProgressInfo {
+export interface GatePartStatus {
+  readonly requirement: GatePartRequirement;
+  readonly label: string;
+  readonly current: number;
+  readonly required: number;
+  readonly fulfilled: boolean;
+  readonly matchingItemIds: readonly string[];
+}
+
+export interface GateRepairProgressInfo {
+  readonly mode: 'debt' | 'gate' | 'complete';
   readonly pct: number;
   readonly ready: boolean;
   readonly badge: string;
   readonly summary: string;
   readonly callout: string | null;
   readonly calloutTone: 'default' | 'subtle' | null;
+  readonly gateStage: GateStage;
+  readonly nextStage: GateStageDef | null;
+  readonly requiredCredits: number;
+  readonly creditsReady: boolean;
+  readonly parts: readonly GatePartStatus[];
+  readonly partsReady: boolean;
 }
 
 export interface ZeroStockShelfSlotWarning {
@@ -55,6 +85,10 @@ export interface ItemAnalysisProgress {
   readonly completed: boolean;
 }
 
+// ===========================================================================
+// 在庫・倉庫・棚・一時保管ドック
+// ===========================================================================
+
 export function getSoldCount(state: GameState, itemId: string): number {
   return state.sold[itemId] || 0;
 }
@@ -67,116 +101,12 @@ export function hasStorageSlot(state: GameState, itemId: string): boolean {
   return Object.prototype.hasOwnProperty.call(state.inv, itemId);
 }
 
-export function getCurrentNews(state: GameState): NewsEventDef {
-  return getNews(state.news);
-}
-
-export function isNewsEligibleForState(news: NewsEventDef, state: GameState): boolean {
-  if (news.isCalm) return false;
-  const effectivePhase = state.end ? 8 : state.phase;
-  const minPhase = news.minPhase ?? 1;
-  if (effectivePhase < minPhase) return false;
-  if (news.maxPhase !== undefined && effectivePhase > news.maxPhase) return false;
-  return true;
-}
-
-export function getEligibleNewsEvents(state: GameState): readonly NewsEventDef[] {
-  return NEWS_EVENTS.filter((news) => isNewsEligibleForState(news, state));
-}
-
-export function getCurrentPrice(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item) return 0;
-  const news = getCurrentNews(state);
-  const mult = news.priceMultipliers[item.genre] ?? 1;
-  return Math.round(item.sellPrice * mult);
-}
-
-export function getCurrentBuyPrice(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item) return 0;
-  if (item.source !== 'shop') return item.buyPrice;
-  const news = getCurrentNews(state);
-  const mult = news.buyPriceMultipliers?.[item.genre] ?? 1;
-  return Math.max(1, Math.round(item.buyPrice * mult));
-}
-
-export function getCurrentTraderPrice(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item) return 0;
-  const basePrice = state.trader.prices?.[itemId] ?? item.buyPrice;
-  if (basePrice <= 0) return 0;
-  const news = getCurrentNews(state);
-  const mult = news.traderPriceMultiplier ?? 1;
-  return Math.max(1, Math.round(basePrice * mult));
-}
-
-export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZoneId): number {
-  const zone = SALVAGE_CONFIG.zones[zoneId];
-  if (!zone) return 0;
-  const news = getCurrentNews(state);
-  const mult = news.salvageCostMultiplier ?? 1;
-  return Math.max(1, Math.round(zone.dispatchCost * mult));
-}
-
-export function getNewsCustomerMultiplier(state: GameState): number {
-  return getCurrentNews(state).customerMultiplier ?? 1;
-}
-
-export function isGenreNewsDebuffed(state: GameState, genreId: GenreId): boolean {
-  const news = getCurrentNews(state);
-  return (news.priceMultipliers[genreId] ?? 1) < 1 || (news.turnoverMultipliers[genreId] ?? 1) < 1;
-}
-
-export function getBustle(state: GameState): number {
-  return Math.max(
-    BUSTLE_CONFIG.bustleMin,
-    Math.min(BUSTLE_CONFIG.bustleMax, state.bustle || 0)
-  );
-}
-
-export function getBustleCustomerMultiplier(state: GameState): number {
-  return 1 + (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxCustomerBonus;
-}
-
-export function getBustleBuyProbBonus(state: GameState): number {
-  return (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxBuyProbBonus;
-}
-
-export function getTurnover(state: GameState, genreId: GenreId): number {
-  const news = getCurrentNews(state);
-  return news.turnoverMultipliers[genreId] ?? 1;
-}
-
-export function getDiscoveredCount(state: GameState): number {
-  return Object.keys(state.disc).length;
-}
-
-export function getSoldItemCount(state: GameState): number {
-  let count = 0;
-  for (const qty of Object.values(state.sold)) {
-    if (qty > 0) count += 1;
-  }
-  return count;
-}
-
-export function getSoldGenres(state: GameState): GenreId[] {
-  const genres = new Set<GenreId>();
-  for (const [itemId, qty] of Object.entries(state.sold)) {
-    if (qty > 0) {
-      const item = getItem(itemId);
-      if (item) genres.add(item.genre);
-    }
-  }
-  return GENRES.map((genre) => genre.id).filter((id) => genres.has(id));
-}
-
 export function getStorageUsed(state: GameState): number {
   return Object.keys(state.inv).length;
 }
 
 export function getStorageCapacity(state: GameState): number {
-  return INITIAL_STATE_CONFIG.baseStorageSlots + (state.lv.store || 0);
+  return WAREHOUSE_CONFIG.baseSlots + (state.lv.store || 0) * WAREHOUSE_CONFIG.slotsPerLevel;
 }
 
 export function isOnShelf(state: GameState, itemId: string): boolean {
@@ -219,10 +149,21 @@ export function getOwnedStockForRebuild(state: GameState, itemId: string): numbe
   return shelfSlot ? shelfSlot.q : getInventoryCount(state, itemId);
 }
 
-export function getRemovableZeroStockStorageItemIds(state: GameState): string[] {
-  return Object.entries(state.inv)
-    .filter(([itemId, qty]) => qty <= 0 && !isAnyAutoEnabled(state, itemId))
-    .map(([itemId]) => itemId);
+export function getTotalOwnedCount(state: GameState, itemId: string): number {
+  const shelfQty = getShelfSlotByItemId(state, itemId)?.q ?? 0;
+  return shelfQty + getInventoryCount(state, itemId);
+}
+
+export function getOverflowDockCount(state: GameState): number {
+  let total = 0;
+  for (const qty of Object.values(state.overflowDock)) {
+    if (qty > 0) total += Math.floor(qty);
+  }
+  return total;
+}
+
+export function hasOverflowDockItems(state: GameState): boolean {
+  return Object.values(state.overflowDock).some((qty) => qty > 0);
 }
 
 export function getRemovableZeroStockShelfSlotIndices(state: GameState): number[] {
@@ -236,207 +177,74 @@ export function getRemovableZeroStockShelfSlotIndices(state: GameState): number[
   return indices;
 }
 
-export function getPhaseConfig(phase: PhaseNumber): PhaseConfig {
-  return PHASE_CONFIG[phase] ?? PHASE_CONFIG[8];
+// ===========================================================================
+// 販売マイルストーン（全商品共通 30/60/150/300）
+// ===========================================================================
+
+export function isMorningAutoUnlocked(state: GameState, itemId: string): boolean {
+  return Boolean(getItem(itemId)) && getSoldCount(state, itemId) >= SUPPLY_CONFIG.autoMorningUnlockSold;
 }
 
-export function getEffectivePhaseConfig(state: GameState): EffectivePhaseConfig {
-  return state.end ? CLEAR_PHASE_CONFIG : getPhaseConfig(state.phase);
+export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
+  const item = getItem(itemId);
+  return Boolean(item?.rebuild) && getSoldCount(state, itemId) >= SUPPLY_CONFIG.rebuildUnlockSold;
 }
 
-export function getNextPhaseConfig(state: GameState): EffectivePhaseConfig | null {
-  if (state.end) return null;
-  if (state.phase === 8) return CLEAR_PHASE_CONFIG;
-  return PHASE_CONFIG[(state.phase + 1) as PhaseNumber];
+export function isRebuildEfficient(state: GameState, itemId: string): boolean {
+  return (
+    Boolean(getItem(itemId)) &&
+    getSoldCount(state, itemId) >= SUPPLY_CONFIG.rebuildEfficiencyUnlockSold
+  );
 }
 
-export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): boolean {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item) return false;
-  return item.source === 'shop' && item.buyPrice > 0 && state.phase >= item.unlockPhase;
-}
-
-export function isMarketItemRotating(itemOrId: ItemDef | string): boolean {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || item.source !== 'shop') return false;
-  const [, group] = item.id.split('_');
-  return group !== 'r1';
-}
-
-export function isMarketItemAvailableOnDay(day: number, itemOrId: ItemDef | string): boolean {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || item.source !== 'shop') return false;
-  const [, group] = item.id.split('_');
-  if (group === 'r1') return true;
-  const isOddDay = day % 2 === 1;
-  if (group === 'sp' || group === 'r2') {
-    return isOddDay
-      ? item.genre === 'food' || item.genre === 'med'
-      : item.genre === 'arm' || item.genre === 'gad';
-  }
-  if (group === 'd1') return isOddDay;
-  if (group === 'd2') return !isOddDay;
-  return true;
-}
-
-export function isMarketItemAvailableToday(state: GameState, itemOrId: ItemDef | string): boolean {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item) return false;
-  return canBuyFromMarket(state, item) && isMarketItemAvailableOnDay(state.day, item);
-}
-
-export function isMarketItemAvailableTomorrow(state: GameState, itemOrId: ItemDef | string): boolean {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item) return false;
-  return canBuyFromMarket(state, item) && isMarketItemAvailableOnDay(state.day + 1, item);
-}
-
-export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef[] {
-  return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
-}
-
-export function getTraderRouteLabel(route: TraderRoute): string {
-  return route === 'e2' ? '深域便' : '外縁便';
-}
-
-export function getTraderStock(state: GameState, itemOrId: ItemDef | string): number {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item) return 0;
-  return Math.max(0, Math.floor(state.trader.stock[item.id] || 0));
-}
-
-export function canBuyFromTrader(state: GameState, itemOrId: ItemDef | string): boolean {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || state.trader.route === null) return false;
-  return getTraderStock(state, item) > 0;
-}
-
-export function getMarketDailyCap(state: GameState, itemOrId: ItemDef | string): number {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item || !isMarketItemAvailableToday(state, item)) return 0;
-  return getEffectivePhaseConfig(state).marketCaps[item.route];
-}
-
-export function getMarketStock(state: GameState, itemOrId: ItemDef | string): number {
-  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
-  if (!item) return 0;
-  const cap = getMarketDailyCap(state, item);
-  if (cap <= 0) return 0;
-  const raw = state.marketStock[item.id];
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return cap;
-  return Math.max(0, Math.min(cap, Math.floor(raw)));
+export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolean {
+  return (
+    Boolean(getItem(itemId)) &&
+    getSoldCount(state, itemId) >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold
+  );
 }
 
 export function isWholesaleUnlocked(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
   if (!item || item.wholesalePrice <= 0) return false;
-  return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
-}
-
-export function isAutoEligibleItem(state: GameState, itemId: string): boolean {
-  const item = getItem(itemId);
-  if (!item || item.autoBuyPrice <= 0 || !state.disc[itemId]) {
-    return false;
-  }
-  if (item.rebuild !== null) {
-    return true;
-  }
-  return isWholesaleUnlocked(state, itemId);
-}
-
-export function isItemAnalysisComplete(state: GameState, itemId: string): boolean {
-  const item = getItem(itemId);
-  if (!item) return false;
-  return getSoldCount(state, itemId) >= SUPPLY_CONFIG.wholesaleUnlockSold;
-}
-
-export function getAutoBuyFeeMultiplier(state: GameState, itemId: string): number {
-  const sold = getSoldCount(state, itemId);
-  if (sold >= SUPPLY_CONFIG.wholesaleUnlockSold) return 0;
-  if (sold >= SUPPLY_CONFIG.feeDiscountStep2Sold) return 1 - SUPPLY_CONFIG.feeDiscountStep2Rate;
-  if (sold >= SUPPLY_CONFIG.feeDiscountStep1Sold) return 1 - SUPPLY_CONFIG.feeDiscountStep1Rate;
-  return 1;
-}
-
-export function getEffectiveAutoBuyPrice(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item || item.autoBuyPrice <= 0) return 0;
-  const basePrice = item.buyPrice > 0 ? item.buyPrice : item.wholesalePrice;
-  const fee = Math.max(0, item.autoBuyPrice - basePrice);
-  return Math.round(basePrice + fee * getAutoBuyFeeMultiplier(state, itemId));
-}
-
-export function getItemAnalysisProgress(state: GameState, itemId: string): ItemAnalysisProgress {
-  const item = getItem(itemId);
-  if (!item) {
-    return {
-      current: 0,
-      target: SUPPLY_CONFIG.wholesaleUnlockSold,
-      nextGoal: '',
-      completed: false,
-    };
-  }
-
-  const sold = getSoldCount(state, itemId);
-  if (item.rebuild && sold < item.rebuild.unlockSold) {
-    return {
-      current: sold,
-      target: item.rebuild.unlockSold,
-      nextGoal: 'リビルド解放',
-      completed: false,
-    };
-  }
-
-  if (sold < SUPPLY_CONFIG.feeDiscountStep1Sold) {
-    return {
-      current: sold,
-      target: SUPPLY_CONFIG.feeDiscountStep1Sold,
-      nextGoal: '自動仕入れ手数料30%減',
-      completed: false,
-    };
-  }
-
-  if (sold < SUPPLY_CONFIG.feeDiscountStep2Sold) {
-    return {
-      current: sold,
-      target: SUPPLY_CONFIG.feeDiscountStep2Sold,
-      nextGoal: '自動仕入れ手数料60%減',
-      completed: false,
-    };
-  }
-
-  if (sold < SUPPLY_CONFIG.wholesaleUnlockSold) {
-    const nextGoal = item.rebuild
-      ? 'メーカー卸契約・手数料無料'
-      : item.isMutation
-        ? '特注量産卸・自動仕入れ解放'
-        : 'メーカー卸契約・自動仕入れ解放';
-    return {
-      current: sold,
-      target: SUPPLY_CONFIG.wholesaleUnlockSold,
-      nextGoal,
-      completed: false,
-    };
-  }
-
-  return {
-    current: sold,
-    target: SUPPLY_CONFIG.wholesaleUnlockSold,
-    nextGoal: '解析完了',
-    completed: true,
-  };
-}
-
-export function isMorningAutoUnlocked(state: GameState, itemId: string): boolean {
-  return (state.lv.autoSupply || 0) >= 1 && isAutoEligibleItem(state, itemId);
-}
-
-export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolean {
-  return (state.lv.autoSupply || 0) >= 2 && isAutoEligibleItem(state, itemId);
+  return getSoldCount(state, itemId) >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
 }
 
 export function isAnyAutoUnlocked(state: GameState, itemId: string): boolean {
   return isMorningAutoUnlocked(state, itemId) || isRealtimeAutoUnlocked(state, itemId);
+}
+
+export function isItemAnalysisComplete(state: GameState, itemId: string): boolean {
+  return (
+    Boolean(getItem(itemId)) &&
+    getSoldCount(state, itemId) >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold
+  );
+}
+
+export function getRebuildCost(state: GameState, itemId: string): number {
+  return isRebuildEfficient(state, itemId)
+    ? SUPPLY_CONFIG.rebuildMaterialCountEfficient
+    : SUPPLY_CONFIG.rebuildMaterialCountBase;
+}
+
+export function getEffectiveBuyPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  const basePrice = isWholesaleUnlocked(state, itemId) ? item.wholesalePrice : item.buyPrice;
+  const mult = isNewsEffectActive(state)
+    ? (getCurrentNews(state).buyPriceMultipliers?.[item.genre] ?? 1)
+    : 1;
+  return Math.max(1, Math.round(basePrice * mult));
+}
+
+export function getCurrentBuyPrice(state: GameState, itemId: string): number {
+  return getEffectiveBuyPrice(state, itemId);
+}
+
+export function getEffectiveAutoBuyPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  return isWholesaleUnlocked(state, itemId) ? item.wholesalePrice : item.buyPrice;
 }
 
 export function isAnyAutoEnabled(state: GameState, itemId: string): boolean {
@@ -455,205 +263,583 @@ function resolveAutoTargetQty(rawQty: number | undefined, fallback: number): num
 }
 
 export function getMorningAutoTargetQty(state: GameState, itemId: string): number {
-  return resolveAutoTargetQty(state.autoMorningQty[itemId], SUPPLY_CONFIG.morningTargetQty);
+  return resolveAutoTargetQty(state.autoMorningQty[itemId], SUPPLY_CONFIG.defaultTargetQty);
 }
 
 export function getRealtimeAutoTargetQty(state: GameState, itemId: string): number {
-  return resolveAutoTargetQty(state.autoRealtimeQty[itemId], SUPPLY_CONFIG.realtimeTargetQty);
+  return resolveAutoTargetQty(state.autoRealtimeQty[itemId], SUPPLY_CONFIG.defaultTargetQty);
 }
 
-export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
+export function getItemAnalysisProgress(state: GameState, itemId: string): ItemAnalysisProgress {
   const item = getItem(itemId);
-  if (!item?.rebuild) return false;
-  return getSoldCount(state, itemId) >= item.rebuild.unlockSold;
-}
-
-export function getReactorLevelBonus(level: number): number {
-  if (!Number.isInteger(level) || level < 1) return 0;
-  return REBUILD_ENERGY_CONFIG.reactorBonusByLevel[level - 1] ?? 0;
-}
-
-export function getReactorEnergyBonus(reactorLevel: number): number {
-  const maxLv = REBUILD_ENERGY_CONFIG.reactorBonusByLevel.length;
-  const clampedLv = Number.isFinite(reactorLevel)
-    ? Math.max(0, Math.min(maxLv, Math.floor(reactorLevel)))
-    : 0;
-  let total = 0;
-  for (let i = 0; i < clampedLv; i += 1) {
-    total += REBUILD_ENERGY_CONFIG.reactorBonusByLevel[i];
+  if (!item) {
+    return {
+      current: 0,
+      target: SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
+      nextGoal: '',
+      completed: false,
+    };
   }
-  return total;
+
+  const sold = getSoldCount(state, itemId);
+  if (sold < SUPPLY_CONFIG.autoMorningUnlockSold) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.autoMorningUnlockSold,
+      nextGoal: '朝イチ自動仕入れ解放',
+      completed: false,
+    };
+  }
+
+  if (item.rebuild && sold < SUPPLY_CONFIG.rebuildUnlockSold) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.rebuildUnlockSold,
+      nextGoal: 'リビルド解放',
+      completed: false,
+    };
+  }
+
+  if (item.rebuild && sold < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
+      nextGoal: 'リビルド効率化（素材2個）',
+      completed: false,
+    };
+  }
+
+  if (sold < SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold) {
+    return {
+      current: sold,
+      target: SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
+      nextGoal: '随時自動仕入れ・卸割引解放',
+      completed: false,
+    };
+  }
+
+  return {
+    current: sold,
+    target: SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
+    nextGoal: '解析完了',
+    completed: true,
+  };
 }
+
+// ===========================================================================
+// リビルド成功率・消費EN・変異率
+// ===========================================================================
 
 export function getDailyEnergyMax(state: GameState): number {
+  const techEnergyBonus =
+    (state.tpLv.techEnergy || 0) * (getTpUpgrade('techEnergy')?.effectPerLevel ?? 10);
   return (
-    REBUILD_ENERGY_CONFIG.baseByPhase[state.phase] +
-    getReactorEnergyBonus(state.lv.reactor || 0)
+    REBUILD_ENERGY_CONFIG.baseMaxEn +
+    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel +
+    techEnergyBonus +
+    (state.nextDayMaxEnBonus || 0)
   );
 }
 
-export function getMasteryLevel(state: GameState): number {
-  return Math.min(
-    REBUILD_ENERGY_CONFIG.maxMasteryLevel,
-    Math.floor(state.xp / REBUILD_ENERGY_CONFIG.masteryXpPerLevel)
-  );
+export function getMaxEnChargesPerDay(state: GameState): number {
+  let slots = REBUILD_ENERGY_CONFIG.baseEnChargesPerDay;
+  for (const requiredLevel of REBUILD_ENERGY_CONFIG.reactorExtraChargeLevels) {
+    if ((state.lv.reactor || 0) >= requiredLevel) {
+      slots += 1;
+    }
+  }
+  if (state.gateStage >= REBUILD_ENERGY_CONFIG.gateExtraChargeStage) {
+    slots += 1;
+  }
+  return slots;
 }
 
 export function getRebuildEnergyCost(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item?.rebuild) return 0;
-  const mastery = getMasteryLevel(state);
-  const reduction = Math.min(
-    REBUILD_ENERGY_CONFIG.maxMasteryEnergyReduction,
-    mastery * REBUILD_ENERGY_CONFIG.masteryEnergyReductionPerLevel
-  );
-  const newsMult = getCurrentNews(state).rebuildEnergyMultiplier ?? 1;
-  return Math.max(
-    1,
-    Math.ceil(
-      item.rebuild.difficulty *
-        REBUILD_ENERGY_CONFIG.baseCostPerDifficulty *
-        (1 - reduction) *
-        newsMult
-    )
-  );
+  const baseCost = item.rebuild.difficulty * REBUILD_ENERGY_CONFIG.enCostPerDifficulty;
+  const newsMult = isNewsEffectActive(state)
+    ? (getCurrentNews(state).rebuildEnergyMultiplier ?? 1)
+    : 1;
+  const buffMult = state.dayMedBuff?.enCostMultiplier ?? 1;
+  return Math.max(1, Math.ceil(baseCost * newsMult * buffMult));
 }
 
-export function getRebuildMaxCost(itemId: string): number {
-  const item = getItem(itemId);
-  if (!item?.rebuild) return 1;
-  const target = getItem(item.rebuild.to);
-  if (!target) return 1;
-  const raw = Math.max(2, Math.floor(target.sellPrice / item.sellPrice + 1e-9));
-  if (itemId.endsWith('_g_by1')) {
-    return Math.min(RECYCLING_CONFIG.byproductMaxRebuildCost.by1, raw);
-  }
-  if (itemId.endsWith('_g_by2')) {
-    return Math.min(RECYCLING_CONFIG.byproductMaxRebuildCost.by2, raw);
-  }
-  return raw;
-}
-
-export function getRebuildCost(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item?.rebuild) return 1;
-  const kmax = getRebuildMaxCost(itemId);
-  const stepSold = item.rebuild.difficulty * REBUILD_CONFIG.efficiencyStepPerDifficulty;
-  const soldOver = Math.max(0, getSoldCount(state, itemId) - item.rebuild.unlockSold);
-  const soldReduction = Math.floor(soldOver / stepSold);
-  const masteryReduction = Math.floor(
-    getMasteryLevel(state) / REBUILD_CONFIG.masteryLevelsPerCostReduction
-  );
-  return Math.max(1, kmax - soldReduction - masteryReduction);
-}
-
-export function getRebuildRemainingToImprove(state: GameState, itemId: string): number {
+export function getRebuildSuccessRate(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item?.rebuild) return 0;
-  const k = getRebuildCost(state, itemId);
-  if (k <= 1) return 0;
-  const stepSold = item.rebuild.difficulty * REBUILD_CONFIG.efficiencyStepPerDifficulty;
-  const soldOver = Math.max(0, getSoldCount(state, itemId) - item.rebuild.unlockSold);
-  const soldReduction = Math.floor(soldOver / stepSold);
-  const nextThreshold = item.rebuild.unlockSold + (soldReduction + 1) * stepSold;
-  return Math.max(0, nextThreshold - getSoldCount(state, itemId));
+  if (state.dayMedBuff?.guaranteeSuccess) {
+    return REBUILD_CONFIG.maxSuccessRate;
+  }
+  const craftBonusPerLv = getTpUpgrade('techCraft')?.effectPerLevel ?? 2;
+  const raw =
+    REBUILD_CONFIG.baseSuccessRateAtDifficulty1 -
+    (item.rebuild.difficulty - 1) * REBUILD_CONFIG.successRatePenaltyPerDifficulty +
+    (state.tpLv.techCraft || 0) * craftBonusPerLv +
+    (state.dayMedBuff?.successBonus ?? 0);
+  return Math.max(REBUILD_CONFIG.minSuccessRate, Math.min(REBUILD_CONFIG.maxSuccessRate, raw));
 }
 
 export function getMutationProbability(state: GameState, itemId: string): number {
   const item = getItem(itemId);
-  if (!item?.rebuild?.mutation) return 0;
-  const scannerLv = state.mutOff ? 0 : state.lv.scan || 0;
-  const scannerMult =
-    REBUILD_CONFIG.scannerMultipliers[scannerLv] ??
-    REBUILD_CONFIG.scannerMultipliers[REBUILD_CONFIG.scannerMultipliers.length - 1];
-  const news = getCurrentNews(state);
-  const newsBonus = news.mutationBonus[item.genre] ?? 0;
-  return Math.min(1, item.rebuild.mutation.baseRate * scannerMult + newsBonus);
+  if (!item?.rebuild?.mutationIds?.length) return 0;
+  if (state.mutOff) return REBUILD_CONFIG.baseMutationRate;
+  const mutationPerLv = getTpUpgrade('techMutation')?.effectPerLevel ?? 0.01;
+  const newsBonus = isNewsEffectActive(state)
+    ? (getCurrentNews(state).mutationBonus[item.genre] ?? 0)
+    : 0;
+  const raw =
+    REBUILD_CONFIG.baseMutationRate +
+    (state.lv.scan || 0) * REBUILD_CONFIG.scannerBonusPerLevel +
+    (state.tpLv.techMutation || 0) * mutationPerLv +
+    newsBonus;
+  return Math.max(0, Math.min(1, raw));
 }
 
-export function getMassProdBonusChance(state: GameState): number {
-  const rates = REBUILD_CONFIG.massProdBonusChanceByLevel;
-  const level = Math.max(0, Math.min(rates.length - 1, state.lv.massProd || 0));
-  return rates[level];
+// ===========================================================================
+// 「使う」・TP強化
+// ===========================================================================
+
+export function getItemUseActions(_state: GameState, itemId: string): ItemUseKind[] {
+  const item = getItem(itemId);
+  if (!item) return [];
+  const actions: ItemUseKind[] = [];
+  if (item.useEffect) {
+    actions.push(item.useEffect.kind);
+  }
+  const canAnalyze =
+    item.isMutation ||
+    item.genre === 'arm' ||
+    item.genre === 'gad' ||
+    item.analyzeTpMultiplier !== undefined;
+  if (canAnalyze && !actions.includes('analyze_tp')) {
+    actions.push('analyze_tp');
+  }
+  return actions;
 }
 
-export function canPromoteToNextRank(state: GameState): boolean {
-  if (state.end) return false;
-  const cfg = getPhaseConfig(state.phase);
-  if (cfg.kind !== 'exam') return false;
-  return (
-    state.total >= cfg.requiredTotalSales &&
-    getSoldItemCount(state) >= cfg.requiredDiscovered &&
-    state.cr >= cfg.examFee
+export function getItemAnalyzeTp(itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  const baseTp = Math.max(
+    ANALYZE_TP_CONFIG.minTp,
+    Math.round(item.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor)
+  );
+  const mult =
+    item.analyzeTpMultiplier ??
+    (item.isMutation ? ANALYZE_TP_CONFIG.mutationMultiplier : 1);
+  return Math.max(ANALYZE_TP_CONFIG.minTp, Math.round(baseTp * mult));
+}
+
+export function getTpUpgradeCost(id: TpUpgradeId, currentLv: number): number {
+  const upgrade = getTpUpgrade(id);
+  if (!upgrade) return 0;
+  const lv = Math.max(0, Math.floor(currentLv));
+  return upgrade.baseCost + lv * upgrade.costStep;
+}
+
+// ===========================================================================
+// 店舗・行商・サルベージ・自動生産・設備
+// ===========================================================================
+
+export function isShopUnlocked(state: GameState, shopId: ShopId): boolean {
+  return shopId === 'junk' || Boolean(state.unlockedShops[shopId]);
+}
+
+export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || item.source !== 'shop' || item.buyPrice <= 0 || !item.shopId) {
+    return false;
+  }
+  return isShopUnlocked(state, item.shopId);
+}
+
+export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef[] {
+  return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
+}
+
+export function getTraderCycleDays(state: GameState): number {
+  return TRADER_CONFIG.cycleDaysByGateStage[state.gateStage] ?? TRADER_CONFIG.cycleDaysByGateStage[0];
+}
+
+export function getTraderRouteLabel(route: TraderRoute): string {
+  return route === 'e2' ? '深域便' : '外縁便';
+}
+
+export function getTraderStock(state: GameState, itemOrId: ItemDef | string): number {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item) return 0;
+  return Math.max(0, Math.floor(state.trader.stock[item.id] || 0));
+}
+
+export function canBuyFromTrader(state: GameState, itemOrId: ItemDef | string): boolean {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item) return false;
+  const hasActiveRoute = state.trader.route !== null || state.trader.activeRoutes.length > 0;
+  return hasActiveRoute && getTraderStock(state, item) > 0;
+}
+
+export function getCurrentTraderPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  const basePrice = state.trader.prices?.[itemId] ?? item.buyPrice;
+  if (basePrice <= 0) return 0;
+  const mult = isNewsEffectActive(state)
+    ? (getCurrentNews(state).traderPriceMultiplier ?? 1)
+    : 1;
+  return Math.max(1, Math.round(basePrice * mult));
+}
+
+export function isSalvageZoneUnlocked(state: GameState, zoneId: SalvageZoneId): boolean {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return false;
+  if (!zone.unlockZone) return true;
+  return (state.salvageCounts[zone.unlockZone] || 0) >= zone.unlockDispatches;
+}
+
+export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZoneId): number {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return 0;
+  const mult = isNewsEffectActive(state)
+    ? (getCurrentNews(state).salvageCostMultiplier ?? 1)
+    : 1;
+  return Math.max(1, Math.round(zone.dispatchCost * mult));
+}
+
+export function getAutoProducerPrice(id: AutoProducerId, count: number): number {
+  const producer = getAutoProducer(id);
+  if (!producer) return 0;
+  const n = Math.max(0, Math.floor(count));
+  return Math.round(producer.baseCost * (producer.costScale ** n));
+}
+
+export function isAutoProducerUnlocked(state: GameState, id: AutoProducerId): boolean {
+  const producer = getAutoProducer(id);
+  if (!producer) return false;
+  return state.gateStage >= producer.requiredGateStage;
+}
+
+export function isFacilityLevelUnlocked(
+  state: GameState,
+  facilityId: FacilityId,
+  nextLv: number
+): boolean {
+  const facility = getFacility(facilityId);
+  if (!facility) return false;
+  if (!Number.isInteger(nextLv) || nextLv < 1 || nextLv > facility.costs.length) return false;
+  const reqStage = facility.requiredGateStageByLevel?.[nextLv - 1] ?? 0;
+  return state.gateStage >= reqStage;
+}
+
+// ===========================================================================
+// 星間ゲート修復・進捗
+// ===========================================================================
+
+function getMatchingItemsForPool(
+  part: Extract<GatePartRequirement, { kind: 'pool' }>
+): ItemDef[] {
+  return ITEMS.filter(
+    (item) =>
+      part.routes.includes(item.route) &&
+      part.tiers.includes(item.tier) &&
+      (part.genre === undefined || item.genre === part.genre)
   );
 }
 
-export function canBuyInterstellarRoute(state: GameState): boolean {
-  const cfg = PHASE_CONFIG[8];
-  return state.phase === 8 && !state.end && state.cr >= cfg.routePrice;
+export function getGatePartRequirementStatus(
+  state: GameState,
+  stage: Exclude<GateStage, 0>
+): GatePartStatus[] {
+  const stageDef = GATE_STAGES.find((entry) => entry.stage === stage);
+  if (!stageDef) return [];
+
+  return stageDef.parts.map((part) => {
+    if (part.kind === 'specific') {
+      const current = getTotalOwnedCount(state, part.itemId);
+      return {
+        requirement: part,
+        label: part.label,
+        current,
+        required: part.qty,
+        fulfilled: current >= part.qty,
+        matchingItemIds: [part.itemId],
+      };
+    }
+
+    const matchingItems = getMatchingItemsForPool(part);
+    const matchingItemIds = matchingItems.map((item) => item.id);
+    let current = 0;
+    for (const itemId of matchingItemIds) {
+      current += getTotalOwnedCount(state, itemId);
+    }
+    return {
+      requirement: part,
+      label: part.label,
+      current,
+      required: part.qty,
+      fulfilled: current >= part.qty,
+      matchingItemIds,
+    };
+  });
 }
 
-export function getRankProgress(state: GameState): RankProgressInfo {
-  const cfg = getEffectivePhaseConfig(state);
-  if (cfg.kind === 'clear') {
-    const disc = getDiscoveredCount(state);
-    const pct = Math.min(100, Math.round((disc / ITEMS.length) * 100));
-    return {
-      pct,
-      ready: false,
-      badge: cfg.code,
-      summary: `図鑑 ${disc}/${ITEMS.length}`,
-      callout: null,
-      calloutTone: null,
-    };
-  }
-  if (cfg.kind === 'debt') {
-    const pct = Math.min(100, Math.max(0, Math.round(((cfg.debtTotal - state.debt) / cfg.debtTotal) * 100)));
-    const canFullRepay = state.cr >= state.debt && state.debt > 0;
-    const ready = state.cr >= Math.min(cfg.partialRepayStep, state.debt) && state.debt > 0;
+export function getGateRepairProgress(state: GameState): GateRepairProgressInfo {
+  if (!state.debtCleared && state.debt > 0) {
+    const pct = Math.min(
+      100,
+      Math.max(0, Math.round(((DEBT_CONFIG.total - state.debt) / DEBT_CONFIG.total) * 100))
+    );
+    const canFullRepay = state.cr >= state.debt;
+    const ready = state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt);
     const canShowRepayCallout =
       !canFullRepay &&
-      state.debt === cfg.debtTotal &&
-      state.day >= cfg.repayCalloutMinDay &&
-      state.cr >= Math.min(cfg.partialRepayStep, state.debt) + cfg.repayCalloutBuffer;
-    const callout = canFullRepay ? '昇格可能!' : canShowRepayCallout ? '返済可能' : null;
+      state.debt === DEBT_CONFIG.total &&
+      state.day >= DEBT_CONFIG.repayCalloutMinDay &&
+      state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt) + DEBT_CONFIG.repayCalloutBuffer;
+    const callout = canFullRepay ? '完済可能!' : canShowRepayCallout ? '返済可能' : null;
     const calloutTone = canFullRepay ? 'default' : canShowRepayCallout ? 'subtle' : null;
+
     return {
+      mode: 'debt',
       pct,
       ready,
-      badge: cfg.code,
+      badge: '借金返済',
       summary: `借金残 ${state.debt.toLocaleString()}CR (${pct}%)`,
       callout,
       calloutTone,
+      gateStage: 0,
+      nextStage: null,
+      requiredCredits: state.debt,
+      creditsReady: canFullRepay,
+      parts: [],
+      partsReady: true,
     };
   }
-  if (cfg.kind === 'exam') {
-    const salesRatio = Math.min(1, state.total / cfg.requiredTotalSales);
-    const discRatio = Math.min(1, getSoldItemCount(state) / cfg.requiredDiscovered);
-    const ready = canPromoteToNextRank(state);
-    const rawPct = Math.round(((salesRatio + discRatio) / 2) * 100);
-    const pct = ready ? 100 : Math.min(99, rawPct);
-    const nextShort = cfg.nextRankLabel?.replace('ランク', '') ?? '';
+
+  if (state.gateStage >= 5) {
+    const disc = getDiscoveredCount(state);
     return {
-      pct,
-      ready,
-      badge: cfg.code,
-      summary: ready ? `次(${nextShort})へ昇格可能!` : `次(${nextShort})まで ${pct}%`,
-      callout: ready ? '昇格可能!' : null,
-      calloutTone: ready ? 'default' : null,
+      mode: 'complete',
+      pct: 100,
+      ready: false,
+      badge: 'GATE 100%',
+      summary: `図鑑 ${disc}/${ITEMS.length}`,
+      callout: null,
+      calloutTone: null,
+      gateStage: 5,
+      nextStage: null,
+      requiredCredits: 0,
+      creditsReady: true,
+      parts: [],
+      partsReady: true,
     };
   }
-  // buyout (phase 8)
-  const pct = Math.min(100, Math.round((state.cr / cfg.routePrice) * 100));
-  const ready = canBuyInterstellarRoute(state);
+
+  const currentPct = state.gateStage * 20;
+  const nextStageNum = (state.gateStage + 1) as Exclude<GateStage, 0>;
+  const nextStage = GATE_STAGES.find((entry) => entry.stage === nextStageNum) ?? null;
+  const parts = getGatePartRequirementStatus(state, nextStageNum);
+  const partsReady = parts.every((part) => part.fulfilled);
+  const requiredCredits = nextStage?.cost ?? 0;
+  const creditsReady = state.cr >= requiredCredits;
+  const ready = Boolean(nextStage) && creditsReady && partsReady;
+
   return {
-    pct,
+    mode: 'gate',
+    pct: currentPct,
     ready,
-    badge: cfg.code,
-    summary: ready ? 'ルート買収可能!' : `買収まで ${pct}%`,
-    callout: ready ? '買収可能!' : null,
+    badge: `GATE ${currentPct}%`,
+    summary: nextStage
+      ? ready
+        ? `${nextStage.name} 修復可能!`
+        : `次: ${nextStage.name} (${nextStage.repairPercent}%)`
+      : 'ゲート修復',
+    callout: ready ? '修復可能!' : null,
     calloutTone: ready ? 'default' : null,
+    gateStage: state.gateStage,
+    nextStage,
+    requiredCredits,
+    creditsReady,
+    parts,
+    partsReady,
   };
+}
+
+export function canRepairGateStage(state: GameState): boolean {
+  const progress = getGateRepairProgress(state);
+  return progress.mode === 'gate' && progress.ready;
+}
+
+// ===========================================================================
+// 営業シミュレーション・看板名称・銀河ニュース
+// ===========================================================================
+
+export function getCurrentNews(state: GameState): NewsEventDef {
+  return getNews(state.news);
+}
+
+export function isNewsEffectActive(state: GameState): boolean {
+  return state.newsPhase === 'active' || state.newsPhase === 'surprise';
+}
+
+export function isNewsEligibleForState(
+  news: NewsEventDef,
+  state: GameState,
+  targetPhase?: 'active' | 'surprise'
+): boolean {
+  if (news.phase === 'calm') return false;
+  if (targetPhase !== undefined && news.phase !== targetPhase) return false;
+  return state.gateStage >= (news.minGateStage ?? 0);
+}
+
+export function getEligibleNewsEvents(
+  state: GameState,
+  targetPhase?: 'active' | 'surprise'
+): readonly NewsEventDef[] {
+  return NEWS_EVENTS.filter((news) => isNewsEligibleForState(news, state, targetPhase));
+}
+
+export function getNewsCustomerMultiplier(state: GameState): number {
+  if (!isNewsEffectActive(state)) return 1;
+  return getCurrentNews(state).customerMultiplier ?? 1;
+}
+
+export function getCurrentPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  const mult = isNewsEffectActive(state)
+    ? (getCurrentNews(state).priceMultipliers[item.genre] ?? 1)
+    : 1;
+  return Math.round(item.sellPrice * mult);
+}
+
+export function getNewsDemandMultiplier(state: GameState, genreId: GenreId): number {
+  if (!isNewsEffectActive(state)) return 1;
+  return getCurrentNews(state).demandMultipliers[genreId] ?? 1;
+}
+
+export function getTurnover(state: GameState, genreId: GenreId): number {
+  return getNewsDemandMultiplier(state, genreId);
+}
+
+export function isGenreNewsDebuffed(state: GameState, genreId: GenreId): boolean {
+  if (!isNewsEffectActive(state)) return false;
+  const news = getCurrentNews(state);
+  return (news.priceMultipliers[genreId] ?? 1) < 1 || (news.demandMultipliers[genreId] ?? 1) < 1;
+}
+
+export function getDaysUntilNewsUpdate(state: GameState): number {
+  return Math.max(1, Math.floor(state.newsDaysLeft || 1));
+}
+
+export function getBustle(state: GameState): number {
+  return Math.max(
+    BUSTLE_CONFIG.bustleMin,
+    Math.min(BUSTLE_CONFIG.bustleMax, state.bustle || 0)
+  );
+}
+
+export function getBustleCustomerMultiplier(state: GameState): number {
+  return 1 + (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxCustomerBonus;
+}
+
+export function getBustleBuyProbBonus(state: GameState): number {
+  return (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxBuyProbBonus;
+}
+
+export function getBaseCustomerCount(state: GameState): number {
+  const repBonus =
+    (state.tpLv.techReputation || 0) * (getTpUpgrade('techReputation')?.effectPerLevel ?? 1);
+  const base = MARKET_CONFIG.baseCustomers + repBonus;
+  const mktMult = 1 + (state.lv.mkt || 0) * MARKET_CONFIG.marketingCustomerBonusPerLv;
+  const gateMult = state.gateStage >= 1 ? 1 + MARKET_CONFIG.gateStage1CustomerBonus : 1;
+  return (
+    base *
+    mktMult *
+    gateMult *
+    getBustleCustomerMultiplier(state) *
+    getNewsCustomerMultiplier(state)
+  );
+}
+
+export function getMaxPurchaseQty(state: GameState): number {
+  return (
+    MARKET_CONFIG.baseMaxPurchaseQty +
+    (state.lv.mkt || 0) * MARKET_CONFIG.marketingMaxQtyBonusPerLv +
+    (state.gateStage >= 2 ? MARKET_CONFIG.gateStage2MaxQtyBonus : 0)
+  );
+}
+
+const GENRE_SIGN_NAMES: Readonly<Record<GenreId, string>> = Object.freeze({
+  food: '辺境ダイナー',
+  med: '軌道ファーマシー',
+  arm: '軌道アーモリー',
+  gad: 'テックガレージ',
+});
+
+export function getShopSignName(state: GameState): string {
+  const counts: Record<GenreId, number> = { food: 0, med: 0, arm: 0, gad: 0 };
+  let occupied = 0;
+
+  for (const slot of state.shelf) {
+    if (!slot.id) continue;
+    const item = getItem(slot.id);
+    if (!item) continue;
+    counts[item.genre] += 1;
+    occupied += 1;
+  }
+
+  let baseName = '総合リビルドショップ';
+  if (occupied > 0) {
+    let topGenre: GenreId | null = null;
+    let topCount = 0;
+    let tied = false;
+
+    for (const genre of GENRES) {
+      const c = counts[genre.id];
+      if (c > topCount) {
+        topGenre = genre.id;
+        topCount = c;
+        tied = false;
+      } else if (c === topCount && c > 0) {
+        tied = true;
+      }
+    }
+
+    if (
+      topGenre !== null &&
+      !tied &&
+      (topCount > occupied / 2 || (topCount >= 2 && topCount * 2 >= occupied))
+    ) {
+      baseName = GENRE_SIGN_NAMES[topGenre];
+    }
+  }
+
+  const prefix = state.end || state.gateStage >= 5 ? '星間玄関口・' : '';
+  return `${prefix}${baseName}`;
+}
+
+export function getDiscoveredCount(state: GameState): number {
+  return Object.keys(state.disc).length;
+}
+
+export function getSoldItemCount(state: GameState): number {
+  let count = 0;
+  for (const qty of Object.values(state.sold)) {
+    if (qty > 0) count += 1;
+  }
+  return count;
+}
+
+export function getSoldGenres(state: GameState): GenreId[] {
+  const genres = new Set<GenreId>();
+  for (const [itemId, qty] of Object.entries(state.sold)) {
+    if (qty > 0) {
+      const item = getItem(itemId);
+      if (item) genres.add(item.genre);
+    }
+  }
+  return GENRES.map((genre) => genre.id).filter((id) => genres.has(id));
 }
 
 export function getStartDayShelfWarnings(state: GameState): StartDayShelfWarnings {
@@ -678,30 +864,4 @@ export function getStartDayShelfWarnings(state: GameState): StartDayShelfWarning
   }
 
   return { emptySlots, zeroStockSlots };
-}
-
-export function getFacilityUnlockPhase(facility: FacilityDef): PhaseNumber {
-  // 設備を段階解禁し、借金完済直後に全機能が一度に開かないようにする。
-  const unlockPhase: Partial<Record<FacilityDef['id'], PhaseNumber>> = {
-    reactor: 2,
-    autoSupply: 2,
-    salvage: SALVAGE_CONFIG.unlockPhase,
-    scan: 3,
-    drone: 4,
-    mkt: 5,
-    massProd: 7,
-  };
-  return unlockPhase[facility.id] ?? 2;
-}
-
-export function isFacilityLocked(state: GameState, facility: FacilityDef): boolean {
-  const lv = state.lv[facility.id] || 0;
-  if (state.phase === 1) {
-    return !(facility.allowPhase1FirstLevel && lv === 0);
-  }
-  return state.phase < getFacilityUnlockPhase(facility);
-}
-
-export function getDaysUntilNewsUpdate(state: GameState): number {
-  return Math.max(1, Math.floor(state.newsDaysLeft || 1));
 }

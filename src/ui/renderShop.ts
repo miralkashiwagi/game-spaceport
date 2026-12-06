@@ -1,50 +1,72 @@
 /**
- * 店頭タブ（陳列棚・港の需要動向・保有倉庫＆リビルド）描画。
+ * 店頭タブ（陳列棚・港の需要動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
  */
-import { BUSTLE_CONFIG } from '../config/balance.ts';
+import { BUSTLE_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
+import { DEBT_DRONE_MORNING_LINES } from '../data/stories.ts';
 import {
   getBustle,
   getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
   getInventoryCount,
+  getItemAnalyzeTp,
+  getItemUseActions,
+  getMaxEnChargesPerDay,
   getMorningAutoTargetQty,
+  getOverflowDockCount,
   getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
-  getRebuildRemainingToImprove,
-  getRemovableZeroStockShelfSlotIndices,
-  getRemovableZeroStockStorageItemIds,
+  getRebuildSuccessRate,
   getSoldCount,
+  getStorageCapacity,
+  getStorageUsed,
   getTurnover,
+  hasOverflowDockItems,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
+  isRebuildEfficient,
   isRebuildUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, UiState } from '../types.ts';
+import type { GameState, ItemDef, ItemUseKind, UiState } from '../types.ts';
 import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderMutationKindBadge,
   renderScannerSegmentToggle,
   renderSellPriceArrow,
   renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderSpeakerPortraitSvg } from './portraits.ts';
+
+function renderDebtDroneMorningBanner(state: GameState): string {
+  if (state.debtCleared || state.debt <= 0) return '';
+  const lineIdx = Math.max(0, state.day - 1) % DEBT_DRONE_MORNING_LINES.length;
+  const line = DEBT_DRONE_MORNING_LINES[lineIdx] ?? DEBT_DRONE_MORNING_LINES[0];
+  return `<div class="debt-drone-banner" style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid rgba(255,107,122,0.35);border-left:3px solid #ff6b7a;border-radius:var(--radius-sm);background:rgba(33,18,28,0.65);font-size:11.5px;line-height:1.4">
+    <span style="width:28px;height:28px;flex:0 0 28px;display:inline-block">${renderSpeakerPortraitSvg('debtDrone')}</span>
+    <span style="flex:1;min-width:0;color:var(--text-dim)">${escapeHtml(line)}</span>
+  </div>`;
+}
 
 export function renderShelfSlotsHtml(
   state: GameState,
   uiState: UiState,
-  canEditShelf = true
+  canEditShelf = true,
+  isRunning = false
 ): string {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  const removableIndices = getRemovableZeroStockShelfSlotIndices(state);
-  const toolbarHtml =
-    removableIndices.length > 0
-      ? `<div class="shelf-toolbar"><button type="button" class="btn-sm lock-shelf shelf-cleanup-btn" data-action="clear-zero-stock-shelf"${canEditShelf ? '' : ' disabled'}>在庫0を一括撤去（${removableIndices.length}件）</button></div>`
-      : '';
+  const droneBannerHtml = renderDebtDroneMorningBanner(state);
+  const hasAutoArrange = (state.lv.drone || 0) >= 2;
+  const toolbarHtml = hasAutoArrange
+    ? `<div class="shelf-toolbar">
+        <button type="button" class="btn-sm btn-pri lock-run" data-action="auto-arrange-shelves"${isRunning ? ' disabled' : ''}>✨ 自動編成</button>
+      </div>`
+    : '';
 
   const slotsHtml = state.shelf
     .map((slot, index) => {
@@ -75,7 +97,7 @@ export function renderShelfSlotsHtml(
         .join(' ');
 
       return `<div class="${cardClasses}" data-slot-index="${index}">
-        <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}">
+        <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}"${canEditShelf ? '' : ' disabled'}>
           <span class="slot-pick-main">${item ? renderItemLabel(item.id) : '<span style="color:var(--text-dim)">＋ 商品をセット</span>'}</span>
           <span class="slot-pick-action">変更 ▾</span>
         </button>
@@ -89,6 +111,7 @@ export function renderShelfSlotsHtml(
             ? `<div class="slot-meta">
                 <div class="slot-stats">
                   ${renderGenreBadge(item.genre)}
+                  ${renderMutationKindBadge(item.mutationKind)}
                   <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   <span>棚在庫 <span class="mono ${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
@@ -104,7 +127,7 @@ export function renderShelfSlotsHtml(
     })
     .join('');
 
-  return `${toolbarHtml}${slotsHtml}`;
+  return `${droneBannerHtml}${toolbarHtml}${slotsHtml}`;
 }
 
 function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
@@ -162,68 +185,221 @@ export function renderBustleHtml(state: GameState): string {
     </div>`;
 }
 
+export function renderOverflowDockHtml(state: GameState, isRunning = false): string {
+  if (!hasOverflowDockItems(state)) return '';
+
+  const entries = Object.entries(state.overflowDock).filter(([, qty]) => qty > 0);
+  const totalQty = getOverflowDockCount(state);
+  const rowsHtml = entries
+    .map(([itemId, qty]) => {
+      const item = getItem(itemId);
+      if (!item) return '';
+      const unitSell = Math.max(
+        1,
+        Math.round(item.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate)
+      );
+      const totalSell = unitSell * qty;
+      const escapedId = escapeHtml(itemId);
+      return `<div class="salvage-dock-row" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:6px 0;border-top:1px dashed var(--line)">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0">
+          ${renderItemLabel(itemId, { small: true })}
+          <span class="mono qty-accent">×${qty}</span>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>回収</button>
+          <button type="button" class="btn-sm lock-run" data-action="sell-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>50%処分 (+${formatNumber(totalSell)} CR)</button>
+          <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>破棄</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  return `<details class="overflow-dock-bar card-item" open style="border-color:rgba(245,197,66,0.6);background:rgba(36,28,12,0.72);margin-bottom:10px">
+    <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;color:var(--warn);font-size:12.5px">
+      <span>📦 一時保管ドック（${entries.length}種 / ${formatNumber(totalQty)}個）</span>
+      <span style="font-size:11px;color:var(--text-dim)">未回収あり ▾</span>
+    </summary>
+    <div style="margin-top:8px">
+      <small class="hint" style="display:block;margin:0 0 6px;color:#ffe27a">倉庫満杯時の受取品を一時保管中（未回収の間は市場での手動購入がロックされます）</small>
+      <div class="row-actions" style="margin-bottom:8px">
+        <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-all-dock"${isRunning ? ' disabled' : ''}>倉庫へ一括回収</button>
+        <button type="button" class="btn-sm btn-warn lock-run" data-action="sell-all-dock"${isRunning ? ' disabled' : ''}>50%処分</button>
+        <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-all-dock"${isRunning ? ' disabled' : ''}>破棄</button>
+      </div>
+      <div class="overflow-dock-list">${rowsHtml}</div>
+    </div>
+  </details>`;
+}
+
+function getUseActionButtonMeta(
+  state: GameState,
+  item: ItemDef,
+  kind: ItemUseKind
+): { readonly label: string; readonly disabledReason: string | null } {
+  switch (kind) {
+    case 'charge_en': {
+      const effect = item.useEffect;
+      const maxSlots = getMaxEnChargesPerDay(state);
+      const exhausted = state.dayEnChargesUsed >= maxSlots;
+      let detail = '給電';
+      if (effect?.kind === 'charge_en') {
+        if (effect.fullEn) {
+          detail = effect.nextDayMaxEnBonus ? '給電(全回復+翌日上限UP)' : '給電(EN全回復)';
+        } else {
+          detail = `給電(+${effect.enAmount ?? 0}EN)`;
+        }
+      }
+      return {
+        label: `⚡ ${detail}`,
+        disabledReason: exhausted ? '本日の給電上限' : null,
+      };
+    }
+    case 'boost_buzz': {
+      const effect = item.useEffect;
+      let detail = '振る舞い';
+      if (effect?.kind === 'boost_buzz') {
+        detail = effect.maxBuzz ? '振る舞い(賑わいMAX)' : `振る舞い(+${effect.buzzAmount ?? 0}%)`;
+      }
+      return {
+        label: `🍽 ${detail}`,
+        disabledReason: state.dayFoodUsed ? '本日使用済' : null,
+      };
+    }
+    case 'tune_success': {
+      const effect = item.useEffect;
+      let detail = '調合';
+      if (effect?.kind === 'tune_success') {
+        if (effect.guaranteeSuccess) {
+          detail = '調合(成功率100%)';
+        } else if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
+          detail = `調合(消費EN ${Math.round(effect.enCostMultiplier * 100)}%)`;
+        } else {
+          detail = `調合(成功率+${effect.successBonus ?? 0}%)`;
+        }
+      }
+      return { label: `🧪 ${detail}`, disabledReason: null };
+    }
+    case 'analyze_tp': {
+      const tp = getItemAnalyzeTp(item.id);
+      return { label: `🔬 解析(+${tp}TP)`, disabledReason: null };
+    }
+  }
+}
+
+function formatMedBuffChip(state: GameState): string {
+  const buff = state.dayMedBuff;
+  if (!buff) return '';
+  const desc = buff.guaranteeSuccess
+    ? '成功率100%'
+    : buff.enCostMultiplier < 1
+      ? `消費EN${Math.round(buff.enCostMultiplier * 100)}%`
+      : `成功率+${buff.successBonus}%`;
+  return `<span class="status-chip is-auto" title="${escapeHtml(buff.itemName)}">🧪 ${escapeHtml(desc)}</span>`;
+}
+
 export function renderWarehouseBodyHtml(
   state: GameState,
   _uiState?: UiState,
   isRunning = false
 ): string {
   const energyMax = getDailyEnergyMax(state);
-  const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-  const emptySlotIds = getRemovableZeroStockStorageItemIds(state);
-  const cleanupBtnHtml =
-    emptySlotIds.length > 0
-      ? `<button type="button" class="btn-sm lock-run warehouse-cleanup-btn" data-action="discard-zero-stock"${isRunning ? ' disabled' : ''}>在庫0を一括撤去（${emptySlotIds.length}件）</button>`
-      : '';
+  const maxCharges = getMaxEnChargesPerDay(state);
+  const chargesRemaining = Math.max(0, maxCharges - (state.dayEnChargesUsed || 0));
+  const used = getStorageUsed(state);
+  const cap = getStorageCapacity(state);
+  const isEnReduced =
+    (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1 ||
+    (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
 
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
 
+  const statusBarHtml = `<div class="warehouse-status-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">
+      <span class="status-chip mono">枠 ${used}/${cap}</span>
+      <span class="status-chip mono${chargesRemaining > 0 ? ' is-auto' : ' is-sold-out'}">⚡ 給電 ${chargesRemaining}/${maxCharges}</span>
+      ${state.dayFoodUsed ? '<span class="status-chip">🍽 振る舞い済</span>' : '<span class="status-chip is-auto">🍽 振る舞い可</span>'}
+      ${formatMedBuffChip(state)}
+    </div>
+    <button type="button" class="btn-sm btn-pri" data-action="open-tp-modal" title="技術ポイント(TP)で恒久強化">TP <span class="mono">${formatNumber(state.tp)}</span></button>
+  </div>`;
+
   let invBody =
+    statusBarHtml +
     renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
     scannerToggleHtml +
     `<div class="warehouse-toolbar">
-      <small class="hint">1枠1種類（個数上限なし）。棚に出した商品は枠を使いません。</small>
-      ${cleanupBtnHtml}
+      <small class="hint">1枠1種類・在庫0で自動消滅。棚に出した商品は倉庫枠を使いません。</small>
     </div>`;
 
   const hasEmptyShelf = state.shelf.some((slot) => !slot.id);
   let hasInventory = false;
   for (const item of ITEMS) {
     const qty = getInventoryCount(state, item.id);
-    if (!hasStorageSlot(state, item.id)) continue;
+    if (!hasStorageSlot(state, item.id) || qty <= 0) continue;
     hasInventory = true;
+
+    const escapedId = escapeHtml(item.id);
     const stockActionLabel = hasEmptyShelf
       ? `${item.name}を陳列`
       : `${item.name}を棚と入れ替え`;
-
     const sold = getSoldCount(state, item.id);
+
+    const useActions = getItemUseActions(state, item.id);
+    const useButtonsHtml =
+      useActions.length > 0
+        ? `<div class="use-actions row-actions" style="margin-top:6px">
+            ${useActions
+              .map((kind) => {
+                const meta = getUseActionButtonMeta(state, item, kind);
+                const disabled = isRunning || meta.disabledReason !== null;
+                return `<button type="button" class="btn-sm lock-run" data-action="use-item" data-id="${escapedId}" data-use-kind="${kind}"${meta.disabledReason ? ` title="${escapeHtml(meta.disabledReason)}"` : ''}${disabled ? ' disabled' : ''}>${escapeHtml(meta.label)}</button>`;
+              })
+              .join('')}
+          </div>`
+        : '';
+
     let rebuildHtml = '';
     if (item.rebuild && isRebuildUnlocked(state, item.id)) {
+      const mutIds = item.rebuild.mutationIds ?? [];
       const hasUnknown =
-        !state.disc[item.rebuild.to] ||
-        (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+        !state.disc[item.rebuild.to] || mutIds.some((mutId) => !state.disc[mutId]);
       const cost = getRebuildCost(state, item.id);
       const energy = getRebuildEnergyCost(state, item.id);
-      const remaining = getRebuildRemainingToImprove(state, item.id);
-      const can1 = qty >= cost && state.en >= energy;
+      const successRate = getRebuildSuccessRate(state, item.id);
+      const efficientDone = isRebuildEfficient(state, item.id);
+      const remainingToEff = efficientDone
+        ? 0
+        : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);
+      const can1 = !isRunning && qty >= cost && state.en >= energy;
       rebuildHtml = `<div class="rebuild-controls">
         <span class="lock-run row-actions">
-          <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="1"${can1 ? '' : ' disabled'}>リビルド（${cost}→1）</button>
-          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapeHtml(item.id)}" data-count="all"${can1 ? '' : ' disabled'}>全リビルド</button>
+          <button type="button" class="btn-sm btn-pri" data-action="rebuild" data-id="${escapedId}" data-count="1"${can1 ? '' : ' disabled'}>リビルド（${cost}→1）</button>
+          <button type="button" class="btn-sm" data-action="rebuild" data-id="${escapedId}" data-count="all"${can1 ? '' : ' disabled'}>全リビルド</button>
         </span>
         ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
       </div>
-      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span>${remaining > 0 ? ` ・ あと${remaining}個販売で消費-1個` : ''}</small>`;
+      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 成功率 <span class="mono">${successRate}%</span>${remainingToEff > 0 ? ` ・ あと${remainingToEff}個販売で消費2個化` : ''}</small>`;
     }
 
-    invBody += `<div class="card-item">
+    const mutCardStyle =
+      item.mutationKind === 'profit'
+        ? ' style="border-color:rgba(245,197,66,0.5)"'
+        : item.mutationKind === 'use'
+          ? ' style="border-color:rgba(6,182,212,0.5)"'
+          : item.mutationKind === 'key'
+            ? ' style="border-color:rgba(244,114,255,0.6)"'
+            : '';
+
+    invBody += `<div class="card-item"${mutCardStyle}>
       <div class="card-top">
-        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(stockActionLabel)}">
+        <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapedId}" aria-label="${escapeHtml(stockActionLabel)}">
           ${renderItemLabel(item.id)}
-          <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
+          <span class="mono qty-accent">×${qty}</span>
         </button>
-        <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
+        <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
-      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderSoldProgress(sold, item.id)}</div>
+      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderMutationKindBadge(item.mutationKind)}${renderSoldProgress(sold, item.id)}</div>
+      ${useButtonsHtml}
       ${rebuildHtml}
     </div>`;
   }

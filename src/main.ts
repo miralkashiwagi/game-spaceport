@@ -2,29 +2,39 @@
  * アプリケーションのエントリポイント。
  * イベント委譲・タイマー制御・描画同期・ストレージ永続化を束ねる。
  */
-import { BUSINESS_DAY_CONFIG, SALVAGE_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
+import { BUSINESS_DAY_CONFIG, SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from './config/balance.ts';
 import {
+  autoArrangeShelves,
+  buyAutoProducer,
   buyItem,
   buyTraderItem,
   buyWholesaleItem,
-  claimSalvageDockItem,
-  clearZeroStockShelfSlots,
-  dispatchSalvage,
+  changeSalvagePolicy,
+  claimAllOverflowDock,
+  claimOverflowDockItem,
+  discardAllOverflowDock,
   discardInventoryItem,
+  discardOverflowDockItem,
   discardShelfSlot,
-  discardZeroStockItems,
-  promoteRank,
-  purchaseInterstellarRoute,
+  dispatchSalvage,
+  installTraderBeacon,
   rebuildItem,
   removeShelfSlot,
+  repairGateStage,
   repayDebt,
+  sellAllOverflowDock,
+  sellOverflowDockItem,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
+  toggleAutoProducer,
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
+  unlockShop,
   upgradeFacility,
+  upgradeTpStat,
+  useItem,
 } from './engine/actions.ts';
 import {
   createRuntimeState,
@@ -49,6 +59,7 @@ import {
 } from './engine/stories.ts';
 import type {
   ActionResult,
+  AutoProducerId,
   DaySummary,
   DexAnalysisFilter,
   DexFilter,
@@ -57,10 +68,16 @@ import type {
   InfoModalPayload,
   ItemSourceFilter,
   ItemUnlockNotice,
+  ItemUseKind,
   MarketVenue,
+  MutationKind,
   PrepTab,
+  RebuildActionResult,
   SaleEvent,
+  SalvagePolicy,
   SalvageZoneId,
+  ShopId,
+  TpUpgradeId,
   UiState,
 } from './types.ts';
 import { ITEMS, getFacility, getItem } from './data/registry.ts';
@@ -68,6 +85,7 @@ import {
   canReturnShelfSlotToStorage,
   getInventoryCount,
   getStartDayShelfWarnings,
+  hasStorageSlot,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
 } from './engine/selectors.ts';
@@ -77,16 +95,17 @@ import {
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
   openDiscardShelfConfirmDialog,
+  openGateDialog,
   openImportSaveConfirmDialog,
   openInfoDialog,
   openLogDialog,
   openPickDialog,
-  openRankDialog,
   openRebuildDialog,
   openShelfMenuDialog,
   openStartDayConfirmDialog,
   openStoryLogDialog,
   openSwapShelfDialog,
+  openTpUpgradeDialog,
   openWarehouseMenuDialog,
 } from './ui/modals.ts';
 import { renderDrawer } from './ui/renderDrawer.ts';
@@ -99,13 +118,16 @@ import {
 } from './ui/renderOps.ts';
 import {
   isMuted,
+  playBigSaleSound,
   playDayEndSound,
   playFanfareSound,
   playMutationSound,
+  playRebuildFailSound,
   playRebuildSound,
   playSaleSound,
   playSoldOutPauseSound,
   playUnlockSound,
+  playUseItemSound,
   toggleMute,
 } from './ui/sound.ts';
 
@@ -187,6 +209,8 @@ dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.shelfMenuSlot;
   delete dom.infoDialog.dataset.warehouseMenuItemId;
   delete dom.infoDialog.dataset.rebuildItemId;
+  delete dom.infoDialog.dataset.gateModal;
+  delete dom.infoDialog.dataset.tpModal;
   pendingImportState = null;
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
@@ -235,6 +259,8 @@ function syncBodyClasses(): void {
   document.body.classList.toggle('is-running', runtime.running);
   document.body.classList.toggle('is-paused', runtime.paused);
   document.body.classList.toggle('has-ops-dock', showOps);
+  document.body.classList.toggle('is-gate-cleared', state.end);
+  document.body.dataset.gateStage = String(state.gateStage);
   dom.opsDock.hidden = !showOps;
 }
 
@@ -271,15 +297,142 @@ function shouldApplySegmentToggle(btn: HTMLButtonElement, currentEnabled: boolea
   return true;
 }
 
-function refreshOpenAutoDialog(itemId: string): void {
+function syncOpenInfoDialog(): void {
   if (!dom.infoDialog.open) return;
-  if (dom.infoDialog.dataset.dexItemId === itemId) {
-    openDexDetailDialog(dom.infoDialog, state, itemId, runtime.running);
+  if (dom.infoDialog.dataset.gateModal === '1') {
+    openGateDialog(dom.infoDialog, state, runtime.running);
+  } else if (dom.infoDialog.dataset.tpModal === '1') {
+    openTpUpgradeDialog(dom.infoDialog, state, runtime.running);
+  } else if (dom.infoDialog.dataset.rebuildItemId) {
+    openRebuildDialog(
+      dom.infoDialog,
+      state,
+      dom.infoDialog.dataset.rebuildItemId,
+      runtime.running
+    );
+  } else if (dom.infoDialog.dataset.dexItemId) {
+    openDexDetailDialog(
+      dom.infoDialog,
+      state,
+      dom.infoDialog.dataset.dexItemId,
+      runtime.running
+    );
   } else if (dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
     const slotIndex = Number(dom.infoDialog.dataset.shelfMenuSlot);
-    if (Number.isInteger(slotIndex)) {
+    if (Number.isInteger(slotIndex) && state.shelf[slotIndex]?.id) {
       openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
+    } else {
+      dom.infoDialog.close();
     }
+  } else if (dom.infoDialog.dataset.warehouseMenuItemId) {
+    const itemId = dom.infoDialog.dataset.warehouseMenuItemId;
+    if (hasStorageSlot(state, itemId)) {
+      openWarehouseMenuDialog(dom.infoDialog, state, itemId, runtime.running);
+    } else {
+      dom.infoDialog.close();
+    }
+  }
+}
+
+function refreshOpenAutoDialog(itemId: string): void {
+  if (!dom.infoDialog.open) return;
+  if (dom.infoDialog.dataset.dexItemId === itemId || dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
+    syncOpenInfoDialog();
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function getDominantMutationKind(kinds?: readonly MutationKind[]): MutationKind {
+  if (kinds?.includes('key')) return 'key';
+  if (kinds?.includes('use')) return 'use';
+  return 'profit';
+}
+
+function applyTransientFlashClass(el: HTMLElement | null | undefined, className: string, ms = 780): void {
+  if (!el) return;
+  el.classList.remove('fx-flash-profit', 'fx-flash-use', 'fx-flash-key');
+  void el.offsetWidth;
+  el.classList.add(className);
+  setTimeout(() => {
+    el.classList.remove(className);
+  }, ms);
+}
+
+function triggerMutationFlash(kind: MutationKind, itemId: string, slotIndex?: number): void {
+  if (prefersReducedMotion()) return;
+  const flashClass = `fx-flash-${kind}`;
+
+  if (dom.infoDialog.open) {
+    applyTransientFlashClass(dom.infoDialog.querySelector<HTMLElement>('.dialog-inner'), flashClass, 850);
+  }
+  if (slotIndex !== undefined) {
+    applyTransientFlashClass(
+      document.querySelector<HTMLElement>(`.slot-card[data-slot-index="${slotIndex}"]`),
+      flashClass
+    );
+  } else {
+    const warehouseTrigger = Array.from(
+      document.querySelectorAll<HTMLElement>('#warehouse-body [data-action="rebuild"]')
+    ).find((el) => el.dataset.id === itemId);
+    applyTransientFlashClass(warehouseTrigger?.closest<HTMLElement>('.card-item'), flashClass);
+  }
+
+  const burst = document.createElement('div');
+  burst.className = `fx-mutation-burst is-${kind}`;
+  dom.fxLayer.appendChild(burst);
+  let removed = false;
+  const cleanup = () => {
+    if (removed) return;
+    removed = true;
+    burst.remove();
+  };
+  burst.addEventListener('animationend', cleanup, { once: true });
+  setTimeout(cleanup, 750);
+}
+
+function spawnGateCelebrationFx(isEnding: boolean): void {
+  if (prefersReducedMotion()) return;
+  const ring = document.createElement('div');
+  ring.className = isEnding ? 'fx-gate-celebrate is-ending' : 'fx-gate-celebrate';
+  dom.fxLayer.appendChild(ring);
+  let removed = false;
+  const cleanup = () => {
+    if (removed) return;
+    removed = true;
+    ring.remove();
+  };
+  ring.addEventListener('animationend', cleanup, { once: true });
+  setTimeout(cleanup, 1100);
+}
+
+function handleRebuildAction(
+  itemId: string,
+  count: number | 'all',
+  options?: { syncModal?: boolean; slotIndex?: number }
+): void {
+  const res: RebuildActionResult = rebuildItem(state, itemId, count, runtime.running);
+  handleActionResult(res);
+  if (!res.ok) return;
+
+  if (options?.syncModal) {
+    syncOpenInfoDialog();
+  }
+
+  const mutCount = res.mutationCount ?? 0;
+  const normCount = res.normalCount ?? 0;
+  const failCount = res.failCount ?? 0;
+
+  if (mutCount > 0) {
+    const kind = getDominantMutationKind(res.mutationKinds);
+    playMutationSound(kind);
+    triggerMutationFlash(kind, itemId, options?.slotIndex);
+  } else if (normCount === 0 && failCount > 0) {
+    playRebuildFailSound();
+  } else {
+    playRebuildSound();
   }
 }
 
@@ -311,7 +464,12 @@ function stopTickTimer(): void {
 
 function markSaleFlash(sales: readonly SaleEvent[] | undefined): void {
   if (!sales || sales.length === 0) return;
-  playSaleSound();
+  const hasBigSale = sales.some((sale) => Boolean(sale.isBulk || sale.isHighValue));
+  if (hasBigSale) {
+    playBigSaleSound();
+  } else {
+    playSaleSound();
+  }
   const until = performance.now() + 260;
   for (const sale of sales) {
     uiState.soldFlashUntil[sale.slotIndex] = until;
@@ -337,7 +495,7 @@ function markSaleFlash(sales: readonly SaleEvent[] | undefined): void {
 
 function spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void {
   if (!sales || sales.length === 0) return;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (prefersReducedMotion()) return;
 
   for (const sale of sales) {
     const card = document.querySelector<HTMLElement>(`.slot-card[data-slot-index="${sale.slotIndex}"]`);
@@ -354,10 +512,15 @@ function spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void {
       continue;
     }
 
+    const isHighlight = Boolean(sale.isBulk || sale.isHighValue);
     const floater = document.createElement('span');
-    floater.className = 'sale-float mono';
-    floater.textContent = `+${formatNumber(sale.revenue)} CR`;
-    const x = Math.min(window.innerWidth - 48, Math.max(48, rect.left + rect.width * 0.65));
+    floater.className = isHighlight
+      ? `sale-float fx-float-sale mono${sale.isHighValue ? ' is-high-value' : ''}${sale.isBulk ? ' is-bulk' : ''}`
+      : 'sale-float mono';
+    floater.textContent = isHighlight
+      ? `+${formatNumber(sale.revenue)} CR!`
+      : `+${formatNumber(sale.revenue)} CR`;
+    const x = Math.min(window.innerWidth - 56, Math.max(56, rect.left + rect.width * 0.65));
     const y = Math.max(8, rect.top + 8);
     floater.style.left = `${x}px`;
     floater.style.top = `${y}px`;
@@ -370,7 +533,7 @@ function spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void {
       floater.remove();
     };
     floater.addEventListener('animationend', cleanup, { once: true });
-    setTimeout(cleanup, 750);
+    setTimeout(cleanup, isHighlight ? 980 : 750);
   }
 }
 
@@ -532,7 +695,6 @@ document.addEventListener('click', (event) => {
     case 'switch-prep-tab': {
       if (runtime.running) break;
       const nextTab = btn.dataset.tab as PrepTab | undefined;
-      if (nextTab === 'salvage' && state.phase < SALVAGE_CONFIG.unlockPhase) break;
       if (
         nextTab === 'shop' ||
         nextTab === 'market' ||
@@ -578,9 +740,29 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         handleActionResult(buyWholesaleItem(state, id, Number(btn.dataset.qty), runtime.running));
-        if (dom.infoDialog.open && dom.infoDialog.dataset.dexItemId === id) {
-          openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
+        syncOpenInfoDialog();
+      }
+      break;
+    }
+
+    case 'install-trader-beacon': {
+      const res = installTraderBeacon(state, runtime.running);
+      handleActionResult(res);
+      if (res.ok) {
+        playUnlockSound();
+      }
+      break;
+    }
+
+    case 'unlock-shop': {
+      const shopId = btn.dataset.shopId as ShopId | undefined;
+      if (shopId) {
+        const res = unlockShop(state, shopId, runtime.running);
+        if (res.ok) {
+          uiState.marketVenue = shopId;
+          playUnlockSound();
         }
+        handleActionResult(res);
       }
       break;
     }
@@ -620,47 +802,79 @@ document.addEventListener('click', (event) => {
       break;
     }
 
+    case 'set-salvage-policy': {
+      const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
+      const policy = btn.dataset.policy as SalvagePolicy | undefined;
+      if (zoneId && (policy === 'normal' || policy === 'deep')) {
+        if (state.salvagePolicies[zoneId] !== policy) {
+          handleActionResult(changeSalvagePolicy(state, zoneId, policy, runtime.running));
+        }
+      }
+      break;
+    }
+
     case 'dispatch-salvage': {
       const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
       if (zoneId) {
-        handleActionResult(dispatchSalvage(state, zoneId, runtime.running));
+        handleActionResult(dispatchSalvage(state, zoneId, undefined, runtime.running));
       }
       break;
     }
 
-    case 'claim-salvage-item': {
+    case 'claim-all-dock':
+      handleActionResult(claimAllOverflowDock(state, runtime.running));
+      break;
+
+    case 'sell-all-dock':
+      handleActionResult(sellAllOverflowDock(state, runtime.running));
+      break;
+
+    case 'discard-all-dock':
+      handleActionResult(discardAllOverflowDock(state, runtime.running));
+      break;
+
+    case 'claim-dock-item': {
       const id = btn.dataset.id;
+      const rawQty = btn.dataset.qty !== undefined ? Number(btn.dataset.qty) : undefined;
+      const qty = rawQty !== undefined && Number.isFinite(rawQty) ? rawQty : undefined;
       if (id) {
-        handleActionResult(claimSalvageDockItem(state, id, Number(btn.dataset.qty), runtime.running));
+        handleActionResult(claimOverflowDockItem(state, id, qty, runtime.running));
       }
       break;
     }
 
-    case 'claim-salvage-all': {
-      if (runtime.running) break;
-      let claimed = 0;
-      let firstFailure = '';
-      for (const [id, qty] of Object.entries({ ...state.salvageDock })) {
-        if (qty <= 0) continue;
-        const result = claimSalvageDockItem(state, id, qty, runtime.running);
-        if (result.ok) claimed += qty;
-        else if (!firstFailure && result.toast) firstFailure = result.toast;
-      }
-      if (claimed > 0) {
-        saveState(state);
-        renderAll();
-        showToast(`サルベージ回収品 ${claimed}個を受け取りました`);
-      } else {
-        showToast(firstFailure || '受け取れる回収品がありません');
+    case 'sell-dock-item': {
+      const id = btn.dataset.id;
+      const rawQty = btn.dataset.qty !== undefined ? Number(btn.dataset.qty) : undefined;
+      const qty = rawQty !== undefined && Number.isFinite(rawQty) ? rawQty : undefined;
+      if (id) {
+        handleActionResult(sellOverflowDockItem(state, id, qty, runtime.running));
       }
       break;
     }
 
-    case 'open-rank-modal':
+    case 'discard-dock-item': {
+      const id = btn.dataset.id;
+      const rawQty = btn.dataset.qty !== undefined ? Number(btn.dataset.qty) : undefined;
+      const qty = rawQty !== undefined && Number.isFinite(rawQty) ? rawQty : undefined;
+      if (id) {
+        handleActionResult(discardOverflowDockItem(state, id, qty, runtime.running));
+      }
+      break;
+    }
+
+    case 'open-gate-modal':
       if (dom.navDrawer.open) {
         dom.navDrawer.close();
       }
-      openRankDialog(dom.infoDialog, state, runtime.running);
+      openGateDialog(dom.infoDialog, state, runtime.running);
+      break;
+
+    case 'open-tp-modal':
+      if (dom.navDrawer.open) {
+        dom.navDrawer.close();
+      }
+      openTpUpgradeDialog(dom.infoDialog, state, runtime.running);
       break;
 
     case 'open-log-modal':
@@ -693,13 +907,7 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
-        const res = rebuildItem(state, id, count, runtime.running);
-        handleActionResult(res);
-        if (res.ok) {
-          if (res.mutationCount && res.mutationCount > 0) playMutationSound();
-          else playRebuildSound();
-        }
-        openRebuildDialog(dom.infoDialog, state, id, runtime.running);
+        handleRebuildAction(id, count, { syncModal: true });
       }
       break;
     }
@@ -708,29 +916,47 @@ document.addEventListener('click', (event) => {
       const id = btn.dataset.id;
       if (id) {
         const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
-        const res = rebuildItem(state, id, count, runtime.running);
-        handleActionResult(res);
-        if (res.ok) {
-          if (res.mutationCount && res.mutationCount > 0) playMutationSound();
-          else playRebuildSound();
-        }
+        handleRebuildAction(id, count);
       }
       break;
     }
 
     case 'shelf-rebuild': {
       const id = btn.dataset.id;
-      const slotIndex = Number(btn.dataset.slot);
+      const rawSlot = btn.dataset.slot;
+      const slotIndex = rawSlot !== undefined && rawSlot !== '' ? Number(rawSlot) : Number.NaN;
       if (id) {
         const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
-        const res = rebuildItem(state, id, count, runtime.running);
+        handleRebuildAction(id, count, {
+          syncModal: true,
+          slotIndex: Number.isInteger(slotIndex) ? slotIndex : undefined,
+        });
+      }
+      break;
+    }
+
+    case 'use-item': {
+      const id = btn.dataset.id;
+      const kind = btn.dataset.useKind as ItemUseKind | undefined;
+      if (id && kind) {
+        const res = useItem(state, id, kind, runtime.running);
         handleActionResult(res);
         if (res.ok) {
-          if (res.mutationCount && res.mutationCount > 0) playMutationSound();
-          else playRebuildSound();
+          playUseItemSound();
+          syncOpenInfoDialog();
         }
-        if (dom.infoDialog.open && Number.isInteger(slotIndex)) {
-          openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
+      }
+      break;
+    }
+
+    case 'upgrade-tp': {
+      const id = btn.dataset.id as TpUpgradeId | undefined;
+      if (id) {
+        const res = upgradeTpStat(state, id, runtime.running);
+        handleActionResult(res);
+        if (res.ok) {
+          playUnlockSound();
+          syncOpenInfoDialog();
         }
       }
       break;
@@ -771,15 +997,9 @@ document.addEventListener('click', (event) => {
       break;
     }
 
-    case 'discard-zero-stock': {
-      handleActionResult(discardZeroStockItems(state, runtime.running));
+    case 'auto-arrange-shelves':
+      handleActionResult(autoArrangeShelves(state, runtime.running));
       break;
-    }
-
-    case 'clear-zero-stock-shelf': {
-      handleActionResult(clearZeroStockShelfSlots(state, canEditShelf));
-      break;
-    }
 
     case 'confirm-discard-item': {
       if (dom.infoDialog.open) {
@@ -1000,37 +1220,51 @@ document.addEventListener('click', (event) => {
       const currentEnabled = facility?.toggle ? !state[facility.toggle.stateKey] : true;
       if (!shouldApplySegmentToggle(btn, currentEnabled)) break;
       handleActionResult(toggleFacilitySwitch(state, id));
-      if (
-        id === 'scan' &&
-        dom.infoDialog.open &&
-        dom.infoDialog.dataset.rebuildItemId
-      ) {
-        openRebuildDialog(
-          dom.infoDialog,
-          state,
-          dom.infoDialog.dataset.rebuildItemId,
-          runtime.running
-        );
+      if (id === 'scan') {
+        syncOpenInfoDialog();
       }
       break;
     }
 
-    case 'repay': {
+    case 'buy-auto-producer': {
+      const id = btn.dataset.id as AutoProducerId | undefined;
+      if (id) {
+        const res = buyAutoProducer(state, id, runtime.running);
+        handleActionResult(res);
+        if (res.ok) {
+          playUnlockSound();
+        }
+      }
+      break;
+    }
+
+    case 'toggle-auto-producer': {
+      const id = btn.dataset.id as AutoProducerId | undefined;
+      if (id && shouldApplySegmentToggle(btn, Boolean(state.autoProducerEnabled[id]))) {
+        handleActionResult(toggleAutoProducer(state, id));
+      }
+      break;
+    }
+
+    case 'repay-debt': {
       const res = repayDebt(state, btn.dataset.all === '1', runtime.running);
       handleActionResult(res, { replaceModal: Boolean(res.modal) });
-      if (res.ok && !res.modal && dom.infoDialog.open) {
-        openRankDialog(dom.infoDialog, state, runtime.running);
+      if (res.ok && res.modal) {
+        spawnGateCelebrationFx(false);
+      } else if (res.ok) {
+        syncOpenInfoDialog();
       }
       break;
     }
 
-    case 'promote':
-      handleActionResult(promoteRank(state, runtime.running), { replaceModal: true });
+    case 'repair-gate': {
+      const res = repairGateStage(state, runtime.running);
+      handleActionResult(res, { replaceModal: Boolean(res.modal) });
+      if (res.ok) {
+        spawnGateCelebrationFx(state.end);
+      }
       break;
-
-    case 'buy-route':
-      handleActionResult(purchaseInterstellarRoute(state, runtime.running), { replaceModal: true });
-      break;
+    }
 
     case 'start-day':
       beginStartBusinessDayFlow();

@@ -1,5 +1,5 @@
 /**
- * 下部操作ドック・時計表示・営業ログ描画。
+ * 下部操作ドック・時計表示・営業ログ描画（v2）。
  */
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getBustle } from '../engine/selectors.ts';

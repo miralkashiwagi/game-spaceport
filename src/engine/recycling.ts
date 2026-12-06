@@ -1,78 +1,104 @@
 /**
- * リビルド副産物とG系再生加工の共通ルール。
+ * リビルド失敗副産物と資材枯渇時のゴミ回収救済（v2）。
  */
-import { RECYCLING_CONFIG, SCAVENGE_CONFIG } from '../config/balance.ts';
-import { GENRES, getItem } from '../data/registry.ts';
-import type { GameState, GenreId, MorningScavengeNotice, RngFn } from '../types.ts';
-import { canStoreItem } from './selectors.ts';
-import { grantItemWithDestination } from './inventory.ts';
+import { REBUILD_CONFIG } from '../config/balance.ts';
+import { GENRES, ITEMS, getItem } from '../data/registry.ts';
+import type { GameState, GenreId, RngFn } from '../types.ts';
+import { type GrantOrDockDestination, grantItemOrDock } from './inventory.ts';
+import { canBuyFromMarket, getEffectiveBuyPrice, hasOverflowDockItems } from './selectors.ts';
 import { appendLog } from './state.ts';
 
-export type ByproductResult = 'none' | 'gained' | 'skipped';
-
-export function getByproductChance(_state?: GameState): number {
-  return RECYCLING_CONFIG.byproductChance;
+export interface MorningScavengeNotice {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly qty: number;
+  readonly destination: GrantOrDockDestination;
 }
 
-export function tryGenerateByproduct(
+/**
+ * リビルド失敗時の G 系再生副産物を生成し、棚・倉庫または一時保管ドックへ格納する。
+ * 難度1〜3の失敗: `${genre}_g_base`、難度4〜5の失敗: `${genre}_g_mid` を1個生成。
+ */
+export function generateFailureByproduct(
   state: GameState,
   genre: GenreId,
-  rng: RngFn = Math.random
-): ByproductResult {
-  if (rng() >= getByproductChance(state)) return 'none';
-
-  const itemId = `${genre}_g_by1`;
+  difficulty: number
+): { itemId: string; destination: GrantOrDockDestination } | null {
+  const tier = difficulty <= REBUILD_CONFIG.failByproductLowDifficultyMax ? 'base' : 'mid';
+  const itemId = `${genre}_g_${tier}`;
   const item = getItem(itemId);
-  if (!item) return 'none';
+  if (!item) return null;
 
-  if (!canStoreItem(state, itemId)) {
-    const displayName = state.disc[itemId] ? item.name : '？？？';
-    appendLog(state, `副産物: ${displayName} は倉庫・陳列棚満杯のため回収を見送りました`, 'sys');
-    return 'skipped';
-  }
+  const grant = grantItemOrDock(state, itemId, 1);
+  if (!grant.ok || !grant.destination) return null;
 
-  const grant = grantItemWithDestination(state, itemId, 1);
-  if (!grant.ok) return 'none';
-  const logSuffix = grant.destination === 'shelf_new' ? '（陳列棚へ配置）' : '';
-  appendLog(state, `副産物回収: ${item.name} ×1${logSuffix}`, 'sys');
-  return 'gained';
+  const suffix =
+    grant.destination === 'dock'
+      ? '（一時保管ドックへ）'
+      : grant.destination === 'shelf_new'
+        ? '（陳列棚へ配置）'
+        : '';
+  appendLog(state, `失敗副産物: ${item.name} ×1${suffix}`, 'sys');
+  return { itemId, destination: grant.destination };
 }
 
+function hasAnyOwnedStock(state: GameState): boolean {
+  if (state.shelf.some((slot) => slot.id !== null && slot.q > 0)) return true;
+  if (Object.values(state.inv).some((qty) => qty > 0)) return true;
+  if (hasOverflowDockItems(state)) return true;
+  return false;
+}
+
+function getMinimumUnlockedShopBuyPrice(state: GameState): number {
+  let minPrice = Infinity;
+  for (const item of ITEMS) {
+    if (!canBuyFromMarket(state, item)) continue;
+    const price = getEffectiveBuyPrice(state, item.id);
+    if (price > 0 && price < minPrice) {
+      minPrice = price;
+    }
+  }
+  return Number.isFinite(minPrice) ? minPrice : 0;
+}
+
+/**
+ * 資金が極端に枯渇し、棚・倉庫・ドックにも在庫がない場合の救済処理。
+ * いずれかのジャンルの `${genre}_g_base` を回収して格納する。
+ */
 export function tryMorningAutoScavenge(
   state: GameState,
   rng: RngFn = Math.random
 ): MorningScavengeNotice | null {
-  if (state.cr >= SCAVENGE_CONFIG.triggerCreditsThreshold) return null;
+  if (hasAnyOwnedStock(state)) return null;
 
-  const candidates = GENRES.map((genre) => getItem(`${genre.id}_g_by1`))
-    .filter((item): item is NonNullable<typeof item> => Boolean(item))
-    .filter((item) => canStoreItem(state, item.id));
+  const minShopPrice = getMinimumUnlockedShopBuyPrice(state);
+  if (minShopPrice > 0 && state.cr >= minShopPrice) return null;
 
+  const candidates = GENRES.map((genre) => getItem(`${genre.id}_g_base`)).filter(
+    (item): item is NonNullable<typeof item> => Boolean(item)
+  );
   if (candidates.length === 0) return null;
 
-  const idx = Math.min(candidates.length - 1, Math.max(0, Math.floor(rng() * candidates.length)));
+  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  const idx = Math.floor(clampedRoll * candidates.length);
   const chosen = candidates[idx];
+  const qty = 2;
 
-  const [minQty, maxQty] = SCAVENGE_CONFIG.qtyRange;
-  let qty = minQty;
-  if (maxQty > minQty) {
-    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-    qty = minQty + Math.floor(clampedRoll * (maxQty - minQty + 1));
-  }
+  const grant = grantItemOrDock(state, chosen.id, qty);
+  if (!grant.ok || !grant.destination) return null;
 
-  const grant = grantItemWithDestination(state, chosen.id, qty);
-  if (!grant.ok) return null;
-  const placedOnShelf = grant.destination === 'shelf_new';
-  appendLog(
-    state,
-    placedOnShelf ? `ゴミ回収: ${chosen.name} ×${qty}（陳列棚へ配置）` : `ゴミ回収: ${chosen.name} ×${qty}`,
-    'sys'
-  );
+  const suffix =
+    grant.destination === 'dock'
+      ? '（一時保管ドックへ）'
+      : grant.destination === 'shelf_new'
+        ? '（陳列棚へ配置）'
+        : '';
+  appendLog(state, `ゴミ回収: ${chosen.name} ×${qty}${suffix}`, 'sys');
 
   return {
     itemId: chosen.id,
     itemName: chosen.name,
     qty,
-    placedOnShelf,
+    destination: grant.destination,
   };
 }

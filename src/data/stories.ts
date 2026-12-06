@@ -1,5 +1,5 @@
 /**
- * 節目ストーリー・キャラクターセリフのマスターデータ。
+ * 節目ストーリー・キャラクターセリフのマスターデータ（v2）。
  */
 import type { StoryBeatDef, StoryBeatId, StorySpeakerDef, StorySpeakerId } from '../types.ts';
 
@@ -7,8 +7,14 @@ export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, StorySpeakerDef>> =
   owner: Object.freeze({
     id: 'owner',
     name: '店主',
-    role: 'テック・リビルドショップ',
+    role: '辺境宇宙港 リビルドショップ',
     tone: 'owner',
+  }),
+  debtDrone: Object.freeze({
+    id: 'debtDrone',
+    name: '借金取り立てドローン',
+    role: '港湾債権回収ユニット',
+    tone: 'visitor',
   }),
   inspector: Object.freeze({
     id: 'inspector',
@@ -29,93 +35,110 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'opening',
     title: '開店初日',
     speaker: 'owner',
-    text: 'ボロい店だが、工具はまだ生きてる。まずはジャンクを仕入れて、棚を埋めるとするか。',
-    hint: '市場タブでジャンクを仕入れ、棚に並べて営業を開始する',
+    text: 'ゲートが死んでから、この港も寂れたもんだ。ボロい店だが工具は生きてる。まずはジャンクを仕入れて棚を埋めるか。',
+    hint: '市場タブで商品を仕入れ、棚に並べて営業を開始する',
   }),
   Object.freeze({
     id: 'first_day_end',
     title: 'はじめての売上',
     speaker: 'owner',
-    text: '初日はこんなところか。扱っているうちに様子もわかってくるだろう。',
-    hint: '販売実績を貯めつつ、借金返済や棚・倉庫の拡張を目指す',
-  }),
-  Object.freeze({
-    id: 'first_rebuild_unlock',
-    title: '構造が見えた',
-    speaker: 'owner',
-    text: 'しばらく扱ってみたがこいつの仕組みが掴めたぞ。組み直せば、もっといい値がつく。',
-    hint: '倉庫からリビルドして上位品を作り、棚に並べてみる',
+    text: '初日の営業はこんなもんか。扱っているうちに部品のクセも掴めてくるはずだ。',
+    hint: '商品を売りつつ、借金返済や棚・倉庫の拡張、探査機の派遣を進める',
   }),
   Object.freeze({
     id: 'first_auto_supply',
-    title: '自動補充の解放',
+    title: '自動仕入れ解禁',
     speaker: 'owner',
-    text: '自動仕入れ端末を導入したな。市場で買うより少し値は張るが、手間が省けるぞ。累計販売数を伸ばせば手数料も下がっていく。',
-    hint: '棚の「⋮」メニューや図鑑詳細から自動補充のON/OFFと目標在庫数を設定できる',
+    text: '売れ筋のデータが揃ったな。これからは毎朝自動で仕入れられる。',
+    hint: '累計30個売った商品は毎朝の自動仕入れが可能になる。累計60個でリビルドも解禁',
   }),
   Object.freeze({
-    id: 'rank_g',
+    id: 'first_rebuild_unlock',
+    title: '初リビルド解禁',
+    speaker: 'owner',
+    text: '構造が完全に見えた。組み直せば、ジャンクでも化けるぞ。',
+    hint: '倉庫の「リビルド」から素材を組み直して上位品や変異品を作る',
+  }),
+  Object.freeze({
+    id: 'debt_cleared',
     title: '正規ショップ認可',
     speaker: 'inspector',
-    text: '借金の完済を確認しました。本日より正規ショップ「ランクG」として認可します。',
-    hint: '特殊規格ジャンクや新設備を活用し、ランクF昇格を目指す',
+    text: '借金の完済を確認しました。本日より正規ショップとして認可します。……ただ、港の奥にある壊れたゲートには関わらないでくださいね。予算も純正パーツもない、ただの鉄屑ですから。',
+    hint: '「星間ゲート修復プロジェクト」が解禁。資金と代替リビルド品を集めて段階修復に挑む',
   }),
   Object.freeze({
-    id: 'first_trader',
-    title: '定期行商の入港',
+    id: 'gate_stage_1',
+    title: '外縁ビーコン復旧（20%）',
     speaker: 'trader',
-    text: 'こっちの港にも顔を出すことにした。珍しい品も積んである、気が向いたら覗きな。',
-    hint: '市場タブの定期行商から、限定品を仕入れてみる',
+    text: 'おい、さび付いてた誘導ビーコンが光ってるぞ。あんたが直したのか？ これで航路の寄り道がしやすくなるな。',
+    hint: '定期行商の来航周期が短縮され、来客数も増加した。次の「大型旅客ドック再生」を目指す',
   }),
   Object.freeze({
-    id: 'rank_f',
-    title: 'ランクF 到達',
-    speaker: 'owner',
-    text: 'サルベージ探査機に高精度スキャナか。港の外から珍しいものを拾って、変異も狙えそうだな。',
-    hint: 'サルベージ探査機や高精度スキャナを導入し、宙域回収と変異リビルドで図鑑を広げる',
-  }),
-  Object.freeze({
-    id: 'rank_e',
-    title: 'ランクE 到達',
-    speaker: 'owner',
-    text: 'バイオ商会とも取引できるようになったか。自動陳列ドローンも整えて、もう一段回していくか。',
-    hint: 'バイオ商会の新素材や自動陳列ドローンを活用して売上を伸ばす',
-  }),
-  Object.freeze({
-    id: 'rank_d',
-    title: 'ランクD 到達',
-    speaker: 'trader',
-    text: 'あんたの店、外縁航路でも評判だ。奥の深域便の荷も回せるようにしておいた。軍需デポも開いたみたいだな。',
-    hint: '軍需デポ・深域便・亜空間マーケティングを活用して上位リビルドと売上を伸ばす',
-  }),
-  Object.freeze({
-    id: 'rank_c',
-    title: 'ランクC 到達',
-    speaker: 'owner',
-    text: '深宇宙ブローカーからの仕入れか……。ここから先は、腕の見せどころだな。',
-    hint: '古代遺物ブローカーとランク2素材を活用して高単価品を狙う',
-  }),
-  Object.freeze({
-    id: 'rank_b',
-    title: 'ランクB 到達',
-    speaker: 'owner',
-    text: 'ずいぶん賑やかになったもんだ。最高ランクまで、あと一歩か。',
-    hint: '卸契約や自動仕入れを整え、ランクA昇格を目指す',
-  }),
-  Object.freeze({
-    id: 'rank_a',
-    title: '最高ランクA 認定',
+    id: 'gate_stage_2',
+    title: '大型旅客ドック再生（40%）',
     speaker: 'inspector',
-    text: 'ランクA到達、見事です。星間交易ルートの買収権が正式に開放されました。',
-    hint: '資金を貯め、最終目標「星間交易ルート買収」を目指す',
+    text: '最近、この港に寄る船が急に増えています。上層部の廃港リストから、ひとまず外れたようですよ。',
+    hint: '定期行商の深域便と自動陳列Lv2が解禁。さらなる資本と技術を集めて「主動力コンデンサ置換」へ',
   }),
   Object.freeze({
-    id: 'clear',
-    title: '星間交易オーナー',
+    id: 'gate_stage_3',
+    title: '主動力コンデンサ置換（60%）',
     speaker: 'owner',
-    text: '……本当にここまで来たか。さて、明日も変わらず店を開けるとしよう。',
-    hint: 'エンドレス営業で図鑑コンプリートを目指す',
+    text: '規格外のパーツを無理やり噛ませたが、出力は安定してる。純正品なんざなくても、動くものは動くんだよ。',
+    hint: '自動生産「星間デブリ抽出機」と給電スロット追加が解禁。次はいよいよ「位相制御リング再構築」',
   }),
+  Object.freeze({
+    id: 'gate_stage_4',
+    title: '位相制御リング再構築（80%）',
+    speaker: 'inspector',
+    text: '……正直、本気で直すとは思っていませんでした。上層部には私から掛け合います。',
+    hint: '定期行商が3日周期・両便同時陳列に進化。深宙域サルベージで4つの最終パーツを揃える',
+  }),
+  Object.freeze({
+    id: 'gate_stage_5',
+    title: '星間ゲート再起動（100%）',
+    speaker: 'owner',
+    text: '……本当に回ったな、このオンボロ。航路が開いたなら、明日からもっと忙しくなる。さあ、店を開けるか。',
+    hint: '星間ゲート再起動を達成！ エンドレス営業で図鑑コンプリートや記録更新を楽しもう',
+    dialogueLines: Object.freeze([
+      Object.freeze({
+        speaker: 'inspector',
+        text: '……本当に、動きましたね。廃港の通達、正式に取り下げられましたよ。',
+      }),
+      Object.freeze({
+        speaker: 'trader',
+        text: 'これでこの港も、銀河の地図に載るな。いい仕事だったぜ、大将。',
+      }),
+      Object.freeze({
+        speaker: 'owner',
+        text: '……本当に回ったな、このオンボロ。航路が開いたなら、明日からもっと忙しくなる。さあ、店を開けるか。',
+      }),
+    ]),
+  }),
+]);
+
+export const DEBT_DRONE_MORNING_LINES: readonly string[] = Object.freeze([
+  'ピピッ。本日の営業を開始する前に、残債の返済計画を確認してください。',
+  '廃港予定宙域での零細営業、ご苦労さまです。返済期日は自動監視されています。',
+  'そのオンボロ工具で稼げる金額には限界がありますよ。こまめな分割返済を推奨します。',
+  'ジャンクを並べるだけで借金が返せるなら、誰も苦労はしませんね。……頑張って。',
+  '本日の督促ログを更新しました。1,000 CR 単位での返済が可能ですよ、店主さん。',
+]);
+
+export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([
+  'おはようございます。正規ショップの営業記録は順調ですね。……ゲートの件は無理をなさらず。',
+  '港の人の流れが少し戻ってきました。あなたのお店の品揃えのおかげかもしれません。',
+  '代替パーツの耐久データ、拝見しました。規格外とはいえ驚くほど安定していますね。',
+  '上層部でもこの港の再評価が始まっています。引き続き応援していますよ。',
+  '星間航路の玄関口として、今日も港は活気に満ちています。良い一日を！',
+]);
+
+export const TRADER_GREETING_LINES: readonly string[] = Object.freeze([
+  '今回はいい掘り出し物を積んできたぞ。市場が閉まる前に覗いていきな。',
+  '外縁の連中から安く買い付けた品だ。腕のいいあんたなら化けさせられるだろ？',
+  'ビーコンの電波、よく届いてるぜ。おかげで寄り道しやすくなった。',
+  '特売枠もいくつか混ぜておいた。目利きに自信があるなら拾っていくといい。',
+  '奥の宙域から珍しい荷を回してもらったぞ。この港も景気が良くなってきたな！',
 ]);
 
 const storyBeatMap = new Map<StoryBeatId, StoryBeatDef>(

@@ -1,11 +1,12 @@
 /**
- * 図鑑タブ・自動補充トグル・入手元ラベル描画。
+ * 図鑑タブ・自動補充トグル・入手元ラベル・「使う」効果説明描画（v2・全154種対応）。
  */
-import { SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
 import {
   getDiscoveredCount,
   getItemAnalysisProgress,
+  getItemAnalyzeTp,
   getMorningAutoTargetQty,
   getRealtimeAutoTargetQty,
   getSoldCount,
@@ -16,60 +17,115 @@ import {
   isRealtimeAutoUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
-import type { DexAnalysisFilter, GameState, ItemDef, ItemSourceFilter, TraderRoute, UiState } from '../types.ts';
+import type {
+  DexAnalysisFilter,
+  GameState,
+  ItemDef,
+  ItemSourceFilter,
+  SalvageZoneId,
+  UiState,
+} from '../types.ts';
 import {
   renderFilterBar,
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderMutationKindBadge,
   renderSegmentToggle,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
-const SALVAGE_SOURCE_LABELS: Readonly<Record<'f1' | 'f2' | 'f3', string>> = {
-  f1: '宙域サルベージ（近傍デブリ帯）',
-  f2: '宙域サルベージ（廃艦・研究宙域）',
-  f3: '宙域サルベージ（異星遺跡・深宙域）',
-};
+function isSalvageRoute(route: string): route is SalvageZoneId {
+  return route === 'f1' || route === 'f2' || route === 'f3';
+}
 
 export function renderItemSource(item: ItemDef): string {
-  const [, group, stage] = item.id.split('_');
-
   if (item.source === 'shop') {
     return SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
   }
   if (item.source === 'trader') {
-    const route: TraderRoute = group === 'e2' ? 'e2' : 'e1';
+    const route = item.route === 'e2' ? 'e2' : 'e1';
     return `定期行商（${getTraderRouteLabel(route)}）`;
   }
   if (item.source === 'salvage') {
-    if (group === 'f1' || group === 'f2' || group === 'f3') {
-      return SALVAGE_SOURCE_LABELS[group];
+    if (isSalvageRoute(item.route)) {
+      return `宙域サルベージ（${SALVAGE_CONFIG.zones[item.route].name}）`;
     }
     return '宙域サルベージ';
   }
   if (item.source === 'byproduct') {
-    return '副産物リサイクル';
+    return '失敗副産物 / 回収ドローン';
   }
   if (item.source === 'mutation') {
-    if (group === 'r1' && stage === 'alt') {
-      return 'リビルド変異（裏ルート）';
+    if (item.route === 'g') {
+      return '失敗副産物（変異）';
     }
-    if (group === 'f2' || group === 'f3') {
-      return `${SALVAGE_SOURCE_LABELS[group]}・変異`;
+    if (isSalvageRoute(item.route)) {
+      return `宙域サルベージ（${SALVAGE_CONFIG.zones[item.route].name}）・変異`;
     }
-    if (group === 'g') {
-      return '副産物リサイクル（変異）';
+    if (item.route === 'e1' || item.route === 'e2') {
+      return `定期行商（${getTraderRouteLabel(item.route)}）・変異`;
     }
     return 'リビルド変異';
   }
-  if (group === 'r1' && stage === 'alt') {
-    return 'リビルド変異（裏ルート）';
-  }
-  if (group === 'g') {
-    return '副産物リサイクル';
+  if (item.route === 'g') {
+    return '失敗副産物（リビルド）';
   }
   return 'リビルド';
+}
+
+export function getItemUseEffectDescriptions(item: ItemDef): string[] {
+  const lines: string[] = [];
+  const effect = item.useEffect;
+
+  if (effect) {
+    switch (effect.kind) {
+      case 'charge_en': {
+        const parts: string[] = [];
+        if (effect.fullEn) {
+          parts.push('加工ENを全回復');
+        } else if (effect.enAmount) {
+          parts.push(`加工ENを +${effect.enAmount} 回復`);
+        }
+        if (effect.nextDayMaxEnBonus) {
+          parts.push(`翌日最大EN +${effect.nextDayMaxEnBonus}`);
+        }
+        lines.push(`⚡ リアクター給電: ${parts.join('・')}`);
+        break;
+      }
+      case 'boost_buzz': {
+        const desc = effect.maxBuzz
+          ? '当日の店の賑わいを100%（MAX）にする'
+          : `当日の店の賑わいを +${effect.buzzAmount ?? 0}% 加算`;
+        lines.push(`🍽 店頭振る舞い: ${desc}（1日1回）`);
+        break;
+      }
+      case 'tune_success': {
+        const desc = effect.guaranteeSuccess
+          ? '当日のリビルド成功率を100%にする'
+          : effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1
+            ? `当日のリビルド消費ENを ${Math.round(effect.enCostMultiplier * 100)}% に軽減`
+            : `当日のリビルド成功率 +${effect.successBonus ?? 0}%`;
+        lines.push(`🧪 工房チューニング: ${desc}（上書き可）`);
+        break;
+      }
+      case 'analyze_tp': {
+        lines.push(`🔬 技術解析: ${getItemAnalyzeTp(item.id)} TP を獲得`);
+        break;
+      }
+    }
+  }
+
+  const canAnalyze =
+    item.isMutation ||
+    item.genre === 'arm' ||
+    item.genre === 'gad' ||
+    item.analyzeTpMultiplier !== undefined;
+  if (canAnalyze && effect?.kind !== 'analyze_tp') {
+    lines.push(`🔬 技術解析: ${getItemAnalyzeTp(item.id)} TP を獲得`);
+  }
+
+  return lines;
 }
 
 interface AutoSupplyBlockOptions {
@@ -186,7 +242,10 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   let html = `<button type="button" class="${cardClass}" style="--c:${genreColor}" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}">
     <div class="dex-card-head">
       ${renderItemLabel(item.id, { small: true })}
-      ${renderGenreBadge(item.genre)}
+      <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0">
+        ${renderMutationKindBadge(item.mutationKind)}
+        ${renderGenreBadge(item.genre)}
+      </span>
     </div>
     <div class="dex-meta-row">
       <small>売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span></small>
@@ -198,8 +257,8 @@ function renderDexCard(state: GameState, item: ItemDef): string {
     progress.target,
     '#f5c542',
     progress.completed
-      ? '★ 解析完了'
-      : `解析 ${progress.current} / ${progress.target}`
+      ? '★ 解析完了（卸解放）'
+      : `次: ${progress.nextGoal} (${progress.current}/${progress.target})`
   );
 
   const chips: string[] = [];
@@ -232,10 +291,18 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
     ['rebuild', 'リビルド'],
     ['mutation', '変異'],
   ];
-  const autoMorningItems = ITEMS.filter((item) => state.disc[item.id] && isMorningAutoUnlocked(state, item.id));
-  const autoRealtimeItems = ITEMS.filter((item) => state.disc[item.id] && isRealtimeAutoUnlocked(state, item.id));
-  const morningAllOn = autoMorningItems.length > 0 && autoMorningItems.every((item) => Boolean(state.autoMorning[item.id]));
-  const realtimeAllOn = autoRealtimeItems.length > 0 && autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
+  const autoMorningItems = ITEMS.filter(
+    (item) => state.disc[item.id] && isMorningAutoUnlocked(state, item.id)
+  );
+  const autoRealtimeItems = ITEMS.filter(
+    (item) => state.disc[item.id] && isRealtimeAutoUnlocked(state, item.id)
+  );
+  const morningAllOn =
+    autoMorningItems.length > 0 &&
+    autoMorningItems.every((item) => Boolean(state.autoMorning[item.id]));
+  const realtimeAllOn =
+    autoRealtimeItems.length > 0 &&
+    autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
 
   let html = `<section class="pane" aria-label="商品図鑑・卸発注">
     <div class="pane-head dex-pane-head">
@@ -246,7 +313,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
       <span class="hint">自動補充の一括設定</span>
       ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}
       ${autoRealtimeItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="${realtimeAllOn ? '0' : '1'}">随時補充を全${realtimeAllOn ? 'OFF' : 'ON'}</button>` : ''}
-      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint" style="margin:0">設備「自動仕入れ端末」を導入すると、図鑑登録済みのリビルド素材（最終加工品は累計${SUPPLY_CONFIG.wholesaleUnlockSold}個販売）で自動仕入れが使えます</small>` : ''}
+      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint" style="margin:0">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>` : ''}
     </div>`;
 
   html += renderFilterBar({
@@ -264,7 +331,9 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
     ],
   });
 
-  const genreItems = ITEMS.filter((item) => uiState.dexFilter === 'all' || item.genre === uiState.dexFilter);
+  const genreItems = ITEMS.filter(
+    (item) => uiState.dexFilter === 'all' || item.genre === uiState.dexFilter
+  );
   html += renderFilterBar({
     className: 'source-filter-bar',
     items: sourceOptions.map(([source, label]) => {
@@ -310,7 +379,9 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
     }),
   });
 
-  const filtered = sourceItems.filter((item) => matchesAnalysisFilter(item, uiState.analysisFilter));
+  const filtered = sourceItems.filter((item) =>
+    matchesAnalysisFilter(item, uiState.analysisFilter)
+  );
   html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div>`;
   if (filtered.length === 0) {
     html += '<small class="hint">該当する商品がありません</small>';

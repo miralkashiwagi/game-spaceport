@@ -1,70 +1,92 @@
 /**
- * プレイヤー操作および自動化アクション（DOM非依存）。
+ * プレイヤー操作および自動化アクション（DOM非依存・v2）。
  * すべての操作関数は結果オブジェクトを返し、UI側でトースト・モーダル・再描画を行う。
  */
 import {
-  PHASE_CONFIG,
+  BUSTLE_CONFIG,
+  DEBT_CONFIG,
   REBUILD_ENERGY_CONFIG,
+  SHOP_CONFIG,
   SUPPLY_CONFIG,
+  TRADER_CONFIG,
 } from '../config/balance.ts';
-import { ITEMS, getFacility, getItem } from '../data/registry.ts';
+import {
+  ITEMS,
+  getAutoProducer,
+  getFacility,
+  getItem,
+  getTpUpgrade,
+} from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
 import type {
   ActionResult,
+  AutoProducerId,
   FacilityId,
   GameState,
+  ItemUseKind,
   MorningAutoOrderNotice,
-  PhaseNumber,
+  MutationKind,
   RebuildActionResult,
   RngFn,
+  SalvagePolicy,
+  SalvageZoneId,
   ShelfSlot,
-  StoryBeatId,
+  ShopId,
+  TpUpgradeId,
 } from '../types.ts';
+import {
+  cleanupZeroInventory,
+  consumeItemStock,
+  grantItemOrDock,
+  grantItemWithDestination,
+} from './inventory.ts';
+import { generateFailureByproduct } from './recycling.ts';
+import { dispatchSalvageMission, setSalvagePolicy } from './salvage.ts';
 import {
   canBuyFromMarket,
   canBuyFromTrader,
-  canBuyInterstellarRoute,
-  canPromoteToNextRank,
   canStoreItem,
-  getCurrentBuyPrice,
+  getAutoProducerPrice,
+  getBustle,
   getCurrentPrice,
   getCurrentTraderPrice,
   getDailyEnergyMax,
   getEffectiveAutoBuyPrice,
-  getMarketStock,
-  getMassProdBonusChance,
+  getEffectiveBuyPrice,
+  getGateRepairProgress,
+  getItemAnalyzeTp,
+  getItemUseActions,
+  getMaxEnChargesPerDay,
   getMorningAutoTargetQty,
   getMutationProbability,
-  getPhaseConfig,
-  getReactorLevelBonus,
+  getNewsDemandMultiplier,
   getRealtimeAutoTargetQty,
   getRebuildCost,
   getRebuildEnergyCost,
-  getRemovableZeroStockShelfSlotIndices,
-  getRemovableZeroStockStorageItemIds,
+  getRebuildSuccessRate,
   getShelfSlotByItemId,
   getStorageCapacity,
   getStorageUsed,
-  getTotalFreeItemSlots,
+  getTotalOwnedCount,
+  getTpUpgradeCost,
   getTraderStock,
-  getTurnover,
+  hasOverflowDockItems,
   hasStorageSlot,
-  isAnyAutoUnlocked,
-  isFacilityLocked,
+  isAutoProducerUnlocked,
+  isFacilityLevelUnlocked,
   isGenreNewsDebuffed,
-  isMarketItemAvailableToday,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
+  isShopUnlocked,
   isWholesaleUnlocked,
 } from './selectors.ts';
-import { appendLog, createFullMarketStock } from './state.ts';
-import { markStorySeen } from './stories.ts';
-import { grantItemWithDestination } from './inventory.ts';
 import { purchaseTraderStock } from './shops.ts';
-import { dispatchSalvageMission, flushResolvedMissions, receiveSalvageDockItem } from './salvage.ts';
-import { tryGenerateByproduct } from './recycling.ts';
+import { appendLog } from './state.ts';
+import { getGateStageStoryId, markStorySeen } from './stories.ts';
+
+const OVERFLOW_DOCK_LOCK_TOAST = '一時保管ドックの未回収品を先に片付けてください';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
@@ -77,6 +99,9 @@ function finalizePurchasedItem(
   qty: number
 ): ActionResult {
   const grant = grantItemWithDestination(state, itemId, qty);
+  if (!grant.ok) {
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
+  }
   if (grant.destination === 'shelf_new') {
     appendLog(state, `陳列棚へ配置: ${itemName} ×${qty}（倉庫満杯）`, 'sys');
     return { ok: true, toast: '倉庫が満杯のため陳列棚へ配置しました' };
@@ -84,29 +109,9 @@ function finalizePurchasedItem(
   return { ok: true };
 }
 
-function syncMarketStockAfterRankUp(state: GameState, prevPhase: PhaseNumber): void {
-  const prevFull = createFullMarketStock(prevPhase, false, state.day);
-  const nextFull = createFullMarketStock(state.phase, state.end, state.day);
-  for (const [id, cap] of Object.entries(nextFull)) {
-    if (!(id in state.marketStock)) {
-      state.marketStock[id] = cap;
-    } else {
-      const prevCap = prevFull[id] ?? 0;
-      const diff = Math.max(0, cap - prevCap);
-      state.marketStock[id] = Math.min(cap, state.marketStock[id] + diff);
-    }
-  }
-}
-
-function applyPhaseRankUp(state: GameState, nextPhase: PhaseNumber): void {
-  const prevPhase = state.phase;
-  const prevMaxEn = getDailyEnergyMax(state);
-  state.phase = nextPhase;
-  const nextMaxEn = getDailyEnergyMax(state);
-  const enDiff = Math.max(0, nextMaxEn - prevMaxEn);
-  state.en = Math.min(nextMaxEn, state.en + enDiff);
-  syncMarketStockAfterRankUp(state, prevPhase);
-}
+// ===========================================================================
+// 市場購入・店舗契約・定期行商ビーコン
+// ===========================================================================
 
 export function buyItem(
   state: GameState,
@@ -115,37 +120,29 @@ export function buyItem(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
+  if (hasOverflowDockItems(state)) {
+    return { ok: false, toast: OVERFLOW_DOCK_LOCK_TOAST };
+  }
   const item = getItem(itemId);
-  if (!item || qty <= 0) return { ok: false };
+  const amount = Math.floor(qty);
+  if (!item || !Number.isFinite(qty) || amount <= 0) return { ok: false };
 
   if (!canBuyFromMarket(state, item)) {
     return { ok: false, toast: '現在この商品は市場から仕入れできません' };
   }
-  if (!isMarketItemAvailableToday(state, item)) {
-    return { ok: false, toast: '本日は入荷していません（明日入荷予定）' };
-  }
 
-  const stock = getMarketStock(state, item);
-  if (stock <= 0) {
-    return { ok: false, toast: '本日の市場在庫は売り切れです' };
-  }
-  if (qty > stock) {
-    return { ok: false, toast: `本日の市場在庫が不足しています（残り ${stock}個）` };
-  }
-
-  const totalCost = getCurrentBuyPrice(state, itemId) * qty;
+  const totalCost = getEffectiveBuyPrice(state, itemId) * amount;
   if (state.cr < totalCost) {
     return { ok: false, toast: 'CRが不足しています' };
   }
 
   if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（撤去・廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
-  state.marketStock[item.id] = stock - qty;
-  return finalizePurchasedItem(state, itemId, item.name, qty);
+  return finalizePurchasedItem(state, itemId, item.name, amount);
 }
 
 export function buyTraderItem(
@@ -155,6 +152,9 @@ export function buyTraderItem(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
+  if (hasOverflowDockItems(state)) {
+    return { ok: false, toast: OVERFLOW_DOCK_LOCK_TOAST };
+  }
   const item = getItem(itemId);
   if (!item || !Number.isInteger(qty) || qty <= 0 || !canBuyFromTrader(state, item)) {
     return { ok: false, toast: '現在この商品は行商から仕入れできません' };
@@ -171,7 +171,7 @@ export function buyTraderItem(
   }
 
   if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（撤去・廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   if (!purchaseTraderStock(state, itemId, qty)) {
@@ -187,26 +187,84 @@ export function buyWholesaleItem(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
+  if (hasOverflowDockItems(state)) {
+    return { ok: false, toast: OVERFLOW_DOCK_LOCK_TOAST };
+  }
   const item = getItem(itemId);
-  if (!item || qty <= 0) return { ok: false };
+  const amount = Math.floor(qty);
+  if (!item || !Number.isFinite(qty) || amount <= 0) return { ok: false };
 
   if (!isWholesaleUnlocked(state, itemId)) {
-    return { ok: false, toast: `卸発注は累計${SUPPLY_CONFIG.wholesaleUnlockSold}個販売で解放されます` };
+    return {
+      ok: false,
+      toast: `卸発注は累計${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で解放されます`,
+    };
   }
 
-  const totalCost = item.wholesalePrice * qty;
+  const totalCost = item.wholesalePrice * amount;
   if (state.cr < totalCost) {
     return { ok: false, toast: 'CRが不足しています' };
   }
 
   if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（撤去・廃棄か設備拡張）' };
+    return { ok: false, toast: '倉庫と陳列棚の枠がいっぱいです（廃棄か設備拡張）' };
   }
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
-  return finalizePurchasedItem(state, itemId, item.name, qty);
+  return finalizePurchasedItem(state, itemId, item.name, amount);
 }
+
+export function unlockShop(
+  state: GameState,
+  shopId: ShopId,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const shop = SHOP_CONFIG.find((entry) => entry.id === shopId);
+  if (!shop) return { ok: false };
+  if (isShopUnlocked(state, shopId)) {
+    return { ok: false, toast: 'すでに契約済みの店舗です' };
+  }
+  if (state.cr < shop.unlockCost) {
+    return { ok: false, toast: `契約金が不足しています（必要: ${formatCr(shop.unlockCost)} CR）` };
+  }
+
+  state.cr -= shop.unlockCost;
+  state.unlockedShops[shopId] = true;
+  appendLog(state, `店舗契約: ${shop.name}（−${formatCr(shop.unlockCost)} CR）`, 'unl');
+  return { ok: true, toast: `${shop.name}と取引契約を締結しました` };
+}
+
+export function installTraderBeacon(state: GameState, isRunning = false): ActionResult {
+  if (isRunning) return { ok: false };
+  if (state.traderBeacon) {
+    return { ok: false, toast: '定期行商ビーコンはすでに設置済みです' };
+  }
+  if (state.cr < TRADER_CONFIG.beaconCost) {
+    return {
+      ok: false,
+      toast: `設置費用が不足しています（必要: ${formatCr(TRADER_CONFIG.beaconCost)} CR）`,
+    };
+  }
+
+  state.cr -= TRADER_CONFIG.beaconCost;
+  state.traderBeacon = true;
+  state.trader.nextArrivalDay = state.day + 1;
+  appendLog(
+    state,
+    `定期行商ビーコン設置: Day ${state.trader.nextArrivalDay} より入港開始（−${formatCr(TRADER_CONFIG.beaconCost)} CR）`,
+    'unl'
+  );
+  return {
+    ok: true,
+    toast: `定期行商ビーコンを設置しました（Day ${state.trader.nextArrivalDay} 初回入港予定）`,
+  };
+}
+
+// ===========================================================================
+// リビルド（1回ごと独立成否・変異抽選・副産物・一時保管ドック対応）
+// ===========================================================================
 
 export function rebuildItem(
   state: GameState,
@@ -223,22 +281,13 @@ export function rebuildItem(
 
   const recipe = item.rebuild;
   const k = getRebuildCost(state, itemId);
-  const maxIterations = count === 'all' ? 9999 : Math.max(1, Number(count) || 1);
+  const maxIterations = count === 'all' ? 9999 : Math.max(1, Math.floor(Number(count) || 1));
   const energyCost = getRebuildEnergyCost(state, itemId);
-  const bonusChance = getMassProdBonusChance(state);
-  const shelfSlot = getShelfSlotByItemId(state, itemId);
-  const getAvailableStock = (): number =>
-    shelfSlot ? shelfSlot.q : state.inv[itemId] || 0;
+  const successRate = getRebuildSuccessRate(state, itemId);
+  const mutationProb = getMutationProbability(state, itemId);
 
-  const candidateOutputs = [recipe.to];
-  if (recipe.mutation && recipe.mutation.itemId !== recipe.to) {
-    candidateOutputs.push(recipe.mutation.itemId);
-  }
-  const hasUnstoredCandidate = candidateOutputs.some(
-    (outId) => !isOnShelf(state, outId) && !hasStorageSlot(state, outId)
-  );
-  const neededSlots = hasUnstoredCandidate ? 1 : 0;
-  const freeSlots = getTotalFreeItemSlots(state);
+  const shelfSlot = getShelfSlotByItemId(state, itemId);
+  const getAvailableStock = (): number => (shelfSlot ? shelfSlot.q : state.inv[itemId] || 0);
 
   if (getAvailableStock() < k) {
     return { ok: false, toast: `素材が不足しています（必要: ${k}個）` };
@@ -246,112 +295,472 @@ export function rebuildItem(
   if (state.en < energyCost) {
     return { ok: false, toast: `ENが不足しています（必要: ${energyCost} EN）` };
   }
-  if (freeSlots < neededSlots) {
-    return { ok: false, toast: '倉庫と陳列棚の枠が足りません（成果物の保管先が必要）' };
-  }
-
-  const isMut = Boolean(recipe.mutation && rng() < getMutationProbability(state, itemId));
-  const outputId = isMut && recipe.mutation ? recipe.mutation.itemId : recipe.to;
 
   let normalCount = 0;
-  let normalIterations = 0;
   let mutationCount = 0;
-  let bonusCount = 0;
-  let byproductSkippedCount = 0;
+  let failCount = 0;
+  let byproductCount = 0;
+  let dockedCount = 0;
   let placedOnEmptyShelf = false;
   let iterations = 0;
   let energySpent = 0;
-  let xpGained = 0;
+  const mutationKinds: MutationKind[] = [];
+  const mutationCountsById: Record<string, number> = {};
 
   while (iterations < maxIterations && getAvailableStock() >= k && state.en >= energyCost) {
     state.en -= energyCost;
     energySpent += energyCost;
-    xpGained += recipe.difficulty * REBUILD_ENERGY_CONFIG.xpPerDifficulty;
     if (shelfSlot) {
       shelfSlot.q -= k;
     } else {
-      state.inv[itemId] -= k;
+      state.inv[itemId] = (state.inv[itemId] || 0) - k;
+      cleanupZeroInventory(state, itemId);
     }
+
+    state.totalRebuilds += 1;
     iterations += 1;
 
-    const gotBonus = bonusChance > 0 && rng() < bonusChance;
-    const qty = gotBonus ? 2 : 1;
-    const grant = grantItemWithDestination(state, outputId, qty);
-    if (grant.destination === 'shelf_new') {
-      placedOnEmptyShelf = true;
+    const isSuccess = successRate >= 100 || rng() * 100 < successRate;
+    if (!isSuccess) {
+      failCount += 1;
+      const bp = generateFailureByproduct(state, item.genre, recipe.difficulty);
+      if (bp) {
+        byproductCount += 1;
+        if (bp.destination === 'dock') dockedCount += 1;
+        if (bp.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
+      continue;
     }
 
-    if (isMut && recipe.mutation) {
-      mutationCount += qty;
+    const mutIds = recipe.mutationIds ?? [];
+    const isMut = mutIds.length > 0 && mutationProb > 0 && rng() < mutationProb;
+
+    if (isMut) {
+      const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+      const mutId = mutIds[Math.floor(clampedRoll * mutIds.length)];
+      const grant = grantItemOrDock(state, mutId, 1);
+      if (grant.ok) {
+        mutationCount += 1;
+        mutationCountsById[mutId] = (mutationCountsById[mutId] || 0) + 1;
+        const mutItem = getItem(mutId);
+        if (mutItem?.mutationKind) {
+          mutationKinds.push(mutItem.mutationKind);
+        }
+        if (grant.destination === 'dock') dockedCount += 1;
+        if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
     } else {
-      normalCount += qty;
-      normalIterations += 1;
-    }
-    if (gotBonus) {
-      bonusCount += 1;
-    }
-    if (tryGenerateByproduct(state, item.genre, rng) === 'skipped') {
-      byproductSkippedCount += 1;
+      const grant = grantItemOrDock(state, recipe.to, 1);
+      if (grant.ok) {
+        normalCount += 1;
+        if (grant.destination === 'dock') dockedCount += 1;
+        if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
     }
   }
 
-  state.xp += xpGained;
-
-  let flushed = 0;
   if (shelfSlot) {
     tryRealtimeAutoOrderSlot(state, shelfSlot);
   } else {
     tryRealtimeAutoOrderStorageItem(state, itemId);
-    if ((state.inv[itemId] || 0) <= 0 && !isAnyAutoUnlocked(state, itemId)) {
-      delete state.inv[itemId];
-      flushed = flushResolvedMissions(state);
-    }
+    cleanupZeroInventory(state, itemId);
   }
 
   const shelfSuffix = placedOnEmptyShelf ? '（陳列棚へ配置）' : '';
   const targetItem = getItem(recipe.to);
-  if (mutationCount > 0 && recipe.mutation) {
-    const mutItem = getItem(recipe.mutation.itemId);
+
+  for (const [mutId, qty] of Object.entries(mutationCountsById)) {
+    const mutItem = getItem(mutId);
     if (mutItem) {
-      appendLog(state, `変異発生！ ${mutItem.name} ×${mutationCount} を入手${shelfSuffix}`, 'mut');
+      appendLog(state, `変異発生！ ${mutItem.name} ×${qty} を入手${shelfSuffix}`, 'mut');
     }
   }
   if (normalCount > 0 && targetItem) {
     appendLog(
       state,
-      `リビルド: ${item.name} ×${k * normalIterations} → ${targetItem.name} ×${normalCount}${shelfSuffix}`,
+      `リビルド: ${item.name} ×${k * normalCount} → ${targetItem.name} ×${normalCount}${shelfSuffix}`,
       'sys'
     );
   }
-  if (bonusCount > 0) {
-    appendLog(state, `量子量産ボーナス発動！ 追加生産 +${bonusCount}個`, 'unl');
+  if (failCount > 0) {
+    appendLog(state, `リビルド失敗: ${failCount}回（副産物 ${byproductCount}個回収）`, 'sys');
   }
 
   const stoppedByEnergy =
     iterations < maxIterations && getAvailableStock() >= k && state.en < energyCost;
-  const baseToast = stoppedByEnergy
-    ? 'ENが不足したため途中で停止しました'
-    : `EN −${energySpent} / XP +${xpGained}`;
 
-  let toast = bonusCount > 0 ? `量産ボーナス +${bonusCount}！ ${baseToast}` : baseToast;
-  if (placedOnEmptyShelf) {
+  const parts: string[] = [];
+  if (mutationCount > 0) parts.push(`変異 ×${mutationCount}`);
+  if (normalCount > 0) parts.push(`成功 ×${normalCount}`);
+  if (failCount > 0) parts.push(`失敗 ×${failCount}`);
+  const summaryPrefix = parts.length > 0 ? `${parts.join(' / ')} ` : '';
+  let toast = stoppedByEnergy
+    ? `${summaryPrefix}EN不足で停止（EN −${energySpent}）`
+    : `${summaryPrefix}EN −${energySpent}`;
+  if (dockedCount > 0) {
+    toast += `（${dockedCount}個を一時保管ドックへ収容）`;
+  } else if (placedOnEmptyShelf) {
     toast += '（倉庫満杯のため陳列棚へ配置）';
-  }
-  if (byproductSkippedCount > 0) {
-    toast += '（倉庫・陳列棚満杯で副産物を見送り）';
-  }
-  if (flushed > 0) {
-    toast += `（サルベージ待機報酬 ${flushed}件を回収）`;
   }
 
   return {
     ok: true,
     normalCount,
     mutationCount,
-    bonusCount,
+    failCount,
+    mutationKinds,
+    byproductCount,
+    dockedCount,
     toast,
   };
 }
+
+// ===========================================================================
+// 「使う」4アクション & TP恒久強化
+// ===========================================================================
+
+export function useItem(
+  state: GameState,
+  itemId: string,
+  kind: ItemUseKind,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  if (!item) return { ok: false };
+
+  const availableActions = getItemUseActions(state, itemId);
+  if (!availableActions.includes(kind)) {
+    return { ok: false, toast: 'このアイテムにはその用途がありません' };
+  }
+
+  if (getTotalOwnedCount(state, itemId) < 1) {
+    return { ok: false, toast: '在庫がありません' };
+  }
+
+  switch (kind) {
+    case 'charge_en': {
+      const effect = item.useEffect;
+      if (!effect || effect.kind !== 'charge_en') return { ok: false };
+      const maxSlots = getMaxEnChargesPerDay(state);
+      if (state.dayEnChargesUsed >= maxSlots) {
+        return { ok: false, toast: `本日の給電スロット（${maxSlots}回）は上限に達しました` };
+      }
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      const maxEn = getDailyEnergyMax(state);
+      const prevEn = state.en;
+      if (effect.fullEn) {
+        state.en = Math.max(state.en, maxEn);
+      } else {
+        const gain = effect.enAmount ?? 0;
+        state.en = Math.max(state.en, Math.min(maxEn, state.en + gain));
+      }
+      if (effect.nextDayMaxEnBonus) {
+        state.nextDayMaxEnBonus += effect.nextDayMaxEnBonus;
+      }
+      state.dayEnChargesUsed += 1;
+
+      const gained = Math.max(0, state.en - prevEn);
+      const bonusMsg = effect.nextDayMaxEnBonus
+        ? `（翌日最大EN +${effect.nextDayMaxEnBonus}）`
+        : '';
+      appendLog(state, `リアクター給電: ${item.name}（EN +${gained}${bonusMsg}）`, 'sys');
+      return {
+        ok: true,
+        toast: `給電完了: EN ${state.en}/${getDailyEnergyMax(state)}${bonusMsg}`,
+      };
+    }
+
+    case 'boost_buzz': {
+      const effect = item.useEffect;
+      if (!effect || effect.kind !== 'boost_buzz') return { ok: false };
+      if (state.dayFoodUsed) {
+        return { ok: false, toast: '店頭振る舞いは1日1回までです' };
+      }
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      if (effect.maxBuzz) {
+        state.bustle = BUSTLE_CONFIG.bustleMax;
+      } else {
+        state.bustle = Math.min(
+          BUSTLE_CONFIG.bustleMax,
+          getBustle(state) + (effect.buzzAmount ?? 0)
+        );
+      }
+      state.dayFoodUsed = true;
+      const bustleVal = Math.round(state.bustle);
+      appendLog(state, `店頭振る舞い: ${item.name}（賑わい ${bustleVal}%）`, 'sys');
+      return { ok: true, toast: `店頭振る舞い完了！賑わいが ${bustleVal}% になりました` };
+    }
+
+    case 'tune_success': {
+      const effect = item.useEffect;
+      if (!effect || effect.kind !== 'tune_success') return { ok: false };
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      const hadPrev = state.dayMedBuff !== null;
+      state.dayMedBuff = {
+        itemId: item.id,
+        itemName: item.name,
+        successBonus: effect.successBonus ?? 0,
+        enCostMultiplier: effect.enCostMultiplier ?? 1,
+        guaranteeSuccess: Boolean(effect.guaranteeSuccess),
+      };
+      const effectDesc = state.dayMedBuff.guaranteeSuccess
+        ? '当日成功率100%'
+        : state.dayMedBuff.enCostMultiplier < 1
+          ? `消費EN ${Math.round(state.dayMedBuff.enCostMultiplier * 100)}%`
+          : `成功率 +${state.dayMedBuff.successBonus}%`;
+      appendLog(
+        state,
+        `工房チューニング${hadPrev ? '（上書き）' : ''}: ${item.name}（${effectDesc}）`,
+        'sys'
+      );
+      return { ok: true, toast: `工房チューニング適用: ${effectDesc}` };
+    }
+
+    case 'analyze_tp': {
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      const tpGain = getItemAnalyzeTp(itemId);
+      state.tp += tpGain;
+      appendLog(state, `技術解析: ${item.name} → TP +${tpGain}（累計 ${state.tp} TP）`, 'unl');
+      return { ok: true, toast: `技術解析: TP +${tpGain}（所持 ${state.tp} TP）` };
+    }
+  }
+}
+
+export function upgradeTpStat(
+  state: GameState,
+  id: TpUpgradeId,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const def = getTpUpgrade(id);
+  if (!def) return { ok: false };
+
+  const currentLv = state.tpLv[id] || 0;
+  if (currentLv >= def.maxLevel) {
+    return { ok: false, toast: 'すでに最大レベルです' };
+  }
+
+  const cost = getTpUpgradeCost(id, currentLv);
+  if (state.tp < cost) {
+    return { ok: false, toast: `TPが不足しています（必要: ${cost} TP）` };
+  }
+
+  state.tp -= cost;
+  state.tpLv[id] = currentLv + 1;
+
+  if (id === 'techEnergy') {
+    const nextMaxEn = getDailyEnergyMax(state);
+    state.en = Math.min(nextMaxEn, state.en + def.effectPerLevel);
+  }
+
+  appendLog(state, `TP強化: ${def.name} Lv${state.tpLv[id]}（−${cost} TP）`, 'unl');
+  return { ok: true, toast: `${def.name} Lv${state.tpLv[id]} に強化しました` };
+}
+
+// ===========================================================================
+// 一時保管ドック操作
+// ===========================================================================
+
+export function claimOverflowDockItem(
+  state: GameState,
+  itemId: string,
+  qty?: number,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  const available = state.overflowDock[itemId] || 0;
+  const amount = qty === undefined ? available : Math.floor(qty);
+  if (!item || available <= 0 || !Number.isFinite(amount) || amount <= 0 || amount > available) {
+    return { ok: false, toast: '受け取り数量を確認してください' };
+  }
+
+  if (!canStoreItem(state, itemId)) {
+    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
+  }
+
+  const grant = grantItemWithDestination(state, itemId, amount);
+  if (!grant.ok) {
+    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
+  }
+
+  const remaining = available - amount;
+  if (remaining > 0) {
+    state.overflowDock[itemId] = remaining;
+  } else {
+    delete state.overflowDock[itemId];
+  }
+
+  const placedOnShelf = grant.destination === 'shelf_new';
+  appendLog(
+    state,
+    placedOnShelf
+      ? `ドック回収: ${item.name} ×${amount}（陳列棚へ配置）`
+      : `ドック回収: ${item.name} ×${amount}`,
+    'sys'
+  );
+  return placedOnShelf
+    ? { ok: true, toast: '倉庫が満杯のため陳列棚へ配置しました' }
+    : { ok: true };
+}
+
+export function claimAllOverflowDock(state: GameState, isRunning = false): ActionResult {
+  if (isRunning) return { ok: false };
+  const entries = Object.entries(state.overflowDock);
+  if (entries.length === 0) {
+    return { ok: false, toast: '一時保管ドックは空です' };
+  }
+
+  let movedItems = 0;
+  let movedQty = 0;
+  let remainingItems = 0;
+
+  for (const [itemId, qty] of entries) {
+    if (qty <= 0) {
+      delete state.overflowDock[itemId];
+      continue;
+    }
+    if (!canStoreItem(state, itemId)) {
+      remainingItems += 1;
+      continue;
+    }
+    const grant = grantItemWithDestination(state, itemId, qty);
+    if (!grant.ok) {
+      remainingItems += 1;
+      continue;
+    }
+    delete state.overflowDock[itemId];
+    movedItems += 1;
+    movedQty += qty;
+  }
+
+  if (movedItems === 0) {
+    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
+  }
+
+  appendLog(state, `ドック一括回収: ${movedItems}種 ${movedQty}個を回収`, 'sys');
+  if (remainingItems > 0) {
+    return {
+      ok: true,
+      toast: `${movedQty}個を回収しました（残り${remainingItems}種は枠不足のため残留）`,
+    };
+  }
+  return { ok: true, toast: `一時保管ドックから${movedQty}個をすべて回収しました` };
+}
+
+export function sellOverflowDockItem(
+  state: GameState,
+  itemId: string,
+  qty?: number,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  const available = state.overflowDock[itemId] || 0;
+  const amount = qty === undefined ? available : Math.floor(qty);
+  if (!item || available <= 0 || !Number.isFinite(amount) || amount <= 0 || amount > available) {
+    return { ok: false };
+  }
+
+  const unitPrice = Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate));
+  const gain = unitPrice * amount;
+
+  const remaining = available - amount;
+  if (remaining > 0) {
+    state.overflowDock[itemId] = remaining;
+  } else {
+    delete state.overflowDock[itemId];
+  }
+
+  state.cr += gain;
+  appendLog(state, `ジャンク処分: ${item.name} ×${amount} +${formatCr(gain)} CR`, 'sys');
+  return { ok: true, toast: `${item.name} ×${amount} を ${formatCr(gain)} CR で処分しました` };
+}
+
+export function sellAllOverflowDock(state: GameState, isRunning = false): ActionResult {
+  if (isRunning) return { ok: false };
+  const entries = Object.entries(state.overflowDock);
+  if (entries.length === 0) {
+    return { ok: false, toast: '一時保管ドックは空です' };
+  }
+
+  let totalGain = 0;
+  let totalQty = 0;
+  for (const [itemId, qty] of entries) {
+    const item = getItem(itemId);
+    if (!item || qty <= 0) {
+      delete state.overflowDock[itemId];
+      continue;
+    }
+    const unitPrice = Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.overflowJunkDisposeRate));
+    totalGain += unitPrice * qty;
+    totalQty += qty;
+    delete state.overflowDock[itemId];
+  }
+
+  if (totalQty <= 0) {
+    return { ok: false, toast: '一時保管ドックは空です' };
+  }
+
+  state.cr += totalGain;
+  appendLog(state, `ドック一括処分: ${totalQty}個 +${formatCr(totalGain)} CR`, 'sys');
+  return { ok: true, toast: `${totalQty}個を ${formatCr(totalGain)} CR で処分しました` };
+}
+
+export function discardOverflowDockItem(
+  state: GameState,
+  itemId: string,
+  qty?: number,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  const available = state.overflowDock[itemId] || 0;
+  const amount = qty === undefined ? available : Math.floor(qty);
+  if (!item || available <= 0 || !Number.isFinite(amount) || amount <= 0 || amount > available) {
+    return { ok: false };
+  }
+
+  const remaining = available - amount;
+  if (remaining > 0) {
+    state.overflowDock[itemId] = remaining;
+  } else {
+    delete state.overflowDock[itemId];
+  }
+
+  appendLog(state, `ドック破棄: ${item.name} ×${amount}`, 'sys');
+  return { ok: true };
+}
+
+export function discardAllOverflowDock(state: GameState, isRunning = false): ActionResult {
+  if (isRunning) return { ok: false };
+  const entries = Object.entries(state.overflowDock);
+  if (entries.length === 0) {
+    return { ok: false, toast: '一時保管ドックは空です' };
+  }
+
+  let totalQty = 0;
+  for (const [itemId, qty] of entries) {
+    if (qty > 0) totalQty += qty;
+    delete state.overflowDock[itemId];
+  }
+
+  appendLog(state, `ドック一括破棄: ${totalQty}個を破棄`, 'sys');
+  return { ok: true, toast: `${totalQty}個を破棄しました` };
+}
+
+// ===========================================================================
+// 棚・倉庫操作（在庫0自動消滅徹底）
+// ===========================================================================
 
 export function setShelfSlot(
   state: GameState,
@@ -362,18 +771,16 @@ export function setShelfSlot(
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
   if (!slot) return { ok: false };
+  if (nextItemId && !getItem(nextItemId)) return { ok: false };
 
   const prevInv = { ...state.inv };
   const prevUsed = getStorageUsed(state);
   const prevId = slot.id;
   const prevQty = slot.q;
-  const shouldDiscardZeroPrev = Boolean(
-    prevId && prevQty <= 0 && !isAnyAutoUnlocked(state, prevId)
-  );
 
-  // 既存アイテムを倉庫へ戻す（在庫0かつ自動仕入れ未解放なら0個枠を作らず撤去）
-  if (slot.id && !shouldDiscardZeroPrev) {
-    state.inv[slot.id] = (state.inv[slot.id] || 0) + slot.q;
+  // 在庫0の棚を戻すときは倉庫に0キーを作らない
+  if (prevId && prevQty > 0) {
+    state.inv[prevId] = (state.inv[prevId] || 0) + prevQty;
   }
 
   slot.id = nextItemId || null;
@@ -384,19 +791,14 @@ export function setShelfSlot(
     delete state.inv[slot.id];
   }
 
+  cleanupZeroInventory(state);
+
   const nextUsed = getStorageUsed(state);
   if (nextUsed > getStorageCapacity(state) && nextUsed > prevUsed) {
     state.inv = prevInv;
     slot.id = prevId;
     slot.q = prevQty;
     return { ok: false, toast: '倉庫の枠が足りません' };
-  }
-
-  if (shouldDiscardZeroPrev) {
-    const flushed = flushResolvedMissions(state);
-    if (flushed > 0) {
-      return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
-    }
   }
 
   return { ok: true };
@@ -413,18 +815,8 @@ export function removeShelfSlot(
 
   const itemId = slot.id;
   if (slot.q <= 0) {
-    if (
-      isAnyAutoUnlocked(state, itemId) &&
-      (hasStorageSlot(state, itemId) || getStorageUsed(state) < getStorageCapacity(state))
-    ) {
-      state.inv[itemId] = state.inv[itemId] || 0;
-    }
     slot.id = null;
     slot.q = 0;
-    const flushed = flushResolvedMissions(state);
-    if (flushed > 0) {
-      return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
-    }
     return { ok: true };
   }
 
@@ -450,10 +842,6 @@ export function discardInventoryItem(
   const qty = state.inv[itemId] || 0;
   delete state.inv[itemId];
   appendLog(state, `${qty <= 0 ? '撤去' : '廃棄'}: ${item.name}`, 'sys');
-  const flushed = flushResolvedMissions(state);
-  if (flushed > 0) {
-    return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
-  }
   return { ok: true };
 }
 
@@ -471,54 +859,279 @@ export function discardShelfSlot(
   slot.id = null;
   slot.q = 0;
   appendLog(state, `${qty <= 0 ? '撤去' : '廃棄'}: ${itemName}`, 'sys');
-  const flushed = flushResolvedMissions(state);
-  if (flushed > 0) {
-    return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
-  }
   return { ok: true };
 }
 
-export function discardZeroStockItems(state: GameState, isRunning = false): ActionResult {
-  if (isRunning) return { ok: false };
-  const emptyIds = getRemovableZeroStockStorageItemIds(state);
-  if (emptyIds.length === 0) {
-    return { ok: false, toast: '撤去できる在庫0枠はありません' };
-  }
-  for (const itemId of emptyIds) {
-    delete state.inv[itemId];
-  }
-  const count = emptyIds.length;
-  appendLog(state, `空枠撤去: ${count}件の在庫0枠を撤去`, 'sys');
-  const flushed = flushResolvedMissions(state);
-  const toast =
-    flushed > 0
-      ? `在庫0の枠を${count}件撤去しました（サルベージ待機報酬 ${flushed}件を回収）`
-      : `在庫0の枠を${count}件撤去しました`;
-  return { ok: true, toast };
+// ===========================================================================
+// 設備・自動生産ユニット
+// ===========================================================================
+
+export function toggleFacilitySwitch(state: GameState, facilityId: FacilityId): ActionResult {
+  const facility = getFacility(facilityId);
+  if (!facility?.toggle) return { ok: false };
+  if (!(state.lv[facilityId] > 0)) return { ok: false };
+  const key = facility.toggle.stateKey;
+  state[key] = !state[key];
+  return { ok: true };
 }
 
-export function clearZeroStockShelfSlots(
+export function upgradeFacility(
   state: GameState,
-  canEditShelf = true
+  facilityId: FacilityId,
+  isRunning = false
 ): ActionResult {
-  if (!canEditShelf) return { ok: false };
-  const slotIndices = getRemovableZeroStockShelfSlotIndices(state);
-  if (slotIndices.length === 0) {
-    return { ok: false, toast: '撤去できる在庫0の棚はありません' };
+  if (isRunning) return { ok: false };
+  const facility = getFacility(facilityId);
+  if (!facility) return { ok: false };
+
+  const lv = state.lv[facilityId] || 0;
+  if (lv >= facility.costs.length) return { ok: false };
+
+  const nextLv = lv + 1;
+  if (!isFacilityLevelUnlocked(state, facilityId, nextLv)) {
+    const reqStage = facility.requiredGateStageByLevel?.[lv] ?? 0;
+    return {
+      ok: false,
+      toast: `ゲート修復 ${reqStage * 20}% に到達すると解放されます`,
+    };
   }
-  for (const index of slotIndices) {
-    state.shelf[index].id = null;
-    state.shelf[index].q = 0;
+
+  const cost = facility.costs[lv];
+  if (state.cr < cost) {
+    return { ok: false, toast: 'CRが不足しています' };
   }
-  const count = slotIndices.length;
-  appendLog(state, `陳列棚撤去: ${count}件の在庫0枠を撤去`, 'sys');
-  const flushed = flushResolvedMissions(state);
-  const toast =
-    flushed > 0
-      ? `陳列棚の在庫0枠を${count}件撤去しました（サルベージ待機報酬 ${flushed}件を回収）`
-      : `陳列棚の在庫0枠を${count}件撤去しました`;
-  return { ok: true, toast };
+
+  state.cr -= cost;
+  state.lv[facilityId] = nextLv;
+
+  if (facilityId === 'shelf') {
+    state.shelf.push({ id: null, q: 0 });
+  } else if (facilityId === 'reactor') {
+    const nextMaxEn = getDailyEnergyMax(state);
+    state.en = Math.min(nextMaxEn, state.en + REBUILD_ENERGY_CONFIG.reactorBonusPerLevel);
+  }
+
+  appendLog(state, `設備投資: ${facility.name} Lv${nextLv}`, 'unl');
+  return { ok: true };
 }
+
+export function buyAutoProducer(
+  state: GameState,
+  id: AutoProducerId,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const producer = getAutoProducer(id);
+  if (!producer) return { ok: false };
+
+  if (!isAutoProducerUnlocked(state, id)) {
+    return {
+      ok: false,
+      toast: `ゲート修復 ${producer.requiredGateStage * 20}% で解禁されます`,
+    };
+  }
+
+  const currentCount = state.autoProducers[id] || 0;
+  const cost = getAutoProducerPrice(id, currentCount);
+  if (state.cr < cost) {
+    return { ok: false, toast: 'CRが不足しています' };
+  }
+
+  state.cr -= cost;
+  state.autoProducers[id] = currentCount + 1;
+  appendLog(
+    state,
+    `自動生産ユニット導入: ${producer.name}（${state.autoProducers[id]}台目） −${formatCr(cost)} CR`,
+    'unl'
+  );
+  return { ok: true, toast: `${producer.name}（${state.autoProducers[id]}台目）を導入しました` };
+}
+
+export function toggleAutoProducer(state: GameState, id: AutoProducerId): ActionResult {
+  const producer = getAutoProducer(id);
+  if (!producer || (state.autoProducers[id] || 0) <= 0) return { ok: false };
+  state.autoProducerEnabled[id] = !state.autoProducerEnabled[id];
+  return { ok: true };
+}
+
+// ===========================================================================
+// 借金返済 ＆ 星間ゲート5段階修復
+// ===========================================================================
+
+export function repayDebt(
+  state: GameState,
+  amountOrPayAll: number | boolean,
+  isRunning = false
+): ActionResult {
+  if (isRunning || state.debtCleared || state.debt <= 0) return { ok: false };
+
+  const amount =
+    typeof amountOrPayAll === 'boolean'
+      ? amountOrPayAll
+        ? state.debt
+        : Math.min(DEBT_CONFIG.partialRepayStep, state.debt)
+      : Math.min(state.debt, Math.max(0, Math.floor(amountOrPayAll)));
+
+  if (amount <= 0) return { ok: false };
+  if (state.cr < amount) {
+    return { ok: false, toast: 'CRが不足しています' };
+  }
+
+  state.cr -= amount;
+  state.debt = Math.max(0, state.debt - amount);
+
+  if (state.debt === 0) {
+    state.debtCleared = true;
+    markStorySeen(state, 'debt_cleared');
+    appendLog(state, '借金完済！正規ショップ認可＆星間ゲート修復プロジェクト解禁', 'unl');
+    return {
+      ok: true,
+      modal: {
+        title: '借金完済 ― 正規ショップ認可',
+        story: getStoryBeat('debt_cleared'),
+        lines: [
+          '「星間ゲート修復プロジェクト」が解禁されました。',
+          '資金と代替リビルド品を集めて、全5段階のゲート修復に挑みましょう！',
+        ],
+      },
+    };
+  }
+
+  appendLog(state, `借金返済: −${formatCr(amount)} CR（残債 ${formatCr(state.debt)} CR）`, 'sys');
+  return { ok: true, toast: `借金を ${formatCr(amount)} CR 返済しました` };
+}
+
+function consumeGatePartsFromStorageFirst(
+  state: GameState,
+  itemIds: readonly string[],
+  requiredQty: number
+): void {
+  let remaining = requiredQty;
+
+  // Pass 1: 倉庫から優先消費
+  for (const itemId of itemIds) {
+    if (remaining <= 0) break;
+    const invQty = state.inv[itemId] || 0;
+    if (invQty <= 0) continue;
+    const take = Math.min(invQty, remaining);
+    state.inv[itemId] = invQty - take;
+    cleanupZeroInventory(state, itemId);
+    remaining -= take;
+  }
+
+  // Pass 2: 足りなければ棚から消費
+  for (const itemId of itemIds) {
+    if (remaining <= 0) break;
+    const shelfSlot = getShelfSlotByItemId(state, itemId);
+    if (!shelfSlot || shelfSlot.q <= 0) continue;
+    const take = Math.min(shelfSlot.q, remaining);
+    shelfSlot.q -= take;
+    remaining -= take;
+  }
+}
+
+export function repairGateStage(state: GameState, isRunning = false): ActionResult {
+  if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
+  const progress = getGateRepairProgress(state);
+  if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
+
+  if (!progress.creditsReady) {
+    return {
+      ok: false,
+      toast: `修復資金が不足しています（必要: ${formatCr(progress.requiredCredits)} CR）`,
+    };
+  }
+  if (!progress.partsReady) {
+    return { ok: false, toast: '必要な代替パーツが不足しています' };
+  }
+
+  const nextStage = progress.nextStage;
+  state.cr -= progress.requiredCredits;
+  for (const partStatus of progress.parts) {
+    consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, partStatus.required);
+  }
+
+  state.gateStage = nextStage.stage;
+  const storyId = getGateStageStoryId(nextStage.stage);
+  markStorySeen(state, storyId);
+
+  if (nextStage.stage === 5) {
+    state.end = true;
+    state.clearDay = state.day;
+    appendLog(state, '星間ゲート再起動（100%）を達成！星間航路が開通しました！', 'unl');
+
+    let topItemName = 'なし';
+    let topSoldQty = 0;
+    for (const [id, qty] of Object.entries(state.sold)) {
+      if (qty > topSoldQty) {
+        topSoldQty = qty;
+        topItemName = getItem(id)?.name ?? id;
+      }
+    }
+
+    return {
+      ok: true,
+      modal: {
+        title: `星間ゲート再起動（100%）― ${nextStage.name}`,
+        story: getStoryBeat(storyId),
+        stats: [
+          { label: '修復完了までの日数', value: `${state.day} 日` },
+          { label: '累計リビルド回数', value: `${state.totalRebuilds.toLocaleString()} 回` },
+          {
+            label: '一番売った看板商品',
+            value: topSoldQty > 0 ? `${topItemName}（${topSoldQty.toLocaleString()}個）` : 'なし',
+          },
+          { label: '総売上', value: `${formatCr(state.total)} CR` },
+          { label: '図鑑達成率', value: `${Object.keys(state.disc).length} / ${ITEMS.length}` },
+        ],
+        lines: [
+          '星間ゲートが再起動し、港の雰囲気が「星間航路の玄関口」へと生まれ変わりました。',
+          `エンドレス営業で図鑑コンプリート（全${ITEMS.length}種）や日商記録更新を楽しみましょう！`,
+        ],
+      },
+    };
+  }
+
+  appendLog(
+    state,
+    `星間ゲート修復 ${nextStage.repairPercent}%: ${nextStage.name} 完了！`,
+    'unl'
+  );
+  return {
+    ok: true,
+    modal: {
+      title: `星間ゲート修復 ${nextStage.repairPercent}% ― ${nextStage.name}`,
+      story: getStoryBeat(storyId),
+      lines: [nextStage.rewardSummary],
+    },
+  };
+}
+
+// ===========================================================================
+// サルベージラッパー
+// ===========================================================================
+
+export function dispatchSalvage(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  policy?: SalvagePolicy,
+  isRunning = false
+): ActionResult {
+  return dispatchSalvageMission(state, zoneId, policy, isRunning);
+}
+
+export function changeSalvagePolicy(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  policy: SalvagePolicy,
+  isRunning = false
+): ActionResult {
+  return setSalvagePolicy(state, zoneId, policy, isRunning);
+}
+
+// ===========================================================================
+// 自動仕入れ・自動陳列ドローン
+// ===========================================================================
 
 export function toggleMorningAuto(state: GameState, itemId: string): ActionResult {
   if (!isMorningAutoUnlocked(state, itemId)) return { ok: false };
@@ -564,207 +1177,6 @@ export function setRealtimeAutoTargetQty(
   return { ok: true };
 }
 
-export function toggleFacilitySwitch(state: GameState, facilityId: FacilityId): ActionResult {
-  const facility = getFacility(facilityId);
-  if (!facility?.toggle) return { ok: false };
-  if (!(state.lv[facilityId] > 0)) return { ok: false };
-  const key = facility.toggle.stateKey;
-  state[key] = !state[key];
-  return { ok: true };
-}
-
-export function upgradeFacility(
-  state: GameState,
-  facilityId: FacilityId,
-  isRunning = false
-): ActionResult {
-  if (isRunning) return { ok: false };
-  const facility = getFacility(facilityId);
-  if (!facility) return { ok: false };
-
-  const lv = state.lv[facilityId] || 0;
-  if (lv >= facility.costs.length) return { ok: false };
-
-  if (isFacilityLocked(state, facility)) {
-    return { ok: false, toast: '必要ランクに到達すると解放されます' };
-  }
-
-  const cost = facility.costs[lv];
-  if (state.cr < cost) {
-    return { ok: false, toast: 'CRが不足しています' };
-  }
-
-  state.cr -= cost;
-  state.lv[facilityId] = lv + 1;
-  let flushed = 0;
-  if (facilityId === 'shelf') {
-    state.shelf.push({ id: null, q: 0 });
-    flushed = flushResolvedMissions(state);
-  } else if (facilityId === 'store') {
-    flushed = flushResolvedMissions(state);
-  } else if (facilityId === 'reactor') {
-    const nextMaxEn = getDailyEnergyMax(state);
-    const gain = getReactorLevelBonus(state.lv.reactor);
-    state.en = Math.min(nextMaxEn, state.en + gain);
-  }
-  appendLog(state, `設備投資: ${facility.name} Lv${state.lv[facilityId]}`, 'unl');
-  if (flushed > 0) {
-    return { ok: true, toast: `サルベージ待機報酬 ${flushed}件を回収しました` };
-  }
-  return { ok: true };
-}
-
-export function repayDebt(
-  state: GameState,
-  payAll: boolean,
-  isRunning = false
-): ActionResult {
-  if (isRunning || state.phase !== 1) return { ok: false };
-  const p1 = PHASE_CONFIG[1];
-  const amount = payAll ? state.debt : Math.min(p1.partialRepayStep, state.debt);
-  if (amount <= 0) return { ok: false };
-
-  if (state.cr < amount) {
-    return { ok: false, toast: 'CRが不足しています' };
-  }
-
-  state.cr -= amount;
-  state.debt = Math.max(0, state.debt - amount);
-
-  if (state.debt === 0) {
-    applyPhaseRankUp(state, 2);
-    markStorySeen(state, 'rank_g');
-    appendLog(state, '借金完済！正規ショップ認可（ランクG）＆特殊規格素材解禁', 'unl');
-    return {
-      ok: true,
-      modal: {
-        title: '借金完済 ― 正規ショップ認可（ランクG）',
-        story: getStoryBeat('rank_g'),
-        lines: [
-          '来客数やお客様のまとめ買いが増え、市場の在庫数も増えました。設備投資はランクに応じて順次解禁されます。',
-          '特殊規格ジャンク（4段階ルート）の市場仕入れが開通しました。',
-          '次の目標：ランクF 昇格審査。',
-        ],
-      },
-    };
-  }
-
-  return { ok: true };
-}
-
-export function promoteRank(state: GameState, isRunning = false): ActionResult {
-  if (isRunning || !canPromoteToNextRank(state)) return { ok: false };
-  const currCfg = getPhaseConfig(state.phase);
-  if (currCfg.kind !== 'exam') return { ok: false };
-
-  state.cr -= currCfg.examFee;
-  const nextPhase = (state.phase + 1) as PhaseNumber;
-  applyPhaseRankUp(state, nextPhase);
-
-  const nextCfg = getPhaseConfig(nextPhase);
-  appendLog(state, `${nextCfg.rankLabel} 昇格！${currCfg.rewardSummary.replace('報酬: ', '')}`, 'unl');
-
-  const perks: string[] = [];
-  if (nextCfg.baseCustomers > currCfg.baseCustomers) {
-    perks.push('来客数アップ');
-  }
-  if (nextCfg.maxPurchaseQty > currCfg.maxPurchaseQty) {
-    perks.push('まとめ買い増');
-  }
-  if (
-    nextCfg.marketCaps.r1 > currCfg.marketCaps.r1 ||
-    nextCfg.marketCaps.special > currCfg.marketCaps.special ||
-    nextCfg.marketCaps.shopMid > currCfg.marketCaps.shopMid ||
-    nextCfg.marketCaps.r2 > currCfg.marketCaps.r2
-  ) {
-    perks.push('市場の在庫数アップ');
-  }
-
-  const lines: string[] = [`${nextCfg.rankLabel} に昇格しました！`];
-  if (perks.length > 0) {
-    lines.push(`特典: ${perks.join('・')}`);
-  }
-  if (nextPhase === 3) {
-    lines.push('サルベージ探査機と高精度スキャナが解禁されました。');
-  } else if (nextPhase === 4) {
-    lines.push('星間バイオ・メディカル商会が開店しました。');
-    lines.push('自動陳列ドローンが解禁されました。');
-  } else if (nextPhase === 5) {
-    lines.push('軌道軍需払い下げデポが開店しました。');
-    lines.push('定期行商に深域便が加わり、亜空間マーケティングが解禁されました。');
-  } else if (nextPhase === 6) {
-    lines.push('古代遺物・深宇宙ブローカーとランク2素材の仕入れが解禁されました。');
-  } else if (nextPhase === 7) {
-    lines.push('量子量産モジュールが解禁されました。');
-  } else if (nextPhase === 8) {
-    lines.push(`最終目標：星間交易ルート買収（${formatCr(PHASE_CONFIG[8].routePrice)} CR）が解禁されました！`);
-  }
-
-  const PROMOTION_STORY_MAP: Readonly<Partial<Record<PhaseNumber, StoryBeatId>>> = {
-    3: 'rank_f',
-    4: 'rank_e',
-    5: 'rank_d',
-    6: 'rank_c',
-    7: 'rank_b',
-    8: 'rank_a',
-  };
-  const storyId = PROMOTION_STORY_MAP[nextPhase];
-  if (storyId) {
-    markStorySeen(state, storyId);
-  }
-
-  return {
-    ok: true,
-    modal: {
-      title: `${nextCfg.rankLabel} 昇格！`,
-      ...(storyId ? { story: getStoryBeat(storyId) } : {}),
-      lines,
-    },
-  };
-}
-
-export function purchaseInterstellarRoute(state: GameState, isRunning = false): ActionResult {
-  if (isRunning || !canBuyInterstellarRoute(state)) return { ok: false };
-  const p8 = PHASE_CONFIG[8];
-  state.cr -= p8.routePrice;
-  state.end = true;
-  markStorySeen(state, 'clear');
-  appendLog(state, '星間交易ルートを買収！星間交易オーナーへ（エンドレス営業）', 'unl');
-  return {
-    ok: true,
-    modal: {
-      title: 'ゲームクリア！ ― 星間交易オーナー',
-      story: getStoryBeat('clear'),
-      stats: [
-        { label: 'クリア日数', value: `${state.day} 日` },
-        { label: '総売上', value: `${formatCr(state.total)} CR` },
-        { label: '図鑑達成率', value: `${Object.keys(state.disc).length} / ${ITEMS.length}` },
-      ],
-      lines: [
-        '店舗の評判が最高潮に達して来客数がさらに増加し、エンドレス営業モードが解放されました。',
-        `図鑑コンプリート（全${ITEMS.length}種）を目指しましょう！`,
-      ],
-    },
-  };
-}
-
-export function dispatchSalvage(
-  state: GameState,
-  zoneId: Parameters<typeof dispatchSalvageMission>[1],
-  isRunning = false
-): ActionResult {
-  return dispatchSalvageMission(state, zoneId, isRunning);
-}
-
-export function claimSalvageDockItem(
-  state: GameState,
-  itemId: string,
-  qty: number,
-  isRunning = false
-): ActionResult {
-  return receiveSalvageDockItem(state, itemId, qty, isRunning);
-}
-
 function applyMorningAutoOrder(
   state: GameState,
   itemId: string,
@@ -806,10 +1218,11 @@ export function tryMorningAutoOrderStorageItem(
   state: GameState,
   itemId: string
 ): MorningAutoOrderNotice | null {
-  if (!hasStorageSlot(state, itemId) || isOnShelf(state, itemId)) return null;
+  if (isOnShelf(state, itemId)) return null;
+  if (!state.autoMorning[itemId] || !canStoreItem(state, itemId)) return null;
   const currentQty = state.inv[itemId] || 0;
   return applyMorningAutoOrder(state, itemId, currentQty, (qty) => {
-    state.inv[itemId] = currentQty + qty;
+    grantItemWithDestination(state, itemId, qty);
   });
 }
 
@@ -849,11 +1262,21 @@ export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boo
 }
 
 export function tryRealtimeAutoOrderStorageItem(state: GameState, itemId: string): boolean {
-  if (!hasStorageSlot(state, itemId) || isOnShelf(state, itemId)) return false;
+  if (isOnShelf(state, itemId)) return false;
+  if (!state.autoRealtime[itemId] || !canStoreItem(state, itemId)) return false;
   const currentQty = state.inv[itemId] || 0;
   return applyRealtimeAutoOrder(state, itemId, currentQty, (qty) => {
-    state.inv[itemId] = currentQty + qty;
+    grantItemWithDestination(state, itemId, qty);
   });
+}
+
+function getExpectedShelfScore(state: GameState, itemId: string, useNewsBonus: boolean): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  if (useNewsBonus) {
+    return getCurrentPrice(state, itemId) * item.demand * getNewsDemandMultiplier(state, item.genre);
+  }
+  return item.sellPrice * item.demand;
 }
 
 export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean {
@@ -865,52 +1288,26 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
     (item) =>
       item.id !== currentItem.id &&
       (state.inv[item.id] || 0) > 0 &&
-      !isOnShelf(state, item.id) &&
-      !isGenreNewsDebuffed(state, item.genre)
+      !isOnShelf(state, item.id)
   );
-
   if (inWarehouse.length === 0) return false;
 
-  const otherShelfGenres = new Set(
-    state.shelf
-      .filter((s) => s !== slot && s.id !== null && s.q > 0)
-      .map((s) => getItem(s.id!)?.genre)
-      .filter((g): g is NonNullable<typeof g> => Boolean(g))
-  );
-  const soldGenresToday = new Set(state.daySoldGenres);
+  const useProfitPriority = state.lv.drone >= 2;
+  const nonDebuffed = inWarehouse.filter((item) => !isGenreNewsDebuffed(state, item.genre));
+  const candidates = nonDebuffed.length > 0 ? nonDebuffed : inWarehouse;
 
-  const compareByDemandThenPrice = (
-    a: (typeof ITEMS)[number],
-    b: (typeof ITEMS)[number]
-  ): number => {
-    const turnoverDiff = getTurnover(state, b.genre) - getTurnover(state, a.genre);
-    if (Math.abs(turnoverDiff) > 1e-9) return turnoverDiff;
-    return getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id);
-  };
+  const sorted = [...candidates].sort((a, b) => {
+    const scoreDiff =
+      getExpectedShelfScore(state, b.id, useProfitPriority) -
+      getExpectedShelfScore(state, a.id, useProfitPriority);
+    if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
+    return b.sellPrice - a.sellPrice;
+  });
 
-  let next = inWarehouse
-    .filter((item) => !otherShelfGenres.has(item.genre) && !soldGenresToday.has(item.genre))
-    .sort(compareByDemandThenPrice)[0];
-
-  if (!next) {
-    next = inWarehouse
-      .filter((item) => !otherShelfGenres.has(item.genre))
-      .sort(compareByDemandThenPrice)[0];
-  }
-
-  if (!next && !isGenreNewsDebuffed(state, currentItem.genre)) {
-    next = inWarehouse
-      .filter((item) => item.genre === currentItem.genre)
-      .sort((a, b) => getCurrentPrice(state, b.id) - getCurrentPrice(state, a.id))[0];
-  }
-
-  if (!next) {
-    next = [...inWarehouse].sort(compareByDemandThenPrice)[0];
-  }
-
+  const next = sorted[0];
   if (!next) return false;
 
-  if (slot.q > 0 || isAnyAutoUnlocked(state, currentItem.id)) {
+  if (slot.q > 0) {
     state.inv[currentItem.id] = (state.inv[currentItem.id] || 0) + slot.q;
   }
   slot.id = next.id;
@@ -918,4 +1315,51 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   delete state.inv[next.id];
   appendLog(state, `ドローン入替: ${currentItem.name} → ${next.name}`, 'sys');
   return true;
+}
+
+export function autoArrangeShelves(state: GameState, isRunning = false): ActionResult {
+  if (isRunning) return { ok: false };
+  if ((state.lv.drone || 0) < 2) {
+    return { ok: false, toast: '利益優先の自動編成は自動陳列ドローンLv2で解放されます' };
+  }
+
+  const ownedPool: Record<string, number> = {};
+  for (const slot of state.shelf) {
+    if (slot.id && slot.q > 0) {
+      ownedPool[slot.id] = (ownedPool[slot.id] || 0) + slot.q;
+    }
+    slot.id = null;
+    slot.q = 0;
+  }
+  for (const [itemId, qty] of Object.entries(state.inv)) {
+    if (qty > 0) {
+      ownedPool[itemId] = (ownedPool[itemId] || 0) + qty;
+    }
+    delete state.inv[itemId];
+  }
+
+  const sortedIds = Object.keys(ownedPool).sort((a, b) => {
+    const scoreDiff =
+      getExpectedShelfScore(state, b, true) - getExpectedShelfScore(state, a, true);
+    if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
+    return (getItem(b)?.sellPrice ?? 0) - (getItem(a)?.sellPrice ?? 0);
+  });
+
+  if (sortedIds.length === 0) {
+    return { ok: false, toast: '陳列できる在庫がありません' };
+  }
+
+  for (let i = 0; i < sortedIds.length; i += 1) {
+    const id = sortedIds[i];
+    const qty = ownedPool[id];
+    if (i < state.shelf.length) {
+      state.shelf[i].id = id;
+      state.shelf[i].q = qty;
+    } else {
+      state.inv[id] = qty;
+    }
+  }
+
+  appendLog(state, '自動陳列ドローンLv2: 期待値順に陳列棚を自動編成しました', 'sys');
+  return { ok: true, toast: '期待値（利益×需要）順に陳列棚を自動編成しました' };
 }

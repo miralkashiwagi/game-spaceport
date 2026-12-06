@@ -1,7 +1,8 @@
 /**
- * 1日の営業シミュレーション（DOM非依存・乱数DI対応）。
+ * 1日の営業シミュレーション・銀河ニュース4ステート遷移・翌朝処理（DOM非依存・v2）。
  */
 import {
+  AUTO_PRODUCERS,
   BUSINESS_DAY_CONFIG,
   BUSTLE_CONFIG,
   MARKET_CONFIG,
@@ -15,6 +16,7 @@ import type {
   GameState,
   ItemUnlockNotice,
   MorningAutoOrderNotice,
+  MorningAutoProducerNotice,
   NewsEventDef,
   RngFn,
   RuntimeState,
@@ -28,23 +30,22 @@ import {
   tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
 } from './actions.ts';
+import { grantItemOrDock } from './inventory.ts';
+import { tryMorningAutoScavenge } from './recycling.ts';
+import { resolveArrivingSalvage } from './salvage.ts';
 import {
+  getBaseCustomerCount,
   getBustle,
   getBustleBuyProbBonus,
-  getBustleCustomerMultiplier,
-  getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
-  getEffectivePhaseConfig,
   getEligibleNewsEvents,
-  getNewsCustomerMultiplier,
+  getMaxPurchaseQty,
+  getNewsDemandMultiplier,
   getSoldCount,
-  getTurnover,
 } from './selectors.ts';
-import { appendLog, createFullMarketStock } from './state.ts';
-import { tryMorningAutoScavenge } from './recycling.ts';
 import { refreshTraderForDay } from './shops.ts';
-import { resolveArrivingSalvage } from './salvage.ts';
+import { appendLog } from './state.ts';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
@@ -55,6 +56,13 @@ function formatTickClock(tick: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function rollDuration(range: readonly [number, number], rng: RngFn): number {
+  const [minDays, maxDays] = range;
+  if (minDays >= maxDays) return Math.max(1, minDays);
+  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  return minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
 }
 
 export function hasAnyShelfStock(state: GameState): boolean {
@@ -110,7 +118,8 @@ export function processCustomer(
 
   const weights = activeSlots.map((slot) => {
     const item = getItem(slot.id);
-    return item ? getTurnover(state, item.genre) * item.turnoverRate : 0;
+    if (!item) return 0;
+    return Math.max(0.01, item.demand * getNewsDemandMultiplier(state, item.genre));
   });
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
   if (totalWeight <= 0) return false;
@@ -128,28 +137,23 @@ export function processCustomer(
   const item = getItem(chosenSlot.id);
   if (!item) return false;
 
-  const turnover = getTurnover(state, item.genre);
-  const itemTurnFactor = Math.pow(item.turnoverRate, MARKET_CONFIG.turnoverBuyProbExponent);
-  const buyProb = Math.min(
-    1,
-    (MARKET_CONFIG.baseBuyProbability +
-      MARKET_CONFIG.marketingBuyProbBonusPerLv * (state.lv.mkt || 0) +
-      getBustleBuyProbBonus(state)) *
-      turnover *
-      itemTurnFactor
+  const rawProb =
+    (item.demand / 100) *
+    (1 + getBustleBuyProbBonus(state)) *
+    getNewsDemandMultiplier(state, item.genre);
+  const buyProb = Math.max(
+    MARKET_CONFIG.minBuyProbability,
+    Math.min(MARKET_CONFIG.maxBuyProbability, rawProb)
   );
   if (rng() > buyProb) return false;
 
-  const phaseCfg = getEffectivePhaseConfig(state);
-  const baseQty = 1 + Math.floor(rng() * phaseCfg.maxPurchaseQty);
-  let desiredQty = baseQty;
-  if (item.turnoverRate > 1) {
-    const extraExp = baseQty * (item.turnoverRate - 1) * MARKET_CONFIG.turnoverExtraQtyFactor;
-    desiredQty += Math.floor(extraExp) + (rng() < extraExp % 1 ? 1 : 0);
-  }
+  const maxPurchaseQty = Math.max(1, getMaxPurchaseQty(state));
+  const clampedQtyRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  const desiredQty = 1 + Math.floor(clampedQtyRoll * maxPurchaseQty);
   const qty = Math.min(chosenSlot.q, desiredQty);
-  const revenue = getCurrentPrice(state, item.id) * qty;
+  if (qty <= 0) return false;
 
+  const revenue = getCurrentPrice(state, item.id) * qty;
   const prevSold = getSoldCount(state, item.id);
   const nextSold = prevSold + qty;
 
@@ -159,7 +163,10 @@ export function processCustomer(
   state.total += revenue;
   state.dayRev += revenue;
   state.sold[item.id] = nextSold;
-  onSale?.({ slotIndex, itemId: item.id, qty, revenue });
+
+  const isBulk = qty >= BUSINESS_DAY_CONFIG.bulkSaleHighlightQty;
+  const isHighValue = revenue >= BUSINESS_DAY_CONFIG.bigSaleHighlightAmount;
+  onSale?.({ slotIndex, itemId: item.id, qty, revenue, isBulk, isHighValue });
 
   if (!state.daySoldGenres.includes(item.genre)) {
     state.daySoldGenres.push(item.genre);
@@ -174,49 +181,53 @@ export function processCustomer(
     getBustle(state) + BUSTLE_CONFIG.bustleGainPerSold * qty * genreMult
   );
 
-  appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
+  if (state.end && rng() < 0.35) {
+    appendLog(state, `星間旅行客が購入: ${item.name} ×${qty} +${formatCr(revenue)} CR`);
+  } else {
+    appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
+  }
 
+  // 販売マイルストーン通知（30 / 60 / 150 / 300）
   const unlockLines: string[] = [];
   let isMastered = false;
 
-  if (item.rebuild && prevSold < item.rebuild.unlockSold && nextSold >= item.rebuild.unlockSold) {
+  if (
+    prevSold < SUPPLY_CONFIG.autoMorningUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.autoMorningUnlockSold
+  ) {
+    appendLog(state, `市場データ解析: ${item.name} の朝イチ自動仕入れが解放`, 'unl');
+    unlockLines.push('朝イチ自動仕入れが解放されました。');
+  }
+
+  if (
+    item.rebuild &&
+    prevSold < SUPPLY_CONFIG.rebuildUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.rebuildUnlockSold
+  ) {
     appendLog(state, `市場データ解析完了: ${item.name} のリビルドが解放`, 'unl');
     unlockLines.push('リビルドが解放されました。');
   }
 
   if (
-    prevSold < SUPPLY_CONFIG.feeDiscountStep1Sold &&
-    nextSold >= SUPPLY_CONFIG.feeDiscountStep1Sold &&
-    item.autoBuyPrice > 0
+    item.rebuild &&
+    prevSold < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.rebuildEfficiencyUnlockSold
   ) {
-    appendLog(state, `解析進捗: ${item.name} の自動仕入れ手数料が30%減`, 'unl');
-    unlockLines.push('自動仕入れ手数料が30%減になりました。');
+    appendLog(
+      state,
+      `加工最適化: ${item.name} のリビルド必要素材が ${SUPPLY_CONFIG.rebuildMaterialCountBase}個 → ${SUPPLY_CONFIG.rebuildMaterialCountEfficient}個 に減少`,
+      'unl'
+    );
+    unlockLines.push('リビルド効率化（必要素材3個→2個）が解放されました。');
   }
 
   if (
-    prevSold < SUPPLY_CONFIG.feeDiscountStep2Sold &&
-    nextSold >= SUPPLY_CONFIG.feeDiscountStep2Sold &&
-    item.autoBuyPrice > 0
-  ) {
-    appendLog(state, `解析進捗: ${item.name} の自動仕入れ手数料が60%減`, 'unl');
-    unlockLines.push('自動仕入れ手数料が60%減になりました。');
-  }
-
-  if (
-    prevSold < SUPPLY_CONFIG.wholesaleUnlockSold &&
-    nextSold >= SUPPLY_CONFIG.wholesaleUnlockSold
+    prevSold < SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold &&
+    nextSold >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold
   ) {
     isMastered = true;
-    if (item.rebuild) {
-      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・手数料無料）`, 'unl');
-      unlockLines.push('完全解析完了！メーカー卸契約・自動仕入れ手数料無料が解放されました。');
-    } else if (item.isMutation) {
-      appendLog(state, `完全解析完了: ${item.name}（特注量産卸・自動仕入れ解放）`, 'unl');
-      unlockLines.push('完全解析完了！構造再現により特注量産卸・自動仕入れが解放されました。');
-    } else {
-      appendLog(state, `完全解析完了: ${item.name}（メーカー卸契約・自動仕入れ解放）`, 'unl');
-      unlockLines.push('完全解析完了！メーカー卸契約・自動仕入れが解放されました。');
-    }
+    appendLog(state, `完全解析完了: ${item.name}（随時自動仕入れ・卸割引解放）`, 'unl');
+    unlockLines.push('完全解析完了！随時自動仕入れと卸割引（55%仕入れ）が解放されました。');
   }
 
   if (unlockLines.length > 0) {
@@ -249,24 +260,12 @@ function pickWeightedNews(candidates: readonly NewsEventDef[], rng: RngFn): News
   return candidates[candidates.length - 1];
 }
 
-export function selectNextNewsEvent(state: GameState, rng: RngFn = Math.random): NewsEventDef | null {
-  const currentNews = getCurrentNews(state);
-  if (!currentNews.isCalm && rng() < NEWS_CONFIG.calmChanceAfterEvent) {
-    const calmNews = getNews(NEWS_CONFIG.calmNewsId);
-    const [minDays, maxDays] = calmNews.durationDays ?? NEWS_CONFIG.calmDurationDays;
-    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-    const duration =
-      minDays >= maxDays
-        ? Math.max(1, minDays)
-        : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
-
-    state.news = calmNews.id;
-    state.newsDaysLeft = duration;
-    appendLog(state, `銀河ニュース: ${calmNews.text}`, 'news');
-    return calmNews;
-  }
-
-  const eligible = getEligibleNewsEvents(state);
+function pickEligibleNewsForPhase(
+  state: GameState,
+  targetPhase: 'active' | 'surprise',
+  rng: RngFn
+): NewsEventDef | null {
+  const eligible = getEligibleNewsEvents(state, targetPhase);
   if (eligible.length === 0) return null;
 
   const historySet = new Set(state.newsHistory);
@@ -279,19 +278,106 @@ export function selectNextNewsEvent(state: GameState, rng: RngFn = Math.random):
           return withoutCurrent.length > 0 ? withoutCurrent : eligible;
         })();
 
-  const nextNews = pickWeightedNews(candidates, rng);
-  const [minDays, maxDays] = nextNews.durationDays ?? NEWS_CONFIG.defaultDurationDays;
-  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  const duration =
-    minDays >= maxDays
-      ? Math.max(1, minDays)
-      : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+  return pickWeightedNews(candidates, rng);
+}
 
-  state.news = nextNews.id;
-  state.newsDaysLeft = duration;
-  state.newsHistory = [...state.newsHistory, nextNews.id].slice(-NEWS_CONFIG.historySize);
-  appendLog(state, `銀河ニュース: ${nextNews.text}`, 'news');
-  return nextNews;
+/**
+ * 銀河ニュース4ステート遷移（calm → rumor(80%)/surprise(20%) → active → calm）。
+ */
+export function advanceNewsState(state: GameState, rng: RngFn = Math.random): NewsEventDef | null {
+  state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
+  if (state.newsDaysLeft > 0) return null;
+
+  if (state.newsPhase === 'calm') {
+    const goRumor = rng() < NEWS_CONFIG.rumorChanceAfterCalm;
+    if (goRumor) {
+      const target = pickEligibleNewsForPhase(state, 'active', rng);
+      if (target) {
+        state.newsPhase = 'rumor';
+        state.nextNewsId = target.id;
+        state.news = target.id;
+        state.newsDaysLeft = NEWS_CONFIG.rumorDurationDays;
+        appendLog(state, `銀河ニュース【うわさ】: ${target.rumorText ?? target.text}`, 'news');
+        return target;
+      }
+    }
+
+    const surprise = pickEligibleNewsForPhase(state, 'surprise', rng);
+    if (surprise) {
+      state.newsPhase = 'surprise';
+      state.nextNewsId = null;
+      state.news = surprise.id;
+      state.newsDaysLeft = surprise.durationDays
+        ? rollDuration(surprise.durationDays, rng)
+        : NEWS_CONFIG.surpriseDurationDays;
+      state.newsHistory = [...state.newsHistory, surprise.id].slice(-NEWS_CONFIG.historySize);
+      appendLog(state, `銀河ニュース【突発】: ${surprise.text}`, 'news');
+      return surprise;
+    }
+  }
+
+  if (state.newsPhase === 'rumor') {
+    const queued = state.nextNewsId ? getNews(state.nextNewsId) : null;
+    const target =
+      queued && queued.phase === 'active'
+        ? queued
+        : pickEligibleNewsForPhase(state, 'active', rng);
+    if (target) {
+      state.newsPhase = 'active';
+      state.nextNewsId = null;
+      state.news = target.id;
+      state.newsDaysLeft = rollDuration(
+        target.durationDays ?? NEWS_CONFIG.activeDurationDays,
+        rng
+      );
+      state.newsHistory = [...state.newsHistory, target.id].slice(-NEWS_CONFIG.historySize);
+      appendLog(state, `銀河ニュース【特需】: ${target.activeText ?? target.text}`, 'news');
+      return target;
+    }
+  }
+
+  const calm = getNews(NEWS_CONFIG.calmNewsId);
+  state.newsPhase = 'calm';
+  state.nextNewsId = null;
+  state.news = calm.id;
+  state.newsDaysLeft = rollDuration(calm.durationDays ?? NEWS_CONFIG.calmDurationDays, rng);
+  appendLog(state, `銀河ニュース【通常】: ${calm.text}`, 'news');
+  return calm;
+}
+
+function runMorningAutoProducers(
+  state: GameState,
+  rng: RngFn
+): MorningAutoProducerNotice[] {
+  const notices: MorningAutoProducerNotice[] = [];
+
+  for (const producer of AUTO_PRODUCERS) {
+    const count = state.autoProducers[producer.id] || 0;
+    if (count <= 0 || !state.autoProducerEnabled[producer.id]) continue;
+    if (producer.outputItemIds.length === 0) continue;
+
+    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+    const idx = Math.floor(clampedRoll * producer.outputItemIds.length);
+    const itemId = producer.outputItemIds[idx];
+    const item = getItem(itemId);
+    if (!item) continue;
+
+    const qty = producer.outputQty * count;
+    const grant = grantItemOrDock(state, itemId, qty);
+    if (!grant.ok) continue;
+
+    const storedToOverflow = grant.destination === 'dock';
+    const suffix = storedToOverflow ? '（一時保管ドックへ）' : '';
+    appendLog(state, `自動生産（${producer.name}）: ${item.name} ×${qty}${suffix}`, 'sys');
+    notices.push({
+      producerName: producer.name,
+      itemName: item.name,
+      qty,
+      storedToOverflow,
+    });
+  }
+
+  return notices;
 }
 
 export function finishBusinessDay(
@@ -304,7 +390,6 @@ export function finishBusinessDay(
   runtime.running = false;
   runtime.paused = false;
   runtime.soldOutPaused = false;
-  state.en = getDailyEnergyMax(state);
 
   state.bustle = Math.round(getBustle(state) * BUSTLE_CONFIG.bustleDailyCarryoverRate);
   state.daySoldGenres = [];
@@ -339,10 +424,21 @@ export function finishBusinessDay(
   state.day += 1;
   state.dayRev = 0;
   state.dayExp = 0;
-  state.marketStock = createFullMarketStock(state.phase, state.end, state.day);
+
+  // 当日バフリセット & EN全回復（nextDayMaxEnBonus適用後に翌々日用をリセット）
+  state.dayEnChargesUsed = 0;
+  state.dayFoodUsed = false;
+  state.dayMedBuff = null;
+  state.en = getDailyEnergyMax(state);
+  state.nextDayMaxEnBonus = 0;
 
   const endDetail = endReason === 'soldOut' ? `（${formatTickClock(endTick)} 完売終了）` : '';
   appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');
+
+  advanceNewsState(state, rng);
+  const morningAutoProducers = runMorningAutoProducers(state, rng);
+  const salvageArrivedCount = resolveArrivingSalvage(state, rng);
+  refreshTraderForDay(state, rng);
 
   const morningAutoOrders: MorningAutoOrderNotice[] = [];
   for (const slot of state.shelf) {
@@ -357,15 +453,8 @@ export function finishBusinessDay(
       morningAutoOrders.push(order);
     }
   }
-  const morningScavenge = tryMorningAutoScavenge(state, rng);
 
-  state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
-  if (state.newsDaysLeft <= 0) {
-    selectNextNewsEvent(state, rng);
-  }
-
-  refreshTraderForDay(state, rng);
-  const salvageArrivedCount = resolveArrivingSalvage(state, rng);
+  tryMorningAutoScavenge(state, rng);
 
   return {
     finishedDay,
@@ -376,8 +465,10 @@ export function finishBusinessDay(
     isNewRecord,
     topItem,
     ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
-    ...(morningScavenge ? { morningScavenge } : {}),
-    traderArrivedRoute: state.trader.route,
+    ...(morningAutoProducers.length > 0 ? { morningAutoProducers } : {}),
+    ...(state.trader.activeRoutes.length > 0
+      ? { traderArrivedRoutes: [...state.trader.activeRoutes] }
+      : {}),
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
   };
 }
@@ -391,16 +482,10 @@ export function stepBusinessTick(
   if (!runtime.running) return { ended: false };
 
   runtime.tick += 1;
-  const phaseCfg = getEffectivePhaseConfig(state);
-  const expectedDailyCustomers =
-    phaseCfg.baseCustomers *
-    (1 + MARKET_CONFIG.marketingCustomerBonusPerLv * (state.lv.mkt || 0)) *
-    getBustleCustomerMultiplier(state) *
-    getNewsCustomerMultiplier(state) *
-    runtime.dayFactor;
-
+  const expectedDailyCustomers = getBaseCustomerCount(state) * runtime.dayFactor;
   const ratePerTick = expectedDailyCustomers / BUSINESS_DAY_CONFIG.totalTicks;
   const arrivals = Math.floor(ratePerTick) + (rng() < ratePerTick % 1 ? 1 : 0);
+
   const unlocks: ItemUnlockNotice[] = [];
   const sales: SaleEvent[] = [];
 
@@ -413,8 +498,7 @@ export function stepBusinessTick(
         sales.push(sale);
         runtime.dayItemRevenue[sale.itemId] =
           (runtime.dayItemRevenue[sale.itemId] || 0) + sale.revenue;
-        runtime.dayItemQty[sale.itemId] =
-          (runtime.dayItemQty[sale.itemId] || 0) + sale.qty;
+        runtime.dayItemQty[sale.itemId] = (runtime.dayItemQty[sale.itemId] || 0) + sale.qty;
       }
     );
   }

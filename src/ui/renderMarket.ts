@@ -1,30 +1,33 @@
 /**
- * 市場タブ（商業区ロビー・入店型店舗・定期行商）描画。
+ * 市場タブ（定期行商バナー・オープン開拓型常設店舗・商業区マスターディテール）描画（v2）。
  */
-import { TRADER_CONFIG } from '../config/balance.ts';
+import { SHOP_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
+import { TRADER_GREETING_LINES } from '../data/stories.ts';
 import {
   canBuyFromMarket,
-  getCurrentBuyPrice,
   getCurrentPrice,
   getCurrentTraderPrice,
+  getEffectiveBuyPrice,
   getInventoryCount,
-  getMarketStock,
-  getPhaseConfig,
   getShopItems,
+  getTraderCycleDays,
   getTraderRouteLabel,
   getTraderStock,
-  isMarketItemAvailableToday,
-  isMarketItemAvailableTomorrow,
+  hasOverflowDockItems,
+  isShopUnlocked,
+  isWholesaleUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, ItemDef, MarketVenue, PhaseNumber, ShopId, UiState } from '../types.ts';
+import type { GameState, ItemDef, MarketVenue, ShopId, UiState } from '../types.ts';
 import {
   getCostDiffMeta,
   renderGenreBadge,
   renderItemLabel,
+  renderMutationKindBadge,
   renderSellPriceArrow,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 type ActiveMarketVenue = Exclude<MarketVenue, 'lobby'>;
 
@@ -33,136 +36,140 @@ interface VenueMeta {
   readonly name: string;
   readonly shortName: string;
   readonly flavor: string;
-  readonly unlockPhase: PhaseNumber;
-  readonly lockSuffix: '開店' | '解禁';
+  readonly unlockCost: number;
 }
 
 const MARKET_VENUES: readonly VenueMeta[] = [
-  {
-    id: 'junk',
-    name: '辺境ジャンク屋',
-    shortName: 'ジャンク屋',
-    flavor: '安価な基本ジャンクと特殊規格素材',
-    unlockPhase: 1,
-    lockSuffix: '開店',
-  },
-  {
-    id: 'bio',
-    name: '星間バイオ・メディカル商会',
-    shortName: 'バイオ商会',
-    flavor: '食料・医療系の中位素材を専門取扱い',
-    unlockPhase: 4,
-    lockSuffix: '開店',
-  },
-  {
-    id: 'defense',
-    name: '軌道軍需払い下げデポ',
-    shortName: '軍需デポ',
-    flavor: '武装・ガジェット系の軍需払い下げ品',
-    unlockPhase: 5,
-    lockSuffix: '開店',
-  },
-  {
-    id: 'deepSpace',
-    name: '古代遺物・深宇宙ブローカー',
-    shortName: '深宇宙ブローカー',
-    flavor: 'ランク2の高純度素材・深宇宙パーツ',
-    unlockPhase: 6,
-    lockSuffix: '開店',
-  },
+  ...SHOP_CONFIG.map((shop) => ({
+    id: shop.id as ActiveMarketVenue,
+    name: shop.name,
+    shortName:
+      shop.id === 'junk'
+        ? 'ジャンク屋'
+        : shop.id === 'bio'
+          ? 'バイオ商会'
+          : shop.id === 'defense'
+            ? '軍需デポ'
+            : '深宇宙ブローカー',
+    flavor: shop.description,
+    unlockCost: shop.unlockCost,
+  })),
   {
     id: 'trader',
     name: '定期行商ドック',
     shortName: '定期行商',
-    flavor: '4日周期で寄港する希少ルート商船',
-    unlockPhase: TRADER_CONFIG.e1UnlockPhase,
-    lockSuffix: '解禁',
+    flavor: '希少ルート品と掘り出し物を積んで来航する宇宙商船',
+    unlockCost: TRADER_CONFIG.beaconCost,
   },
 ];
 
-interface VenueStatus {
-  readonly unlocked: boolean;
-  readonly badge: string;
-  readonly tone: 'default' | 'available' | 'soldout' | 'highlight' | 'locked';
+function isVenueUnlocked(state: GameState, venueId: ActiveMarketVenue): boolean {
+  if (venueId === 'trader') {
+    return state.traderBeacon;
+  }
+  return isShopUnlocked(state, venueId);
 }
 
-function isVenueAvailableToday(state: GameState, venue: VenueMeta): boolean {
-  if (state.phase < venue.unlockPhase) return false;
-  if (venue.id === 'trader') {
-    return state.trader.route !== null;
-  }
-  return true;
+function isTraderArrived(state: GameState): boolean {
+  return state.traderBeacon && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
 }
 
 export function getUnlockedMarketVenues(state: GameState): readonly ActiveMarketVenue[] {
-  return MARKET_VENUES.filter((venue) => state.phase >= venue.unlockPhase).map((venue) => venue.id);
+  return MARKET_VENUES.filter((venue) => isVenueUnlocked(state, venue.id)).map((venue) => venue.id);
 }
 
 export function resolveInitialMarketVenue(state: GameState): MarketVenue {
-  const available = MARKET_VENUES.filter((venue) => isVenueAvailableToday(state, venue));
-  return available.length === 1 ? available[0].id : 'lobby';
+  const unlockedShops = SHOP_CONFIG.filter((shop) => isShopUnlocked(state, shop.id));
+  if (unlockedShops.length === 1 && !isTraderArrived(state)) {
+    return unlockedShops[0].id;
+  }
+  return 'lobby';
 }
 
 export function enterMarketTab(state: GameState, uiState: UiState): void {
   if (uiState.lastMarketVisitDay !== state.day) {
     uiState.marketVenue = resolveInitialMarketVenue(state);
     uiState.lastMarketVisitDay = state.day;
+  } else if (uiState.marketVenue !== 'lobby' && !isVenueUnlocked(state, uiState.marketVenue)) {
+    uiState.marketVenue = 'lobby';
   }
 }
 
-function getVenueStatus(state: GameState, venue: VenueMeta): VenueStatus {
-  if (state.phase < venue.unlockPhase) {
-    const rankLabel = getPhaseConfig(venue.unlockPhase).rankLabel;
-    return {
-      unlocked: false,
-      badge: `🔒 ${rankLabel}で${venue.lockSuffix}`,
-      tone: 'locked',
-    };
+function renderTraderBannerHtml(state: GameState): string {
+  if (!state.traderBeacon) {
+    const canInstall = state.cr >= TRADER_CONFIG.beaconCost;
+    return `<div class="card-item" style="margin-bottom:10px;border-color:rgba(245,197,66,0.45);background:rgba(18,26,42,0.88)">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div style="flex:1;min-width:180px">
+          <div style="font-weight:700;color:var(--warn);font-size:13px">📡 定期行商ビーコン（未設置）</div>
+          <small class="hint" style="display:block;margin:2px 0 0">誘導ビーコンを設置すると定期行商が宇宙港へ寄港するようになります（初回は翌朝入港）。</small>
+        </div>
+        <button type="button" class="btn-pri lock-run" data-action="install-trader-beacon"${canInstall ? '' : ' disabled'}>ビーコン設置（${formatNumber(TRADER_CONFIG.beaconCost)} CR）</button>
+      </div>
+    </div>`;
   }
 
-  if (venue.id === 'trader') {
-    if (state.trader.route) {
-      return {
-        unlocked: true,
-        badge: `★ ${getTraderRouteLabel(state.trader.route)} 入港中`,
-        tone: 'highlight',
-      };
-    }
-    const days = Math.max(0, state.trader.nextArrivalDay - state.day);
-    return {
-      unlocked: true,
-      badge: `次回あと${days}日`,
-      tone: 'default',
-    };
+  const cycleDays = getTraderCycleDays(state);
+  if (isTraderArrived(state)) {
+    const routes =
+      state.trader.activeRoutes.length > 0
+        ? state.trader.activeRoutes
+        : state.trader.route
+          ? [state.trader.route]
+          : [];
+    const routeLabel = routes.map((r) => getTraderRouteLabel(r)).join('・');
+    const lineIdx = Math.max(0, state.trader.greetingIndex || 0) % TRADER_GREETING_LINES.length;
+    const greeting = TRADER_GREETING_LINES[lineIdx] ?? TRADER_GREETING_LINES[0];
+
+    return `<div class="card-item" style="margin-bottom:10px;border-color:var(--warn);background:rgba(40,30,12,0.72)">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:200px">
+          <span style="width:36px;height:36px;flex:0 0 36px;display:inline-block">${renderSpeakerPortraitSvg('trader')}</span>
+          <div style="min-width:0">
+            <div style="font-weight:700;color:var(--warn);font-size:12.5px">🚀 定期行商 入港中【${escapeHtml(routeLabel)}】</div>
+            <div style="font-size:12px;color:var(--text);margin-top:2px">「${escapeHtml(greeting)}」</div>
+          </div>
+        </div>
+        <button type="button" class="btn-warn" data-action="enter-venue" data-venue="trader">行商を見る ▸</button>
+      </div>
+    </div>`;
   }
 
-  const items = getShopItems(state, venue.id as ShopId);
-  if (items.length === 0) {
-    return { unlocked: true, badge: '準備中', tone: 'default' };
-  }
-  let totalStock = 0;
-  for (const item of items) {
-    totalStock += getMarketStock(state, item);
-  }
-  if (totalStock <= 0) {
-    return { unlocked: true, badge: '在庫切れ', tone: 'soldout' };
-  }
-  return {
-    unlocked: true,
-    badge: '',
-    tone: 'available',
-  };
+  const days = Math.max(1, state.trader.nextArrivalDay - state.day);
+  return `<div class="card-item" style="margin-bottom:10px;border-color:var(--line-strong)">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <div>
+        <span style="font-weight:700;font-size:12.5px;color:var(--accent)">📡 定期行商ビーコン稼働中</span>
+        <small class="hint" style="display:block;margin:2px 0 0">次回入港まであと <b class="mono">${days}</b>日（${cycleDays}日周期）</small>
+      </div>
+      <span class="venue-badge mono">次回あと${days}日</span>
+    </div>
+  </div>`;
+}
+
+function renderOverflowLockBannerHtml(state: GameState): string {
+  if (!hasOverflowDockItems(state)) return '';
+  return `<div class="card-item" style="margin-bottom:10px;border-color:var(--err);background:rgba(48,16,24,0.8)">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div style="flex:1;min-width:180px">
+        <div style="font-weight:700;color:#ff9aa4;font-size:12.5px">⚠ 一時保管ドックに未回収品があります</div>
+        <small class="hint" style="display:block;margin:2px 0 0;color:#ffd4d9">ドックの未回収品を回収・処分するまで、市場での手動仕入れはロックされます。</small>
+      </div>
+      <button type="button" class="btn-sm btn-warn" data-action="switch-prep-tab" data-tab="shop">店頭へ移動</button>
+    </div>
+  </div>`;
 }
 
 interface MarketItemRowOptions {
   readonly item: ItemDef;
-  readonly stock: number;
+  readonly stock: number | null; // null = 常設店（無制限）
   readonly price: number;
   readonly basePrice: number;
   readonly action: 'buy' | 'buy-trader';
   readonly bulkQty: number;
-  readonly todayOnly?: boolean;
   readonly isBargain?: boolean;
+  readonly isWholesale?: boolean;
+  readonly dockLocked: boolean;
 }
 
 function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): string {
@@ -173,11 +180,13 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     basePrice,
     action,
     bulkQty,
-    todayOnly = false,
     isBargain = false,
+    isWholesale = false,
+    dockLocked,
   } = options;
-  const soldOut = stock <= 0;
-  const maxQty = Math.min(stock, Math.floor(state.cr / price));
+  const soldOut = stock !== null && stock <= 0;
+  const affordableMax = price > 0 ? Math.floor(state.cr / price) : 0;
+  const maxQty = stock !== null ? Math.min(stock, affordableMax) : affordableMax;
   const { diffClass, arrow } = getCostDiffMeta(price, basePrice);
   const escapedId = escapeHtml(item.id);
   const ownedQty =
@@ -185,22 +194,29 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     state.shelf.reduce((sum, slot) => (slot.id === item.id ? sum + slot.q : sum), 0);
   const sellPrice = getCurrentPrice(state, item.id);
   const sellArrow = renderSellPriceArrow(sellPrice, item.sellPrice);
+
   const bargainBadgeHtml = isBargain
     ? '<span class="market-bargain-badge">掘り出し物</span>'
     : '';
-  const scheduleBadgeHtml = todayOnly
-    ? '<span class="market-schedule-badge is-today-only">明日入荷なし</span>'
+  const wholesaleBadgeHtml = isWholesale
+    ? '<span class="status-chip is-wholesale">卸価格</span>'
     : '';
   const rowClasses = ['row', 'market-row', soldOut ? 'is-soldout' : '', isBargain ? 'is-bargain' : '']
     .filter(Boolean)
     .join(' ');
+
+  const canBuy1 = !dockLocked && !soldOut && state.cr >= price;
+  const canBuyBulk =
+    !dockLocked && (stock === null || stock >= bulkQty) && state.cr >= price * bulkQty;
+  const canBuyMax = !dockLocked && maxQty >= 1;
 
   return `<div class="${rowClasses}">
     <div class="market-title-line">
       ${renderItemLabel(item.id)}
       <span class="market-title-badges">
         ${bargainBadgeHtml}
-        ${scheduleBadgeHtml}
+        ${wholesaleBadgeHtml}
+        ${renderMutationKindBadge(item.mutationKind)}
         ${renderGenreBadge(item.genre)}
       </span>
     </div>
@@ -213,80 +229,63 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
         <small class="market-sell-line">売値 <span class="mono">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>
       </div>
       <div class="stock-meter">
-        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
+        ${
+          stock !== null
+            ? `<span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>`
+            : '<span class="stock-label">常時仕入可</span>'
+        }
         <span class="owned-label mono ${ownedQty > 0 ? 'qty-accent' : ''}">所持 ${formatNumber(ownedQty)}</span>
       </div>
     </div>
     <span class="lock-run row-actions">
-      <button type="button" data-action="${action}" data-id="${escapedId}" data-qty="1"${soldOut || state.cr < price ? ' disabled' : ''}>+1</button>
-      <button type="button" class="btn-pri" data-action="${action}" data-id="${escapedId}" data-qty="${bulkQty}"${stock < bulkQty || state.cr < price * bulkQty ? ' disabled' : ''}>+${bulkQty}</button>
-      <button type="button" class="btn-sm" data-action="${action}" data-id="${escapedId}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${maxQty < 1 ? ' disabled' : ''}>MAX</button>
+      <button type="button" data-action="${action}" data-id="${escapedId}" data-qty="1"${canBuy1 ? '' : ' disabled'}>+1</button>
+      <button type="button" class="btn-pri" data-action="${action}" data-id="${escapedId}" data-qty="${bulkQty}"${canBuyBulk ? '' : ' disabled'}>+${bulkQty}</button>
+      <button type="button" class="btn-sm" data-action="${action}" data-id="${escapedId}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${canBuyMax ? '' : ' disabled'}>MAX</button>
     </span>
   </div>`;
 }
 
-function renderOffdayMarketItemRow(state: GameState, item: ItemDef): string {
-  const price = getCurrentBuyPrice(state, item.id);
-  const { diffClass, arrow } = getCostDiffMeta(price, item.buyPrice);
-  const ownedQty =
-    getInventoryCount(state, item.id) +
-    state.shelf.reduce((sum, slot) => (slot.id === item.id ? sum + slot.q : sum), 0);
-
-  return `<div class="row market-row is-offday">
-    <div class="market-title-line">
-      ${renderItemLabel(item.id)}
-      <span class="market-title-badges">
-        <span class="market-schedule-badge is-offday">明日入荷</span>
-        ${renderGenreBadge(item.genre)}
-      </span>
-    </div>
-    <div class="market-offday-meta">
-      <span class="market-price-wrap">
-        <span class="market-price-label">仕入</span>
-        <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
-      </span>
-      ${
-        ownedQty > 0
-          ? `<span class="owned-label mono qty-accent">所持 ${formatNumber(ownedQty)}</span>`
-          : ''
-      }
-    </div>
-  </div>`;
-}
-
 function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): string {
+  const dockLocked = hasOverflowDockItems(state);
+
   if (venueId === 'trader') {
-    if (!state.trader.route) {
-      const days = Math.max(0, state.trader.nextArrivalDay - state.day);
-      return `<small class="hint">次回入港まであと${days}日です。（${TRADER_CONFIG.cycleDays}日周期で寄港）</small>`;
+    if (!state.traderBeacon) {
+      return '<small class="hint">定期行商ビーコンを設置すると、行商船が定期的に入港します。</small>';
     }
+    if (!isTraderArrived(state)) {
+      const days = Math.max(1, state.trader.nextArrivalDay - state.day);
+      const cycleDays = getTraderCycleDays(state);
+      return `<small class="hint">次回入港まであと${days}日です。（現在 ${cycleDays}日周期で寄港）</small>`;
+    }
+
     const bargainSet = new Set(state.trader.bargainIds ?? []);
     const traderItems = ITEMS.filter((item) =>
       Object.prototype.hasOwnProperty.call(state.trader.stock, item.id)
     ).sort((a, b) => Number(bargainSet.has(b.id)) - Number(bargainSet.has(a.id)));
+
     if (traderItems.length === 0) {
-      return '<small class="hint">今回の入港で入荷した商品はありません。</small>';
+      return '<small class="hint">今回の入港商品はすべて完売しました。</small>';
     }
-    const cap = TRADER_CONFIG.stockByRoute[state.trader.route].max;
+
     const rowsHtml = traderItems
       .map((item) => {
         const isBargain = bargainSet.has(item.id);
         const price = getCurrentTraderPrice(state, item.id);
         const basePrice =
-          item.buyPrice > 0
-            ? item.buyPrice
-            : (state.trader.prices?.[item.id] ?? price);
+          item.buyPrice > 0 ? item.buyPrice : (state.trader.prices?.[item.id] ?? price);
         return renderMarketItemRow(state, {
           item,
           stock: getTraderStock(state, item),
           price,
           basePrice,
           action: 'buy-trader',
-          bulkQty: Math.min(5, cap),
+          bulkQty: 5,
           isBargain,
+          dockLocked,
         });
       })
       .join('');
+
     const hasBargain = traderItems.some((item) => bargainSet.has(item.id));
     const introHtml = hasBargain
       ? '<small class="hint market-trader-note">通常ルート品に加え、数量限定の掘り出し物が入荷しています。</small>'
@@ -295,114 +294,110 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
   }
 
   const shopId = venueId as ShopId;
-  const shopItems = ITEMS.filter(
-    (item) => canBuyFromMarket(state, item) && item.shopId === shopId
-  );
-  const todayItems = shopItems.filter((item) => isMarketItemAvailableToday(state, item));
-  const offdayItems = shopItems.filter((item) => !isMarketItemAvailableToday(state, item));
-
-  let html = '';
-  if (todayItems.length > 0) {
-    html += todayItems
-      .map((item) =>
-        renderMarketItemRow(state, {
-          item,
-          stock: getMarketStock(state, item),
-          price: getCurrentBuyPrice(state, item.id),
-          basePrice: item.buyPrice,
-          action: 'buy',
-          bulkQty: 10,
-          todayOnly: !isMarketItemAvailableTomorrow(state, item),
-        })
-      )
-      .join('');
-  } else if (offdayItems.length === 0) {
-    html += '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
+  if (!isShopUnlocked(state, shopId)) {
+    const shopCfg = SHOP_CONFIG.find((s) => s.id === shopId);
+    const cost = shopCfg?.unlockCost ?? 0;
+    const canUnlock = state.cr >= cost;
+    return `<div class="card-item">
+      <p style="margin:0 0 8px;font-size:13px">${escapeHtml(shopCfg?.description ?? '')}</p>
+      <small class="hint" style="display:block;margin-bottom:8px">取引契約を結ぶと、この店舗の全ラインナップが常時購入可能になります。</small>
+      <button type="button" class="btn-pri btn-full lock-run" data-action="unlock-shop" data-shop-id="${escapeHtml(shopId)}"${canUnlock ? '' : ' disabled'}>取引契約を結ぶ（${formatNumber(cost)} CR）</button>
+    </div>`;
   }
 
-  if (offdayItems.length > 0) {
-    html += `<div class="market-offday-section"><small class="hint market-offday-heading">明日入荷予定</small>${offdayItems
-      .map((item) => renderOffdayMarketItemRow(state, item))
-      .join('')}</div>`;
+  const shopItems = getShopItems(state, shopId).filter((item) => canBuyFromMarket(state, item));
+  if (shopItems.length === 0) {
+    return '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
   }
 
-  if (shopId === 'junk') {
-    if (state.phase + 1 === 2) {
-      html += '<small class="hint">ランクGで新たな素材の取扱いが解禁されます</small>';
-    }
-    if (state.phase + 1 === 6) {
-      html += '<small class="hint">ランクCで上位素材の取扱いが解禁されます</small>';
-    }
-  }
-  return html;
+  return shopItems
+    .map((item) =>
+      renderMarketItemRow(state, {
+        item,
+        stock: null,
+        price: getEffectiveBuyPrice(state, item.id),
+        basePrice: isWholesaleUnlocked(state, item.id) ? item.wholesalePrice : item.buyPrice,
+        action: 'buy',
+        bulkQty: 10,
+        isWholesale: isWholesaleUnlocked(state, item.id),
+        dockLocked,
+      })
+    )
+    .join('');
 }
 
 export function renderMarketViewHtml(state: GameState, uiState: UiState): string {
-  const venueStatusMap = new Map<ActiveMarketVenue, VenueStatus>();
-  for (const venue of MARKET_VENUES) {
-    venueStatusMap.set(venue.id, getVenueStatus(state, venue));
-  }
-
   const requestedVenue = uiState.marketVenue;
   const activeVenue: ActiveMarketVenue | null =
-    requestedVenue !== 'lobby' && venueStatusMap.get(requestedVenue)?.unlocked
-      ? requestedVenue
-      : null;
+    requestedVenue !== 'lobby' && isVenueUnlocked(state, requestedVenue) ? requestedVenue : null;
   const isLobbyMode = activeVenue === null;
 
-  // PCマスターディテール時、lobby状態なら最初の解禁済み店舗（junk）を右ペインに表示する
-  const detailVenueId: ActiveMarketVenue =
-    activeVenue ??
-    (MARKET_VENUES.find((v) => venueStatusMap.get(v.id)?.unlocked)?.id ?? 'junk');
+  const detailVenueId: ActiveMarketVenue = activeVenue ?? 'junk';
   const detailMeta = MARKET_VENUES.find((v) => v.id === detailVenueId) ?? MARKET_VENUES[0];
-  const detailStatus = venueStatusMap.get(detailMeta.id)!;
 
-  const visibleVenues = MARKET_VENUES.filter(
-    (venue) => state.phase >= venue.unlockPhase || venue.unlockPhase === state.phase + 1
-  );
+  const shopCardsHtml = SHOP_CONFIG.map((shop) => {
+    const unlocked = isShopUnlocked(state, shop.id);
+    if (!unlocked) {
+      const canUnlock = state.cr >= shop.unlockCost;
+      return `<div class="venue-card is-locked" style="opacity:0.92">
+        <div class="venue-card-top">
+          <span class="venue-name">${escapeHtml(shop.name)}</span>
+          <span class="venue-badge mono">未契約</span>
+        </div>
+        <span class="venue-flavor">${escapeHtml(shop.description)}</span>
+        <div style="margin-top:6px">
+          <button type="button" class="btn-sm btn-pri lock-run" data-action="unlock-shop" data-shop-id="${escapeHtml(shop.id)}"${canUnlock ? '' : ' disabled'}>契約金 ${formatNumber(shop.unlockCost)} CR で取引開始</button>
+        </div>
+      </div>`;
+    }
 
-  const lobbyCardsHtml = visibleVenues.map((venue) => {
-    const status = venueStatusMap.get(venue.id)!;
-    const isActive = detailVenueId === venue.id && !isLobbyMode;
-    const isDefaultDesktopActive = detailVenueId === venue.id && isLobbyMode;
+    const isActive = detailVenueId === shop.id && !isLobbyMode;
+    const isDefaultDesktopActive = detailVenueId === shop.id && isLobbyMode;
     const cls = [
       'venue-card',
       isActive ? 'is-active' : '',
       isDefaultDesktopActive ? 'is-desktop-active' : '',
-      !status.unlocked ? 'is-locked' : '',
-      status.tone === 'highlight' ? 'is-highlight' : '',
     ]
       .filter(Boolean)
       .join(' ');
-    const badgeCls = `venue-badge is-${status.tone}`;
-    const displayName = status.unlocked
-      ? venue.name
-      : venue.lockSuffix === '開店'
-        ? '未開発区画'
-        : '未開放施設';
-    const displayFlavor = status.unlocked
-      ? venue.flavor
-      : venue.lockSuffix === '開店'
-        ? '宇宙港が発展すると新たな店舗が開店します'
-        : 'ランクが上がると新たな施設が利用可能になります';
-    const badgeHtml = status.badge
-      ? `<span class="${badgeCls} mono">${escapeHtml(status.badge)}</span>`
-      : '';
-    return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="${venue.id}"${status.unlocked ? '' : ' disabled'}>
+    return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="${escapeHtml(shop.id)}">
       <span class="venue-card-top">
-        <span class="venue-name">${escapeHtml(displayName)}</span>
-        ${badgeHtml}
+        <span class="venue-name">${escapeHtml(shop.name)}</span>
+        <span class="venue-badge is-available">契約済</span>
       </span>
-      <span class="venue-flavor">${escapeHtml(displayFlavor)}</span>
+      <span class="venue-flavor">${escapeHtml(shop.description)}</span>
     </button>`;
   }).join('');
 
-  const unlockedVenues = MARKET_VENUES.filter((v) => venueStatusMap.get(v.id)?.unlocked);
+  const traderCardHtml = (() => {
+    if (!state.traderBeacon) return '';
+    const arrived = isTraderArrived(state);
+    const isActive = detailVenueId === 'trader' && !isLobbyMode;
+    const cls = [
+      'venue-card',
+      isActive ? 'is-active' : '',
+      arrived ? 'is-highlight' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const badgeText = arrived
+      ? '★ 入港中'
+      : `次回あと${Math.max(1, state.trader.nextArrivalDay - state.day)}日`;
+    const badgeClass = arrived ? 'venue-badge is-highlight mono' : 'venue-badge mono';
+    return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="trader">
+      <span class="venue-card-top">
+        <span class="venue-name">定期行商ドック</span>
+        <span class="${badgeClass}">${escapeHtml(badgeText)}</span>
+      </span>
+      <span class="venue-flavor">希少ルート品・掘り出し物を積んで来航する宇宙商船</span>
+    </button>`;
+  })();
+
+  const unlockedVenues = MARKET_VENUES.filter((v) => isVenueUnlocked(state, v.id));
   const quickChipsHtml = unlockedVenues
     .map((venue) => {
       const active = detailMeta.id === venue.id;
-      const status = venueStatusMap.get(venue.id)!;
-      const suffix = status.tone === 'highlight' ? ' ★' : '';
+      const suffix = venue.id === 'trader' && isTraderArrived(state) ? ' ★' : '';
       return `<button type="button" class="btn-sm${active ? ' is-active' : ''}" data-action="enter-venue" data-venue="${venue.id}">
         ${escapeHtml(venue.shortName)}${suffix}
       </button>`;
@@ -411,13 +406,17 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
 
   const modeClass = isLobbyMode ? 'is-lobby' : 'is-venue';
 
-  return `<div class="view-grid-2col market-master-detail ${modeClass}">
+  return `<div class="market-top-banners">
+    ${renderOverflowLockBannerHtml(state)}
+    ${renderTraderBannerHtml(state)}
+  </div>
+  <div class="view-grid-2col market-master-detail ${modeClass}">
     <section class="pane market-lobby-col" aria-label="商業区ロビー">
       <div class="pane-head">
         <h2 class="pane-title">宇宙港 商業区</h2>
-        <small class="hint">仕入先を選択してください</small>
+        <small class="hint">常設店舗（契約で常時仕入れ）と定期行商</small>
       </div>
-      <div class="venue-grid">${lobbyCardsHtml}</div>
+      <div class="venue-grid">${shopCardsHtml}${traderCardHtml}</div>
     </section>
 
     <section class="pane market-detail-col" aria-label="${escapeHtml(detailMeta.name)}">
@@ -428,7 +427,11 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       <div class="venue-header">
         <div class="venue-header-top">
           <h2 class="pane-title">${escapeHtml(detailMeta.name)}</h2>
-          ${detailStatus.badge ? `<span class="venue-badge is-${detailStatus.tone} mono">${escapeHtml(detailStatus.badge)}</span>` : ''}
+          ${
+            detailMeta.id === 'trader' && isTraderArrived(state)
+              ? '<span class="venue-badge is-highlight mono">★ 入港中</span>'
+              : '<span class="venue-badge is-available">常時仕入可</span>'
+          }
         </div>
         <small class="hint">${escapeHtml(detailMeta.flavor)}</small>
       </div>

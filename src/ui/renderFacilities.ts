@@ -1,12 +1,11 @@
 /**
- * 設備投資タブの設備一覧描画。
+ * 設備タブ左ペイン（店舗・工房設備7種 ＋ 自動生産ユニット5種）描画（v2）。
  */
-import { FACILITIES } from '../data/registry.ts';
+import { AUTO_PRODUCERS, FACILITIES } from '../data/registry.ts';
 import {
-  getFacilityUnlockPhase,
-  getPhaseConfig,
-  getReactorLevelBonus,
-  isFacilityLocked,
+  getAutoProducerPrice,
+  isAutoProducerUnlocked,
+  isFacilityLevelUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState } from '../types.ts';
 import { renderSegmentToggle } from './components.ts';
@@ -16,29 +15,10 @@ export function renderFacilityListHtml(state: GameState): string {
   return FACILITIES.map((facility) => {
     const lv = state.lv[facility.id] || 0;
     const maxLv = facility.costs.length;
-    const locked = isFacilityLocked(state, facility);
     const isMax = lv >= maxLv;
-    const unlockPhase = getFacilityUnlockPhase(facility);
-    const requiredRank = getPhaseConfig(unlockPhase).rankLabel;
-
-    if (locked && lv === 0) {
-      if (unlockPhase > state.phase + 1) {
-        return '';
-      }
-      const teaserDesc =
-        state.phase === 1
-          ? `正規ショップ認可（${requiredRank}）で導入可能になります`
-          : `${requiredRank}へ昇格すると導入可能になります`;
-      return `<div class="row is-locked-teaser">
-        <div class="row-main">
-          <b>新規設備</b>
-          <small>${escapeHtml(teaserDesc)}</small>
-        </div>
-        <span class="lock-run">
-          <button type="button" disabled>要${escapeHtml(requiredRank)}</button>
-        </span>
-      </div>`;
-    }
+    const nextLv = lv + 1;
+    const nextUnlocked = isMax || isFacilityLevelUnlocked(state, facility.id, nextLv);
+    const requiredStage = facility.requiredGateStageByLevel?.[lv] ?? 0;
 
     let toggleHtml = '';
     if (facility.toggle && lv > 0) {
@@ -55,27 +35,80 @@ export function renderFacilityListHtml(state: GameState): string {
 
     const actionHtml = isMax
       ? '<span class="mono qty-accent">MAX</span>'
-      : `<span class="lock-run">
-          <button type="button" class="${locked ? '' : 'btn-pri'}" data-action="upgrade-facility" data-id="${escapeHtml(facility.id)}"${locked ? ' disabled' : ''}>
-            ${locked ? `要${requiredRank}` : `${formatNumber(facility.costs[lv])} CR`}
-          </button>
-        </span>`;
+      : !nextUnlocked
+        ? `<span class="lock-run">
+            <button type="button" disabled>ゲート${requiredStage * 20}%で解放</button>
+          </span>`
+        : `<span class="lock-run">
+            <button type="button" class="btn-pri" data-action="upgrade-facility" data-id="${escapeHtml(facility.id)}">
+              ${formatNumber(facility.costs[lv])} CR
+            </button>
+          </span>`;
 
-    const affordable = !locked && !isMax && state.cr >= facility.costs[lv];
-    const nextHintHtml =
-      facility.id === 'reactor' && !locked && !isMax
-        ? `<small>次のLvでEN上限 +${getReactorLevelBonus(lv + 1)}</small>`
-        : '';
+    const affordable = !isMax && nextUnlocked && state.cr >= facility.costs[lv];
 
-    return `<div class="row${affordable ? ' is-affordable' : ''}">
+    return `<div class="row${affordable ? ' is-affordable' : ''}${!nextUnlocked ? ' is-locked-teaser' : ''}">
       <div class="row-main">
         <b>${escapeHtml(facility.name)}</b>
         <span class="mono qty-accent">Lv${lv}/${maxLv}</span>
-        <small>${escapeHtml(facility.description)}</small>
-        ${nextHintHtml}
+        <small style="display:block">${escapeHtml(facility.description)}</small>
         ${toggleHtml}
       </div>
       ${actionHtml}
     </div>`;
   }).join('');
+}
+
+export function renderAutoProducerListHtml(state: GameState): string {
+  return AUTO_PRODUCERS.map((producer) => {
+    const count = state.autoProducers[producer.id] || 0;
+    const unlocked = isAutoProducerUnlocked(state, producer.id);
+    const price = getAutoProducerPrice(producer.id, count);
+    const affordable = unlocked && state.cr >= price;
+
+    const toggleHtml =
+      count > 0
+        ? renderSegmentToggle({
+            labelHtml: '稼働状態',
+            ariaLabel: `${producer.name} 稼働`,
+            action: 'toggle-auto-producer',
+            enabled: Boolean(state.autoProducerEnabled[producer.id]),
+            attrs: { 'data-id': producer.id },
+            className: 'facility-toggle',
+          })
+        : '';
+
+    const actionHtml = !unlocked
+      ? `<span class="lock-run">
+          <button type="button" disabled>ゲート${producer.requiredGateStage * 20}%で解放</button>
+        </span>`
+      : `<span class="lock-run">
+          <button type="button" class="btn-pri" data-action="buy-auto-producer" data-id="${escapeHtml(producer.id)}"${affordable ? '' : ' disabled'}>
+            ${count === 0 ? '導入' : '増設'} ${formatNumber(price)} CR
+          </button>
+        </span>`;
+
+    return `<div class="row${affordable ? ' is-affordable' : ''}${!unlocked ? ' is-locked-teaser' : ''}">
+      <div class="row-main">
+        <b>${escapeHtml(producer.name)}</b>
+        <span class="mono ${count > 0 ? 'qty-accent' : ''}">${count}台</span>
+        <small style="display:block">${escapeHtml(producer.description)}</small>
+        ${toggleHtml}
+      </div>
+      ${actionHtml}
+    </div>`;
+  }).join('');
+}
+
+export function renderFacilitiesLeftPaneHtml(state: GameState): string {
+  return `<div class="facility-sections">
+    <div class="detail-section" style="margin-top:0">
+      <div class="detail-section-title">店舗・工房設備</div>
+      <div class="facility-list">${renderFacilityListHtml(state)}</div>
+    </div>
+    <div class="detail-section" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)">
+      <div class="detail-section-title">自動生産ユニット（維持費 0 CR・毎朝自動納品）</div>
+      <div class="facility-list">${renderAutoProducerListHtml(state)}</div>
+    </div>
+  </div>`;
 }

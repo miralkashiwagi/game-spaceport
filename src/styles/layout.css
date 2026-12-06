@@ -5,9 +5,10 @@
     z-index: 10;
     padding: 5px 10px 0;
     border-bottom: 1px solid var(--line-strong);
-    background: rgba(10, 16, 26, 0.95);
+    background: var(--gate-header-bg);
     backdrop-filter: blur(8px);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--gate-header-glow);
+    transition: border-color 0.35s ease, box-shadow 0.35s ease;
   }
 
   .header-top {
@@ -86,8 +87,9 @@
     width: 8px;
     height: 8px;
     pointer-events: none;
-    border-color: var(--accent);
+    border-color: var(--gate-pane-corner, var(--accent));
     opacity: 0.55;
+    transition: border-color 0.35s ease;
   }
 
   .pane::before {

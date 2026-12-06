@@ -1,14 +1,32 @@
 /**
- * 節目ストーリーの既読管理と発火条件判定（DOM非依存）。
+ * 節目ストーリーの既読管理と発火条件判定（DOM非依存・v2）。
  */
 import { ITEMS } from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
-import type { GameState, InfoModalPayload, StoryBeatDef, StoryBeatId } from '../types.ts';
+import type {
+  GameState,
+  GateStage,
+  InfoModalPayload,
+  StoryBeatDef,
+  StoryBeatId,
+} from '../types.ts';
 import {
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
 } from './selectors.ts';
+
+const GATE_STAGE_STORY_IDS: Readonly<Record<Exclude<GateStage, 0>, StoryBeatId>> = Object.freeze({
+  1: 'gate_stage_1',
+  2: 'gate_stage_2',
+  3: 'gate_stage_3',
+  4: 'gate_stage_4',
+  5: 'gate_stage_5',
+});
+
+export function getGateStageStoryId(stage: Exclude<GateStage, 0>): StoryBeatId {
+  return GATE_STAGE_STORY_IDS[stage];
+}
 
 export function hasSeenStory(state: GameState, id: StoryBeatId): boolean {
   return state.seenStories.includes(id);
@@ -39,14 +57,6 @@ export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
   }
 
   if (
-    !hasSeenStory(state, 'first_rebuild_unlock') &&
-    ITEMS.some((item) => Boolean(item.rebuild) && isRebuildUnlocked(state, item.id))
-  ) {
-    markStorySeen(state, 'first_rebuild_unlock');
-    pending.push(getStoryBeat('first_rebuild_unlock'));
-  }
-
-  if (
     !hasSeenStory(state, 'first_auto_supply') &&
     ITEMS.some((item) => isMorningAutoUnlocked(state, item.id) || isRealtimeAutoUnlocked(state, item.id))
   ) {
@@ -54,9 +64,12 @@ export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
     pending.push(getStoryBeat('first_auto_supply'));
   }
 
-  if (!hasSeenStory(state, 'first_trader') && state.trader.route !== null) {
-    markStorySeen(state, 'first_trader');
-    pending.push(getStoryBeat('first_trader'));
+  if (
+    !hasSeenStory(state, 'first_rebuild_unlock') &&
+    ITEMS.some((item) => Boolean(item.rebuild) && isRebuildUnlocked(state, item.id))
+  ) {
+    markStorySeen(state, 'first_rebuild_unlock');
+    pending.push(getStoryBeat('first_rebuild_unlock'));
   }
 
   return pending;

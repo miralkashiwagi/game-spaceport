@@ -1,6 +1,6 @@
 /**
- * ナビゲーションドロワー（<dialog id="nav-drawer">）描画。
- * 経営ステータスサマリー・銀河ニュース全文・効果音設定・セーブ管理を提供する。
+ * ナビゲーションドロワー（<dialog id="nav-drawer">）描画（v2）。
+ * 店の看板名称・ゲート修復状況・経営ステータス・銀河ニュース全文・効果音設定・セーブ管理を提供する。
  */
 import { ITEMS } from '../data/registry.ts';
 import {
@@ -8,34 +8,69 @@ import {
   getDailyEnergyMax,
   getDaysUntilNewsUpdate,
   getDiscoveredCount,
-  getEffectivePhaseConfig,
-  getMasteryLevel,
+  getGateRepairProgress,
+  getShopSignName,
   getStorageCapacity,
   getStorageUsed,
 } from '../engine/selectors.ts';
-import type { GameState, UiState } from '../types.ts';
+import type { GameState, NewsPhase, UiState } from '../types.ts';
 import { renderSegmentToggle, renderStatList } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+
+const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
+  calm: '【通常】',
+  rumor: '【うわさ】',
+  active: '【特需】',
+  surprise: '【突発】',
+};
 
 export function renderDrawer(
   dialogEl: HTMLDialogElement,
   state: GameState,
   uiState: UiState
 ): void {
-  const rankCfg = getEffectivePhaseConfig(state);
-  const masteryLv = getMasteryLevel(state);
+  const signName = getShopSignName(state);
+  const gateProgress = getGateRepairProgress(state);
   const energyMax = getDailyEnergyMax(state);
   const storageUsed = getStorageUsed(state);
   const storageCap = getStorageCapacity(state);
   const stockedShelves = state.shelf.filter((slot) => slot.id && slot.q > 0).length;
   const discovered = getDiscoveredCount(state);
   const discPct = ITEMS.length > 0 ? Math.round((discovered / ITEMS.length) * 100) : 0;
+
   const news = getCurrentNews(state);
+  const newsPhase: NewsPhase = state.newsPhase ?? news.phase ?? 'calm';
   const daysLeft = getDaysUntilNewsUpdate(state);
+  const newsText =
+    newsPhase === 'rumor'
+      ? (news.rumorText ?? news.text)
+      : newsPhase === 'active'
+        ? (news.activeText ?? news.text)
+        : news.text;
+
+  const gateStatusText =
+    gateProgress.mode === 'debt'
+      ? `借金残 ${formatNumber(state.debt)} CR`
+      : gateProgress.mode === 'complete'
+        ? '100% 再起動完了'
+        : `${gateProgress.pct}%（${gateProgress.nextStage?.name ?? '修復中'}）`;
+
+  const newsBoxClasses = [
+    'drawer-news-box',
+    newsPhase === 'calm' ? 'is-calm' : '',
+    newsPhase === 'rumor' ? 'is-rumor' : '',
+    newsPhase === 'active' ? 'is-active' : '',
+    newsPhase === 'surprise' ? 'is-surprise is-rare' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   dialogEl.innerHTML = `<div class="drawer-inner">
     <div class="drawer-head">
-      <h2 class="drawer-title">宇宙港メニュー</h2>
+      <div>
+        <h2 class="drawer-title">宇宙港メニュー</h2>
+        <small class="hint" style="display:block;margin:2px 0 0">${escapeHtml(signName)}</small>
+      </div>
       <form method="dialog">
         <button type="submit" class="btn-sm" aria-label="メニューを閉じる" autofocus>✕</button>
       </form>
@@ -44,24 +79,27 @@ export function renderDrawer(
     <section class="drawer-section" aria-label="経営ステータス">
       <div class="drawer-section-title">経営ステータス</div>
       ${renderStatList([
-        { label: '店舗ランク', value: rankCfg.rankLabel, mono: true },
+        { label: '看板名称', value: signName, wrap: true },
+        { label: 'ゲート修復', value: gateStatusText, mono: true, wrap: true },
         { label: '累計売上', value: `${formatNumber(state.total)} CR`, mono: true },
-        { label: '熟練Lv / XP', value: `Lv${masteryLv} / ${formatNumber(state.xp)} XP`, mono: true },
+        { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+        { label: '技術ポイント', value: `${formatNumber(state.tp)} TP`, mono: true },
         { label: '工房エネルギー', value: `${state.en} / ${energyMax}`, mono: true },
         { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠`, mono: true },
         { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠`, mono: true },
         { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)`, mono: true },
       ])}
       <div class="drawer-actions-col">
-        <button type="button" class="btn-sm btn-full" data-action="open-rank-modal">店舗ランク・昇格条件を確認</button>
+        <button type="button" class="btn-sm btn-full btn-pri" data-action="open-gate-modal">${gateProgress.mode === 'debt' ? '借金返済・正規認可を確認' : '星間ゲート修復状況を確認'}</button>
+        <button type="button" class="btn-sm btn-full" data-action="open-tp-modal">TP恒久強化（${formatNumber(state.tp)} TP）</button>
         <button type="button" class="btn-sm btn-full" data-action="open-log-modal">営業ログを確認</button>
         <button type="button" class="btn-sm btn-full" data-action="open-story-log">店舗日誌を読む（${state.seenStories.length}件）</button>
       </div>
     </section>
 
     <section class="drawer-section" aria-label="銀河ニュース">
-      <div class="drawer-section-title">銀河ニュース（更新まであと${daysLeft}日）</div>
-      <div class="drawer-news-box${news.isRare ? ' is-rare' : ''}">${escapeHtml(news.text)}</div>
+      <div class="drawer-section-title">銀河ニュース（あと${daysLeft}日）</div>
+      <div class="${newsBoxClasses}">${escapeHtml(`${NEWS_PHASE_LABEL[newsPhase]}${newsText}`)}</div>
     </section>
 
     <section class="drawer-section" aria-label="サウンド設定">

@@ -1,135 +1,196 @@
 /**
- * ゲーム全体のバランス定数・ルール設定。
+ * ゲーム全体のバランス定数・ルール設定（v2）。
  * 数値を調整したい場合はこのファイルを変更するだけで全体に反映される。
  */
-import type { GameSpeed, PhaseNumber, SalvageZoneId, ShopId, TraderRoute } from '../types.ts';
+import type {
+  AutoProducerDef,
+  AutoProducerId,
+  FacilityId,
+  GameSpeed,
+  GateStage,
+  GateStageDef,
+  ItemRoute,
+  NewsPhase,
+  SalvageZoneId,
+  ShopId,
+  TpUpgradeDef,
+  TpUpgradeId,
+  TraderRoute,
+} from '../types.ts';
 
-export const STORAGE_KEY = 'starport_rebuilder_v1';
-export const SCHEMA_VERSION = 1;
+export const STORAGE_KEY = 'starport_rebuilder_v2';
+export const SCHEMA_VERSION = 2;
 
 export const INITIAL_STATE_CONFIG = Object.freeze({
   day: 1,
-  credits: 2000,
-  debt: 8000,
-  phase: 1 as PhaseNumber,
+  credits: 1000,
+  debt: 20000,
+  partialRepayStep: 1000,
+  debtCleared: false,
+  gateStage: 0 as GateStage,
   baseShelfSlots: 2,
-  baseStorageSlots: 3,
-  initialNewsId: 'cargo_convoy',
+  baseStorageSlots: 8,
+  baseMaxEn: 100,
+  baseCustomers: 12,
+  baseMaxPurchaseQty: 2,
+  initialNewsId: 'calm_port',
+  initialNewsPhase: 'calm' as NewsPhase,
+  initialNewsDaysLeft: 2,
+});
+
+export const DEBT_CONFIG = Object.freeze({
+  total: 20000,
+  partialRepayStep: 1000,
+  repayCalloutMinDay: 4,
+  repayCalloutBuffer: 2000,
 });
 
 export const WAREHOUSE_CONFIG = Object.freeze({
-  maxSlots: 28,
-  upgradeCosts: Object.freeze([
-    800, 1800, 3800, 7500, 15000, 30000, 55000, 95000, 150000, 230000, 340000, 470000, 620000,
-    780000, 980000, 1250000, 1550000, 1900000, 2350000, 2850000, 3450000, 4150000, 4950000,
-    5850000, 6850000,
-  ]),
+  baseSlots: 8,
+  slotsPerLevel: 4,
+  maxSlots: 32,
+  upgradeCosts: Object.freeze([1000, 4000, 12000, 35000, 100000, 300000] as const),
+});
+
+export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = Object.freeze({
+  shelf: Object.freeze([3000, 15000, 80000, 400000] as const),
+  store: WAREHOUSE_CONFIG.upgradeCosts,
+  reactor: Object.freeze([2500, 12000, 50000, 200000, 800000] as const),
+  scan: Object.freeze([8000, 30000, 120000, 500000, 2000000] as const),
+  drone: Object.freeze([10000, 150000] as const),
+  mkt: Object.freeze([5000, 25000, 120000, 600000, 2500000] as const),
+  probe: Object.freeze([15000, 100000, 600000] as const),
 });
 
 export interface ShopConfig {
   readonly id: ShopId;
+  readonly route: Extract<ItemRoute, 'r1' | 'd1' | 'd2' | 'r2'>;
   readonly name: string;
+  readonly unlockCost: number;
+  readonly description: string;
 }
 
 export const SHOP_CONFIG: readonly ShopConfig[] = Object.freeze([
-  Object.freeze({ id: 'junk', name: '辺境ジャンク屋' }),
-  Object.freeze({ id: 'bio', name: '星間バイオ・メディカル商会' }),
-  Object.freeze({ id: 'defense', name: '軌道軍需払い下げデポ' }),
-  Object.freeze({ id: 'deepSpace', name: '古代遺物・深宇宙ブローカー' }),
+  Object.freeze({
+    id: 'junk',
+    route: 'r1',
+    name: '辺境ジャンク屋',
+    unlockCost: 0,
+    description: '序盤の基本仕入れ先（初期解放）',
+  }),
+  Object.freeze({
+    id: 'bio',
+    route: 'd1',
+    name: 'バイオ・メディカル商会',
+    unlockCost: 15000,
+    description: '食品・薬品（チューニング主力）の専門卸',
+  }),
+  Object.freeze({
+    id: 'defense',
+    route: 'd2',
+    name: '軌道軍需払い下げデポ',
+    unlockCost: 40000,
+    description: '機器（高容量セル）・武具（高TP）の専門卸',
+  }),
+  Object.freeze({
+    id: 'deepSpace',
+    route: 'r2',
+    name: '深宇宙ブローカー',
+    unlockCost: 200000,
+    description: '常設店舗の最上位仕入れ先',
+  }),
 ]);
 
 export const TRADER_CONFIG = Object.freeze({
-  cycleDays: 4,
-  e1UnlockPhase: 2 as PhaseNumber,
-  e2UnlockPhase: 5 as PhaseNumber,
-  normalSlotCount: 3,
+  beaconCost: 2000,
+  cycleDaysByGateStage: Object.freeze<Record<GateStage, number>>({
+    0: 10,
+    1: 7,
+    2: 5,
+    3: 5,
+    4: 3,
+    5: 3,
+  }),
+  e2UnlockGateStage: 2 as GateStage,
+  bothRoutesUnlockGateStage: 4 as GateStage,
+  normalSlotCount: 4,
   stockByRoute: Object.freeze<Record<TraderRoute, Readonly<{ min: number; max: number }>>>({
-    e1: Object.freeze({ min: 8, max: 14 }),
-    e2: Object.freeze({ min: 8, max: 14 }),
+    e1: Object.freeze({ min: 6, max: 12 }),
+    e2: Object.freeze({ min: 6, max: 12 }),
   }),
   bargainCountRange: Object.freeze({ min: 1, max: 2 }),
-  earlyBargainStockRange: Object.freeze({ min: 3, max: 6 }),
-  lateBargainFStockRange: Object.freeze({ min: 3, max: 5 }),
-  lateBargainStepStockRange: Object.freeze({ min: 2, max: 4 }),
-  lateBargainMutStockRange: Object.freeze({ min: 1, max: 2 }),
-  lateBargainMutChance: 0.15,
+  bargainStockRange: Object.freeze({ min: 2, max: 5 }),
   bargainBuyPriceRateRange: Object.freeze({ min: 0.9, max: 1.0 }),
   bargainSellPriceRate: 0.72,
 });
 
-export interface SalvageOutcomeWeights {
-  readonly f1Base?: number;
-  readonly legacyJunk?: number;
-  readonly f2Base?: number;
-  readonly f2Mid?: number;
-  readonly f2Mut?: number;
-  readonly f3Base?: number;
-  readonly f3Final?: number;
-  readonly f3Mut?: number;
-}
-
-export type SalvageOutcomeId =
-  | 'f1Base'
-  | 'legacyJunk'
-  | 'f2Base'
-  | 'f2Mid'
-  | 'f2Mut'
-  | 'f3Base'
-  | 'f3Final'
-  | 'f3Mut';
-
 export interface SalvageZoneConfig {
-  readonly unlockFacilityLevel: number;
+  readonly id: SalvageZoneId;
+  readonly name: string;
+  readonly description: string;
   readonly durationDays: number;
   readonly dispatchCost: number;
-  readonly outcomes: SalvageOutcomeWeights;
+  readonly unlockZone: SalvageZoneId | null;
+  readonly unlockDispatches: number;
+  readonly normalQtyRange: readonly [number, number];
+  readonly deepQtyRange: readonly [number, number];
+  readonly deepMaxProbeBonus: number;
+  readonly deepMidChance: number;
+  readonly deepUpperZone: SalvageZoneId | null;
+  readonly deepUpperChance: number;
 }
 
 export const SALVAGE_CONFIG = Object.freeze({
-  unlockPhase: 3 as PhaseNumber,
   maxMissionSlots: 3,
-  dockCapacity: 10,
-  rewardQtyByOutcome: Object.freeze<Record<SalvageOutcomeId, readonly [number, number]>>({
-    f1Base: Object.freeze([3, 5] as const),
-    legacyJunk: Object.freeze([5, 8] as const),
-    f2Base: Object.freeze([3, 4] as const),
-    f2Mid: Object.freeze([1, 2] as const),
-    f2Mut: Object.freeze([1, 1] as const),
-    f3Base: Object.freeze([2, 3] as const),
-    f3Final: Object.freeze([1, 1] as const),
-    f3Mut: Object.freeze([1, 1] as const),
-  }),
+  probeBonusPerLevel: 1,
+  gateStage4DeepBonusChance: 0.15,
   zones: Object.freeze<Record<SalvageZoneId, SalvageZoneConfig>>({
-    nearbyDebris: Object.freeze({
-      unlockFacilityLevel: 1,
+    f1: Object.freeze({
+      id: 'f1',
+      name: '近宙域',
+      description: '軌道周辺のデブリ帯。1日で安全に素材を回収できる。',
       durationDays: 1,
-      dispatchCost: 250,
-      outcomes: Object.freeze({ f1Base: 0.65, legacyJunk: 0.35 }),
+      dispatchCost: 300,
+      unlockZone: null,
+      unlockDispatches: 0,
+      normalQtyRange: Object.freeze([3, 5] as const),
+      deepQtyRange: Object.freeze([1, 2] as const),
+      deepMaxProbeBonus: 1,
+      deepMidChance: 0.25,
+      deepUpperZone: 'f2',
+      deepUpperChance: 0.05,
     }),
-    derelictResearch: Object.freeze({
-      unlockFacilityLevel: 2,
+    f2: Object.freeze({
+      id: 'f2',
+      name: '中宙域',
+      description: '難破船が漂う調査宙域。高価値な光学部品や軍需残骸が眠る。',
       durationDays: 2,
-      dispatchCost: 1200,
-      outcomes: Object.freeze({ f2Base: 0.6, f2Mid: 0.3, f2Mut: 0.1 }),
+      dispatchCost: 3000,
+      unlockZone: 'f1',
+      unlockDispatches: 5,
+      normalQtyRange: Object.freeze([3, 5] as const),
+      deepQtyRange: Object.freeze([1, 2] as const),
+      deepMaxProbeBonus: 1,
+      deepMidChance: 0.25,
+      deepUpperZone: 'f3',
+      deepUpperChance: 0.05,
     }),
-    deepRuin: Object.freeze({
-      unlockFacilityLevel: 3,
+    f3: Object.freeze({
+      id: 'f3',
+      name: '深宙域',
+      description: '古代ゲートの残骸が漂う最深宙域。ゲート最終パーツの素材が出土する。',
       durationDays: 3,
-      dispatchCost: 4000,
-      outcomes: Object.freeze({ f3Base: 0.55, f3Final: 0.3, f3Mut: 0.15 }),
+      dispatchCost: 25000,
+      unlockZone: 'f2',
+      unlockDispatches: 10,
+      normalQtyRange: Object.freeze([2, 4] as const),
+      deepQtyRange: Object.freeze([1, 2] as const),
+      deepMaxProbeBonus: 1,
+      deepMidChance: 0.25,
+      deepUpperZone: null,
+      deepUpperChance: 0,
     }),
   }),
-});
-
-export const RECYCLING_CONFIG = Object.freeze({
-  byproductChance: 0.25,
-  gMutationUnlockSold: 35,
-  byproductMaxRebuildCost: Object.freeze({ by1: 5, by2: 3 }),
-});
-
-export const SCAVENGE_CONFIG = Object.freeze({
-  triggerCreditsThreshold: 100,
-  qtyRange: Object.freeze([4, 6] as const),
 });
 
 export const BUSINESS_DAY_CONFIG = Object.freeze({
@@ -142,199 +203,8 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
   }),
   customerVarianceMin: 0.8,
   customerVarianceRange: 0.4, // 0.8 .. 1.2
-});
-
-export interface MarketCapByRoute {
-  readonly r1: number;
-  readonly special: number;
-  readonly shopMid: number;
-  readonly r2: number;
-}
-
-interface BasePhaseConfig {
-  readonly code: string;
-  readonly rankLabel: string;
-  readonly nextRankLabel: string | null;
-  readonly title: string;
-  readonly rewardSummary: string;
-  readonly baseCustomers: number;
-  readonly maxPurchaseQty: number;
-  readonly marketCaps: MarketCapByRoute;
-}
-
-export interface DebtPhaseConfig extends BasePhaseConfig {
-  readonly id: 1;
-  readonly kind: 'debt';
-  readonly debtTotal: number;
-  readonly partialRepayStep: number;
-  readonly repayCalloutMinDay: number;
-  readonly repayCalloutBuffer: number;
-}
-
-export interface RankExamPhaseConfig extends BasePhaseConfig {
-  readonly id: 2 | 3 | 4 | 5 | 6 | 7;
-  readonly kind: 'exam';
-  readonly requiredTotalSales: number;
-  readonly requiredDiscovered: number;
-  readonly examFee: number;
-}
-
-export interface RouteBuyoutPhaseConfig extends BasePhaseConfig {
-  readonly id: 8;
-  readonly kind: 'buyout';
-  readonly routePrice: number;
-}
-
-export interface ClearPhaseConfig extends BasePhaseConfig {
-  readonly id: 'clear';
-  readonly kind: 'clear';
-}
-
-export type PhaseConfig = DebtPhaseConfig | RankExamPhaseConfig | RouteBuyoutPhaseConfig;
-export type EffectivePhaseConfig = PhaseConfig | ClearPhaseConfig;
-
-export const PHASE_CONFIG: {
-  readonly 1: DebtPhaseConfig;
-  readonly 2: RankExamPhaseConfig;
-  readonly 3: RankExamPhaseConfig;
-  readonly 4: RankExamPhaseConfig;
-  readonly 5: RankExamPhaseConfig;
-  readonly 6: RankExamPhaseConfig;
-  readonly 7: RankExamPhaseConfig;
-  readonly 8: RouteBuyoutPhaseConfig;
-} = Object.freeze({
-  1: Object.freeze({
-    id: 1,
-    kind: 'debt',
-    code: '無認可',
-    rankLabel: '無認可（見習い）',
-    nextRankLabel: 'ランクG',
-    title: '開店資金の返済',
-    rewardSummary: '報酬: 正規ショップ認可(ランクG)・特殊素材・定期行商解禁',
-    baseCustomers: 20,
-    maxPurchaseQty: 2,
-    marketCaps: Object.freeze({ r1: 22, special: 0, shopMid: 0, r2: 0 }),
-    debtTotal: 8000,
-    partialRepayStep: 1000,
-    repayCalloutMinDay: 4,
-    repayCalloutBuffer: 2000,
-  }),
-  2: Object.freeze({
-    id: 2,
-    kind: 'exam',
-    code: 'RANK G',
-    rankLabel: 'ランクG',
-    nextRankLabel: 'ランクF',
-    title: 'ランクF 昇格審査',
-    rewardSummary: '報酬: サルベージ探査機・高精度スキャナ解禁',
-    baseCustomers: 42,
-    maxPurchaseQty: 3,
-    marketCaps: Object.freeze({ r1: 46, special: 16, shopMid: 0, r2: 0 }),
-    requiredTotalSales: 44000,
-    requiredDiscovered: 8,
-    examFee: 4500,
-  }),
-  3: Object.freeze({
-    id: 3,
-    kind: 'exam',
-    code: 'RANK F',
-    rankLabel: 'ランクF',
-    nextRankLabel: 'ランクE',
-    title: 'ランクE 昇格審査',
-    rewardSummary: '報酬: 新たな店舗・自動陳列ドローン解禁',
-    baseCustomers: 68,
-    maxPurchaseQty: 4,
-    marketCaps: Object.freeze({ r1: 82, special: 26, shopMid: 0, r2: 0 }),
-    requiredTotalSales: 135000,
-    requiredDiscovered: 12,
-    examFee: 11000,
-  }),
-  4: Object.freeze({
-    id: 4,
-    kind: 'exam',
-    code: 'RANK E',
-    rankLabel: 'ランクE',
-    nextRankLabel: 'ランクD',
-    title: 'ランクD 昇格審査',
-    rewardSummary: '報酬: 新たな店舗・定期行商 深域便・亜空間マーケティング解禁',
-    baseCustomers: 112,
-    maxPurchaseQty: 6,
-    marketCaps: Object.freeze({ r1: 155, special: 44, shopMid: 70, r2: 0 }),
-    requiredTotalSales: 880000,
-    requiredDiscovered: 20,
-    examFee: 40000,
-  }),
-  5: Object.freeze({
-    id: 5,
-    kind: 'exam',
-    code: 'RANK D',
-    rankLabel: 'ランクD',
-    nextRankLabel: 'ランクC',
-    title: 'ランクC 昇格審査',
-    rewardSummary: '報酬: ランク2素材(R2)・新たな店舗解禁',
-    baseCustomers: 165,
-    maxPurchaseQty: 9,
-    marketCaps: Object.freeze({ r1: 240, special: 64, shopMid: 125, r2: 0 }),
-    requiredTotalSales: 5800000,
-    requiredDiscovered: 35,
-    examFee: 190000,
-  }),
-  6: Object.freeze({
-    id: 6,
-    kind: 'exam',
-    code: 'RANK C',
-    rankLabel: 'ランクC',
-    nextRankLabel: 'ランクB',
-    title: 'ランクB 昇格審査',
-    rewardSummary: '報酬: 量子量産モジュール解禁・市場規模拡大',
-    baseCustomers: 225,
-    maxPurchaseQty: 12,
-    marketCaps: Object.freeze({ r1: 330, special: 90, shopMid: 195, r2: 24 }),
-    requiredTotalSales: 29000000,
-    requiredDiscovered: 49,
-    examFee: 650000,
-  }),
-  7: Object.freeze({
-    id: 7,
-    kind: 'exam',
-    code: 'RANK B',
-    rankLabel: 'ランクB',
-    nextRankLabel: 'ランクA',
-    title: 'ランクA 昇格審査',
-    rewardSummary: '報酬: 星間交易ルート買収の解禁',
-    baseCustomers: 275,
-    maxPurchaseQty: 14,
-    marketCaps: Object.freeze({ r1: 410, special: 110, shopMid: 255, r2: 32 }),
-    requiredTotalSales: 62000000,
-    requiredDiscovered: 66,
-    examFee: 1400000,
-  }),
-  8: Object.freeze({
-    id: 8,
-    kind: 'buyout',
-    code: 'RANK A',
-    rankLabel: 'ランクA',
-    nextRankLabel: '星間交易オーナー',
-    title: '星間交易ルート買収',
-    rewardSummary: '報酬: クリア＆エンドレス営業解放',
-    baseCustomers: 325,
-    maxPurchaseQty: 15,
-    marketCaps: Object.freeze({ r1: 480, special: 128, shopMid: 310, r2: 42 }),
-    routePrice: 78000000,
-  }),
-});
-
-export const CLEAR_PHASE_CONFIG: ClearPhaseConfig = Object.freeze({
-  id: 'clear',
-  kind: 'clear',
-  code: 'OWNER',
-  rankLabel: '星間交易オーナー',
-  nextRankLabel: null,
-  title: '図鑑コンプリート',
-  rewardSummary: 'エンドレス営業中',
-  baseCustomers: 340,
-  maxPurchaseQty: 16,
-  marketCaps: Object.freeze({ r1: 480, special: 130, shopMid: 300, r2: 44 }),
+  bigSaleHighlightAmount: 10000,
+  bulkSaleHighlightQty: 5,
 });
 
 export const BUSTLE_CONFIG = Object.freeze({
@@ -342,72 +212,308 @@ export const BUSTLE_CONFIG = Object.freeze({
   bustleMax: 100,
   bustleGainPerSold: 1.8,
   bustleGenreMultipliers: Object.freeze([1.0, 1.2, 1.4, 1.6] as const),
-  bustleMaxCustomerBonus: 0.6,
-  bustleMaxBuyProbBonus: 0.15,
+  bustleMaxCustomerBonus: 0.5, // 最大1.5倍
+  bustleMaxBuyProbBonus: 0.2,
   bustleDailyCarryoverRate: 0.3,
 });
 
 export const MARKET_CONFIG = Object.freeze({
-  turnoverBuyProbExponent: 0.7,
-  turnoverExtraQtyFactor: 1.0,
-  baseBuyProbability: 0.8,
-  marketingCustomerBonusPerLv: 0.15,
-  marketingBuyProbBonusPerLv: 0.05,
+  baseCustomers: INITIAL_STATE_CONFIG.baseCustomers,
+  baseMaxPurchaseQty: INITIAL_STATE_CONFIG.baseMaxPurchaseQty,
+  marketingCustomerBonusPerLv: 0.2, // +20%/Lv
+  marketingMaxQtyBonusPerLv: 1, // +1/Lv
+  gateStage1CustomerBonus: 0.2, // ゲート修復20%で来客数+20%
+  gateStage2MaxQtyBonus: 1, // ゲート修復40%でまとめ買い上限+1
+  minBuyProbability: 0.05,
+  maxBuyProbability: 0.95,
 });
 
 export const NEWS_CONFIG = Object.freeze({
-  defaultWeight: 10,
-  rareWeight: 3,
-  historySize: 3,
-  initialDurationDays: 3,
-  defaultDurationDays: Object.freeze([3, 3] as const),
+  historySize: 5,
   calmNewsId: 'calm_port',
-  calmChanceAfterEvent: 0.6,
-  calmDurationDays: Object.freeze([1, 2] as const),
+  calmDurationDays: Object.freeze([2, 3] as const),
+  rumorChanceAfterCalm: 0.8, // 80% -> rumor, 20% -> surprise
+  rumorDurationDays: 2,
+  activeDurationDays: Object.freeze([2, 3] as const),
+  surpriseDurationDays: 1,
+  defaultWeight: 10,
 });
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({
-  baseByPhase: Object.freeze<Record<PhaseNumber, number>>({
-    1: 100,
-    2: 120,
-    3: 220,
-    4: 380,
-    5: 560,
-    6: 760,
-    7: 980,
-    8: 1220,
-  }),
-  reactorBonusByLevel: Object.freeze([50, 80, 120, 170, 240] as const),
-  baseCostPerDifficulty: 8,
-  xpPerDifficulty: 10,
-  masteryXpPerLevel: 100,
-  masteryEnergyReductionPerLevel: 0.01,
-  maxMasteryEnergyReduction: 0.5,
-  maxMasteryLevel: 50,
+  baseMaxEn: INITIAL_STATE_CONFIG.baseMaxEn,
+  reactorBonusPerLevel: 40,
+  enCostPerDifficulty: 6, // 難度1=6EN 〜 難度5=30EN
+  baseEnChargesPerDay: 3,
+  reactorExtraChargeLevels: Object.freeze([2, 4] as const),
+  gateExtraChargeStage: 3 as GateStage,
 });
 
 export const REBUILD_CONFIG = Object.freeze({
-  efficiencyStepPerDifficulty: 25,
-  masteryLevelsPerCostReduction: 5,
-  scannerMultipliers: Object.freeze([0.05, 0.5, 0.8, 1.0] as const),
-  massProdBonusChanceByLevel: Object.freeze([0, 0.1, 0.2, 0.3] as const),
+  baseSuccessRateAtDifficulty1: 95,
+  successRatePenaltyPerDifficulty: 20, // 95 - (difficulty - 1) * 20
+  minSuccessRate: 10,
+  maxSuccessRate: 100,
+  baseMutationRate: 0.05, // 5%
+  scannerBonusPerLevel: 0.05, // +5%/Lv
+  failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  feeDiscountStep1Sold: 100,
-  feeDiscountStep1Rate: 0.3,
-  feeDiscountStep2Sold: 500,
-  feeDiscountStep2Rate: 0.6,
-  wholesaleUnlockSold: 999,
-  morningTargetQty: 50,
-  realtimeTargetQty: 50,
-  defaultTargetQty: 50,
+  autoMorningUnlockSold: 30,
+  rebuildUnlockSold: 60,
+  rebuildMaterialCountBase: 3,
+  rebuildEfficiencyUnlockSold: 150,
+  rebuildMaterialCountEfficient: 2,
+  autoRealtimeAndWholesaleUnlockSold: 300,
+  normalBuyPriceRate: 0.7, // 売値の70%
+  wholesaleBuyPriceRate: 0.55, // 売値の55%
+  overflowJunkDisposeRate: 0.5, // 一時保管ドックのジャンク処分：売値の50%
+  defaultTargetQty: 20,
   minTargetQty: 1,
   maxTargetQty: 999,
-  targetQtyPresets: Object.freeze([50, 100, 200] as const),
-  autoBuyMarketMarginFeeRate: 0.35,
-  autoBuyWholesaleMarginFeeRate: 0.45,
+  targetQtyPresets: Object.freeze([10, 20, 50] as const),
 });
+
+export const USE_EFFECT_DEFAULTS = Object.freeze({
+  chargeEnByBand: Object.freeze({
+    early: Object.freeze({ base: 20, mid: 50, final: 90 }),
+    mid: Object.freeze({ base: 35, mid: 90, final: 150 }),
+    late: Object.freeze({ base: 50, mid: 120, final: 200 }),
+  }),
+  chargeEnRouteBand: Object.freeze<Record<ItemRoute, 'early' | 'mid' | 'late'>>({
+    g: 'early',
+    r1: 'early',
+    f1: 'early',
+    d1: 'mid',
+    e1: 'mid',
+    d2: 'mid',
+    f2: 'mid',
+    r2: 'late',
+    e2: 'late',
+    f3: 'late',
+  }),
+  boostBuzz: Object.freeze({ base: 15, mid: 30, final: 50 }),
+  tuneSuccess: Object.freeze({ base: 10, mid: 20, final: 30 }),
+});
+
+export const ANALYZE_TP_CONFIG = Object.freeze({
+  sellPriceDivisor: 40,
+  minTp: 1,
+  mutationMultiplier: 1.5,
+});
+
+export const AUTO_PRODUCER_COST_SCALE = 1.8;
+
+export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
+  Object.freeze({
+    id: 'hydroponic' as AutoProducerId,
+    name: '水耕バイオ培養槽',
+    description: '毎朝「乾燥イースト粉」×4を自動生産（維持費 0 CR）',
+    baseCost: 1500,
+    costScale: AUTO_PRODUCER_COST_SCALE,
+    requiredGateStage: 0,
+    outputQty: 4,
+    outputItemIds: Object.freeze(['food_r1_base']),
+  }),
+  Object.freeze({
+    id: 'solar' as AutoProducerId,
+    name: 'ソーラー蓄電ラック',
+    description: '毎朝「劣化パワーセル」×3を自動生産（維持費 0 CR）',
+    baseCost: 3500,
+    costScale: AUTO_PRODUCER_COST_SCALE,
+    requiredGateStage: 0,
+    outputQty: 3,
+    outputItemIds: Object.freeze(['gad_r1_base']),
+  }),
+  Object.freeze({
+    id: 'scrap' as AutoProducerId,
+    name: 'スクラップ回収ドローン',
+    description: '毎朝「gルート base（ランダム）」×4を自動回収（維持費 0 CR）',
+    baseCost: 12000,
+    costScale: AUTO_PRODUCER_COST_SCALE,
+    requiredGateStage: 0,
+    outputQty: 4,
+    outputItemIds: Object.freeze(['food_g_base', 'med_g_base', 'gad_g_base', 'arm_g_base']),
+  }),
+  Object.freeze({
+    id: 'nano' as AutoProducerId,
+    name: '自動ナノ培養タンク',
+    description: '毎朝「d1 薬品・機器の base」×2を自動培養（維持費 0 CR）',
+    baseCost: 35000,
+    costScale: AUTO_PRODUCER_COST_SCALE,
+    requiredGateStage: 0,
+    outputQty: 2,
+    outputItemIds: Object.freeze(['med_d1_base', 'gad_d1_base']),
+  }),
+  Object.freeze({
+    id: 'debris' as AutoProducerId,
+    name: '星間デブリ抽出機',
+    description: '毎朝「r2 または f2 の base」×1を自動抽出（ゲート修復60%で解禁）',
+    baseCost: 150000,
+    costScale: AUTO_PRODUCER_COST_SCALE,
+    requiredGateStage: 3,
+    outputQty: 1,
+    outputItemIds: Object.freeze([
+      'food_r2_base',
+      'med_r2_base',
+      'gad_r2_base',
+      'arm_r2_base',
+      'food_f2_base',
+      'med_f2_base',
+      'gad_f2_base',
+      'arm_f2_base',
+    ]),
+  }),
+]);
+
+export const TP_UPGRADES: readonly TpUpgradeDef[] = Object.freeze([
+  Object.freeze({
+    id: 'techCraft' as TpUpgradeId,
+    name: '加工技術',
+    description: '全リビルド成功率 +2% / Lv',
+    effectPerLevel: 2,
+    effectUnit: '%',
+    maxLevel: 50,
+    baseCost: 10,
+    costStep: 5,
+  }),
+  Object.freeze({
+    id: 'techEnergy' as TpUpgradeId,
+    name: 'リアクター最適化',
+    description: '最大EN +10 / Lv',
+    effectPerLevel: 10,
+    effectUnit: 'EN',
+    maxLevel: 20,
+    baseCost: 15,
+    costStep: 10,
+  }),
+  Object.freeze({
+    id: 'techReputation' as TpUpgradeId,
+    name: '工房の評判',
+    description: '基礎来客数 +1人 / Lv',
+    effectPerLevel: 1,
+    effectUnit: '人',
+    maxLevel: 15,
+    baseCost: 20,
+    costStep: 15,
+  }),
+  Object.freeze({
+    id: 'techMutation' as TpUpgradeId,
+    name: '変異解析',
+    description: '変異発生率 +1% / Lv',
+    effectPerLevel: 0.01,
+    effectUnit: '%',
+    maxLevel: 10,
+    baseCost: 30,
+    costStep: 20,
+  }),
+]);
+
+export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
+  Object.freeze({
+    stage: 1,
+    repairPercent: 20,
+    name: '外縁ビーコン復旧',
+    cost: 30000,
+    parts: Object.freeze([
+      Object.freeze({ kind: 'specific', label: '航路名物スパイス麺', itemId: 'food_r1_final', qty: 5 }),
+      Object.freeze({ kind: 'specific', label: '総合コンディション薬', itemId: 'med_r1_final', qty: 5 }),
+      Object.freeze({ kind: 'specific', label: '汎用マルチテスター', itemId: 'gad_r1_final', qty: 5 }),
+      Object.freeze({ kind: 'specific', label: '港湾警備パルスガン', itemId: 'arm_r1_final', qty: 5 }),
+    ]),
+    rewardSummary: '定期行商の来航周期短縮（10日→7日）／ 来客数アップ',
+  }),
+  Object.freeze({
+    stage: 2,
+    repairPercent: 40,
+    name: '大型旅客ドック再生',
+    cost: 150000,
+    parts: Object.freeze([
+      Object.freeze({
+        kind: 'pool',
+        label: 'g または f1 最終品',
+        routes: Object.freeze(['g', 'f1'] as const),
+        tiers: Object.freeze(['final'] as const),
+        qty: 10,
+      }),
+    ]),
+    rewardSummary: '定期行商の来航周期短縮（7日→5日・深域便解禁）／ 自動陳列Lv2解禁 ／ まとめ買い増',
+  }),
+  Object.freeze({
+    stage: 3,
+    repairPercent: 60,
+    name: '主動力コンデンサ置換',
+    cost: 800000,
+    parts: Object.freeze([
+      Object.freeze({
+        kind: 'pool',
+        label: 'd1/d2 食品最終品',
+        routes: Object.freeze(['d1', 'd2'] as const),
+        tiers: Object.freeze(['final'] as const),
+        genre: 'food',
+        qty: 10,
+      }),
+      Object.freeze({
+        kind: 'pool',
+        label: 'd1/d2 薬品最終品',
+        routes: Object.freeze(['d1', 'd2'] as const),
+        tiers: Object.freeze(['final'] as const),
+        genre: 'med',
+        qty: 10,
+      }),
+      Object.freeze({
+        kind: 'pool',
+        label: 'd1/d2 機器最終品',
+        routes: Object.freeze(['d1', 'd2'] as const),
+        tiers: Object.freeze(['final'] as const),
+        genre: 'gad',
+        qty: 10,
+      }),
+      Object.freeze({
+        kind: 'pool',
+        label: 'd1/d2 武具最終品',
+        routes: Object.freeze(['d1', 'd2'] as const),
+        tiers: Object.freeze(['final'] as const),
+        genre: 'arm',
+        qty: 10,
+      }),
+    ]),
+    rewardSummary: '自動生産「星間デブリ抽出機」解禁 ／ 1日の給電スロット+1',
+  }),
+  Object.freeze({
+    stage: 4,
+    repairPercent: 80,
+    name: '位相制御リング再構築',
+    cost: 4000000,
+    parts: Object.freeze([
+      Object.freeze({ kind: 'specific', label: '貴族御用達スイーツ箱', itemId: 'food_r2_final', qty: 10 }),
+      Object.freeze({ kind: 'specific', label: '限界突破チューン剤', itemId: 'med_r2_final', qty: 10 }),
+      Object.freeze({ kind: 'specific', label: '自律思考AIコア', itemId: 'gad_r2_final', qty: 10 }),
+      Object.freeze({ kind: 'specific', label: '空間歪曲バリア発生機', itemId: 'arm_r2_final', qty: 10 }),
+      Object.freeze({
+        kind: 'pool',
+        label: '変異品（任意）',
+        routes: Object.freeze(['g', 'r1', 'f1', 'd1', 'e1', 'd2', 'f2', 'r2', 'e2', 'f3'] as const),
+        tiers: Object.freeze(['mut', 'mut_a', 'mut_b'] as const),
+        qty: 10,
+      }),
+    ]),
+    rewardSummary: '定期行商の来航周期短縮（5日→3日・両便同時陳列）／ サルベージ深宙域の効率UP',
+  }),
+  Object.freeze({
+    stage: 5,
+    repairPercent: 100,
+    name: '星間ゲート再起動',
+    cost: 20000000,
+    parts: Object.freeze([
+      Object.freeze({ kind: 'specific', label: '永遠の生命維持エコシステム', itemId: 'food_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '星間位相安定フィールド液', itemId: 'med_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '古代星間ゲート主動力コア', itemId: 'gad_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '次元航路防衛イージス主砲', itemId: 'arm_f3_mut', qty: 1 }),
+    ]),
+    rewardSummary: '星間ゲート再起動＆エンディング達成',
+  }),
+]);
 
 export const UI_CONFIG = Object.freeze({
   maxLogEntries: 150,

@@ -1,7 +1,8 @@
 /**
- * Web Audio API による軽量な合成SEモジュール。
+ * Web Audio API による軽量な合成SEモジュール（v2）。
  * 外部音声ファイルに依存せず、ミュート設定を localStorage に永続化する。
  */
+import type { MutationKind } from '../types.ts';
 
 const MUTE_STORAGE_KEY = 'starport_rebuilder_muted';
 const SALE_THROTTLE_MS = 65;
@@ -116,6 +117,28 @@ export function playSaleSound(): void {
   ]);
 }
 
+export function playBigSaleSound(): void {
+  if (isMuted()) return;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (now - lastSalePlayedAt < SALE_THROTTLE_MS) return;
+  lastSalePlayedAt = now;
+
+  playSequence([
+    { freq: 1046.5, delay: 0, duration: 0.055, type: 'triangle', gain: 0.08 },
+    { freq: 1318.51, delay: 0.045, duration: 0.06, type: 'triangle', gain: 0.08 },
+    { freq: 1567.98, delay: 0.09, duration: 0.07, type: 'sine', gain: 0.085 },
+    { freq: 2093.0, delay: 0.135, duration: 0.19, type: 'sine', gain: 0.095 },
+    { freq: 1567.98, delay: 0.135, duration: 0.17, type: 'triangle', gain: 0.045 },
+  ]);
+}
+
+export function playUseItemSound(): void {
+  playSequence([
+    { freq: 659.25, delay: 0, duration: 0.06, type: 'sine', gain: 0.075, slideTo: 783.99 },
+    { freq: 987.77, delay: 0.055, duration: 0.11, type: 'triangle', gain: 0.08 },
+  ]);
+}
+
 export function playRebuildSound(): void {
   playSequence([
     { freq: 440, delay: 0, duration: 0.07, type: 'sawtooth', gain: 0.05, slideTo: 660 },
@@ -123,7 +146,37 @@ export function playRebuildSound(): void {
   ]);
 }
 
-export function playMutationSound(): void {
+export function playRebuildFailSound(): void {
+  playSequence([
+    { freq: 349.23, delay: 0, duration: 0.08, type: 'triangle', gain: 0.055, slideTo: 293.66 },
+    { freq: 246.94, delay: 0.07, duration: 0.13, type: 'sine', gain: 0.05 },
+  ]);
+}
+
+export function playMutationSound(kind?: MutationKind): void {
+  if (kind === 'use') {
+    playSequence([
+      { freq: 587.33, delay: 0, duration: 0.07, type: 'sine', gain: 0.075 },
+      { freq: 783.99, delay: 0.055, duration: 0.08, type: 'triangle', gain: 0.08 },
+      { freq: 1174.66, delay: 0.11, duration: 0.09, type: 'sine', gain: 0.085 },
+      { freq: 1567.98, delay: 0.165, duration: 0.22, type: 'sine', gain: 0.095 },
+    ]);
+    return;
+  }
+
+  if (kind === 'key') {
+    playSequence([
+      { freq: 523.25, delay: 0, duration: 0.09, type: 'triangle', gain: 0.08 },
+      { freq: 659.25, delay: 0.07, duration: 0.09, type: 'triangle', gain: 0.08 },
+      { freq: 783.99, delay: 0.14, duration: 0.09, type: 'triangle', gain: 0.085 },
+      { freq: 987.77, delay: 0.21, duration: 0.1, type: 'sine', gain: 0.09 },
+      { freq: 1318.51, delay: 0.28, duration: 0.28, type: 'sine', gain: 0.1 },
+      { freq: 659.25, delay: 0.28, duration: 0.28, type: 'triangle', gain: 0.055 },
+    ]);
+    return;
+  }
+
+  // profit or default
   playSequence([
     { freq: 523.25, delay: 0, duration: 0.09, type: 'triangle', gain: 0.075 },
     { freq: 659.25, delay: 0.07, duration: 0.09, type: 'triangle', gain: 0.075 },

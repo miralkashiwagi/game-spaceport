@@ -1,52 +1,86 @@
 /**
- * 宙域派遣と回収品の受け取り処理。
+ * サルベージ探査機の派遣・方針切替・帰還処理（v2）。
  */
-import { SALVAGE_CONFIG, type SalvageOutcomeId } from '../config/balance.ts';
+import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { GENRES, getItem } from '../data/registry.ts';
-import type { ActionResult, GameState, RngFn, SalvageMission, SalvageZoneId } from '../types.ts';
-import {
-  canStoreItem,
-  getCurrentSalvageDispatchCost,
-  getSoldGenres,
-} from './selectors.ts';
-import { grantItemWithDestination } from './inventory.ts';
+import type {
+  ActionResult,
+  GameState,
+  RngFn,
+  SalvageMission,
+  SalvagePolicy,
+  SalvageZoneId,
+} from '../types.ts';
+import { grantItemOrDock } from './inventory.ts';
+import { getCurrentSalvageDispatchCost, isSalvageZoneUnlocked } from './selectors.ts';
 import { appendLog } from './state.ts';
 
-const SALVAGE_ZONE_NAMES: Readonly<Record<SalvageZoneId, string>> = Object.freeze({
-  nearbyDebris: '近傍デブリ帯',
-  derelictResearch: '廃艦・研究宙域',
-  deepRuin: '異星遺跡・深宙域',
-});
+export interface SalvageRewardRoll {
+  readonly itemId: string;
+  readonly qty: number;
+}
 
-interface OutcomeWeight {
-  readonly outcome: string;
-  readonly weight: number;
+function rollInt(min: number, max: number, rng: RngFn): number {
+  if (max <= min) return min;
+  const clamped = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  return min + Math.floor(clamped * (max - min + 1));
+}
+
+function pickRandomGenreId(rng: RngFn): string {
+  const idx = rollInt(0, GENRES.length - 1, rng);
+  return GENRES[idx]?.id ?? 'food';
+}
+
+export function setSalvagePolicy(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  policy: SalvagePolicy,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  if (!SALVAGE_CONFIG.zones[zoneId] || (policy !== 'normal' && policy !== 'deep')) {
+    return { ok: false };
+  }
+  state.salvagePolicies[zoneId] = policy;
+  return { ok: true };
 }
 
 export function dispatchSalvageMission(
   state: GameState,
   zoneId: SalvageZoneId,
+  policy?: SalvagePolicy,
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
   const zone = SALVAGE_CONFIG.zones[zoneId];
-  if (
-    state.phase < SALVAGE_CONFIG.unlockPhase ||
-    !zone ||
-    state.lv.salvage < zone.unlockFacilityLevel ||
-    state.salvageMissions.length >= Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage)
-  ) {
+  if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
     return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
   }
+  if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
+    return { ok: false, toast: `${zone.name}にはすでに探査機が派遣中です` };
+  }
+  if (state.salvageMissions.length >= SALVAGE_CONFIG.maxMissionSlots) {
+    return { ok: false, toast: '探査機の派遣枠がいっぱいです' };
+  }
+
   const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
   if (state.cr < dispatchCost) {
     return { ok: false, toast: '派遣費用が不足しています' };
   }
 
+  const resolvedPolicy: SalvagePolicy =
+    policy === 'deep' || policy === 'normal'
+      ? policy
+      : (state.salvagePolicies[zoneId] ?? 'normal');
+
   state.cr -= dispatchCost;
   state.dayExp += dispatchCost;
+  state.salvagePolicies[zoneId] = resolvedPolicy;
+  state.salvageCounts[zoneId] = (state.salvageCounts[zoneId] || 0) + 1;
+
   const mission: SalvageMission = {
     zoneId,
+    policy: resolvedPolicy,
     launchedDay: state.day,
     arrivalDay: state.day + zone.durationDays,
     rewardResolved: false,
@@ -54,218 +88,112 @@ export function dispatchSalvageMission(
     rewardQty: 1,
   };
   state.salvageMissions.push(mission);
+
+  const policyLabel = resolvedPolicy === 'deep' ? '深層スキャン' : '通常回収';
   appendLog(
     state,
-    `サルベージ派遣: ${SALVAGE_ZONE_NAMES[zoneId]}（Day ${mission.arrivalDay} 到着予定） −${dispatchCost.toLocaleString()} CR`,
+    `サルベージ派遣: ${zone.name}（${policyLabel}・Day ${mission.arrivalDay} 到着予定） −${dispatchCost.toLocaleString()} CR`,
     'sys'
   );
   return { ok: true };
 }
 
-function rollOutcome(weights: readonly OutcomeWeight[], rng: RngFn): string | null {
-  const totalWeight = weights.reduce((sum, entry) => sum + entry.weight, 0);
-  if (totalWeight <= 0) return null;
-
-  let roll = Math.max(0, Math.min(1 - Number.EPSILON, rng())) * totalWeight;
-  for (const entry of weights) {
-    roll -= entry.weight;
-    if (roll < 0) return entry.outcome;
-  }
-  return weights[weights.length - 1]?.outcome ?? null;
-}
-
-export interface SalvageRewardRoll {
-  readonly itemId: string;
-  readonly qty: number;
-}
-
-function rollSalvageOutcomeAndGenre(
-  state: GameState,
+function resolveDeepScanItemId(
   zoneId: SalvageZoneId,
-  rng: RngFn = Math.random
-): { outcome: SalvageOutcomeId; itemId: string } | null {
+  genre: string,
+  rng: RngFn
+): string {
   const zone = SALVAGE_CONFIG.zones[zoneId];
-  if (!zone) return null;
+  const roll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  const upperChance = zone.deepUpperChance > 0 ? zone.deepUpperChance : 0.05;
 
-  const outcomes = zone.outcomes;
-  const weights: OutcomeWeight[] = [];
-  const entries: { outcome: SalvageOutcomeId; weight: number }[] = [
-    { outcome: 'f1Base', weight: outcomes.f1Base ?? 0 },
-    { outcome: 'legacyJunk', weight: outcomes.legacyJunk ?? 0 },
-    { outcome: 'f2Base', weight: outcomes.f2Base ?? 0 },
-    { outcome: 'f2Mid', weight: outcomes.f2Mid ?? 0 },
-    { outcome: 'f2Mut', weight: outcomes.f2Mut ?? 0 },
-    { outcome: 'f3Base', weight: outcomes.f3Base ?? 0 },
-    { outcome: 'f3Final', weight: outcomes.f3Final ?? 0 },
-    { outcome: 'f3Mut', weight: outcomes.f3Mut ?? 0 },
-  ];
-  for (const entry of entries) {
-    if (entry.weight > 0) {
-      weights.push(entry);
-    }
+  if (roll < zone.deepMidChance) {
+    return `${genre}_${zoneId}_mid`;
   }
-
-  const outcome = rollOutcome(weights, rng) as SalvageOutcomeId | null;
-  if (!outcome) return null;
-  const soldGenres = getSoldGenres(state);
-  const candidateGenres = soldGenres.length > 0 ? soldGenres : GENRES.map((g) => g.id);
-  const genreIndex = Math.min(
-    candidateGenres.length - 1,
-    Math.max(0, Math.floor(rng() * candidateGenres.length))
-  );
-  const genre = candidateGenres[genreIndex];
-  const suffixMap: Record<SalvageOutcomeId, string> = {
-    f1Base: 'f1_base',
-    legacyJunk: 'r1_base',
-    f2Base: 'f2_base',
-    f2Mid: 'f2_mid',
-    f2Mut: 'f2_mut',
-    f3Base: 'f3_base',
-    f3Final: 'f3_final',
-    f3Mut: 'f3_mut',
-  };
-  const itemId = `${genre}_${suffixMap[outcome]}`;
-  if (!getItem(itemId)) return null;
-  return { outcome, itemId };
-}
-
-export function rollSalvageReward(
-  state: GameState,
-  zoneId: SalvageZoneId,
-  rng: RngFn = Math.random
-): string | null {
-  return rollSalvageOutcomeAndGenre(state, zoneId, rng)?.itemId ?? null;
+  if (roll < zone.deepMidChance + upperChance) {
+    if (zone.deepUpperZone) {
+      return `${genre}_${zone.deepUpperZone}_base`;
+    }
+    return `${genre}_f3_final`;
+  }
+  return `${genre}_${zoneId}_base`;
 }
 
 export function rollSalvageRewardWithQty(
   state: GameState,
   zoneId: SalvageZoneId,
+  policy: SalvagePolicy = 'normal',
   rng: RngFn = Math.random
 ): SalvageRewardRoll | null {
-  const rolled = rollSalvageOutcomeAndGenre(state, zoneId, rng);
-  if (!rolled) return null;
-  const [minQty, maxQty] = SALVAGE_CONFIG.rewardQtyByOutcome[rolled.outcome];
-  let qty = minQty;
-  if (maxQty > minQty) {
-    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-    qty = minQty + Math.floor(clampedRoll * (maxQty - minQty + 1));
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return null;
+
+  const genre = pickRandomGenreId(rng);
+  const probeLv = Math.max(0, state.lv.probe || 0);
+  const probeBonus = probeLv * SALVAGE_CONFIG.probeBonusPerLevel;
+
+  let itemId: string;
+  let qty: number;
+
+  if (policy === 'deep') {
+    itemId = resolveDeepScanItemId(zoneId, genre, rng);
+    const baseQty = rollInt(zone.deepQtyRange[0], zone.deepQtyRange[1], rng);
+    qty = baseQty + Math.min(zone.deepMaxProbeBonus, probeBonus);
+  } else {
+    itemId = `${genre}_${zoneId}_base`;
+    const baseQty = rollInt(zone.normalQtyRange[0], zone.normalQtyRange[1], rng);
+    const gate4Bonus = zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0;
+    qty = baseQty + probeBonus + gate4Bonus;
   }
-  return { itemId: rolled.itemId, qty };
+
+  if (!getItem(itemId)) return null;
+  return { itemId, qty: Math.max(1, qty) };
 }
 
-function storeInDock(state: GameState, itemId: string, qty: number): boolean {
-  const safeQty = Math.max(1, Math.floor(qty));
-  const current = state.salvageDock[itemId] || 0;
-  if (current <= 0 && Object.keys(state.salvageDock).length >= SALVAGE_CONFIG.dockCapacity) {
-    return false;
-  }
-  state.salvageDock[itemId] = current + safeQty;
-  const item = getItem(itemId);
-  if (item) appendLog(state, `一時保管ドック: ${item.name} ×${safeQty}`, 'sys');
-  return true;
-}
-
-function deliverReward(state: GameState, itemId: string, qty: number): boolean {
-  const safeQty = Math.max(1, Math.floor(qty));
-  const item = getItem(itemId);
-  if (!item) return false;
-  if (canStoreItem(state, itemId)) {
-    const grant = grantItemWithDestination(state, itemId, safeQty);
-    if (!grant.ok) return false;
-    const logSuffix = grant.destination === 'shelf_new' ? '（陳列棚へ配置）' : '';
-    appendLog(state, `サルベージ回収: ${item.name} ×${safeQty}${logSuffix}`, 'unl');
-    return true;
-  }
-  return storeInDock(state, itemId, safeQty);
-}
-
-export function flushResolvedMissions(state: GameState): number {
-  let flushedCount = 0;
-  const remaining: SalvageMission[] = [];
-  for (const mission of state.salvageMissions) {
-    if (
-      mission.arrivalDay <= state.day &&
-      mission.rewardResolved &&
-      mission.rewardItemId &&
-      deliverReward(state, mission.rewardItemId, mission.rewardQty ?? 1)
-    ) {
-      flushedCount += 1;
-      continue;
-    }
-    remaining.push(mission);
-  }
-  state.salvageMissions = remaining;
-  return flushedCount;
+export function rollSalvageReward(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  policy: SalvagePolicy = 'normal',
+  rng: RngFn = Math.random
+): string | null {
+  return rollSalvageRewardWithQty(state, zoneId, policy, rng)?.itemId ?? null;
 }
 
 export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): number {
-  let arrivedRewardCount = 0;
-  const missions = state.salvageMissions.map((mission) => {
-    if (mission.arrivalDay > state.day || mission.rewardResolved) return mission;
-    const rolled = rollSalvageRewardWithQty(state, mission.zoneId, rng);
-    if (rolled) {
-      arrivedRewardCount += 1;
-    }
-    return {
-      ...mission,
-      rewardResolved: true,
-      rewardItemId: rolled?.itemId ?? null,
-      rewardQty: rolled?.qty ?? 1,
-    };
-  });
-  state.salvageMissions = missions.filter(
-    (mission) =>
-      !(
-        mission.arrivalDay <= state.day &&
-        mission.rewardResolved &&
-        !mission.rewardItemId
-      )
-  );
-  for (const mission of missions) {
-    if (mission.arrivalDay <= state.day && mission.rewardResolved && !mission.rewardItemId) {
-      appendLog(state, `サルベージ帰還: ${SALVAGE_ZONE_NAMES[mission.zoneId]} から回収品はありませんでした`, 'sys');
-    }
-  }
-  flushResolvedMissions(state);
-  return arrivedRewardCount;
-}
+  let arrivedCount = 0;
+  const remaining: SalvageMission[] = [];
 
-export function receiveSalvageDockItem(
-  state: GameState,
-  itemId: string,
-  qty: number,
-  isRunning = false
-): ActionResult {
-  if (isRunning) return { ok: false };
-  const item = getItem(itemId);
-  const available = state.salvageDock[itemId] || 0;
-  if (!item || !Number.isInteger(qty) || qty <= 0 || qty > available) {
-    return { ok: false, toast: '受け取り数量を確認してください' };
-  }
-  if (!canStoreItem(state, itemId)) {
-    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
+  for (const mission of state.salvageMissions) {
+    if (mission.arrivalDay > state.day) {
+      remaining.push(mission);
+      continue;
+    }
+
+    const rolled =
+      mission.rewardResolved && mission.rewardItemId && getItem(mission.rewardItemId)
+        ? { itemId: mission.rewardItemId, qty: Math.max(1, mission.rewardQty ?? 1) }
+        : rollSalvageRewardWithQty(state, mission.zoneId, mission.policy, rng);
+
+    if (!rolled) {
+      const zoneName = SALVAGE_CONFIG.zones[mission.zoneId]?.name ?? mission.zoneId;
+      appendLog(state, `サルベージ帰還: ${zoneName} から回収品はありませんでした`, 'sys');
+      continue;
+    }
+
+    const item = getItem(rolled.itemId);
+    const grant = grantItemOrDock(state, rolled.itemId, rolled.qty);
+    if (grant.ok && item) {
+      arrivedCount += 1;
+      const suffix =
+        grant.destination === 'dock'
+          ? '（倉庫満杯のため一時保管ドックへ）'
+          : grant.destination === 'shelf_new'
+            ? '（陳列棚へ配置）'
+            : '';
+      appendLog(state, `サルベージ回収: ${item.name} ×${rolled.qty}${suffix}`, 'unl');
+    }
   }
 
-  const grant = grantItemWithDestination(state, itemId, qty);
-  if (!grant.ok) {
-    return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
-  }
-  const remaining = available - qty;
-  if (remaining > 0) {
-    state.salvageDock[itemId] = remaining;
-  } else {
-    delete state.salvageDock[itemId];
-  }
-  const placedOnShelf = grant.destination === 'shelf_new';
-  appendLog(
-    state,
-    placedOnShelf
-      ? `ドック受け取り: ${item.name} ×${qty}（陳列棚へ配置）`
-      : `ドック受け取り: ${item.name} ×${qty}`,
-    'sys'
-  );
-  flushResolvedMissions(state);
-  return placedOnShelf
-    ? { ok: true, toast: '倉庫が満杯のため陳列棚へ配置しました' }
-    : { ok: true };
+  state.salvageMissions = remaining;
+  return arrivedCount;
 }

@@ -20,6 +20,22 @@
     --glow-accent: 0 0 12px rgba(77, 226, 197, 0.18);
     --glow-warn: 0 0 10px rgba(245, 197, 66, 0.25);
 
+    /* News 4-State & Mutation Colors (v2) */
+    --news-rumor: #a5b4fc;
+    --news-active: #5ce6a0;
+    --news-surprise: #f5c542;
+    --mut-profit: #f5c542;
+    --mut-use: #22d3ee;
+    --mut-key: #f472ff;
+
+    /* Gate Stage Atmosphere Defaults (Stage 0) */
+    --gate-glow-top: rgba(77, 226, 197, 0.05);
+    --gate-glow-bottom: rgba(28, 43, 66, 0);
+    --gate-grid-line: rgba(28, 43, 66, 0.22);
+    --gate-header-bg: rgba(10, 16, 26, 0.95);
+    --gate-header-glow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    --gate-pane-corner: var(--accent);
+
     /* Typography */
     --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

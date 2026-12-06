@@ -1,13 +1,17 @@
 /**
- * 常設専門店と定期行商の在庫管理。
+ * 定期行商の来航更新・仕入れ処理（v2）。
  */
 import { TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
+import { TRADER_GREETING_LINES } from '../data/stories.ts';
 import type { GameState, ItemDef, RngFn, TraderRoute } from '../types.ts';
 import {
   canBuyFromTrader,
   getCurrentTraderPrice,
+  getTraderCycleDays,
+  getTraderRouteLabel,
   getTraderStock,
+  isShopUnlocked,
 } from './selectors.ts';
 import { appendLog } from './state.ts';
 
@@ -51,35 +55,43 @@ function pickAvoidingLast(
   return [...fresh, ...repeated].slice(0, count);
 }
 
-function getEarlyBargainPool(phase: number): ItemDef[] {
-  if (phase === 2) {
-    return ITEMS.filter((item) => item.id.endsWith('_f1_base'));
+function getBargainCandidates(state: GameState): ItemDef[] {
+  const uncontractedShopItems = ITEMS.filter(
+    (item) =>
+      item.source === 'shop' &&
+      item.shopId !== null &&
+      !isShopUnlocked(state, item.shopId) &&
+      (state.gateStage >= 1 || item.route === 'd1' || item.route === 'd2')
+  );
+
+  const salvageRoutes = new Set<string>(['f1']);
+  if (state.debtCleared || state.gateStage >= 1) {
+    salvageRoutes.add('f2');
   }
-  if (phase === 3) {
-    return ITEMS.filter(
-      (item) =>
-        item.id === 'food_d1_base' ||
-        item.id === 'food_d2_base' ||
-        item.id === 'med_d1_base' ||
-        item.id === 'med_d2_base' ||
-        item.id.endsWith('_f2_base')
-    );
+  if (state.gateStage >= 3) {
+    salvageRoutes.add('f3');
   }
-  if (phase === 4) {
-    return ITEMS.filter(
-      (item) =>
-        item.id === 'arm_d1_base' ||
-        item.id === 'arm_d2_base' ||
-        item.id === 'gad_d1_base' ||
-        item.id === 'gad_d2_base' ||
-        item.id.endsWith('_e2_base') ||
-        item.id.endsWith('_f2_base')
-    );
+  const salvageItems = ITEMS.filter(
+    (item) =>
+      salvageRoutes.has(item.route) &&
+      (item.tier === 'base' || item.tier === 'mid')
+  );
+
+  const combined = [...uncontractedShopItems, ...salvageItems];
+  if (combined.length > 0) {
+    return combined;
   }
-  if (phase === 5) {
-    return ITEMS.filter((item) => item.id.endsWith('_r2_base') || item.id.endsWith('_f3_base'));
-  }
-  return [];
+
+  return ITEMS.filter(
+    (item) =>
+      (item.route === 'd1' ||
+        item.route === 'd2' ||
+        item.route === 'r2' ||
+        item.route === 'f1' ||
+        item.route === 'f2' ||
+        item.route === 'f3') &&
+      (item.tier === 'base' || item.tier === 'mid')
+  );
 }
 
 function setBargainItem(
@@ -93,7 +105,8 @@ function setBargainItem(
   trader.stock[item.id] = qty;
   trader.bargainIds.push(item.id);
   pickedIds.add(item.id);
-  if (item.buyPrice > 0) {
+
+  if (item.source === 'shop' && item.buyPrice > 0) {
     const { min, max } = TRADER_CONFIG.bargainBuyPriceRateRange;
     const rate = min + Math.max(0, Math.min(1 - Number.EPSILON, rng())) * (max - min);
     trader.prices[item.id] = Math.max(1, Math.round(item.buyPrice * rate));
@@ -108,110 +121,108 @@ function setBargainItem(
 export function refreshTraderForDay(state: GameState, rng: RngFn = Math.random): void {
   const trader = state.trader;
   trader.route = null;
+  trader.activeRoutes = [];
   trader.stock = {};
   trader.bargainIds = [];
   trader.prices = {};
 
-  if (trader.nextArrivalDay > state.day) return;
-  if (trader.nextArrivalDay < state.day) {
-    const skippedArrivals = Math.ceil((state.day - trader.nextArrivalDay) / TRADER_CONFIG.cycleDays);
-    trader.nextArrivalDay += skippedArrivals * TRADER_CONFIG.cycleDays;
-    if (state.phase >= TRADER_CONFIG.e1UnlockPhase) {
-      trader.arrivalCount += skippedArrivals;
-    }
-    if (trader.nextArrivalDay !== state.day) return;
+  if (!state.traderBeacon) {
+    trader.nextArrivalDay = 0;
+    return;
   }
 
-  trader.nextArrivalDay += TRADER_CONFIG.cycleDays;
-  if (state.phase < TRADER_CONFIG.e1UnlockPhase) return;
+  const cycleDays = getTraderCycleDays(state);
+  if (trader.nextArrivalDay <= 0) {
+    trader.nextArrivalDay = state.day;
+  }
+  if (trader.nextArrivalDay > state.day) {
+    return;
+  }
+  if (trader.nextArrivalDay < state.day) {
+    const skippedArrivals = Math.ceil((state.day - trader.nextArrivalDay) / cycleDays);
+    trader.nextArrivalDay += skippedArrivals * cycleDays;
+    trader.arrivalCount += skippedArrivals;
+    if (trader.nextArrivalDay !== state.day) {
+      return;
+    }
+  }
 
+  trader.nextArrivalDay = state.day + cycleDays;
   trader.arrivalCount += 1;
-  const expectedRoute: TraderRoute = trader.arrivalCount % 2 === 1 ? 'e1' : 'e2';
-  const route: TraderRoute =
-    expectedRoute === 'e2' && state.phase < TRADER_CONFIG.e2UnlockPhase ? 'e1' : expectedRoute;
-  const stockRange = TRADER_CONFIG.stockByRoute[route];
+
+  let activeRoutes: TraderRoute[];
+  if (state.gateStage >= TRADER_CONFIG.bothRoutesUnlockGateStage) {
+    activeRoutes = ['e1', 'e2'];
+  } else if (state.gateStage >= TRADER_CONFIG.e2UnlockGateStage) {
+    activeRoutes = [trader.arrivalCount % 2 === 1 ? 'e1' : 'e2'];
+  } else {
+    activeRoutes = ['e1'];
+  }
+
   const lastSet = new Set(trader.lastItemIds);
   const pickedIds = new Set<string>();
 
-  // 通常枠：解禁済みの e1 / e2 の *_base プールから前回と被りにくいように3品目選出
-  const normalPool = ITEMS.filter(
-    (item) =>
-      item.source === 'trader' &&
-      item.id.split('_')[1] === route &&
-      item.unlockPhase <= state.phase
-  );
-  const normalPicks = pickAvoidingLast(
-    normalPool,
-    TRADER_CONFIG.normalSlotCount,
-    lastSet,
-    pickedIds,
-    rng
-  );
-  for (const item of normalPicks) {
-    trader.stock[item.id] = rollInt(stockRange.min, stockRange.max, rng);
-    pickedIds.add(item.id);
+  // 通常枠：有効ルートに応じた base 品を選出
+  for (const route of activeRoutes) {
+    const pool = ITEMS.filter((item) => item.route === route && item.tier === 'base');
+    const slotCount =
+      activeRoutes.length > 1 && route === 'e1'
+        ? rollInt(2, 3, rng)
+        : rollInt(3, TRADER_CONFIG.normalSlotCount, rng);
+    const picks = pickAvoidingLast(pool, slotCount, lastSet, pickedIds, rng);
+    const stockRange = TRADER_CONFIG.stockByRoute[route];
+    for (const item of picks) {
+      trader.stock[item.id] = rollInt(stockRange.min, stockRange.max, rng);
+      trader.prices[item.id] = item.buyPrice;
+      pickedIds.add(item.id);
+    }
   }
 
-  // 掘り出し物枠（1〜2品目）
+  // 掘り出し物枠（1〜2品目・終盤は低確率で変異品）
   const bargainCount = rollInt(
     TRADER_CONFIG.bargainCountRange.min,
     TRADER_CONFIG.bargainCountRange.max,
     rng
   );
-  const effectivePhase = state.end ? 8 : state.phase;
-  if (effectivePhase <= 5) {
-    const pool = getEarlyBargainPool(effectivePhase);
-    const picks = pickAvoidingLast(pool, bargainCount, lastSet, pickedIds, rng);
-    for (const item of picks) {
-      const qty = rollInt(
-        TRADER_CONFIG.earlyBargainStockRange.min,
-        TRADER_CONFIG.earlyBargainStockRange.max,
-        rng
-      );
-      setBargainItem(state, item, qty, pickedIds, rng);
-    }
-  } else {
-    const lateStandardPool = ITEMS.filter(
-      (item) =>
-        item.id.endsWith('_f2_base') ||
-        item.id.endsWith('_f3_base') ||
-        item.id.endsWith('_sp_step2') ||
-        item.id.endsWith('_r1_alt_mid')
-    );
-    const lateMutPool = ITEMS.filter((item) => item.isMutation);
+  const bargainPool = getBargainCandidates(state);
+  const mutPool =
+    state.gateStage >= 3 || state.end
+      ? ITEMS.filter((item) => item.isMutation && item.mutationKind !== 'key')
+      : [];
 
-    for (let i = 0; i < bargainCount; i += 1) {
-      const isMutRoll = rng() < TRADER_CONFIG.lateBargainMutChance;
-      const pool = isMutRoll ? lateMutPool : lateStandardPool;
-      const pick = pickAvoidingLast(pool, 1, lastSet, pickedIds, rng)[0];
-      if (!pick) continue;
-      let qty: number;
-      if (pick.isMutation) {
-        qty = rollInt(
-          TRADER_CONFIG.lateBargainMutStockRange.min,
-          TRADER_CONFIG.lateBargainMutStockRange.max,
-          rng
-        );
-      } else if (pick.id.endsWith('_f2_base') || pick.id.endsWith('_f3_base')) {
-        qty = rollInt(
-          TRADER_CONFIG.lateBargainFStockRange.min,
-          TRADER_CONFIG.lateBargainFStockRange.max,
-          rng
-        );
-      } else {
-        qty = rollInt(
-          TRADER_CONFIG.lateBargainStepStockRange.min,
-          TRADER_CONFIG.lateBargainStepStockRange.max,
-          rng
-        );
-      }
-      setBargainItem(state, pick, qty, pickedIds, rng);
-    }
+  for (let i = 0; i < bargainCount; i += 1) {
+    const rollMut = mutPool.length > 0 && rng() < 0.15;
+    const pool = rollMut ? mutPool : bargainPool;
+    const pick = pickAvoidingLast(pool, 1, lastSet, pickedIds, rng)[0];
+    if (!pick) continue;
+    const qty = rollInt(
+      TRADER_CONFIG.bargainStockRange.min,
+      TRADER_CONFIG.bargainStockRange.max,
+      rng
+    );
+    setBargainItem(state, pick, qty, pickedIds, rng);
   }
 
+  trader.activeRoutes = activeRoutes;
+  trader.route = activeRoutes[activeRoutes.length - 1] ?? null;
   trader.lastItemIds = Object.keys(trader.stock);
-  trader.route = route;
-  appendLog(state, `定期行商が入港しました（${Object.keys(trader.stock).length}品目）`, 'unl');
+
+  if (TRADER_GREETING_LINES.length > 0) {
+    trader.greetingIndex = rollInt(0, TRADER_GREETING_LINES.length - 1, rng);
+  } else {
+    trader.greetingIndex = 0;
+  }
+
+  const routeLabel = activeRoutes.map((r) => getTraderRouteLabel(r)).join('・');
+  appendLog(
+    state,
+    `定期行商が入港しました【${routeLabel}】（${trader.lastItemIds.length}品目）`,
+    'unl'
+  );
+  const greeting = TRADER_GREETING_LINES[trader.greetingIndex];
+  if (greeting) {
+    appendLog(state, `定期行商の船長「${greeting}」`, 'sys');
+  }
 }
 
 export function purchaseTraderStock(state: GameState, itemId: string, qty: number): boolean {
@@ -225,7 +236,12 @@ export function purchaseTraderStock(state: GameState, itemId: string, qty: numbe
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
-  state.trader.stock[item.id] = stock - qty;
+  const remaining = stock - qty;
+  if (remaining > 0) {
+    state.trader.stock[item.id] = remaining;
+  } else {
+    delete state.trader.stock[item.id];
+  }
   appendLog(state, `行商仕入れ: ${item.name} ×${qty} −${formatCr(totalCost)} CR`, 'sys');
   return true;
 }

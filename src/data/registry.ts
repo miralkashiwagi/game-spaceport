@@ -2,16 +2,38 @@
  * マスターデータのレジストリ（高速ルックアップ＆整合性保証）。
  * すべての参照はこのレジストリ経由で行い、データの追加・変更に強い構成にする。
  */
-import { UI_CONFIG } from '../config/balance.ts';
-import type { FacilityDef, FacilityId, GenreDef, GenreId, ItemDef, NewsEventDef } from '../types.ts';
+import {
+  AUTO_PRODUCERS,
+  GATE_STAGES,
+  NEWS_CONFIG,
+  TP_UPGRADES,
+  UI_CONFIG,
+} from '../config/balance.ts';
+import type {
+  AutoProducerDef,
+  AutoProducerId,
+  FacilityDef,
+  FacilityId,
+  GenreDef,
+  GenreId,
+  ItemDef,
+  NewsEventDef,
+  TpUpgradeDef,
+  TpUpgradeId,
+} from '../types.ts';
 import { FACILITIES } from './facilities.ts';
 import { GENRES } from './genres.ts';
 import { ITEMS } from './items.ts';
 import { NEWS_EVENTS } from './news.ts';
+import { STORY_BEATS, STORY_SPEAKERS } from './stories.ts';
 
 const genreMap = new Map<GenreId, GenreDef>(GENRES.map((g) => [g.id, g]));
 const itemMap = new Map<string, ItemDef>(ITEMS.map((item) => [item.id, item]));
 const facilityMap = new Map<FacilityId, FacilityDef>(FACILITIES.map((f) => [f.id, f]));
+const autoProducerMap = new Map<AutoProducerId, AutoProducerDef>(
+  AUTO_PRODUCERS.map((p) => [p.id, p])
+);
+const tpUpgradeMap = new Map<TpUpgradeId, TpUpgradeDef>(TP_UPGRADES.map((t) => [t.id, t]));
 export const newsMap = new Map<string, NewsEventDef>(NEWS_EVENTS.map((n) => [n.id, n]));
 
 export function getGenre(genreId: GenreId): GenreDef | null {
@@ -24,6 +46,14 @@ export function getItem(itemId: string): ItemDef | null {
 
 export function getFacility(facilityId: FacilityId): FacilityDef | null {
   return facilityMap.get(facilityId) ?? null;
+}
+
+export function getAutoProducer(producerId: AutoProducerId): AutoProducerDef | null {
+  return autoProducerMap.get(producerId) ?? null;
+}
+
+export function getTpUpgrade(upgradeId: TpUpgradeId): TpUpgradeDef | null {
+  return tpUpgradeMap.get(upgradeId) ?? null;
 }
 
 export function getNews(newsId: string): NewsEventDef {
@@ -46,26 +76,94 @@ export function getItemIconUrl(itemOrId: ItemDef | string): string {
 export function validateMasterData(): string[] {
   const errors: string[] = [];
 
+  // 1. アイテム重複・整合性チェック
+  const seenItemIds = new Set<string>();
+  const referencedMutationIds = new Set<string>();
+
   for (const item of ITEMS) {
+    if (seenItemIds.has(item.id)) {
+      errors.push(`Duplicate item ID "${item.id}"`);
+    }
+    seenItemIds.add(item.id);
+
     if (!genreMap.has(item.genre)) {
       errors.push(`Item "${item.id}" references unknown genre "${item.genre}"`);
     }
+    if (!item.icon) {
+      errors.push(`Item "${item.id}" has empty icon`);
+    }
+    if (!Number.isFinite(item.sellPrice) || item.sellPrice <= 0) {
+      errors.push(`Item "${item.id}" has invalid sellPrice "${item.sellPrice}"`);
+    }
+    if (!Number.isFinite(item.demand) || item.demand < 1 || item.demand > 100) {
+      errors.push(`Item "${item.id}" has invalid demand "${item.demand}"`);
+    }
+    if (item.isMutation && item.mutationKind === null) {
+      errors.push(`Mutation item "${item.id}" must specify mutationKind`);
+    }
+    if (!item.isMutation && item.mutationKind !== null) {
+      errors.push(`Non-mutation item "${item.id}" must not have mutationKind`);
+    }
     if (item.rebuild) {
-      if (!itemMap.has(item.rebuild.to)) {
+      const target = itemMap.get(item.rebuild.to);
+      if (!target) {
         errors.push(`Item "${item.id}" rebuild target "${item.rebuild.to}" does not exist`);
-      }
-      if (item.rebuild.mutation && !itemMap.has(item.rebuild.mutation.itemId)) {
+      } else if (target.genre !== item.genre || target.route !== item.route) {
         errors.push(
-          `Item "${item.id}" mutation target "${item.rebuild.mutation.itemId}" does not exist`
+          `Item "${item.id}" rebuild target "${item.rebuild.to}" mismatches genre/route`
         );
+      }
+      if (
+        !Number.isInteger(item.rebuild.difficulty) ||
+        item.rebuild.difficulty < 1 ||
+        item.rebuild.difficulty > 5
+      ) {
+        errors.push(`Item "${item.id}" has invalid rebuild difficulty "${item.rebuild.difficulty}"`);
+      }
+      for (const mutId of item.rebuild.mutationIds ?? []) {
+        referencedMutationIds.add(mutId);
+        const mutItem = itemMap.get(mutId);
+        if (!mutItem) {
+          errors.push(`Item "${item.id}" mutation target "${mutId}" does not exist`);
+        } else if (!mutItem.isMutation) {
+          errors.push(`Item "${item.id}" mutation target "${mutId}" is not marked as isMutation`);
+        }
       }
     }
   }
 
+  for (const item of ITEMS) {
+    if (item.isMutation && !referencedMutationIds.has(item.id)) {
+      errors.push(`Mutation item "${item.id}" is not referenced by any rebuild.mutationIds`);
+    }
+  }
+
+  // 2. ニュース重複・4ステート整合性チェック
+  const seenNewsIds = new Set<string>();
+  let hasCalmNews = false;
+  let activeNewsCount = 0;
+  let surpriseNewsCount = 0;
+
   for (const news of NEWS_EVENTS) {
+    if (seenNewsIds.has(news.id)) {
+      errors.push(`Duplicate news ID "${news.id}"`);
+    }
+    seenNewsIds.add(news.id);
+
+    if (news.phase === 'calm') hasCalmNews = true;
+    if (news.phase === 'active') {
+      activeNewsCount += 1;
+      if (!news.rumorText || !news.activeText) {
+        errors.push(`Active news "${news.id}" must define both rumorText and activeText`);
+      }
+    }
+    if (news.phase === 'surprise') {
+      surpriseNewsCount += 1;
+    }
+
     for (const key of [
       ...Object.keys(news.priceMultipliers),
-      ...Object.keys(news.turnoverMultipliers),
+      ...Object.keys(news.demandMultipliers),
       ...Object.keys(news.mutationBonus),
       ...Object.keys(news.buyPriceMultipliers ?? {}),
     ]) {
@@ -89,7 +187,52 @@ export function validateMasterData(): string[] {
     }
   }
 
+  if (!hasCalmNews || !newsMap.has(NEWS_CONFIG.calmNewsId)) {
+    errors.push(`Missing calm news "${NEWS_CONFIG.calmNewsId}"`);
+  }
+  if (activeNewsCount === 0) {
+    errors.push('No active news events defined');
+  }
+  if (surpriseNewsCount === 0) {
+    errors.push('No surprise news events defined');
+  }
+
+  // 3. 設備・自動生産・ゲート修復パーツの参照チェック
+  const seenFacilityIds = new Set<string>();
+  for (const f of FACILITIES) {
+    if (seenFacilityIds.has(f.id)) {
+      errors.push(`Duplicate facility ID "${f.id}"`);
+    }
+    seenFacilityIds.add(f.id);
+  }
+
+  for (const producer of AUTO_PRODUCERS) {
+    for (const itemId of producer.outputItemIds) {
+      if (!itemMap.has(itemId)) {
+        errors.push(`AutoProducer "${producer.id}" references unknown item "${itemId}"`);
+      }
+    }
+  }
+
+  for (const stage of GATE_STAGES) {
+    for (const part of stage.parts) {
+      if (part.kind === 'specific' && !itemMap.has(part.itemId)) {
+        errors.push(`Gate stage ${stage.stage} references unknown item "${part.itemId}"`);
+      }
+    }
+  }
+
   return errors;
 }
 
-export { GENRES, ITEMS, FACILITIES, NEWS_EVENTS };
+export {
+  GENRES,
+  ITEMS,
+  FACILITIES,
+  AUTO_PRODUCERS,
+  TP_UPGRADES,
+  GATE_STAGES,
+  NEWS_EVENTS,
+  STORY_BEATS,
+  STORY_SPEAKERS,
+};

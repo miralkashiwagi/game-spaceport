@@ -1,5 +1,5 @@
 /**
- * ヘッダー（1行スリムステータス・銀河ニュース・準備フェーズ用5タブ）描画。
+ * ヘッダー（1行スリムステータス・看板名称・ゲート修復ピル・銀河ニュース・5タブ）描画（v2）。
  */
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { FACILITIES } from '../data/registry.ts';
@@ -7,26 +7,38 @@ import {
   getCurrentNews,
   getCurrentSalvageDispatchCost,
   getDaysUntilNewsUpdate,
-  getRankProgress,
-  isFacilityLocked,
+  getGateRepairProgress,
+  getShopSignName,
+  hasOverflowDockItems,
+  isFacilityLevelUnlocked,
+  isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, PrepTab, SalvageZoneId, UiState } from '../types.ts';
+import type { GameState, NewsPhase, PrepTab, SalvageZoneId, UiState } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 function renderCompactGoal(state: GameState): string {
-  const progress = getRankProgress(state);
-  const barColor = progress.ready ? '#f5c542' : '#4de2c5';
-  const ariaDetails = [progress.badge, progress.summary, progress.callout]
-    .filter(Boolean)
-    .join(' / ');
-  const label = `店舗ランク・昇格条件を確認（${ariaDetails}）`;
-  const calloutClass = progress.calloutTone === 'subtle' ? 'rank-callout is-subtle' : 'rank-callout';
+  const progress = getGateRepairProgress(state);
+  const barColor =
+    progress.mode === 'complete'
+      ? '#f5c542'
+      : progress.ready
+        ? '#f5c542'
+        : '#4de2c5';
+  const badgeText =
+    progress.mode === 'debt' ? `借金 ${formatNumber(state.debt)}` : progress.badge;
+  const ariaDetails = [badgeText, progress.summary, progress.callout].filter(Boolean).join(' / ');
+  const actionTitle =
+    progress.mode === 'debt'
+      ? `借金返済・ゲート修復を確認（${ariaDetails}）`
+      : `星間ゲート修復を確認（${ariaDetails}）`;
+  const calloutClass =
+    progress.calloutTone === 'subtle' ? 'rank-callout is-subtle' : 'rank-callout';
   const calloutHtml = progress.callout
     ? `<span class="${calloutClass}" aria-label="${escapeHtml(progress.callout)}">${escapeHtml(progress.callout)}</span>`
     : '';
-  return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-rank-modal" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
+  return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-gate-modal" title="${escapeHtml(actionTitle)}" aria-label="${escapeHtml(actionTitle)}">
     <span class="rank-pill-top">
-      <span class="rank-badge">${escapeHtml(progress.badge)}</span>
+      <span class="rank-badge">${escapeHtml(badgeText)}</span>
       <span class="rank-arrow" aria-hidden="true">▸</span>
     </span>
     <span class="rank-mini-bar">
@@ -36,11 +48,51 @@ function renderCompactGoal(state: GameState): string {
   </button>`;
 }
 
+function getGateHeaderAccentStyle(gateStage: number): string {
+  switch (gateStage) {
+    case 1:
+      return '--gate-accent: rgba(77, 226, 197, 0.25);';
+    case 2:
+      return '--gate-accent: rgba(92, 230, 160, 0.35);';
+    case 3:
+      return '--gate-accent: rgba(125, 211, 252, 0.45);';
+    case 4:
+      return '--gate-accent: rgba(245, 197, 66, 0.48);';
+    case 5:
+      return '--gate-accent: rgba(244, 114, 255, 0.55);';
+    default:
+      return '';
+  }
+}
+
 export function renderHeaderTop(container: HTMLElement, state: GameState, uiState: UiState): void {
+  const signName = getShopSignName(state);
+  const headerEl = container.parentElement;
+  if (headerEl?.setAttribute) {
+    headerEl.setAttribute('data-gate-stage', String(state.gateStage));
+    const accentStyle = getGateHeaderAccentStyle(state.gateStage);
+    if (accentStyle && headerEl.style) {
+      headerEl.style.borderBottomColor =
+        state.gateStage >= 5
+          ? 'rgba(244, 114, 255, 0.7)'
+          : state.gateStage >= 4
+            ? 'rgba(245, 197, 66, 0.6)'
+            : state.gateStage >= 2
+              ? 'rgba(77, 226, 197, 0.55)'
+              : '';
+    }
+  }
+  if (typeof document !== 'undefined' && document.body?.setAttribute) {
+    document.body.setAttribute('data-gate-stage', String(state.gateStage));
+  }
+
   container.innerHTML = `
     <div class="header-left">
       <button type="button" class="btn-icon" data-action="open-drawer" aria-label="メニューを開く" aria-controls="nav-drawer" aria-expanded="${uiState.drawerOpen}">☰</button>
-      <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="mono day-val">${state.day}</b></div>
+      <div class="header-day-wrap" style="display:flex;flex-direction:column;min-width:0;line-height:1.1">
+        <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="mono day-val">${state.day}</b></div>
+        <div class="header-shop-sign" title="${escapeHtml(signName)}" style="font-size:10px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:118px">${escapeHtml(signName)}</div>
+      </div>
     </div>
     <div class="header-credits">
       <span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span><span class="inline-unit">CR</span>
@@ -48,18 +100,42 @@ export function renderHeaderTop(container: HTMLElement, state: GameState, uiStat
     <div class="header-goal">${renderCompactGoal(state)}</div>`;
 }
 
+const NEWS_PHASE_PREFIX: Readonly<Record<NewsPhase, string>> = {
+  calm: '【通常】',
+  rumor: '【うわさ】',
+  active: '【特需】',
+  surprise: '【突発】',
+};
+
 export function renderNewsTicker(container: HTMLElement, state: GameState): void {
   const news = getCurrentNews(state);
+  const phase: NewsPhase = state.newsPhase ?? news.phase ?? 'calm';
   const daysLeft = getDaysUntilNewsUpdate(state);
-  const nextText = `${news.text}（更新まであと${daysLeft}日）`;
-  container.classList.toggle('is-rare', Boolean(news.isRare));
-  container.classList.toggle('is-calm', Boolean(news.isCalm));
+  const bodyText =
+    phase === 'rumor'
+      ? (news.rumorText ?? news.text)
+      : phase === 'active'
+        ? (news.activeText ?? news.text)
+        : news.text;
+  const prefix = NEWS_PHASE_PREFIX[phase];
+  const nextText = `${prefix}${bodyText}（あと${daysLeft}日）`;
+
+  container.classList.toggle('is-calm', phase === 'calm');
+  container.classList.toggle('is-rumor', phase === 'rumor');
+  container.classList.toggle('is-active', phase === 'active');
+  container.classList.toggle('is-surprise', phase === 'surprise');
+  container.classList.toggle('is-rare', phase === 'surprise');
   container.setAttribute('role', 'button');
   container.tabIndex = 0;
   const expanded = container.classList.contains('is-expanded');
-  container.setAttribute('aria-label', expanded ? 'ニュース全文を表示中。閉じるにはクリックまたはEnterキー' : 'ニュース全文を表示');
+  container.setAttribute(
+    'aria-label',
+    expanded ? 'ニュース全文を表示中。閉じるにはクリックまたはEnterキー' : 'ニュース全文を表示'
+  );
   container.setAttribute('aria-expanded', String(expanded));
-  container.title = expanded ? 'クリックまたはEnterキーでニュースを閉じる' : 'クリックまたはEnterキーでニュース全文を表示';
+  container.title = expanded
+    ? 'クリックまたはEnterキーでニュースを閉じる'
+    : 'クリックまたはEnterキーでニュース全文を表示';
   if (container.dataset.renderedText === nextText) return;
   container.dataset.renderedText = nextText;
   container.innerHTML = `<div class="news-track"><span class="news-text">${escapeHtml(nextText)}</span></div>`;
@@ -74,29 +150,25 @@ export function renderPrepTabs(
   container.hidden = false;
   container.classList?.toggle('is-running', isRunning);
 
-  const salvageUnlocked = state.phase >= SALVAGE_CONFIG.unlockPhase;
-  const maxSalvageSlots = Math.min(SALVAGE_CONFIG.maxMissionSlots, state.lv.salvage || 0);
+  const hasShopDot = !isRunning && hasOverflowDockItems(state);
+  const hasMarketDot =
+    !isRunning && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
   const hasSalvageDispatchReady =
-    state.lv.salvage > 0 &&
-    state.salvageMissions.length < maxSalvageSlots &&
-    (Object.entries(SALVAGE_CONFIG.zones) as [SalvageZoneId, (typeof SALVAGE_CONFIG.zones)[SalvageZoneId]][]).some(
-      ([zoneId, zone]) =>
-        state.lv.salvage >= zone.unlockFacilityLevel &&
+    state.salvageMissions.length < SALVAGE_CONFIG.maxMissionSlots &&
+    (['f1', 'f2', 'f3'] as SalvageZoneId[]).some(
+      (zoneId) =>
+        isSalvageZoneUnlocked(state, zoneId) &&
+        !state.salvageMissions.some((m) => m.zoneId === zoneId) &&
         state.cr >= getCurrentSalvageDispatchCost(state, zoneId)
     );
-  const hasSalvageDot =
-    !isRunning &&
-    salvageUnlocked &&
-    (Object.values(state.salvageDock).some((qty) => qty > 0) || hasSalvageDispatchReady);
-
-  const hasMarketDot = !isRunning && Boolean(state.trader.route);
+  const hasSalvageDot = !isRunning && hasSalvageDispatchReady;
   const hasFacilityDot =
     !isRunning &&
     FACILITIES.some((facility) => {
       const lv = state.lv[facility.id] || 0;
       return (
-        !isFacilityLocked(state, facility) &&
         lv < facility.costs.length &&
+        isFacilityLevelUnlocked(state, facility.id, lv + 1) &&
         state.cr >= facility.costs[lv]
       );
     });
@@ -106,29 +178,21 @@ export function renderPrepTabs(
     label: string;
     shortcut: string;
     dot: boolean;
-    locked?: boolean;
   }[] = [
-    { id: 'shop', label: '店頭', shortcut: '1', dot: false },
+    { id: 'shop', label: '店頭', shortcut: '1', dot: hasShopDot },
     { id: 'market', label: '市場', shortcut: '2', dot: hasMarketDot },
-    {
-      id: 'salvage',
-      label: salvageUnlocked ? '探査機' : '未開放',
-      shortcut: '3',
-      dot: hasSalvageDot,
-      locked: !salvageUnlocked,
-    },
+    { id: 'salvage', label: '探査機', shortcut: '3', dot: hasSalvageDot },
     { id: 'facility', label: '設備', shortcut: '4', dot: hasFacilityDot },
     { id: 'dex', label: '図鑑', shortcut: '5', dot: false },
   ];
 
   container.innerHTML = tabs
     .map((tab) => {
-      const locked = Boolean(tab.locked);
-      const disabled = isRunning || locked;
-      const active = !isRunning && !locked && uiState.prepTab === tab.id;
+      const disabled = isRunning;
+      const active = !isRunning && uiState.prepTab === tab.id;
       const dotHtml =
-        !isRunning && !locked && tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
-      const cls = `prep-tab${active ? ' is-active' : ''}${locked ? ' is-locked' : ''}`;
+        !isRunning && tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
+      const cls = `prep-tab${active ? ' is-active' : ''}`;
       return `<button type="button" class="${cls}" data-action="switch-prep-tab" data-tab="${tab.id}" data-shortcut-tab="${tab.shortcut}"${active ? ' aria-current="page"' : ''}${disabled ? ' disabled' : ''}>
         <span class="prep-tab-label">${escapeHtml(tab.label)}</span>${dotHtml}
       </button>`;

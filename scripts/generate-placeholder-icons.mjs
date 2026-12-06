@@ -1,5 +1,5 @@
 /**
- * 仮アイテムアイコン（24x24px シンプル幾何学SVG）生成スクリプト。
+ * 仮アイテムアイコン（24x24px シンプル幾何学SVG）生成スクリプト（v2・全154種対応）。
  * 既存ファイルはデフォルトで上書きしない（--force で上書き）。
  * 後からアイテムを追加した際の仮画像生成にも利用できる。
  */
@@ -14,89 +14,174 @@ const force = process.argv.includes('--force');
 
 const genreColor = Object.fromEntries(GENRES.map((g) => [g.id, g.color]));
 
-function getTier(item) {
-  if (item.isMutation) return 'mut';
-  if (/_base\d*$/.test(item.id) || /_by\d+$/.test(item.id)) return 'base';
-  if (item.id.endsWith('_mid') || item.id.endsWith('_step1')) return 'step1';
-  if (item.id.endsWith('_step2')) return 'step2';
-  return 'final';
+const MUTATION_PALETTE = {
+  profit: {
+    border: '#f5c542',
+    accent: '#f5c542',
+    glow: '#fde68a',
+  },
+  use: {
+    border: '#22d3ee',
+    accent: '#22d3ee',
+    glow: '#a5f3fc',
+  },
+  key: {
+    border: '#ff5ccf',
+    accent: '#ff5ccf',
+    glow: '#fef08a',
+  },
+};
+
+const ROUTE_SUB_COLOR = {
+  g: '#94a3b8',
+  r1: '#cbd5e1',
+  d1: '#34d399',
+  d2: '#fb923c',
+  r2: '#f5c542',
+  e1: '#38bdf8',
+  e2: '#c084fc',
+  f1: '#4de2c5',
+  f2: '#60a5fa',
+  f3: '#ff5ccf',
+};
+
+function resolveMutationKind(item) {
+  if (item.mutationKind === 'profit' || item.mutationKind === 'use' || item.mutationKind === 'key') {
+    return item.mutationKind;
+  }
+  if (item.route === 'f3' && (item.isMutation || item.tier === 'mut')) {
+    return 'key';
+  }
+  if (item.tier === 'mut_b') {
+    return 'use';
+  }
+  if (item.tier === 'mut' || item.tier === 'mut_a' || item.isMutation) {
+    return 'profit';
+  }
+  return null;
 }
 
-function renderMotif(genre, route, tier, color) {
-  const accent = tier === 'mut' ? '#ff5ccf' : color;
-  const sub = route === 'r2' ? '#f5c542' : route === 'special' ? '#4de2c5' : color;
+function getTier(item) {
+  const mutKind = resolveMutationKind(item);
+  if (mutKind === 'key') return 'mut_key';
+  if (mutKind === 'use') return 'mut_use';
+  if (mutKind === 'profit') return 'mut_profit';
+  if (item.tier === 'base' || item.tier === 'mid' || item.tier === 'final') {
+    return item.tier;
+  }
+  return 'base';
+}
+
+function renderRouteBadge(route) {
+  const fill = ROUTE_SUB_COLOR[route] ?? '#94a3b8';
+  switch (route) {
+    case 'g':
+      return `<circle cx="19.4" cy="4.6" r="1.6" fill="#0b1424" stroke="${fill}" stroke-width="1.1"/>`;
+    case 'r1':
+    case 'd1':
+    case 'd2':
+    case 'r2':
+      return `<rect x="17.8" y="3" width="3.2" height="3.2" rx="0.7" fill="${fill}"/>`;
+    case 'e1':
+    case 'e2':
+      return `<polygon points="19.4,2.8 21.3,6.2 17.5,6.2" fill="${fill}"/>`;
+    case 'f1':
+    case 'f2':
+    case 'f3':
+      return `<polygon points="19.4,2.6 21.3,4.6 19.4,6.6 17.5,4.6" fill="${fill}"/>`;
+    default:
+      return '';
+  }
+}
+
+function renderMotif(item, tier, color) {
+  const mutKind = resolveMutationKind(item);
+  const sub = ROUTE_SUB_COLOR[item.route] ?? color;
+  const mutColors = mutKind ? MUTATION_PALETTE[mutKind] : null;
+  const accent = mutColors?.accent ?? color;
+  const glow = mutColors?.glow ?? '#ffffff';
+  const isMut = tier.startsWith('mut_');
+  const isKey = tier === 'mut_key';
+
+  const keySparkle = isKey
+    ? `<path d="M5 4.2l.6 1.4L7 6.2l-1.4.6L5 8.2l-.6-1.4L3 6.2l1.4-.6z" fill="#22d3ee"/>
+       <path d="M18.8 16.2l.6 1.2 1.2.6-1.2.6-.6 1.2-.6-1.2-1.2-.6 1.2-.6z" fill="#f5c542"/>`
+    : '';
 
   const shapes = {
     food: {
       base: `<rect x="6" y="7" width="12" height="10" rx="2" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
              <line x1="9" y1="12" x2="15" y2="12" stroke="${sub}" stroke-width="1.5"/>`,
-      step1: `<circle cx="12" cy="12" r="5.5" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
-              <circle cx="12" cy="12" r="2" fill="${sub}"/>`,
-      step2: `<polygon points="12,5 18,12 12,19 6,12" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
-              <circle cx="12" cy="12" r="2.2" fill="${sub}"/>`,
+      mid: `<circle cx="12" cy="12" r="5.5" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.2" fill="${sub}"/>`,
       final: `<circle cx="12" cy="12" r="6.5" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.5"/>
-              <polygon points="12,6.5 14.5,11 17.5,12 14.5,13 12,17.5 9.5,13 6.5,12 9.5,11" fill="${sub}"/>`,
-      mut: `<polygon points="12,4.5 14.2,9.8 19.5,12 14.2,14.2 12,19.5 9.8,14.2 4.5,12 9.8,9.8" fill="${accent}" fill-opacity="0.3" stroke="${accent}" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="2.2" fill="#fff"/>`,
+              <polygon points="12,6.5 14.2,10.8 17.5,12 14.2,13.2 12,17.5 9.8,13.2 6.5,12 9.8,10.8" fill="${sub}"/>`,
+      mut: `<polygon points="12,4.2 14.3,9.7 19.8,12 14.3,14.3 12,19.8 9.7,14.3 4.2,12 9.7,9.7" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.3" fill="${glow}"/>${keySparkle}`,
     },
     med: {
       base: `<rect x="9" y="5.5" width="6" height="13" rx="3" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
              <line x1="9" y1="12" x2="15" y2="12" stroke="${sub}" stroke-width="1.5"/>`,
-      step1: `<path d="M10.5 6h3v4.5H18v3h-4.5V18h-3v-4.5H6v-3h4.5z" fill="${color}" fill-opacity="0.25" stroke="${color}" stroke-width="1.4"/>`,
-      step2: `<polygon points="12,5 18,8.5 18,15.5 12,19 6,15.5 6,8.5" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
-              <path d="M12 8.5v7M8.5 12h7" stroke="${sub}" stroke-width="1.6"/>`,
+      mid: `<path d="M10.5 6h3v4.5H18v3h-4.5V18h-3v-4.5H6v-3h4.5z" fill="${color}" fill-opacity="0.25" stroke="${color}" stroke-width="1.4"/>`,
       final: `<circle cx="12" cy="12" r="6.5" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
               <path d="M12 7.5v9M7.5 12h9" stroke="${sub}" stroke-width="1.8"/>`,
-      mut: `<polygon points="12,4.5 18.5,8.5 18.5,15.5 12,19.5 5.5,15.5 5.5,8.5" fill="${accent}" fill-opacity="0.25" stroke="${accent}" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="3" fill="${color}" stroke="#fff" stroke-width="1.2"/>`,
+      mut: `<polygon points="12,4.5 18.5,8.5 18.5,15.5 12,19.5 5.5,15.5 5.5,8.5" fill="${accent}" fill-opacity="0.26" stroke="${accent}" stroke-width="1.5"/>
+            <path d="M12 8.5v7M8.5 12h7" stroke="${glow}" stroke-width="1.6"/>${keySparkle}`,
     },
     arm: {
       base: `<polygon points="12,5.5 18,17.5 6,17.5" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
              <circle cx="12" cy="13.5" r="1.5" fill="${sub}"/>`,
-      step1: `<polygon points="12,4.5 17.5,12 12,19.5 6.5,12" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="1.5"/>
-              <line x1="12" y1="7" x2="12" y2="17" stroke="${sub}" stroke-width="1.4"/>`,
-      step2: `<path d="M12 5l6.5 3v4.5c0 3.5-2.8 5.8-6.5 7-3.7-1.2-6.5-3.5-6.5-7V8z" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
-              <circle cx="12" cy="11.5" r="2" fill="${sub}"/>`,
+      mid: `<path d="M12 5l6.5 3v4.5c0 3.5-2.8 5.8-6.5 7-3.7-1.2-6.5-3.5-6.5-7V8z" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
+            <circle cx="12" cy="11.5" r="2" fill="${sub}"/>`,
       final: `<circle cx="12" cy="12" r="6" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.5"/>
               <path d="M12 4.5v3M12 16.5v3M4.5 12h3M16.5 12h3" stroke="${sub}" stroke-width="1.6"/>
               <circle cx="12" cy="12" r="2" fill="${sub}"/>`,
-      mut: `<polygon points="12,4 15,9 20,12 15,15 12,20 9,15 4,12 9,9" fill="${accent}" fill-opacity="0.26" stroke="${accent}" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="2.5" fill="${color}" stroke="#fff" stroke-width="1.1"/>`,
+      mut: `<polygon points="12,4 15,9 20,12 15,15 12,20 9,15 4,12 9,9" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.5" fill="${color}" stroke="${glow}" stroke-width="1.2"/>${keySparkle}`,
     },
     gad: {
       base: `<rect x="6" y="6" width="12" height="12" rx="1.5" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
              <rect x="9.5" y="9.5" width="5" height="5" fill="${sub}"/>`,
-      step1: `<rect x="5.5" y="7" width="13" height="10" rx="2" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
-              <circle cx="9.5" cy="12" r="1.5" fill="${sub}"/><circle cx="14.5" cy="12" r="1.5" fill="${sub}"/>`,
-      step2: `<circle cx="12" cy="12" r="6.5" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-width="1.5"/>
-              <circle cx="12" cy="12" r="3" fill="none" stroke="${sub}" stroke-width="1.4"/>
-              <circle cx="12" cy="12" r="1.2" fill="#fff"/>`,
+      mid: `<circle cx="12" cy="12" r="6" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.8" fill="none" stroke="${sub}" stroke-width="1.4"/>
+            <circle cx="12" cy="12" r="1.2" fill="#ffffff"/>`,
       final: `<rect x="6" y="6" width="12" height="12" rx="2" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
               <path d="M9 4v2M15 4v2M9 18v2M15 18v2M4 9h2M4 15h2M18 9h2M18 15h2" stroke="${sub}" stroke-width="1.4"/>
               <circle cx="12" cy="12" r="2.2" fill="${sub}"/>`,
-      mut: `<circle cx="12" cy="12" r="6.5" fill="${accent}" fill-opacity="0.24" stroke="${accent}" stroke-width="1.5"/>
-            <polygon points="12,6 17,12 12,18 7,12" fill="${color}" fill-opacity="0.5" stroke="#fff" stroke-width="1.1"/>`,
+      mut: `<circle cx="12" cy="12" r="6.5" fill="${accent}" fill-opacity="0.26" stroke="${accent}" stroke-width="1.5"/>
+            <polygon points="12,6.2 16.8,12 12,17.8 7.2,12" fill="${color}" fill-opacity="0.45" stroke="${glow}" stroke-width="1.2"/>${keySparkle}`,
     },
   };
 
-  return shapes[genre]?.[tier] ?? shapes.gad.base;
+  const shapeKey = isMut ? 'mut' : tier;
+  return shapes[item.genre]?.[shapeKey] ?? shapes.gad.base;
 }
 
 function buildSvg(item) {
   const color = genreColor[item.genre] ?? '#4de2c5';
   const tier = getTier(item);
-  const borderColor = tier === 'mut' ? '#ff5ccf' : color;
-  const routeBadge =
-    item.route === 'r2'
-      ? `<circle cx="19.5" cy="4.5" r="2" fill="#f5c542"/>`
-      : item.route === 'special'
-        ? `<rect x="17.8" y="2.8" width="3.4" height="3.4" rx="0.6" fill="#4de2c5"/>`
-        : '';
+  const mutKind = resolveMutationKind(item);
+  const mutPalette = mutKind ? MUTATION_PALETTE[mutKind] : null;
+  const borderColor = mutPalette ? mutPalette.border : color;
+  const borderOpacity = mutPalette ? '0.92' : '0.7';
+  const gradId = `key-grad-${item.id}`;
+  const defs =
+    tier === 'mut_key'
+      ? `<defs>
+    <linearGradient id="${gradId}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff5ccf"/>
+      <stop offset="50%" stop-color="#f5c542"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>`
+      : '';
+  const frameStroke = tier === 'mut_key' ? `url(#${gradId})` : borderColor;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="${borderColor}" stroke-opacity="0.7" stroke-width="1.2"/>
-  ${renderMotif(item.genre, item.route, tier, color)}
-  ${routeBadge}
+  ${defs}
+  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="${frameStroke}" stroke-opacity="${borderOpacity}" stroke-width="${mutPalette ? '1.5' : '1.2'}"/>
+  ${renderMotif(item, tier, color)}
+  ${renderRouteBadge(item.route)}
 </svg>
 `;
 }

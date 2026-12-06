@@ -1,52 +1,64 @@
 /**
- * ネイティブ <dialog> を用いたモーダル管理。
+ * ネイティブ <dialog> を用いたモーダル管理（v2）。
  * showModal() + closedby="any" + <form method="dialog"> でアクセシビリティと背面スクロール防止を保証する。
  */
-import { ITEMS, getItem } from '../data/registry.ts';
-import { STORY_BEATS, getStorySpeaker } from '../data/stories.ts';
 import {
-  canBuyInterstellarRoute,
-  canPromoteToNextRank,
+  DEBT_CONFIG,
+  GATE_STAGES,
+  REBUILD_CONFIG,
+  SUPPLY_CONFIG,
+  TP_UPGRADES,
+} from '../config/balance.ts';
+import { ITEMS, getItem } from '../data/registry.ts';
+import { STORY_BEATS, getStoryBeat, getStorySpeaker } from '../data/stories.ts';
+import {
   canReturnShelfSlotToStorage,
   getCurrentNews,
   getCurrentPrice,
   getDiscoveredCount,
   getEffectiveAutoBuyPrice,
-  getEffectivePhaseConfig,
+  getGateRepairProgress,
   getInventoryCount,
   getItemAnalysisProgress,
-  getMassProdBonusChance,
-  getNextPhaseConfig,
+  getItemAnalyzeTp,
+  getItemUseActions,
+  getMaxEnChargesPerDay,
   getMutationProbability,
   getOwnedStockForRebuild,
   getRebuildCost,
   getRebuildEnergyCost,
-  getRebuildRemainingToImprove,
+  getRebuildSuccessRate,
   getSoldCount,
-  getSoldItemCount,
+  getTotalOwnedCount,
+  getTpUpgradeCost,
+  getTraderRouteLabel,
+  hasOverflowDockItems,
   hasStorageSlot,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
+  isRebuildEfficient,
   isRebuildUnlocked,
   isWholesaleUnlocked,
   type StartDayShelfWarnings,
 } from '../engine/selectors.ts';
-import { hasSeenStory } from '../engine/stories.ts';
 import type {
   DaySummary,
   GameState,
   InfoModalPayload,
   ItemDef,
+  ItemUseKind,
   ModalStatRow,
   StoryBeatDef,
   StorySpeakerId,
 } from '../types.ts';
 import {
+  formatMutationTargetsText,
   renderDetailSection,
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderMutationKindBadge,
   renderScannerSegmentToggle,
   renderSellPriceArrow,
   renderStatList,
@@ -54,8 +66,11 @@ import {
 } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
-import { getByproductChance } from '../engine/recycling.ts';
-import { renderAutoSupplyControlsHtml, renderItemSource } from './renderDex.ts';
+import {
+  getItemUseEffectDescriptions,
+  renderAutoSupplyControlsHtml,
+  renderItemSource,
+} from './renderDex.ts';
 import { renderLogEntriesHtml } from './renderOps.ts';
 
 function clearDialogContext(dialogEl: HTMLDialogElement): void {
@@ -64,6 +79,8 @@ function clearDialogContext(dialogEl: HTMLDialogElement): void {
   delete dialogEl.dataset.shelfMenuSlot;
   delete dialogEl.dataset.warehouseMenuItemId;
   delete dialogEl.dataset.rebuildItemId;
+  delete dialogEl.dataset.gateModal;
+  delete dialogEl.dataset.tpModal;
 }
 
 function showAndFocusDialog(dialogEl: HTMLDialogElement, focusOnReplace = false): void {
@@ -128,29 +145,14 @@ function renderAutoSupplySectionHtml(
   }
   const effectivePrice = getEffectiveAutoBuyPrice(state, item.id);
   const discountHint =
-    effectivePrice < item.autoBuyPrice
-      ? `（基本 ${formatNumber(item.autoBuyPrice)} CRから割引中）`
+    effectivePrice < item.buyPrice
+      ? `（卸割引 55%適用中 / 通常 ${formatNumber(item.buyPrice)} CR）`
       : '';
   return renderDetailSection(
     title,
     `<small class="hint">自動補充単価: <span class="mono">${formatNumber(effectivePrice)} CR/個</span>${discountHint}</small>
     ${renderAutoSupplyControlsHtml(state, item.id, idPrefix)}`
   );
-}
-
-export function renderStoryCardHtml(beat: StoryBeatDef): string {
-  const speaker = getStorySpeaker(beat.speaker);
-  const toneClass = speaker.tone === 'owner' ? 'is-owner' : 'is-visitor';
-  return `<div class="story-card ${toneClass}">
-    <div class="story-card-main">
-      <div class="story-portrait">${renderSpeakerPortraitSvg(beat.speaker)}</div>
-      <div class="story-body">
-        <div class="story-speaker">${escapeHtml(speaker.name)}<span class="story-role">${escapeHtml(speaker.role)}</span></div>
-        <p class="story-text">${escapeHtml(beat.text)}</p>
-      </div>
-    </div>
-    <div class="story-hint">次の目安: ${escapeHtml(beat.hint)}</div>
-  </div>`;
 }
 
 export function renderDialogueCardHtml(dialogue: {
@@ -167,6 +169,29 @@ export function renderDialogueCardHtml(dialogue: {
         <p class="story-text">${escapeHtml(dialogue.text)}</p>
       </div>
     </div>
+  </div>`;
+}
+
+export function renderStoryCardHtml(beat: StoryBeatDef): string {
+  if (beat.dialogueLines && beat.dialogueLines.length > 0) {
+    const cardsHtml = beat.dialogueLines.map((line) => renderDialogueCardHtml(line)).join('');
+    return `<div class="story-dialogue-sequence">
+      ${cardsHtml}
+      <div class="story-hint" style="margin-top:8px">次の目安: ${escapeHtml(beat.hint)}</div>
+    </div>`;
+  }
+
+  const speaker = getStorySpeaker(beat.speaker);
+  const toneClass = speaker.tone === 'owner' ? 'is-owner' : 'is-visitor';
+  return `<div class="story-card ${toneClass}">
+    <div class="story-card-main">
+      <div class="story-portrait">${renderSpeakerPortraitSvg(beat.speaker)}</div>
+      <div class="story-body">
+        <div class="story-speaker">${escapeHtml(speaker.name)}<span class="story-role">${escapeHtml(speaker.role)}</span></div>
+        <p class="story-text">${escapeHtml(beat.text)}</p>
+      </div>
+    </div>
+    <div class="story-hint">次の目安: ${escapeHtml(beat.hint)}</div>
   </div>`;
 }
 
@@ -233,33 +258,38 @@ export function createDayResultModalPayload(
   if (summary.isNewRecord) {
     lines.push('★ 最高売上更新！（NEW RECORD!）');
   }
+  for (const prod of summary.morningAutoProducers ?? []) {
+    const suffix = prod.storedToOverflow ? '（一時保管ドックへ）' : '';
+    lines.push(
+      `自動生産（${prod.producerName}）: ${prod.itemName} ×${formatNumber(prod.qty)}${suffix}`
+    );
+  }
+  if (summary.salvageArrivedCount && summary.salvageArrivedCount > 0) {
+    lines.push(`サルベージ帰還: 探査機 ${summary.salvageArrivedCount}件が帰還しました`);
+  }
+  const arrivedRoutes = summary.traderArrivedRoutes ?? [];
+  if (arrivedRoutes.length > 0) {
+    const routeText = arrivedRoutes.map((r) => getTraderRouteLabel(r)).join('・');
+    lines.push(`定期行商入港: ${routeText} が商業区へ到着しました`);
+  }
   for (const order of summary.morningAutoOrders ?? []) {
     lines.push(
       `朝補充: ${order.itemName} ×${formatNumber(order.qty)}（−${formatNumber(order.cost)} CR）`
     );
   }
-  if (summary.morningScavenge) {
-    lines.push(
-      `ゴミ回収: ${summary.morningScavenge.itemName} ×${formatNumber(summary.morningScavenge.qty)}${summary.morningScavenge.placedOnShelf ? '（陳列棚へ配置）' : ''}`
-    );
-  }
 
-  const route = summary.traderArrivedRoute ?? state.trader.route;
-  const dialogue = summary.morningScavenge
-    ? {
-        speaker: 'owner' as const,
-        text: '資金が尽きちまった。その辺で拾えるもんでどうにかするか',
-      }
-    : route !== null && hasSeenStory(state, 'first_trader')
+  const dialogue =
+    arrivedRoutes.length > 0
       ? {
-          speaker: 'owner' as const,
-          text: '明日は定期行商が来る日だな。珍しい品があるか覗いてみるか。',
+          speaker: 'trader' as const,
+          text: '港に着いたぞ！掘り出し物を揃えてあるから、市場タブを覗いていきな。',
         }
-      : undefined;
-
-  if (summary.salvageArrivedCount && summary.salvageArrivedCount > 0) {
-    lines.push(`サルベージ回収: 探査機 ${summary.salvageArrivedCount}件が帰還しました`);
-  }
+      : !state.debtCleared && state.debt > 0 && state.day === 2
+        ? {
+            speaker: 'debtDrone' as const,
+            text: 'ピピッ。営業お疲れさまです。借金は1,000 CR単位でいつでも返済可能ですよ。',
+          }
+        : undefined;
 
   return {
     title: `Day ${summary.finishedDay} 営業終了`,
@@ -269,127 +299,200 @@ export function createDayResultModalPayload(
   };
 }
 
-export function renderRankContentHtml(state: GameState, isRunning: boolean): string {
-  const curr = getEffectivePhaseConfig(state);
-  const next = getNextPhaseConfig(state);
+function getTopSoldItemSummary(state: GameState): string {
+  let bestName = 'なし';
+  let bestQty = 0;
+  for (const [itemId, qty] of Object.entries(state.sold)) {
+    if (qty > bestQty) {
+      bestQty = qty;
+      bestName = getItem(itemId)?.name ?? itemId;
+    }
+  }
+  return bestQty > 0 ? `${bestName}（${formatNumber(bestQty)}個）` : 'なし';
+}
+
+export function renderGateContentHtml(state: GameState, isRunning: boolean): string {
+  const progress = getGateRepairProgress(state);
   const disc = getDiscoveredCount(state);
 
-  let conditionHtml = '';
-  let actionHtml = '';
-
-  if (curr.kind === 'debt') {
-    const paid = curr.debtTotal - state.debt;
-    conditionHtml = renderDetailSection(
-      `昇格条件: ${curr.title}`,
-      `${renderGauge(paid, curr.debtTotal, '#4de2c5', `返済済 ${formatNumber(paid)} / ${formatNumber(curr.debtTotal)} CR`)}
-      <small class="hint">残り借金: <span class="mono">${formatNumber(state.debt)} CR</span>（所持金: <span class="mono">${formatNumber(state.cr)} CR</span>）</small>`,
-      { tag: 'div' }
-    );
-    const canPartial = !isRunning && state.cr >= Math.min(curr.partialRepayStep, state.debt) && state.debt > 0;
+  if (progress.mode === 'debt') {
+    const paid = DEBT_CONFIG.total - state.debt;
+    const canPartial =
+      !isRunning &&
+      state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt) &&
+      state.debt > 0;
     const canAll = !isRunning && state.cr >= state.debt && state.debt > 0;
-    actionHtml = `<div class="dialog-actions">
-      <button type="button" class="btn-pri" data-action="repay" data-all="0"${canPartial ? '' : ' disabled'}>返済 +${formatNumber(curr.partialRepayStep)} CR</button>
-      <button type="button" class="btn-warn" data-action="repay" data-all="1"${canAll ? '' : ' disabled'}>全額返済 (${formatNumber(state.debt)} CR)</button>
-    </div>`;
-  } else if (curr.kind === 'exam') {
-    const soldItems = getSoldItemCount(state);
-    const salesOk = state.total >= curr.requiredTotalSales;
-    const soldItemsOk = soldItems >= curr.requiredDiscovered;
-    const feeOk = state.cr >= curr.examFee;
-    const ready = !isRunning && canPromoteToNextRank(state);
-    conditionHtml = renderDetailSection(
-      curr.title,
-      renderStatList([
-        {
-          label: '累計売上',
-          value: `${formatNumber(state.total)} / ${formatNumber(curr.requiredTotalSales)} CR ${salesOk ? '✓' : ''}`,
-          mono: true,
-          color: salesOk ? 'var(--accent)' : 'var(--text)',
-        },
-        {
-          label: '販売済み品目',
-          value: `${soldItems} / ${curr.requiredDiscovered} 種 ${soldItemsOk ? '✓' : ''}`,
-          mono: true,
-          color: soldItemsOk ? 'var(--accent)' : 'var(--text)',
-        },
-        {
-          label: '審査費（所持CR）',
-          value: `${formatNumber(state.cr)} / ${formatNumber(curr.examFee)} CR ${feeOk ? '✓' : ''}`,
-          mono: true,
-          color: feeOk ? 'var(--accent)' : 'var(--text)',
-        },
-      ]),
+
+    return `${renderDetailSection(
+      '借金返済 ― 正規ショップ認可',
+      `${renderGauge(paid, DEBT_CONFIG.total, '#4de2c5', `返済済 ${formatNumber(paid)} / ${formatNumber(DEBT_CONFIG.total)} CR`)}
+      ${renderStatList([
+        { label: '残り借金', value: `${formatNumber(state.debt)} CR`, mono: true },
+        { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
+      ])}
+      <small class="hint">借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。</small>`,
       { tag: 'div' }
-    );
-    actionHtml = `<div class="dialog-actions">
-      <button type="button" class="btn-warn btn-full" data-action="promote"${ready ? '' : ' disabled'}>
-        ${escapeHtml(curr.nextRankLabel ?? '次ランク')} へ昇格（−${formatNumber(curr.examFee)} CR）
-      </button>
+    )}
+    ${isRunning ? '<small class="hint">※ 営業中は返済手続きを行えません</small>' : ''}
+    <div class="dialog-actions">
+      <button type="button" class="btn-pri" data-action="repay-debt" data-all="0"${canPartial ? '' : ' disabled'}>返済 +${formatNumber(Math.min(DEBT_CONFIG.partialRepayStep, state.debt))} CR</button>
+      <button type="button" class="btn-warn" data-action="repay-debt" data-all="1"${canAll ? '' : ' disabled'}>全額返済 (${formatNumber(state.debt)} CR)</button>
     </div>`;
-  } else if (curr.kind === 'buyout') {
-    const ready = !isRunning && canBuyInterstellarRoute(state);
-    conditionHtml = renderDetailSection(
-      `最終目標: ${curr.title}`,
-      renderGauge(state.cr, curr.routePrice, '#ff5ccf', `${formatNumber(state.cr)} / ${formatNumber(curr.routePrice)} CR`),
+  }
+
+  if (progress.mode === 'complete') {
+    const stage5Beat = getStoryBeat('gate_stage_5');
+    const dialogueHtml = (stage5Beat.dialogueLines ?? [])
+      .map((line) => renderDialogueCardHtml(line))
+      .join('');
+
+    return `${renderDetailSection(
+      '星間ゲート再起動（100%）― 達成記念カード',
+      `${renderGauge(100, 100, '#f472ff', 'GATE 100% — 星間航路開通！')}
+      ${renderStatList([
+        { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日`, mono: true },
+        { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+        { label: '一番売った看板商品', value: getTopSoldItemSummary(state), wrap: true },
+        { label: '総売上', value: `${formatNumber(state.total)} CR`, mono: true },
+        { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種`, mono: true },
+      ])}`,
       { tag: 'div' }
-    );
-    actionHtml = `<div class="dialog-actions">
-      <button type="button" class="btn-warn btn-full" data-action="buy-route"${ready ? '' : ' disabled'}>
-        星間交易ルートを買収（−${formatNumber(curr.routePrice)} CR）
-      </button>
-    </div>`;
-  } else {
-    conditionHtml = renderDetailSection(
+    )}
+    ${renderDetailSection('祝賀の掛け合い', dialogueHtml, { tag: 'div' })}
+    ${renderDetailSection(
       'エンドレス目標: 図鑑コンプリート',
       renderGauge(disc, ITEMS.length, '#f5c542', `図鑑達成 ${disc} / ${ITEMS.length} 種`),
       { tag: 'div' }
-    );
+    )}`;
   }
 
-  let nextPreviewHtml = '';
-  if (next) {
-    const rewardMain = curr.rewardSummary.replace(/^報酬:\s*/, '');
-    const perks: string[] = [];
-    if (next.baseCustomers > curr.baseCustomers) {
-      perks.push('来客数アップ');
-    }
-    if (next.maxPurchaseQty > curr.maxPurchaseQty) {
-      perks.push('まとめ買い増');
-    }
-    if (
-      next.marketCaps.r1 > curr.marketCaps.r1 ||
-      next.marketCaps.special > curr.marketCaps.special ||
-      next.marketCaps.shopMid > curr.marketCaps.shopMid ||
-      next.marketCaps.r2 > curr.marketCaps.r2
-    ) {
-      perks.push('市場の在庫数アップ');
-    }
-    const perksHtml = perks.length
-      ? `<div class="rank-reward-perks">${perks.map((perk) => `<span class="rank-perk-chip">${escapeHtml(perk)}</span>`).join('')}</div>`
-      : '';
-    nextPreviewHtml = renderDetailSection(
-      `次ランク特典（${next.rankLabel}）`,
-      `<div class="rank-reward-main">${escapeHtml(rewardMain)}</div>${perksHtml}`,
-      { tag: 'div' }
-    );
-  }
+  const nextStage = progress.nextStage!;
+  const stagesTimelineHtml = GATE_STAGES.map((stage) => {
+    const done = state.gateStage >= stage.stage;
+    const isCurrent = nextStage.stage === stage.stage;
+    const badge = done ? '✓ 完了' : isCurrent ? '修復目標' : '未着手';
+    const cls = done
+      ? 'status-chip is-auto'
+      : isCurrent
+        ? 'status-chip is-wholesale'
+        : 'status-chip';
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;font-size:11.5px;opacity:${done || isCurrent ? 1 : 0.6}">
+      <span><b>${stage.repairPercent}%</b> ${escapeHtml(stage.name)}</span>
+      <span class="${cls}">${badge}</span>
+    </div>`;
+  }).join('');
 
-  return `
-    ${conditionHtml}
-    ${nextPreviewHtml}
-    ${isRunning ? '<small class="hint">※ 営業中は返済・昇格手続きを行えません</small>' : ''}
-    ${actionHtml}`;
+  const partsRows: StatRow[] = progress.parts.map((part) => ({
+    label: part.label,
+    value: `${formatNumber(part.current)} / ${formatNumber(part.required)} ${part.fulfilled ? '✓' : ''}`,
+    mono: true,
+    color: part.fulfilled ? 'var(--accent)' : 'var(--text)',
+    wrap: true,
+  }));
+
+  const canRepair = !isRunning && progress.ready;
+  const actionLabel =
+    nextStage.stage === 5
+      ? `🚀 星間ゲート再起動（−${formatNumber(nextStage.cost)} CR）`
+      : `🔧 ${nextStage.name} を修復（−${formatNumber(nextStage.cost)} CR）`;
+
+  return `${renderDetailSection(
+    `ゲート修復進捗: ${progress.pct}% → ${nextStage.repairPercent}%`,
+    `${renderGauge(progress.pct, 100, '#4de2c5', `GATE ${progress.pct}%`)}
+    <div style="margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(7,13,23,0.65)">
+      ${stagesTimelineHtml}
+    </div>`,
+    { tag: 'div' }
+  )}
+  ${renderDetailSection(
+    `次の修復: ${nextStage.name}（${nextStage.repairPercent}%）`,
+    `${renderStatList([
+      {
+        label: '必要資金（所持CR）',
+        value: `${formatNumber(state.cr)} / ${formatNumber(nextStage.cost)} CR ${progress.creditsReady ? '✓' : ''}`,
+        mono: true,
+        color: progress.creditsReady ? 'var(--accent)' : 'var(--text)',
+      },
+      ...partsRows,
+    ])}
+    <div class="rank-reward-main" style="margin-top:6px">解放特典: ${escapeHtml(nextStage.rewardSummary)}</div>
+    <small class="hint" style="display:block;margin-top:4px">※ 代替パーツは倉庫または陳列棚の所持品から納品（消費）されます。</small>`,
+    { tag: 'div' }
+  )}
+  ${isRunning ? '<small class="hint">※ 営業中はゲート修復手続きを行えません</small>' : ''}
+  <div class="dialog-actions">
+    <button type="button" class="${nextStage.stage === 5 ? 'btn-warn' : 'btn-pri'} btn-full" data-action="repair-gate"${canRepair ? '' : ' disabled'}>${escapeHtml(actionLabel)}</button>
+  </div>`;
 }
 
-export function openRankDialog(
+export function openGateDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
   isRunning: boolean
 ): void {
-  const curr = getEffectivePhaseConfig(state);
+  const progress = getGateRepairProgress(state);
+  const title =
+    progress.mode === 'debt'
+      ? '借金返済 ― 正規ショップ認可'
+      : progress.mode === 'complete'
+        ? '星間ゲート再起動（100%）'
+        : `星間ゲート修復（${progress.pct}%）`;
+
   openModal(dialogEl, {
-    titleHtml: `店舗ランク: ${escapeHtml(curr.rankLabel)}`,
-    bodyHtml: renderRankContentHtml(state, isRunning),
+    titleHtml: escapeHtml(title),
+    bodyHtml: renderGateContentHtml(state, isRunning),
+    onBeforeShow: () => {
+      if (dialogEl.dataset) {
+        dialogEl.dataset.gateModal = '1';
+      }
+    },
+  });
+}
+
+export function openTpUpgradeDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  isRunning: boolean
+): void {
+  const rowsHtml = TP_UPGRADES.map((upgrade) => {
+    const lv = state.tpLv[upgrade.id] || 0;
+    const isMax = lv >= upgrade.maxLevel;
+    const cost = getTpUpgradeCost(upgrade.id, lv);
+    const canUpgrade = !isRunning && !isMax && state.tp >= cost;
+    const currentBonusVal =
+      upgrade.id === 'techMutation'
+        ? Math.round(lv * upgrade.effectPerLevel * 100)
+        : lv * upgrade.effectPerLevel;
+    const buttonLabel = isMax ? 'MAX' : `強化 ${formatNumber(cost)} TP`;
+
+    return `<div class="row${canUpgrade ? ' is-affordable' : ''}">
+      <div class="row-main">
+        <b>${escapeHtml(upgrade.name)}</b>
+        <span class="mono qty-accent">Lv${lv}/${upgrade.maxLevel}</span>
+        <small style="display:block">${escapeHtml(upgrade.description)}（現在 +${currentBonusVal}${escapeHtml(upgrade.effectUnit)}）</small>
+      </div>
+      <span class="lock-run">
+        <button type="button" class="btn-pri" data-action="upgrade-tp" data-id="${escapeHtml(upgrade.id)}"${canUpgrade ? '' : ' disabled'}>${buttonLabel}</button>
+      </span>
+    </div>`;
+  }).join('');
+
+  openModal(dialogEl, {
+    titleHtml: 'TP恒久強化（技術ポイント）',
+    bodyHtml: `<div class="dialog-stats" style="margin-top:0">
+      <div class="dialog-stat-row">
+        <span>現在の所持TP</span>
+        <b class="mono qty-accent">${formatNumber(state.tp)} TP</b>
+      </div>
+    </div>
+    <small class="hint" style="display:block;margin-bottom:8px">武具・機器・変異品を倉庫で「解析」するとTPを獲得できます。</small>
+    <div class="tp-upgrade-list">${rowsHtml}</div>
+    ${isRunning ? '<small class="hint" style="display:block;margin-top:6px">※ 営業中は強化を行えません</small>' : ''}`,
+    onBeforeShow: () => {
+      if (dialogEl.dataset) {
+        dialogEl.dataset.tpModal = '1';
+      }
+    },
   });
 }
 
@@ -434,23 +537,34 @@ export function openRebuildDialog(
   const count = getOwnedStockForRebuild(state, itemId);
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
-  const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-  const remaining = getRebuildRemainingToImprove(state, itemId);
+  const successRate = getRebuildSuccessRate(state, itemId);
+  const isEnReduced =
+    (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1 ||
+    (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
+  const sold = getSoldCount(state, itemId);
+  const remainingToEff = isRebuildEfficient(state, itemId)
+    ? 0
+    : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);
+
   const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
   const normalKnown = Boolean(normal && state.disc[normal.id]);
   const normalText = normalKnown && normal ? normal.name : '？？？';
 
-  const mutationId = item.rebuild.mutation?.itemId;
-  const mutation = mutationId ? ITEMS.find((candidate) => candidate.id === mutationId) : null;
-  const mutationKnown = Boolean(mutation && state.disc[mutation.id]);
-  const mutationRate = item.rebuild.mutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
+  const mutIds = item.rebuild.mutationIds ?? [];
+  const hasMutation = mutIds.length > 0;
+  const mutationRate = hasMutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
+  const mutTargetsText = formatMutationTargetsText(state, item);
 
   const topStats: StatRow[] = [
     { label: '現在所持数', value: `${formatNumber(count)} 個`, mono: true },
     { label: '1回あたり消費', value: `${cost} 個`, mono: true },
   ];
-  if (remaining > 0) {
-    topStats.push({ label: '消費-1まで', value: `あと ${remaining} 個販売`, mono: true });
+  if (remainingToEff > 0) {
+    topStats.push({
+      label: '消費2個化まで',
+      value: `あと ${formatNumber(remainingToEff)} 個販売`,
+      mono: true,
+    });
   }
   topStats.push(
     {
@@ -459,35 +573,33 @@ export function openRebuildDialog(
       mono: true,
       className: isEnReduced ? 'is-news-down' : undefined,
     },
-    { label: '現在の残EN', value: `${state.en} EN`, mono: true }
+    { label: '現在の残EN', value: `${state.en} EN`, mono: true },
+    {
+      label: 'リビルド成功率',
+      value: `${successRate}%`,
+      mono: true,
+      color: successRate >= 90 ? 'var(--accent)' : successRate < 50 ? 'var(--warn)' : undefined,
+    }
   );
+  if (state.dayMedBuff) {
+    topStats.push({ label: '当日薬品バフ', value: state.dayMedBuff.itemName, wrap: true });
+  }
 
   const previewRows: StatRow[] = [{ label: '通常成果物', value: `${normalText} ×1` }];
-  if (item.rebuild.mutation) {
-    if (mutationKnown && mutation) {
-      previewRows.push(
-        { label: '変異先', value: mutation.name },
-        { label: '変異発生率', value: `${mutationRate}%`, mono: true }
-      );
-    } else {
-      previewRows.push({ label: '変異', value: '変異発生の可能性あり' });
-    }
+  if (hasMutation) {
+    previewRows.push(
+      { label: '変異枠', value: mutTargetsText, wrap: true },
+      { label: '変異発生率', value: `${mutationRate}%`, mono: true }
+    );
   } else {
-    previewRows.push({ label: '変異', value: 'なし' });
+    previewRows.push({ label: '変異', value: '変異なし' });
   }
-  previewRows.push({
-    label: '副産物発生率',
-    value: `${(getByproductChance(state) * 100).toFixed(1)}%`,
-    mono: true,
-  });
-  const massProdChance = getMassProdBonusChance(state);
-  if (massProdChance > 0) {
-    previewRows.push({
-      label: '量産ボーナス(+1個)',
-      value: `${Math.round(massProdChance * 100)}%`,
-      mono: true,
-    });
-  }
+
+  const byproductTierLabel =
+    item.rebuild.difficulty <= REBUILD_CONFIG.failByproductLowDifficultyMax
+      ? '同ジャンル G系基礎品 ×1'
+      : '同ジャンル G系中位品 ×1';
+  previewRows.push({ label: '失敗時生成（G系副産物）', value: byproductTierLabel });
 
   const canRun = !isRunning && count >= cost && state.en >= energy;
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'rebuild-scanner-toggle');
@@ -495,7 +607,11 @@ export function openRebuildDialog(
   openModal(dialogEl, {
     titleHtml: `${escapeHtml(item.name)} — リビルド詳細`,
     bodyHtml: `${renderStatList(topStats)}
-      ${renderDetailSection('成果物プレビュー', `${scannerToggleHtml}${renderStatList(previewRows)}`)}
+      ${renderDetailSection(
+        '成果物プレビュー',
+        `${scannerToggleHtml}${renderStatList(previewRows)}
+        <small class="hint">※ 失敗しても素材とENを消費し、G系副産物が生成されます（倉庫満杯時は一時保管ドックへ）。</small>`
+      )}
       <div class="dialog-actions">
         <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
         <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
@@ -544,16 +660,16 @@ export function openPickDialog(
         const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
         let rebuildChipHtml = '';
         if (item.rebuild) {
-          const remain = item.rebuild.unlockSold - getSoldCount(state, item.id);
+          const remain = SUPPLY_CONFIG.rebuildUnlockSold - getSoldCount(state, item.id);
           rebuildChipHtml =
             remain > 0
-              ? `<span class="status-chip is-rebuild-locked">リビルド解放まで${remain}個</span>`
+              ? `<span class="status-chip is-rebuild-locked">リビルドあと${remain}個</span>`
               : '<span class="status-chip is-rebuild-ready">リビルド可</span>';
         }
         return `<button type="button" class="pick-opt" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="${escapeHtml(item.id)}">
           <span class="pick-opt-main">
             ${renderItemLabel(item.id, { small: true })}
-            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${rebuildChipHtml}</small>
+            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}${renderMutationKindBadge(item.mutationKind)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${rebuildChipHtml}</small>
           </span>
           <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'} pick-opt-qty">在庫 ${qty}</span>
         </button>`;
@@ -637,63 +753,66 @@ export function openDexDetailDialog(
         ? ` <span class="price-down">（現在 ${formatNumber(currentPrice)} CR）</span>`
         : '';
 
-  const marketPriceText = item.buyPrice > 0 ? `${formatNumber(item.buyPrice)} CR` : '—';
+  const marketPriceText =
+    item.source === 'shop' && item.buyPrice > 0 ? `${formatNumber(item.buyPrice)} CR` : '—';
   const wholesalePriceText =
-    item.wholesalePrice > 0
-      ? `${formatNumber(item.wholesalePrice)} CR`
-      : '—';
+    item.wholesalePrice > 0 ? `${formatNumber(item.wholesalePrice)} CR` : '—';
   const effectiveAutoPrice = getEffectiveAutoBuyPrice(state, itemId);
   const autoBuyPriceText =
-    item.autoBuyPrice > 0
-      ? effectiveAutoPrice < item.autoBuyPrice
-        ? `${formatNumber(effectiveAutoPrice)} CR（基本 ${formatNumber(item.autoBuyPrice)} CRから割引）`
+    item.buyPrice > 0
+      ? effectiveAutoPrice < item.buyPrice
+        ? `${formatNumber(effectiveAutoPrice)} CR（卸割引適用）`
         : `${formatNumber(effectiveAutoPrice)} CR`
       : '—';
+
   const analysis = getItemAnalysisProgress(state, itemId);
   const analysisSectionHtml = renderDetailSection(
-    '解析進捗',
+    '解析進捗（30 / 60 / 150 / 300）',
     `${renderGauge(
       analysis.current,
       analysis.target,
       '#f5c542',
       analysis.completed
-        ? '★ 解析完了'
+        ? '★ 解析完了（卸解放）'
         : `解析 ${formatNumber(analysis.current)} / ${formatNumber(analysis.target)}`
     )}
     ${renderStatList([{ label: '次の解放目標', value: analysis.nextGoal }])}`
   );
+
+  const useDescs = getItemUseEffectDescriptions(item);
+  const useSectionHtml =
+    useDescs.length > 0
+      ? renderDetailSection(
+          '「使う」効果',
+          `<div class="dialog-lines">${useDescs.map((d) => `<p style="margin:3px 0;font-size:12.5px">${escapeHtml(d)}</p>`).join('')}</div>`
+        )
+      : '';
 
   let rebuildSectionHtml = '';
   if (item.rebuild) {
     const rebuildUnlocked = isRebuildUnlocked(state, itemId);
     const rebuildStatusText = rebuildUnlocked
       ? '解放済み'
-      : `あと ${formatNumber(Math.max(0, item.rebuild.unlockSold - sold))} 個販売で解放`;
+      : `あと ${formatNumber(Math.max(0, SUPPLY_CONFIG.rebuildUnlockSold - sold))} 個販売で解放`;
     const normalTarget = getItem(item.rebuild.to);
     const normalKnown = Boolean(normalTarget && state.disc[normalTarget.id]);
     const normalName = normalKnown && normalTarget ? normalTarget.name : '？？？';
+    const mutTargetsText = formatMutationTargetsText(state, item);
 
     const rebuildRows: StatRow[] = [
       { label: 'リビルド解放', value: rebuildStatusText, mono: true },
+      { label: '加工難度', value: `Lv.${item.rebuild.difficulty}`, mono: true },
     ];
     if (rebuildUnlocked) {
-      rebuildRows.push({
-        label: '消費個数',
-        value: `${formatNumber(getRebuildCost(state, itemId))} 個`,
-        mono: true,
-      });
+      rebuildRows.push(
+        { label: '消費個数', value: `${formatNumber(getRebuildCost(state, itemId))} 個`, mono: true },
+        { label: '現在成功率', value: `${getRebuildSuccessRate(state, itemId)}%`, mono: true }
+      );
     }
-    rebuildRows.push({ label: '通常成果物', value: normalName });
-
-    if (item.rebuild.mutation) {
-      const mutTarget = getItem(item.rebuild.mutation.itemId);
-      const mutKnown = Boolean(mutTarget && state.disc[mutTarget.id]);
-      const mutText =
-        mutKnown && mutTarget
-          ? `${mutTarget.name}（基礎発生率 ${Math.round(item.rebuild.mutation.baseRate * 100)}%）`
-          : '？？？';
-      rebuildRows.push({ label: '変異先', value: mutText });
-    }
+    rebuildRows.push(
+      { label: '通常成果物', value: normalName },
+      { label: '変異枠', value: mutTargetsText, wrap: true }
+    );
 
     rebuildSectionHtml = renderDetailSection('リビルド情報', renderStatList(rebuildRows));
   }
@@ -702,11 +821,12 @@ export function openDexDetailDialog(
 
   let wholesaleSectionHtml = '';
   if (isWholesaleUnlocked(state, itemId)) {
+    const dockLocked = hasOverflowDockItems(state);
     const quantities = [50, 100] as const;
     const buttonsHtml = quantities
       .map((qty) => {
         const totalCost = item.wholesalePrice * qty;
-        const disabled = isRunning || state.cr < totalCost;
+        const disabled = isRunning || dockLocked || state.cr < totalCost;
         return `<button type="button" class="dex-wholesale-btn${qty === 100 ? ' btn-pri' : ''}" data-action="buy-wholesale" data-id="${escapeHtml(itemId)}" data-qty="${qty}"${disabled ? ' disabled' : ''}>
           <span class="dex-wholesale-qty mono">+${qty}</span>
           <span class="dex-wholesale-cost mono">${formatNumber(totalCost)} CR</span>
@@ -721,6 +841,7 @@ export function openDexDetailDialog(
         <small class="hint">所持CR: <span class="mono">${formatNumber(state.cr)} CR</span></small>
       </div>
       <div class="dex-wholesale-actions">${buttonsHtml}</div>
+      ${dockLocked ? '<small class="hint" style="color:var(--warn)">※ 一時保管ドックの未回収品を先に片付けてください</small>' : ''}
       ${isRunning ? '<small class="hint">※ 営業中は卸発注を行えません</small>' : ''}`
     );
   }
@@ -744,17 +865,18 @@ export function openDexDetailDialog(
         valueHtml: `${formatNumber(item.sellPrice)} CR${sellDiffHtml}`,
         mono: true,
       },
-      { label: '市場価格', value: marketPriceText, mono: true },
-      { label: '卸単価', value: wholesalePriceText, mono: true },
+      { label: '市場仕入値', value: marketPriceText, mono: true },
+      { label: '卸単価（55%）', value: wholesalePriceText, mono: true },
       { label: '自動補充単価', value: autoBuyPriceText, mono: true },
     ])
   );
 
   openModal(dialogEl, {
     titleClass: 'dialog-title--item',
-    titleHtml: `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}`,
+    titleHtml: `${renderItemLabel(item.id)} ${renderMutationKindBadge(item.mutationKind)} ${renderGenreBadge(item.genre)}`,
     bodyHtml: `${topStatsHtml}
       ${priceSectionHtml}
+      ${useSectionHtml}
       ${analysisSectionHtml}
       ${rebuildSectionHtml}
       ${autoSectionHtml}
@@ -847,26 +969,51 @@ export function openImportSaveConfirmDialog(
     title: 'セーブデータを読み込みますか？',
     lines: ['現在のセーブデータは読み込んだ内容で上書きされます。'],
     stats: [
-      {
-        label: 'ファイル名',
-        value: fileName,
-        wrap: true,
-      },
-      {
-        label: '進行日数',
-        value: `${formatNumber(importedState.day)} 日目`,
-        mono: true,
-      },
-      {
-        label: '所持金',
-        value: `${formatNumber(importedState.cr)} CR`,
-        mono: true,
-      },
+      { label: 'ファイル名', value: fileName, wrap: true },
+      { label: '進行日数', value: `${formatNumber(importedState.day)} 日目`, mono: true },
+      { label: '所持金', value: `${formatNumber(importedState.cr)} CR`, mono: true },
     ],
     confirmLabel: '置き換える',
     confirmAction: 'confirm-import-save',
     variant: 'danger',
   });
+}
+
+function renderUseMenuButtonsHtml(
+  state: GameState,
+  item: ItemDef,
+  isRunning: boolean
+): string {
+  if (getTotalOwnedCount(state, item.id) < 1) return '';
+  const actions = getItemUseActions(state, item.id);
+  if (actions.length === 0) return '';
+
+  const maxCharges = getMaxEnChargesPerDay(state);
+  const buttons = actions
+    .map((kind: ItemUseKind) => {
+      let label = '';
+      let disabled = isRunning;
+      switch (kind) {
+        case 'charge_en':
+          label = '⚡ リアクター給電に使う';
+          disabled = disabled || state.dayEnChargesUsed >= maxCharges;
+          break;
+        case 'boost_buzz':
+          label = '🍽 店頭振る舞いに使う';
+          disabled = disabled || state.dayFoodUsed;
+          break;
+        case 'tune_success':
+          label = '🧪 工房チューニングに使う';
+          break;
+        case 'analyze_tp':
+          label = `🔬 技術解析する (+${getItemAnalyzeTp(item.id)} TP)`;
+          break;
+      }
+      return `<button type="button" class="btn-full" data-action="use-item" data-id="${escapeHtml(item.id)}" data-use-kind="${kind}"${disabled ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
+    })
+    .join('');
+
+  return renderDetailSection('「使う」アクション', `<div class="menu-modal-actions" style="margin-top:4px">${buttons}</div>`);
 }
 
 export function openShelfMenuDialog(
@@ -884,19 +1031,26 @@ export function openShelfMenuDialog(
   const canReturn = canReturnShelfSlotToStorage(state, slotIndex);
   const currentPrice = getCurrentPrice(state, item.id);
   const escapedId = escapeHtml(item.id);
+  const sold = getSoldCount(state, item.id);
   const hasRebuild = Boolean(item.rebuild && isRebuildUnlocked(state, item.id));
+
   let rebuildSectionHtml = '';
   if (hasRebuild && item.rebuild) {
     const cost = getRebuildCost(state, item.id);
     const energy = getRebuildEnergyCost(state, item.id);
-    const isEnReduced = (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-    const remaining = getRebuildRemainingToImprove(state, item.id);
+    const successRate = getRebuildSuccessRate(state, item.id);
+    const isEnReduced =
+      (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1 ||
+      (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
+    const remaining = isRebuildEfficient(state, item.id)
+      ? 0
+      : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);
+    const mutIds = item.rebuild.mutationIds ?? [];
     const hasUnknown =
-      !state.disc[item.rebuild.to] ||
-      (item.rebuild.mutation && !state.disc[item.rebuild.mutation.itemId]);
+      !state.disc[item.rebuild.to] || mutIds.some((mutId) => !state.disc[mutId]);
     const canRun = !isRunning && slot.q >= cost && state.en >= energy;
     const unknownTagHtml = hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
-    const remainingText = remaining > 0 ? ` ・ あと${remaining}個販売で消費-1個` : '';
+    const remainingText = remaining > 0 ? ` ・ あと${remaining}個販売で消費2個化` : '';
     rebuildSectionHtml = renderDetailSection(
       'リビルド',
       `<div class="shelf-rebuild-box">
@@ -907,25 +1061,33 @@ export function openShelfMenuDialog(
           </span>
           ${unknownTagHtml}
         </div>
-        <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 残EN <span class="mono">${state.en}</span>${remainingText}</small>
+        <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 残EN <span class="mono">${state.en}</span> / 成功率 <span class="mono">${successRate}%</span>${remainingText}</small>
       </div>`
     );
   }
   const rebuildDetailBtnHtml = hasRebuild
     ? `<button type="button" class="btn-pri btn-full" data-action="open-rebuild" data-id="${escapedId}">リビルド詳細</button>`
     : '';
+  const useSectionHtml = renderUseMenuButtonsHtml(state, item, isRunning);
   const autoHtml = renderAutoSupplySectionHtml(state, item, 'shelf-auto', '自動補充設定');
 
   openModal(dialogEl, {
     titleClass: 'dialog-title--item',
     titleHtml: `<span class="slot-num mono">#${slotIndex + 1}</span>
       ${renderItemLabel(item.id)}
+      ${renderMutationKindBadge(item.mutationKind)}
       ${renderGenreBadge(item.genre)}`,
     bodyHtml: `${renderStatList([
       { label: '売値', value: `${formatNumber(currentPrice)} CR`, mono: true },
-      { label: '棚在庫', value: `${formatNumber(slot.q)} 個`, mono: true, className: slot.q > 0 ? 'qty-accent' : 'qty-zero' },
-      { label: '累計販売数', value: `${formatNumber(getSoldCount(state, item.id))} 個`, mono: true },
+      {
+        label: '棚在庫',
+        value: `${formatNumber(slot.q)} 個`,
+        mono: true,
+        className: slot.q > 0 ? 'qty-accent' : 'qty-zero',
+      },
+      { label: '累計販売数', value: `${formatNumber(sold)} 個`, mono: true },
     ])}
+    ${useSectionHtml}
     ${rebuildSectionHtml}
     ${autoHtml}
     <div class="menu-modal-actions">
@@ -955,10 +1117,11 @@ export function openWarehouseMenuDialog(
     item.rebuild && isRebuildUnlocked(state, itemId)
       ? `<button type="button" class="btn-pri btn-full" data-action="open-rebuild" data-id="${escapeHtml(itemId)}">リビルド詳細</button>`
       : '';
+  const useSectionHtml = renderUseMenuButtonsHtml(state, item, isRunning);
 
   openModal(dialogEl, {
     titleClass: 'dialog-title--item',
-    titleHtml: `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}`,
+    titleHtml: `${renderItemLabel(item.id)} ${renderMutationKindBadge(item.mutationKind)} ${renderGenreBadge(item.genre)}`,
     bodyHtml: `${renderStatList([
       {
         label: '倉庫在庫',
@@ -968,6 +1131,7 @@ export function openWarehouseMenuDialog(
       },
       { label: '累計販売数', value: `${formatNumber(getSoldCount(state, itemId))} 個`, mono: true },
     ])}
+    ${useSectionHtml}
     <div class="menu-modal-actions">
       ${rebuildBtnHtml}
       <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapeHtml(itemId)}"${state.disc[itemId] ? '' : ' disabled'}>図鑑詳細を見る</button>
@@ -994,15 +1158,8 @@ export function openDiscardInventoryConfirmDialog(
     title: '商品を廃棄しますか？',
     lines: ['倉庫からこの商品の枠と在庫を削除します。'],
     stats: [
-      {
-        label: '対象商品',
-        valueHtml: renderItemLabel(item.id, { small: true }),
-      },
-      {
-        label: '廃棄される在庫',
-        value: `${formatNumber(qty)} 個`,
-        mono: true,
-      },
+      { label: '対象商品', valueHtml: renderItemLabel(item.id, { small: true }) },
+      { label: '廃棄される在庫', value: `${formatNumber(qty)} 個`, mono: true },
     ],
     confirmLabel: '廃棄する',
     confirmAction: 'confirm-discard-item',
@@ -1024,15 +1181,8 @@ export function openDiscardShelfConfirmDialog(
     title: '棚から外して廃棄しますか？',
     lines: ['倉庫がいっぱいのため戻せません。棚からこの商品を廃棄します。'],
     stats: [
-      {
-        label: '対象商品',
-        valueHtml: renderItemLabel(item.id, { small: true }),
-      },
-      {
-        label: '廃棄される在庫',
-        value: `${formatNumber(slot.q)} 個`,
-        mono: true,
-      },
+      { label: '対象商品', valueHtml: renderItemLabel(item.id, { small: true }) },
+      { label: '廃棄される在庫', value: `${formatNumber(slot.q)} 個`, mono: true },
     ],
     confirmLabel: '廃棄する',
     confirmAction: 'confirm-discard-shelf-slot',

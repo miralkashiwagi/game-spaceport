@@ -1,11 +1,15 @@
 /**
- * ゲーム全体で共有するドメイン型定義。
+ * ゲーム全体で共有するドメイン型定義（v2）。
  * マスターデータ・エンジン・UI・テストで共通利用する。
  */
 
 export type GenreId = 'food' | 'med' | 'arm' | 'gad';
 
-export type ItemRoute = 'r1' | 'r2' | 'special' | 'shopMid';
+export type ItemRoute = 'g' | 'r1' | 'f1' | 'd1' | 'e1' | 'd2' | 'f2' | 'r2' | 'e2' | 'f3';
+
+export type ItemTier = 'base' | 'mid' | 'final' | 'mut' | 'mut_a' | 'mut_b';
+
+export type MutationKind = 'profit' | 'use' | 'key';
 
 export type ItemSource = 'shop' | 'rebuild' | 'trader' | 'salvage' | 'byproduct' | 'mutation';
 
@@ -13,11 +17,21 @@ export type ShopId = 'junk' | 'bio' | 'defense' | 'deepSpace';
 
 export type TraderRoute = 'e1' | 'e2';
 
-export type SalvageZoneId = 'nearbyDebris' | 'derelictResearch' | 'deepRuin';
+export type GateStage = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type PhaseNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type FacilityId = 'shelf' | 'store' | 'reactor' | 'scan' | 'drone' | 'mkt' | 'probe';
 
-export type FacilityId = 'shelf' | 'store' | 'scan' | 'drone' | 'mkt' | 'reactor' | 'salvage' | 'massProd' | 'autoSupply';
+export type AutoProducerId = 'hydroponic' | 'solar' | 'scrap' | 'nano' | 'debris';
+
+export type TpUpgradeId = 'techCraft' | 'techEnergy' | 'techReputation' | 'techMutation';
+
+export type ItemUseKind = 'charge_en' | 'boost_buzz' | 'tune_success' | 'analyze_tp';
+
+export type NewsPhase = 'calm' | 'rumor' | 'active' | 'surprise';
+
+export type SalvageZoneId = 'f1' | 'f2' | 'f3';
+
+export type SalvagePolicy = 'normal' | 'deep';
 
 export type ToggleStateKey = 'mutOff' | 'droneOff';
 
@@ -35,22 +49,19 @@ export type ItemSourceFilter = 'all' | ItemSource;
 
 export type DexAnalysisFilter = 'all' | 'incomplete' | 'complete';
 
-export type StorySpeakerId = 'owner' | 'inspector' | 'trader';
+export type StorySpeakerId = 'owner' | 'debtDrone' | 'inspector' | 'trader';
 
 export type StoryBeatId =
   | 'opening'
   | 'first_day_end'
-  | 'first_rebuild_unlock'
   | 'first_auto_supply'
-  | 'rank_g'
-  | 'first_trader'
-  | 'rank_f'
-  | 'rank_e'
-  | 'rank_d'
-  | 'rank_c'
-  | 'rank_b'
-  | 'rank_a'
-  | 'clear';
+  | 'first_rebuild_unlock'
+  | 'debt_cleared'
+  | 'gate_stage_1'
+  | 'gate_stage_2'
+  | 'gate_stage_3'
+  | 'gate_stage_4'
+  | 'gate_stage_5';
 
 export interface StorySpeakerDef {
   readonly id: StorySpeakerId;
@@ -59,12 +70,18 @@ export interface StorySpeakerDef {
   readonly tone: 'owner' | 'visitor';
 }
 
+export interface StoryDialogueLine {
+  readonly speaker: StorySpeakerId;
+  readonly text: string;
+}
+
 export interface StoryBeatDef {
   readonly id: StoryBeatId;
   readonly title: string;
   readonly speaker: StorySpeakerId;
   readonly text: string;
   readonly hint: string;
+  readonly dialogueLines?: readonly StoryDialogueLine[];
 }
 
 export type RngFn = () => number;
@@ -75,34 +92,54 @@ export interface GenreDef {
   readonly color: string;
 }
 
-export interface MutationDef {
-  readonly itemId: string;
-  readonly baseRate: number;
-}
-
 export interface RebuildDef {
   readonly to: string;
-  readonly unlockSold: number;
-  readonly mutation: MutationDef | null;
-  readonly difficulty: number;
+  readonly difficulty: 1 | 2 | 3 | 4 | 5;
+  readonly mutationIds?: readonly string[];
 }
+
+export type ItemUseEffect =
+  | {
+      readonly kind: 'charge_en';
+      readonly enAmount?: number;
+      readonly fullEn?: boolean;
+      readonly nextDayMaxEnBonus?: number;
+    }
+  | {
+      readonly kind: 'boost_buzz';
+      readonly buzzAmount?: number;
+      readonly maxBuzz?: boolean;
+    }
+  | {
+      readonly kind: 'tune_success';
+      readonly successBonus?: number;
+      readonly enCostMultiplier?: number;
+      readonly guaranteeSuccess?: boolean;
+    }
+  | {
+      readonly kind: 'analyze_tp';
+      readonly tpMultiplier: number;
+    };
 
 export interface ItemDef {
   readonly id: string;
   readonly genre: GenreId;
   readonly route: ItemRoute;
+  readonly tier: ItemTier;
   readonly source: ItemSource;
   readonly shopId: ShopId | null;
   readonly name: string;
   readonly icon: string;
   readonly buyPrice: number;
   readonly wholesalePrice: number;
-  readonly autoBuyPrice: number;
   readonly sellPrice: number;
-  readonly turnoverRate: number;
-  readonly unlockPhase: PhaseNumber;
+  readonly demand: number;
+  readonly isHighlight: boolean;
   readonly isMutation: boolean;
+  readonly mutationKind: MutationKind | null;
   readonly rebuild: RebuildDef | null;
+  readonly useEffect: ItemUseEffect | null;
+  readonly analyzeTpMultiplier?: number;
 }
 
 export interface FacilityToggleDef {
@@ -115,21 +152,68 @@ export interface FacilityDef {
   readonly name: string;
   readonly costs: readonly number[];
   readonly description: string;
-  readonly allowPhase1FirstLevel: boolean;
+  readonly requiredGateStageByLevel?: readonly GateStage[];
   readonly toggle: FacilityToggleDef | null;
+}
+
+export interface AutoProducerDef {
+  readonly id: AutoProducerId;
+  readonly name: string;
+  readonly description: string;
+  readonly baseCost: number;
+  readonly costScale: number;
+  readonly requiredGateStage: GateStage;
+  readonly outputQty: number;
+  readonly outputItemIds: readonly string[];
+}
+
+export interface TpUpgradeDef {
+  readonly id: TpUpgradeId;
+  readonly name: string;
+  readonly description: string;
+  readonly effectPerLevel: number;
+  readonly effectUnit: string;
+  readonly maxLevel: number;
+  readonly baseCost: number;
+  readonly costStep: number;
+}
+
+export type GatePartRequirement =
+  | {
+      readonly kind: 'specific';
+      readonly label: string;
+      readonly itemId: string;
+      readonly qty: number;
+    }
+  | {
+      readonly kind: 'pool';
+      readonly label: string;
+      readonly routes: readonly ItemRoute[];
+      readonly tiers: readonly ItemTier[];
+      readonly genre?: GenreId;
+      readonly qty: number;
+    };
+
+export interface GateStageDef {
+  readonly stage: Exclude<GateStage, 0>;
+  readonly repairPercent: number;
+  readonly name: string;
+  readonly cost: number;
+  readonly parts: readonly GatePartRequirement[];
+  readonly rewardSummary: string;
 }
 
 export interface NewsEventDef {
   readonly id: string;
+  readonly phase: Exclude<NewsPhase, 'rumor'>;
   readonly text: string;
-  readonly minPhase?: PhaseNumber;
-  readonly maxPhase?: PhaseNumber;
+  readonly rumorText?: string;
+  readonly activeText?: string;
+  readonly minGateStage?: GateStage;
   readonly weight?: number;
   readonly durationDays?: readonly [number, number];
-  readonly isRare?: boolean;
-  readonly isCalm?: boolean;
   readonly priceMultipliers: Readonly<Partial<Record<GenreId, number>>>;
-  readonly turnoverMultipliers: Readonly<Partial<Record<GenreId, number>>>;
+  readonly demandMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly mutationBonus: Readonly<Partial<Record<GenreId, number>>>;
   readonly buyPriceMultipliers?: Readonly<Partial<Record<GenreId, number>>>;
   readonly customerMultiplier?: number;
@@ -147,19 +231,30 @@ export interface TraderState {
   nextArrivalDay: number;
   arrivalCount: number;
   route: TraderRoute | null;
+  activeRoutes: TraderRoute[];
   stock: Record<string, number>;
   bargainIds: string[];
   prices: Record<string, number>;
   lastItemIds: string[];
+  greetingIndex: number;
 }
 
 export interface SalvageMission {
   readonly zoneId: SalvageZoneId;
+  readonly policy: SalvagePolicy;
   readonly launchedDay: number;
   readonly arrivalDay: number;
-  rewardResolved: boolean;
-  rewardItemId: string | null;
-  rewardQty?: number;
+  readonly rewardResolved: boolean;
+  readonly rewardItemId: string | null;
+  readonly rewardQty?: number;
+}
+
+export interface DayMedBuff {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly successBonus: number;
+  readonly enCostMultiplier: number;
+  readonly guaranteeSuccess: boolean;
 }
 
 export interface LogEntry {
@@ -172,24 +267,41 @@ export interface GameState {
   day: number;
   cr: number;
   debt: number;
-  phase: PhaseNumber;
+  debtCleared: boolean;
+  gateStage: GateStage;
   end: boolean;
+  clearDay: number | null;
   total: number;
+  totalRebuilds: number;
   inv: Record<string, number>;
+  overflowDock: Record<string, number>;
   disc: Record<string, 1>;
   sold: Record<string, number>;
   shelf: ShelfSlot[];
+  unlockedShops: Record<ShopId, boolean>;
+  traderBeacon: boolean;
   lv: Record<FacilityId, number>;
+  autoProducers: Record<AutoProducerId, number>;
+  autoProducerEnabled: Record<AutoProducerId, boolean>;
+  tp: number;
+  tpLv: Record<TpUpgradeId, number>;
+  en: number;
+  nextDayMaxEnBonus: number;
+  dayEnChargesUsed: number;
+  dayFoodUsed: boolean;
+  dayMedBuff: DayMedBuff | null;
   bustle: number;
   daySoldGenres: GenreId[];
   news: string;
+  newsPhase: NewsPhase;
   newsDaysLeft: number;
+  nextNewsId: string | null;
   newsHistory: string[];
   log: LogEntry[];
-  marketStock: Record<string, number>;
   trader: TraderState;
   salvageMissions: SalvageMission[];
-  salvageDock: Record<string, number>;
+  salvageCounts: Record<SalvageZoneId, number>;
+  salvagePolicies: Record<SalvageZoneId, SalvagePolicy>;
   autoMorning: Record<string, boolean>;
   autoRealtime: Record<string, boolean>;
   autoMorningQty: Record<string, number>;
@@ -198,8 +310,6 @@ export interface GameState {
   droneOff: boolean;
   dayExp: number;
   dayRev: number;
-  en: number;
-  xp: number;
   bestDayRev: number;
   seenStories: StoryBeatId[];
 }
@@ -239,7 +349,10 @@ export interface ActionResult {
 export interface RebuildActionResult extends ActionResult {
   readonly normalCount?: number;
   readonly mutationCount?: number;
-  readonly bonusCount?: number;
+  readonly failCount?: number;
+  readonly mutationKinds?: readonly MutationKind[];
+  readonly byproductCount?: number;
+  readonly dockedCount?: number;
 }
 
 export type DayEndReason = 'time' | 'soldOut';
@@ -250,11 +363,11 @@ export interface MorningAutoOrderNotice {
   readonly cost: number;
 }
 
-export interface MorningScavengeNotice {
-  readonly itemId: string;
+export interface MorningAutoProducerNotice {
+  readonly producerName: string;
   readonly itemName: string;
   readonly qty: number;
-  readonly placedOnShelf: boolean;
+  readonly storedToOverflow: boolean;
 }
 
 export interface DayTopItem {
@@ -274,8 +387,8 @@ export interface DaySummary {
   readonly topItem?: DayTopItem | null;
   readonly unlocks?: readonly ItemUnlockNotice[];
   readonly morningAutoOrders?: readonly MorningAutoOrderNotice[];
-  readonly morningScavenge?: MorningScavengeNotice;
-  readonly traderArrivedRoute?: TraderRoute | null;
+  readonly morningAutoProducers?: readonly MorningAutoProducerNotice[];
+  readonly traderArrivedRoutes?: readonly TraderRoute[];
   readonly salvageArrivedCount?: number;
 }
 
@@ -290,6 +403,8 @@ export interface SaleEvent {
   readonly itemId: string;
   readonly qty: number;
   readonly revenue: number;
+  readonly isBulk?: boolean;
+  readonly isHighValue?: boolean;
 }
 
 export interface TickStepResult {

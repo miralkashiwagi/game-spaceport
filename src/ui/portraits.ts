@@ -1,5 +1,5 @@
 /**
- * ストーリーモーダル・店舗日誌用のシルエット風インラインSVGポートレート。
+ * ストーリーモーダル・店舗日誌・バナー用のシルエット風インラインSVGポートレート。
  */
 import type { StorySpeakerId } from '../types.ts';
 
@@ -17,6 +17,23 @@ export function renderSpeakerPortraitSvg(speakerId: StorySpeakerId): string {
   <circle cx="20.6" cy="15.8" r="1" fill="#4de2c5" fill-opacity="0.7"/>
   <circle cx="27.4" cy="15.8" r="1" fill="#4de2c5" fill-opacity="0.7"/>
   <path d="M18.2 30.2 L24 34.4 L29.8 30.2" fill="none" stroke="#4de2c5" stroke-opacity="0.65" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+    case 'debtDrone':
+      return `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+  <circle cx="24" cy="24" r="22" fill="#180d14" stroke="#ff6b7a" stroke-width="1.6"/>
+  <circle cx="24" cy="24" r="19.5" fill="#21121c" stroke="#ff6b7a" stroke-opacity="0.3" stroke-width="0.9" stroke-dasharray="3 2"/>
+  <path d="M12 16 L17 18 M36 16 L31 18" stroke="#f5c542" stroke-width="1.4" stroke-linecap="round"/>
+  <ellipse cx="12" cy="15.5" rx="3.2" ry="1.1" fill="#ff6b7a" fill-opacity="0.5"/>
+  <ellipse cx="36" cy="15.5" rx="3.2" ry="1.1" fill="#ff6b7a" fill-opacity="0.5"/>
+  <line x1="24" y1="8.5" x2="24" y2="14" stroke="#ff6b7a" stroke-width="1.2" stroke-linecap="round"/>
+  <circle cx="24" cy="8.2" r="1.4" fill="#ff6b7a"/>
+  <rect x="14" y="14" width="20" height="17" rx="6" fill="#2c1824" stroke="#ff6b7a" stroke-width="1.3"/>
+  <rect x="17" y="18.2" width="14" height="7" rx="3.5" fill="#0d080c" stroke="#ff6b7a" stroke-opacity="0.65" stroke-width="1"/>
+  <circle cx="24" cy="21.7" r="2.3" fill="#ff5c6c"/>
+  <circle cx="24.7" cy="21" r="0.7" fill="#ffd4d9"/>
+  <path d="M18.5 27.6 H29.5" stroke="#f5c542" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M17.5 31.5 L15.5 36.5 M30.5 31.5 L32.5 36.5 M21 33.5 H27" fill="none" stroke="#ff6b7a" stroke-opacity="0.8" stroke-width="1.2" stroke-linecap="round"/>
 </svg>`;
 
     case 'inspector':

@@ -1,23 +1,41 @@
 /**
- * 再利用可能なUIパーツ生成関数群。
+ * 再利用可能なUIパーツ生成関数群（v2）。
  */
 import { REBUILD_CONFIG, SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
-import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
-import type { GameState, GenreId } from '../types.ts';
+import { getGenre, getItem, getItemIconUrl, getTpUpgrade } from '../data/registry.ts';
+import type { GameState, GenreId, ItemDef, MutationKind } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderSoldProgress(sold: number, itemId?: string): string {
   const count = Math.max(0, Math.floor(sold));
-  const target = SUPPLY_CONFIG.wholesaleUnlockSold;
+  const target = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   const item = itemId ? getItem(itemId) : null;
-  const rebuildRemainHtml =
-    item?.rebuild && count < item.rebuild.unlockSold
-      ? `<span class="rebuild-remain-tag">リビルドあと${item.rebuild.unlockSold - count}個</span>`
-      : '';
-  if (count >= target) {
-    return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★</span>${rebuildRemainHtml}`;
+
+  let milestoneTagHtml = '';
+  if (count < SUPPLY_CONFIG.autoMorningUnlockSold) {
+    milestoneTagHtml = `<span class="rebuild-remain-tag">朝補充あと${SUPPLY_CONFIG.autoMorningUnlockSold - count}個</span>`;
+  } else if (item?.rebuild && count < SUPPLY_CONFIG.rebuildUnlockSold) {
+    milestoneTagHtml = `<span class="rebuild-remain-tag">リビルドあと${SUPPLY_CONFIG.rebuildUnlockSold - count}個</span>`;
+  } else if (item?.rebuild && count < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) {
+    milestoneTagHtml = `<span class="rebuild-remain-tag">効率化あと${SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - count}個</span>`;
   }
-  return `<span class="sold-progress">販売 <span class="mono">${count}/${target}</span></span>${rebuildRemainHtml}`;
+
+  if (count >= target) {
+    return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★卸解放</span>`;
+  }
+  return `<span class="sold-progress">販売 <span class="mono">${formatNumber(count)}/${target}</span></span>${milestoneTagHtml}`;
+}
+
+export function renderMutationKindBadge(kind: MutationKind | null | undefined): string {
+  if (!kind) return '';
+  switch (kind) {
+    case 'profit':
+      return '<span class="status-chip is-wholesale" title="利益型変異">[利]</span>';
+    case 'use':
+      return '<span class="status-chip is-auto" title="使う型変異">[使]</span>';
+    case 'key':
+      return '<span class="status-chip" style="color:#f472ff;border-color:rgba(244,114,255,0.6);background:rgba(244,114,255,0.12)" title="星間ゲート最終パーツ">[鍵]</span>';
+  }
 }
 
 export function renderGauge(
@@ -194,17 +212,15 @@ export function renderSegmentToggle(options: SegmentToggleOptions): string {
 
 /** 高精度スキャナ導入時のみ、現在の効果目安付きセグメントトグルを描画する。 */
 export function renderScannerSegmentToggle(state: GameState, className?: string): string {
-  const scanLv = Math.max(
-    0,
-    Math.min(REBUILD_CONFIG.scannerMultipliers.length - 1, Math.floor(state.lv.scan || 0))
-  );
+  const scanLv = Math.max(0, Math.floor(state.lv.scan || 0));
   if (scanLv <= 0) return '';
   const enabled = !state.mutOff;
-  const mult = enabled
-    ? REBUILD_CONFIG.scannerMultipliers[scanLv]
-    : REBUILD_CONFIG.scannerMultipliers[0];
-  const pct = Math.round(mult * 100);
-  const label = enabled ? `スキャナ（変異率${pct}%）` : `スキャナ（基本${pct}%）`;
+  const tpStep = getTpUpgrade('techMutation')?.effectPerLevel ?? 0.01;
+  const tpBonus = (state.tpLv.techMutation || 0) * tpStep;
+  const basePct = Math.round((REBUILD_CONFIG.baseMutationRate + (enabled ? tpBonus : 0)) * 100);
+  const scanBonusPct = Math.round(scanLv * REBUILD_CONFIG.scannerBonusPerLevel * 100);
+  const totalPct = basePct + scanBonusPct;
+  const label = enabled ? `スキャナ（基礎変異率${totalPct}%）` : `スキャナ（基本${Math.round(REBUILD_CONFIG.baseMutationRate * 100)}%）`;
   return renderSegmentToggle({
     labelHtml: escapeHtml(label),
     ariaLabel: '高精度スキャナ',
@@ -213,4 +229,34 @@ export function renderScannerSegmentToggle(state: GameState, className?: string)
     attrs: { 'data-id': 'scan' },
     className,
   });
+}
+
+/** 変異枠のネタバレ防止フォーマット（なし: 「変異なし」、未発見: 「？？？ / ？？？」等）。 */
+export function formatMutationTargetsText(
+  state: GameState,
+  item: ItemDef,
+  { includeKindTag = true }: { includeKindTag?: boolean } = {}
+): string {
+  const mutIds = item.rebuild?.mutationIds;
+  if (!mutIds || mutIds.length === 0) {
+    return '変異なし';
+  }
+  return mutIds
+    .map((mutId) => {
+      const mutItem = getItem(mutId);
+      if (!mutItem || !state.disc[mutItem.id]) {
+        return '？？？';
+      }
+      if (!includeKindTag || !mutItem.mutationKind) {
+        return mutItem.name;
+      }
+      const tag =
+        mutItem.mutationKind === 'profit'
+          ? '[利]'
+          : mutItem.mutationKind === 'use'
+            ? '[使]'
+            : '[鍵]';
+      return `${tag} ${mutItem.name}`;
+    })
+    .join(' / ');
 }

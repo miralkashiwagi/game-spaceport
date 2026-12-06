@@ -1,5 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="#ff5ccf" stroke-opacity="0.7" stroke-width="1.2"/>
-  <polygon points="12,4 17,9 17,15 12,20 7,15 7,9" fill="#ff5ccf" fill-opacity="0.25" stroke="#ff5ccf" stroke-width="1.5"/>
-  <circle cx="12" cy="12" r="2.8" fill="#f59e0b" stroke="#fff" stroke-width="1.1"/>
+  <defs>
+    <linearGradient id="key-grad-food_f3_mut" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff5ccf"/>
+      <stop offset="50%" stop-color="#f5c542"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="url(#key-grad-food_f3_mut)" stroke-opacity="0.92" stroke-width="1.5"/>
+  <polygon points="12,4.2 14.3,9.7 19.8,12 14.3,14.3 12,19.8 9.7,14.3 4.2,12 9.7,9.7" fill="#ff5ccf" fill-opacity="0.28" stroke="#ff5ccf" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.3" fill="#fef08a"/><path d="M5 4.2l.6 1.4L7 6.2l-1.4.6L5 8.2l-.6-1.4L3 6.2l1.4-.6z" fill="#22d3ee"/>
+       <path d="M18.8 16.2l.6 1.2 1.2.6-1.2.6-.6 1.2-.6-1.2-1.2-.6 1.2-.6z" fill="#f5c542"/>
+  <polygon points="19.4,2.6 21.3,4.6 19.4,6.6 17.5,4.6" fill="#ff5ccf"/>
 </svg>

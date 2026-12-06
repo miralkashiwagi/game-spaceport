@@ -1,22 +1,23 @@
 /**
- * メイン領域（#app-main）のフェーズ連動オーケストレーション。
+ * メイン領域（#app-main）のフェーズ連動オーケストレーション（v2）。
  * 準備フェーズ5タブ（店頭 / 市場 / 探査機 / 設備 / 図鑑）と営業中の店頭ビューを切り替える。
  */
 import {
-  getEffectivePhaseConfig,
+  getGateRepairProgress,
   getStorageCapacity,
   getStorageUsed,
 } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderSection } from './components.ts';
 import { escapeHtml } from './format.ts';
-import { renderRankContentHtml } from './modals.ts';
+import { renderGateContentHtml } from './modals.ts';
 import { renderDexViewHtml } from './renderDex.ts';
-import { renderFacilityListHtml } from './renderFacilities.ts';
+import { renderFacilitiesLeftPaneHtml } from './renderFacilities.ts';
 import { renderMarketViewHtml } from './renderMarket.ts';
 import { renderSalvageViewHtml } from './renderSalvage.ts';
 import {
   renderBustleHtml,
+  renderOverflowDockHtml,
   renderShelfSlotsHtml,
   renderWarehouseBodyHtml,
 } from './renderShop.ts';
@@ -35,7 +36,7 @@ function renderShopView(
   const shelfSection = renderSection(
     'shelf',
     `陳列棚（${filledSlots}/${state.shelf.length}）`,
-    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf)}</div>`,
+    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf, isRunning)}</div>`,
     uiState.closedSections
   );
   const bustleSection = renderSection(
@@ -44,6 +45,7 @@ function renderShopView(
     `<div id="bustle-body">${renderBustleHtml(state)}</div>`,
     uiState.closedSections
   );
+  const overflowDockHtml = `<div id="overflow-dock-body">${renderOverflowDockHtml(state, isRunning)}</div>`;
   const warehouseSection = renderSection(
     'inv',
     `保有倉庫（${used}/${cap}）`,
@@ -57,6 +59,7 @@ function renderShopView(
         ${bustleSection}
       </section>
       <section class="pane shop-col-warehouse" aria-label="保有倉庫">
+        ${overflowDockHtml}
         ${warehouseSection}
       </section>
     </div>`;
@@ -67,20 +70,27 @@ function renderFacilityView(
   state: GameState,
   isRunning: boolean
 ): void {
-  const rankCfg = getEffectivePhaseConfig(state);
+  const gateProgress = getGateRepairProgress(state);
+  const rightTitle =
+    gateProgress.mode === 'debt'
+      ? '借金返済 ― 正規ショップ認可'
+      : gateProgress.mode === 'complete'
+        ? '星間ゲート再起動（100%）'
+        : `星間ゲート修復（${gateProgress.pct}%）`;
+
   container.innerHTML = `<div class="view-grid-2col view-facility-grid">
-    <section class="pane" aria-label="設備投資">
+    <section class="pane" aria-label="設備と自動生産">
       <div class="pane-head">
-        <h2 class="pane-title">設備投資</h2>
-        <small class="hint">店舗設備の導入・強化を行います</small>
+        <h2 class="pane-title">設備・自動生産</h2>
+        <small class="hint">店舗・工房設備の拡張と自動生産ユニットの導入を行います</small>
       </div>
-      <div class="facility-list">${renderFacilityListHtml(state)}</div>
+      ${renderFacilitiesLeftPaneHtml(state)}
     </section>
-    <section class="pane" aria-label="店舗ランクと昇格">
+    <section class="pane" aria-label="星間ゲート修復">
       <div class="pane-head">
-        <h2 class="pane-title">店舗ランク: ${escapeHtml(rankCfg.rankLabel)}</h2>
+        <h2 class="pane-title">${escapeHtml(rightTitle)}</h2>
       </div>
-      ${renderRankContentHtml(state, isRunning)}
+      ${renderGateContentHtml(state, isRunning)}
     </section>
   </div>`;
 }
@@ -119,7 +129,7 @@ export function renderMain(
 export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
-    shelfBody.innerHTML = renderShelfSlotsHtml(state, uiState, false);
+    shelfBody.innerHTML = renderShelfSlotsHtml(state, uiState, false, true);
     const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
       const filled = state.shelf.filter((slot) => slot.id !== null).length;
@@ -129,6 +139,10 @@ export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   const bustleBody = document.getElementById('bustle-body');
   if (bustleBody) {
     bustleBody.innerHTML = renderBustleHtml(state);
+  }
+  const overflowDockBody = document.getElementById('overflow-dock-body');
+  if (overflowDockBody) {
+    overflowDockBody.innerHTML = renderOverflowDockHtml(state, true);
   }
   const warehouseBody = document.getElementById('warehouse-body');
   if (warehouseBody) {

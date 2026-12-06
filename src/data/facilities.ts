@@ -1,47 +1,54 @@
 /**
- * 設備投資定義。
- * 新規設備を追加する場合はこの配列に定義を追加するだけでUIと購入判定に反映される。
+ * 設備投資定義（v2）。
+ * 店舗・工房設備7種を定義する。
  */
 import {
+  AUTO_PRODUCERS,
+  FACILITY_COSTS,
   INITIAL_STATE_CONFIG,
-  MARKET_CONFIG,
+  REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
   WAREHOUSE_CONFIG,
 } from '../config/balance.ts';
 import type { FacilityDef } from '../types.ts';
 
-const maxShelfSlots = INITIAL_STATE_CONFIG.baseShelfSlots + 4;
+const maxShelfSlots = INITIAL_STATE_CONFIG.baseShelfSlots + FACILITY_COSTS.shelf.length;
 const maxStorageSlots = WAREHOUSE_CONFIG.maxSlots;
-const mktCustPct = Math.round(MARKET_CONFIG.marketingCustomerBonusPerLv * 100);
-const mktBuyPt = Math.round(MARKET_CONFIG.marketingBuyProbBonusPerLv * 100);
-const salvageMaxSlots = SALVAGE_CONFIG.maxMissionSlots;
-const reactorBonusSteps = REBUILD_ENERGY_CONFIG.reactorBonusByLevel.map((b) => `+${b}`).join('/');
-const reactorBonusTotal = REBUILD_ENERGY_CONFIG.reactorBonusByLevel.reduce((sum, b) => sum + b, 0);
+const reactorMaxEn =
+  REBUILD_ENERGY_CONFIG.baseMaxEn +
+  REBUILD_ENERGY_CONFIG.reactorBonusPerLevel * FACILITY_COSTS.reactor.length;
+const scannerBasePct = Math.round(REBUILD_CONFIG.baseMutationRate * 100);
+const scannerStepPct = Math.round(REBUILD_CONFIG.scannerBonusPerLevel * 100);
+const scannerMaxPct = scannerBasePct + scannerStepPct * FACILITY_COSTS.scan.length;
 
 export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
     id: 'shelf',
     name: '陳列棚拡張',
-    costs: Object.freeze([800, 2500, 8000, 20000]),
-    description: `棚の枠を+1（最大${maxShelfSlots}枠）`,
-    allowPhase1FirstLevel: true,
+    costs: FACILITY_COSTS.shelf,
+    description: `陳列棚を+1枠拡張（初期${INITIAL_STATE_CONFIG.baseShelfSlots}枠→最大${maxShelfSlots}枠）`,
     toggle: null,
   }),
   Object.freeze({
     id: 'store',
     name: '倉庫拡張',
-    costs: WAREHOUSE_CONFIG.upgradeCosts,
-    description: `倉庫の枠を+1（最大${maxStorageSlots}枠）`,
-    allowPhase1FirstLevel: true,
+    costs: FACILITY_COSTS.store,
+    description: `倉庫枠を+${WAREHOUSE_CONFIG.slotsPerLevel}拡張（初期${WAREHOUSE_CONFIG.baseSlots}枠→最大${maxStorageSlots}枠）`,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'reactor',
+    name: '工房リアクター',
+    costs: FACILITY_COSTS.reactor,
+    description: `最大EN+${REBUILD_ENERGY_CONFIG.reactorBonusPerLevel}/Lv（初期${REBUILD_ENERGY_CONFIG.baseMaxEn}→最大${reactorMaxEn}）。Lv2・Lv4で1日の給電スロット+1`,
     toggle: null,
   }),
   Object.freeze({
     id: 'scan',
     name: '高精度スキャナ',
-    costs: Object.freeze([2000, 6000, 20000]),
-    description: '変異率の倍率を強化（基本5%→Lv1:50%／Lv2:80%／Lv3:100%）。OFFで基本値に戻せる',
-    allowPhase1FirstLevel: false,
+    costs: FACILITY_COSTS.scan,
+    description: `変異発生率+${scannerStepPct}%/Lv（初期${scannerBasePct}%→最大${scannerMaxPct}%）。OFFで基本値に戻せる`,
     toggle: Object.freeze({
       stateKey: 'mutOff',
       label: 'スキャナ',
@@ -50,52 +57,28 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
     id: 'drone',
     name: '自動陳列ドローン',
-    costs: Object.freeze([4000]),
-    description: '営業中、棚が売り切れたらニュース不利ジャンルを避け、棚にない別ジャンルを優先して需要・売値の高い品を自動陳列（賑わい相乗狙い・ON/OFF可）',
-    allowPhase1FirstLevel: false,
+    costs: FACILITY_COSTS.drone,
+    description: 'Lv1: 在庫切れ棚の自動補充 ／ Lv2（ゲート40%で解禁）: 利益優先の自動編成（ON/OFF可）',
+    requiredGateStageByLevel: Object.freeze([0, 2] as const),
     toggle: Object.freeze({
       stateKey: 'droneOff',
       label: 'ドローン',
     }),
   }),
   Object.freeze({
-    id: 'autoSupply',
-    name: '自動仕入れ端末',
-    costs: Object.freeze([3500, 15000]),
-    description: 'Lv1: 朝補充を解放 ／ Lv2: 随時補充（営業中＆リビルド後）を解放。図鑑登録済みのリビルド素材が対象（最終加工品は累計999個販売で解放）',
-    allowPhase1FirstLevel: false,
-    toggle: null,
-  }),
-  Object.freeze({
-    id: 'reactor',
-    name: '工房リアクター',
-    costs: Object.freeze([2500, 7000, 18000, 45000, 100000]),
-    description: `1日の割り当てEN上限を段階強化（${reactorBonusSteps}、最大+${reactorBonusTotal}）`,
-    allowPhase1FirstLevel: false,
-    toggle: null,
-  }),
-  Object.freeze({
     id: 'mkt',
     name: '亜空間マーケティング',
-    costs: Object.freeze([2500, 8000, 25000]),
-    description: `来客+${mktCustPct}%・購入確率+${mktBuyPt}pt／Lv`,
-    allowPhase1FirstLevel: false,
+    costs: FACILITY_COSTS.mkt,
+    description: '来客数アップ・まとめ買い増／Lv',
     toggle: null,
   }),
   Object.freeze({
-    id: 'salvage',
-    name: 'サルベージ探査機',
-    costs: Object.freeze([2000, 7000, 22000]),
-    description: `宙域サルベージの派遣枠を+1（最大${salvageMaxSlots}枠）。Lv2・Lv3で上位宙域も解禁`,
-    allowPhase1FirstLevel: false,
-    toggle: null,
-  }),
-  Object.freeze({
-    id: 'massProd',
-    name: '量子量産モジュール',
-    costs: Object.freeze([30000, 80000, 180000]),
-    description: 'リビルド時に確率で成果物+1個ボーナス（Lv1:10%／Lv2:20%／Lv3:30%）',
-    allowPhase1FirstLevel: false,
+    id: 'probe',
+    name: '探査ドローン増設',
+    costs: FACILITY_COSTS.probe,
+    description: `サルベージ1回の持ち帰り個数+${SALVAGE_CONFIG.probeBonusPerLevel}個/Lv（最大Lv${FACILITY_COSTS.probe.length}）`,
     toggle: null,
   }),
 ]);
+
+export { AUTO_PRODUCERS };
