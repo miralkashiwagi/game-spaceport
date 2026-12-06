@@ -41,6 +41,9 @@ export const INITIAL_STATE_CONFIG = Object.freeze({
 export const DEBT_CONFIG = Object.freeze({
   total: 20000,
   partialRepayStep: 1000,
+  dueDay: 25,
+  earlyRepayBonusTp: 30,
+  overdueDeductionRate: 0.05,
   repayCalloutMinDay: 4,
   repayCalloutBuffer: 2000,
 });
@@ -292,7 +295,7 @@ export const USE_EFFECT_DEFAULTS = Object.freeze({
     e2: 'late',
     f3: 'late',
   }),
-  boostBuzz: Object.freeze({ base: 15, mid: 30, final: 50 }),
+  boostBuzz: Object.freeze({ mid: 30, final: 50 }),
   tuneSuccess: Object.freeze({ base: 10, mid: 20, final: 30 }),
 });
 

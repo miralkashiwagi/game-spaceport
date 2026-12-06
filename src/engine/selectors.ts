@@ -583,12 +583,28 @@ export function getGatePartRequirementStatus(
   });
 }
 
+export interface DebtDeadlineStatus {
+  readonly dueDay: number;
+  readonly isOverdue: boolean;
+  readonly daysRemaining: number;
+}
+
+export function getDebtDeadlineStatus(state: GameState): DebtDeadlineStatus {
+  return {
+    dueDay: state.debtDueDay,
+    isOverdue: !state.debtCleared && state.debt > 0 && state.day > state.debtDueDay,
+    daysRemaining: Math.max(0, state.debtDueDay - state.day),
+  };
+}
+
 export function getGateRepairProgress(state: GameState): GateRepairProgressInfo {
   if (!state.debtCleared && state.debt > 0) {
     const pct = Math.min(
       100,
       Math.max(0, Math.round(((DEBT_CONFIG.total - state.debt) / DEBT_CONFIG.total) * 100))
     );
+    const { dueDay, isOverdue, daysRemaining } = getDebtDeadlineStatus(state);
+    const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
     const canFullRepay = state.cr >= state.debt;
     const ready = state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt);
     const canShowRepayCallout =
@@ -596,15 +612,25 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
       state.debt === DEBT_CONFIG.total &&
       state.day >= DEBT_CONFIG.repayCalloutMinDay &&
       state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt) + DEBT_CONFIG.repayCalloutBuffer;
-    const callout = canFullRepay ? '完済可能!' : canShowRepayCallout ? '返済可能' : null;
-    const calloutTone = canFullRepay ? 'default' : canShowRepayCallout ? 'subtle' : null;
+    const callout = canFullRepay
+      ? '完済可能!'
+      : isOverdue
+        ? '期日超過中'
+        : canShowRepayCallout
+          ? '返済可能'
+          : null;
+    const calloutTone =
+      canFullRepay || isOverdue ? 'default' : canShowRepayCallout ? 'subtle' : null;
+    const summary = isOverdue
+      ? `借金残 ${state.debt.toLocaleString()}CR（期日超過中・日次売上の${overduePct}%を自動天引き）`
+      : `借金残 ${state.debt.toLocaleString()}CR（返済期日：Day ${dueDay} / 残り${daysRemaining}日）`;
 
     return {
       mode: 'debt',
       pct,
       ready,
       badge: '借金返済',
-      summary: `借金残 ${state.debt.toLocaleString()}CR (${pct}%)`,
+      summary,
       callout,
       calloutTone,
       gateStage: 0,

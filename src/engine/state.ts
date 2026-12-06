@@ -3,6 +3,7 @@
  */
 import {
   BUSTLE_CONFIG,
+  DEBT_CONFIG,
   INITIAL_STATE_CONFIG,
   NEWS_CONFIG,
   REBUILD_ENERGY_CONFIG,
@@ -82,6 +83,9 @@ export function createDefaultState(): GameState {
     cr: INITIAL_STATE_CONFIG.credits,
     debt: INITIAL_STATE_CONFIG.debt,
     debtCleared: INITIAL_STATE_CONFIG.debtCleared,
+    debtDueDay: DEBT_CONFIG.dueDay,
+    debtRepaidOnDay: null,
+    debtEarlyBonusClaimed: false,
     gateStage: INITIAL_STATE_CONFIG.gateStage,
     end: false,
     clearDay: null,
@@ -216,6 +220,22 @@ export function normalizeState(raw: unknown): GameState {
       : base.debt;
   const debtCleared = Boolean(r.debtCleared) || rawDebt === 0;
   const debt = debtCleared ? 0 : rawDebt;
+  const debtDueDay =
+    typeof r.debtDueDay === 'number' &&
+    Number.isFinite(r.debtDueDay) &&
+    Number.isInteger(r.debtDueDay) &&
+    r.debtDueDay > 0
+      ? Math.floor(r.debtDueDay)
+      : DEBT_CONFIG.dueDay;
+  const debtRepaidOnDay =
+    debtCleared &&
+    typeof r.debtRepaidOnDay === 'number' &&
+    Number.isFinite(r.debtRepaidOnDay) &&
+    Number.isInteger(r.debtRepaidOnDay) &&
+    r.debtRepaidOnDay > 0
+      ? Math.floor(r.debtRepaidOnDay)
+      : null;
+  const debtEarlyBonusClaimed = Boolean(r.debtEarlyBonusClaimed);
   const end = Boolean(r.end);
   const gateStage: GateStage = end
     ? 5
@@ -236,6 +256,9 @@ export function normalizeState(raw: unknown): GameState {
         : base.cr,
     debt,
     debtCleared,
+    debtDueDay,
+    debtRepaidOnDay,
+    debtEarlyBonusClaimed,
     gateStage,
     end,
     clearDay:

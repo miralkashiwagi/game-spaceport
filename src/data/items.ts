@@ -66,10 +66,13 @@ function resolveDefaultUseEffect(
   }
   if (tier === 'base' || tier === 'mid' || tier === 'final') {
     if (genre === 'food') {
-      return Object.freeze({
-        kind: 'boost_buzz',
-        buzzAmount: USE_EFFECT_DEFAULTS.boostBuzz[tier],
-      });
+      if (tier === 'mid' || tier === 'final') {
+        return Object.freeze({
+          kind: 'boost_buzz',
+          buzzAmount: USE_EFFECT_DEFAULTS.boostBuzz[tier],
+        });
+      }
+      return null;
     }
     if (genre === 'med') {
       return Object.freeze({

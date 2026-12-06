@@ -17,7 +17,7 @@ import {
   getItem,
   getTpUpgrade,
 } from '../data/registry.ts';
-import { getStoryBeat } from '../data/stories.ts';
+import { DEBT_DRONE_EARLY_CLEAR_LINE, getStoryBeat } from '../data/stories.ts';
 import type {
   ActionResult,
   AutoProducerId,
@@ -958,6 +958,35 @@ export function toggleAutoProducer(state: GameState, id: AutoProducerId): Action
 // 借金返済 ＆ 星間ゲート5段階修復
 // ===========================================================================
 
+export function completeDebtRepayment(
+  state: GameState,
+  repaidDay: number
+): { earlyBonusGranted: boolean; bonusTp: number } {
+  state.debt = 0;
+  state.debtCleared = true;
+  if (state.debtRepaidOnDay === null) {
+    state.debtRepaidOnDay = repaidDay;
+  }
+
+  let earlyBonusGranted = false;
+  let bonusTp = 0;
+  if (!state.debtEarlyBonusClaimed && repaidDay <= state.debtDueDay) {
+    bonusTp = DEBT_CONFIG.earlyRepayBonusTp;
+    state.tp += bonusTp;
+    state.debtEarlyBonusClaimed = true;
+    earlyBonusGranted = true;
+    appendLog(
+      state,
+      `早期完済ボーナス！ Day ${repaidDay} 完済により +${bonusTp} TP を獲得（所持 ${state.tp} TP）`,
+      'unl'
+    );
+  }
+
+  markStorySeen(state, 'debt_cleared');
+  appendLog(state, '借金完済！正規ショップ認可＆星間ゲート修復プロジェクト解禁', 'unl');
+  return { earlyBonusGranted, bonusTp };
+}
+
 export function repayDebt(
   state: GameState,
   amountOrPayAll: number | boolean,
@@ -981,18 +1010,30 @@ export function repayDebt(
   state.debt = Math.max(0, state.debt - amount);
 
   if (state.debt === 0) {
-    state.debtCleared = true;
-    markStorySeen(state, 'debt_cleared');
-    appendLog(state, '借金完済！正規ショップ認可＆星間ゲート修復プロジェクト解禁', 'unl');
+    const { earlyBonusGranted, bonusTp } = completeDebtRepayment(state, state.day);
+    const lines = [
+      ...(earlyBonusGranted
+        ? [
+            `早期完済ボーナス達成（Day ${state.day} / 期日 Day ${state.debtDueDay}）：+${bonusTp} TP を獲得しました！`,
+          ]
+        : []),
+      '「星間ゲート修復プロジェクト」が解禁されました。',
+      '資金と代替リビルド品を集めて、全5段階のゲート修復に挑みましょう！',
+    ];
     return {
       ok: true,
       modal: {
         title: '借金完済 ― 正規ショップ認可',
         story: getStoryBeat('debt_cleared'),
-        lines: [
-          '「星間ゲート修復プロジェクト」が解禁されました。',
-          '資金と代替リビルド品を集めて、全5段階のゲート修復に挑みましょう！',
-        ],
+        ...(earlyBonusGranted
+          ? {
+              dialogue: {
+                speaker: 'debtDrone' as const,
+                text: DEBT_DRONE_EARLY_CLEAR_LINE,
+              },
+            }
+          : {}),
+        lines,
       },
     };
   }

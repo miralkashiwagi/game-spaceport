@@ -7,6 +7,7 @@ import {
   getCurrentNews,
   getDailyEnergyMax,
   getDaysUntilNewsUpdate,
+  getDebtDeadlineStatus,
   getDiscoveredCount,
   getGateRepairProgress,
   getShopSignName,
@@ -48,9 +49,12 @@ export function renderDrawer(
         ? (news.activeText ?? news.text)
         : news.text;
 
+  const debtDeadline = gateProgress.mode === 'debt' ? getDebtDeadlineStatus(state) : null;
   const gateStatusText =
-    gateProgress.mode === 'debt'
-      ? `借金残 ${formatNumber(state.debt)} CR`
+    gateProgress.mode === 'debt' && debtDeadline
+      ? debtDeadline.isOverdue
+        ? `借金残 ${formatNumber(state.debt)} CR（期日超過中）`
+        : `借金残 ${formatNumber(state.debt)} CR（期日Day ${debtDeadline.dueDay}・残り${debtDeadline.daysRemaining}日）`
       : gateProgress.mode === 'complete'
         ? '100% 再起動完了'
         : `${gateProgress.pct}%（${gateProgress.nextStage?.name ?? '修復中'}）`;

@@ -6,8 +6,14 @@ import { fileURLToPath } from 'node:url';
 
 import { SHOP_CONFIG, SUPPLY_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
 import { ITEMS, getItem, getItemIconUrl } from '../src/data/registry.ts';
+import {
+  DEBT_DRONE_EARLY_CLEAR_LINE,
+  DEBT_DRONE_MORNING_LINES,
+  DEBT_DRONE_OVERDUE_LINES,
+} from '../src/data/stories.ts';
+import { repayDebt } from '../src/engine/actions.ts';
 import { createDefaultState } from '../src/engine/state.ts';
-import { createRuntimeState } from '../src/engine/simulation.ts';
+import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
 import {
   createDayResultModalPayload,
@@ -231,6 +237,7 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   state.tp = 42;
   state.inv = {
     food_r1_base: 2,
+    food_r1_mid: 2,
     med_r1_base: 2,
     gad_r1_base: 2,
     arm_r1_base: 2,
@@ -246,13 +253,14 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   assert.match(dockHtml, /data-action="discard-all-dock"/);
 
   const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(warehouseHtml, /枠 4\/8/);
+  assert.match(warehouseHtml, /枠 5\/8/);
   assert.match(warehouseHtml, /⚡ 給電 3\/3/);
   assert.match(warehouseHtml, /data-action="open-tp-modal"[^>]*>TP <span class="mono">42<\/span>/);
   // 空枠掃除ボタンは存在しないこと
   assert.doesNotMatch(warehouseHtml, /clear-zero|discard-zero|空枠/);
-  // 「使う」4種ボタンが存在すること
-  assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_base" data-use-kind="boost_buzz"/);
+  // 「使う」4種ボタンが存在すること（food base には boost_buzz ボタンが出ないこと）
+  assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_base" data-use-kind="boost_buzz"/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_mid" data-use-kind="boost_buzz"/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="med_r1_base" data-use-kind="tune_success"/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="gad_r1_base" data-use-kind="charge_en"/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_base" data-use-kind="analyze_tp"/);
@@ -263,7 +271,7 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   state.dayFoodUsed = true;
   state.dayEnChargesUsed = 3;
   const usedHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(usedHtml, /data-id="food_r1_base" data-use-kind="boost_buzz"[^>]*disabled/);
+  assert.match(usedHtml, /data-id="food_r1_mid" data-use-kind="boost_buzz"[^>]*disabled/);
   assert.match(usedHtml, /data-id="gad_r1_base" data-use-kind="charge_en"[^>]*disabled/);
 });
 
@@ -559,4 +567,80 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   }
   assert.equal(SUPPLY_CONFIG.autoMorningUnlockSold, 30);
   assert.equal(formatNumber(1000), '1,000');
+});
+
+// ===========================================================================
+// 9. 借金返済期日・取り立てドローン反応・延滞自動返済モーダル表示
+// ===========================================================================
+test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日次リザルト/早期完済反応を検証', () => {
+  const headerEl = createMockClassListTarget();
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+
+  // 1) 期日内表示（Day 2: 残り23日、取り立てドローン2番目の期日告知セリフ）
+  const onTimeState = createDefaultState();
+  onTimeState.day = 2;
+  renderHeaderTop(headerEl as unknown as HTMLElement, onTimeState, uiState);
+  assert.match(headerEl.innerHTML, /返済期日：Day 25 \/ 残り23日/);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+
+  const onTimeShopHtml = renderShelfSlotsHtml(onTimeState, uiState);
+  assert.match(onTimeShopHtml, /返済期日：Day 25（残り23日）/);
+  assert.ok(
+    onTimeShopHtml.includes(
+      '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 25、自動監視されています。'
+    )
+  );
+  assert.equal(
+    DEBT_DRONE_MORNING_LINES[1],
+    '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 25、自動監視されています。'
+  );
+
+  const onTimeGateHtml = renderGateContentHtml(onTimeState, false);
+  assert.match(onTimeGateHtml, /<span>返済期日<\/span><b class="mono">Day 25（残り23日）<\/b>/);
+  assert.match(onTimeGateHtml, /早期完済ボーナス（\+30 TP）/);
+
+  // 2) 期日超過表示（Day 26: 期日超過中、ミニバー赤色 #ff6b7a、超過セリフ）
+  const overdueState = createDefaultState();
+  overdueState.day = 26;
+  overdueState.cr = 2000; // 一部返済可能だが完済不可
+  renderHeaderTop(headerEl as unknown as HTMLElement, overdueState, uiState);
+  assert.match(headerEl.innerHTML, /期日超過中/);
+  assert.match(headerEl.innerHTML, /background:#ff6b7a/);
+
+  const overdueShopHtml = renderShelfSlotsHtml(overdueState, uiState);
+  assert.match(overdueShopHtml, /期日超過中（日次売上の5%を自動天引き）/);
+  assert.ok(DEBT_DRONE_OVERDUE_LINES.some((line) => overdueShopHtml.includes(line)));
+
+  const overdueGateHtml = renderGateContentHtml(overdueState, false);
+  assert.match(overdueGateHtml, /期日超過中（日次売上の5%を自動天引き）/);
+
+  const drawer = createMockDialog();
+  renderDrawer(drawer as unknown as HTMLDialogElement, onTimeState, uiState);
+  assert.match(drawer.innerHTML, /期日Day 25・残り23日/);
+  renderDrawer(drawer as unknown as HTMLDialogElement, overdueState, uiState);
+  assert.match(drawer.innerHTML, /期日超過中/);
+
+  // 3) 期日内完済時の取り立てドローン称賛反応（モーダル）
+  const clearState = createDefaultState();
+  clearState.day = 20;
+  clearState.cr = 30000;
+  const clearRes = repayDebt(clearState, true);
+  assert.equal(clearRes.ok, true);
+  assert.ok(clearRes.modal);
+  openInfoDialog(dialog as unknown as HTMLDialogElement, clearRes.modal!);
+  assert.ok(dialog.innerHTML.includes(DEBT_DRONE_EARLY_CLEAR_LINE));
+  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 25）：\+30 TP/);
+
+  // 4) 延滞自動天引きが発生した日のリザルトモーダル表示
+  const summaryState = createDefaultState();
+  summaryState.day = 26;
+  summaryState.cr = 3000;
+  summaryState.debt = 5000;
+  summaryState.dayRev = 2000;
+  const summary = finishBusinessDay(summaryState, createRuntimeState(), () => 0.5);
+  const resultPayload = createDayResultModalPayload(summary, summaryState);
+  openInfoDialog(dialog as unknown as HTMLDialogElement, resultPayload);
+  assert.match(dialog.innerHTML, /延滞自動返済：-100 CR（残債 4,900 CR）/);
+  assert.ok(dialog.innerHTML.includes(DEBT_DRONE_OVERDUE_LINES[0]));
 });

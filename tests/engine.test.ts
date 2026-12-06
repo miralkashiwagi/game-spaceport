@@ -32,6 +32,7 @@ import {
   getTpUpgrade,
   validateMasterData,
 } from '../src/data/registry.ts';
+import { DEBT_DRONE_EARLY_CLEAR_LINE } from '../src/data/stories.ts';
 import {
   buyAutoProducer,
   buyItem,
@@ -40,6 +41,7 @@ import {
   changeSalvagePolicy,
   claimAllOverflowDock,
   claimOverflowDockItem,
+  completeDebtRepayment,
   discardAllOverflowDock,
   discardInventoryItem,
   discardOverflowDockItem,
@@ -85,6 +87,7 @@ import {
   getCurrentPrice,
   getCurrentTraderPrice,
   getDailyEnergyMax,
+  getDebtDeadlineStatus,
   getEffectiveAutoBuyPrice,
   getEffectiveBuyPrice,
   getGatePartRequirementStatus,
@@ -224,6 +227,9 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(state.cr, 1000);
   assert.equal(state.debt, 20000);
   assert.equal(state.debtCleared, false);
+  assert.equal(state.debtDueDay, DEBT_CONFIG.dueDay);
+  assert.equal(state.debtRepaidOnDay, null);
+  assert.equal(state.debtEarlyBonusClaimed, false);
   assert.equal(state.gateStage, 0);
   assert.equal(state.end, false);
   assert.equal(state.clearDay, null);
@@ -698,13 +704,30 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
   assert.equal(state.nextDayMaxEnBonus, 0); // 翌々日分はリセット
   assert.equal(getDailyEnergyMax(state), 100);
 
-  // 2) boost_buzz: 1日1回制限、food_e2_mut は 100 MAX
+  // 2) boost_buzz: 料理（mid 以上）のみ対象、1日1回制限、food_e2_mut は 100 MAX
+  const foodItems = ITEMS.filter((item) => item.genre === 'food');
+  for (const item of foodItems) {
+    if (item.tier === 'base') {
+      assert.equal(item.useEffect, null, `${item.id} should not have useEffect`);
+    } else if (item.tier === 'mid') {
+      assert.deepEqual(item.useEffect, { kind: 'boost_buzz', buzzAmount: 30 }, `${item.id} should boost 30`);
+    } else if (item.tier === 'final') {
+      assert.deepEqual(item.useEffect, { kind: 'boost_buzz', buzzAmount: 50 }, `${item.id} should boost 50`);
+    }
+  }
+  assert.deepEqual(getItem('food_e1_mut')?.useEffect, { kind: 'boost_buzz', buzzAmount: 70 });
+  assert.deepEqual(getItem('food_e2_mut')?.useEffect, { kind: 'boost_buzz', maxBuzz: true });
+  assert.notEqual(getItem('food_f3_mut')?.useEffect?.kind, 'boost_buzz');
+  assert.equal(getItemUseActions(state, 'food_f3_mut').includes('boost_buzz'), false);
+
   state.inv.food_r1_base = 2;
+  state.inv.food_r1_mid = 2;
   state.bustle = 20;
-  assert.equal(useItem(state, 'food_r1_base', 'boost_buzz').ok, true);
-  assert.equal(state.bustle, 35);
-  assert.equal(state.dayFoodUsed, true);
   assert.equal(useItem(state, 'food_r1_base', 'boost_buzz').ok, false);
+  assert.equal(useItem(state, 'food_r1_mid', 'boost_buzz').ok, true);
+  assert.equal(state.bustle, 50);
+  assert.equal(state.dayFoodUsed, true);
+  assert.equal(useItem(state, 'food_r1_mid', 'boost_buzz').ok, false);
 
   state.dayFoodUsed = false;
   state.bustle = 0;
@@ -1074,4 +1097,147 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
   assert.equal(state.clearDay, 42);
   assert.equal(getGateRepairProgress(state).mode, 'complete');
   assert.ok(s5Res.modal?.title.includes('星間ゲート再起動'));
+});
+
+// ===========================================================================
+// 13. 借金返済期日・早期完済ボーナス・延滞自動天引き（5%）
+// ===========================================================================
+test('借金返済期日: normalizeStateのdebtDueDay/debtRepaidOnDay/debtEarlyBonusClaimed正規化', () => {
+  const validCleared = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    debtDueDay: 30,
+    debtRepaidOnDay: 18,
+    debtEarlyBonusClaimed: true,
+  });
+  assert.equal(validCleared.debtDueDay, 30);
+  assert.equal(validCleared.debtRepaidOnDay, 18);
+  assert.equal(validCleared.debtEarlyBonusClaimed, true);
+
+  const invalidFields = normalizeState({
+    debt: 5000,
+    debtCleared: false,
+    debtDueDay: -3,
+    debtRepaidOnDay: 12, // debtCleared が false なら null
+    debtEarlyBonusClaimed: 0,
+  });
+  assert.equal(invalidFields.debtDueDay, DEBT_CONFIG.dueDay);
+  assert.equal(invalidFields.debtRepaidOnDay, null);
+  assert.equal(invalidFields.debtEarlyBonusClaimed, false);
+
+  const nonIntFields = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    debtDueDay: 25.5,
+    debtRepaidOnDay: 0,
+  });
+  assert.equal(nonIntFields.debtDueDay, DEBT_CONFIG.dueDay);
+  assert.equal(nonIntFields.debtRepaidOnDay, null);
+});
+
+test('借金返済期日: Day 25 期日内完済で早期完済ボーナス(+30 TP)と二重付与防止・Day 26 期日超過完済でボーナスなし', () => {
+  // 期日内（Day 25）手動完済
+  const onTimeState = createDefaultState();
+  onTimeState.day = 25;
+  onTimeState.cr = 30000;
+  onTimeState.tp = 10;
+  assert.equal(getDebtDeadlineStatus(onTimeState).isOverdue, false);
+  assert.equal(getDebtDeadlineStatus(onTimeState).daysRemaining, 0);
+
+  const onTimeRes = repayDebt(onTimeState, true);
+  assert.equal(onTimeRes.ok, true);
+  assert.equal(onTimeState.debt, 0);
+  assert.equal(onTimeState.debtCleared, true);
+  assert.equal(onTimeState.debtRepaidOnDay, 25);
+  assert.equal(onTimeState.debtEarlyBonusClaimed, true);
+  assert.equal(onTimeState.tp, 10 + DEBT_CONFIG.earlyRepayBonusTp);
+  assert.ok(onTimeRes.modal?.lines?.[0]?.includes('早期完済ボーナス達成（Day 25 / 期日 Day 25）：+30 TP'));
+  assert.equal(onTimeRes.modal?.dialogue?.speaker, 'debtDrone');
+  assert.equal(onTimeRes.modal?.dialogue?.text, DEBT_DRONE_EARLY_CLEAR_LINE);
+  assert.ok(onTimeState.log.some((entry) => entry.t.includes('早期完済ボーナス！ Day 25 完済により +30 TP')));
+
+  // 二重付与されないこと
+  const secondCall = completeDebtRepayment(onTimeState, 25);
+  assert.equal(secondCall.earlyBonusGranted, false);
+  assert.equal(secondCall.bonusTp, 0);
+  assert.equal(onTimeState.tp, 10 + DEBT_CONFIG.earlyRepayBonusTp);
+
+  // 期日超過後（Day 26）手動完済
+  const overdueState = createDefaultState();
+  overdueState.day = 26;
+  overdueState.cr = 30000;
+  overdueState.tp = 10;
+  assert.equal(getDebtDeadlineStatus(overdueState).isOverdue, true);
+
+  const overdueRes = repayDebt(overdueState, true);
+  assert.equal(overdueRes.ok, true);
+  assert.equal(overdueState.debt, 0);
+  assert.equal(overdueState.debtCleared, true);
+  assert.equal(overdueState.debtRepaidOnDay, 26);
+  assert.equal(overdueState.debtEarlyBonusClaimed, false);
+  assert.equal(overdueState.tp, 10);
+  assert.equal(overdueRes.modal?.dialogue, undefined);
+  assert.equal(
+    overdueRes.modal?.lines?.some((line) => line.includes('早期完済ボーナス')),
+    false
+  );
+});
+
+test('借金返済期日: Day 25営業終了では天引きなし・Day 26以降売上ありで5%自動天引き・残債0完済', () => {
+  // Day 25（期日当日）の営業終了では自動天引きされない
+  const day25State = createDefaultState();
+  day25State.day = 25;
+  day25State.cr = 5000;
+  day25State.dayRev = 2000;
+  const day25Summary = finishBusinessDay(day25State, createRuntimeState(), () => 0.5);
+  assert.equal(day25Summary.finishedDay, 25);
+  assert.equal(day25Summary.overdueDebtDeducted, undefined);
+  assert.equal(day25State.debt, 20000);
+  assert.equal(day25State.cr, 5000);
+
+  // Day 26（期日超過）で売上 2,000 CR のとき 5% = 100 CR 自動天引き
+  const day26State = createDefaultState();
+  day26State.day = 26;
+  day26State.cr = 3000;
+  day26State.debt = 5000;
+  day26State.dayRev = 2000;
+  const day26Summary = finishBusinessDay(day26State, createRuntimeState(), () => 0.5);
+  assert.equal(day26Summary.finishedDay, 26);
+  assert.equal(day26Summary.overdueDebtDeducted, 100);
+  assert.equal(day26Summary.overdueDebtRemaining, 4900);
+  assert.equal(day26Summary.overdueDebtCleared, undefined);
+  assert.equal(day26State.cr, 2900);
+  assert.equal(day26State.debt, 4900);
+  assert.ok(day26State.log.some((entry) => entry.t.includes('延滞自動返済：-100 CR（残債 4,900 CR）')));
+
+  // 手元資金 cr が 5% 額より少ない場合でも cr がマイナスにならない
+  const lowCrState = createDefaultState();
+  lowCrState.day = 26;
+  lowCrState.cr = 40;
+  lowCrState.debt = 5000;
+  lowCrState.dayRev = 2000; // 5% = 100 > cr (40)
+  const lowCrSummary = finishBusinessDay(lowCrState, createRuntimeState(), () => 0.5);
+  assert.equal(lowCrSummary.overdueDebtDeducted, 40);
+  assert.equal(lowCrSummary.overdueDebtRemaining, 4960);
+  assert.equal(lowCrState.cr, 0);
+  assert.equal(lowCrState.debt, 4960);
+
+  // 自動天引きで残債 0 になった場合は完済扱い・早期ボーナスなし
+  const clearByOverdueState = createDefaultState();
+  clearByOverdueState.day = 27;
+  clearByOverdueState.cr = 5000;
+  clearByOverdueState.debt = 80;
+  clearByOverdueState.tp = 15;
+  clearByOverdueState.dayRev = 2000; // 5% = 100 -> clamped to debt 80
+  const clearSummary = finishBusinessDay(clearByOverdueState, createRuntimeState(), () => 0.5);
+  assert.equal(clearSummary.overdueDebtDeducted, 80);
+  assert.equal(clearSummary.overdueDebtRemaining, 0);
+  assert.equal(clearSummary.overdueDebtCleared, true);
+  assert.equal(clearByOverdueState.cr, 4920);
+  assert.equal(clearByOverdueState.debt, 0);
+  assert.equal(clearByOverdueState.debtCleared, true);
+  assert.equal(clearByOverdueState.debtRepaidOnDay, 27);
+  assert.equal(clearByOverdueState.debtEarlyBonusClaimed, false);
+  assert.equal(clearByOverdueState.tp, 15);
+  assert.equal(hasSeenStory(clearByOverdueState, 'debt_cleared'), true);
 });

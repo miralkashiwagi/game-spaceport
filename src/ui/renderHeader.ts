@@ -7,6 +7,7 @@ import {
   getCurrentNews,
   getCurrentSalvageDispatchCost,
   getDaysUntilNewsUpdate,
+  getDebtDeadlineStatus,
   getGateRepairProgress,
   getShopSignName,
   hasOverflowDockItems,
@@ -18,12 +19,21 @@ import { escapeHtml, formatNumber } from './format.ts';
 
 function renderCompactGoal(state: GameState): string {
   const progress = getGateRepairProgress(state);
+  const isOverdueDebt = progress.mode === 'debt' && getDebtDeadlineStatus(state).isOverdue;
   const barColor =
     progress.mode === 'complete'
       ? '#f5c542'
-      : progress.ready
-        ? '#f5c542'
-        : '#4de2c5';
+      : progress.mode === 'debt'
+        ? progress.creditsReady
+          ? '#f5c542'
+          : isOverdueDebt
+            ? '#ff6b7a'
+            : progress.ready
+              ? '#f5c542'
+              : '#4de2c5'
+        : progress.ready
+          ? '#f5c542'
+          : '#4de2c5';
   const badgeText =
     progress.mode === 'debt' ? `借金 ${formatNumber(state.debt)}` : progress.badge;
   const ariaDetails = [badgeText, progress.summary, progress.callout].filter(Boolean).join(' / ');

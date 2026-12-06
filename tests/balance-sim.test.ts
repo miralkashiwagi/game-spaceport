@@ -459,9 +459,9 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     }
   }
 
-  // 店頭振る舞いで賑わいブースト（余剰食品を活用）
+  // 店頭振る舞いで賑わいブースト（mid 以降の余剰食品を活用）
   if (!state.dayFoodUsed && state.bustle < 80) {
-    const foodBuzz = ['food_g_base', 'food_r1_base'].find(
+    const foodBuzz = ['food_g_mid', 'food_r1_mid', 'food_g_final', 'food_r1_final'].find(
       (id) => (state.inv[id] || 0) > 6 && !gateTargets.has(id)
     );
     if (foodBuzz) useItem(state, foodBuzz, 'boost_buzz');

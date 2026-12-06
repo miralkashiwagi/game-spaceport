@@ -268,6 +268,9 @@ export interface GameState {
   cr: number;
   debt: number;
   debtCleared: boolean;
+  debtDueDay: number;
+  debtRepaidOnDay: number | null;
+  debtEarlyBonusClaimed: boolean;
   gateStage: GateStage;
   end: boolean;
   clearDay: number | null;
@@ -390,6 +393,9 @@ export interface DaySummary {
   readonly morningAutoProducers?: readonly MorningAutoProducerNotice[];
   readonly traderArrivedRoutes?: readonly TraderRoute[];
   readonly salvageArrivedCount?: number;
+  readonly overdueDebtDeducted?: number;
+  readonly overdueDebtRemaining?: number;
+  readonly overdueDebtCleared?: boolean;
 }
 
 export interface ItemUnlockNotice {

@@ -10,11 +10,17 @@ import {
   TP_UPGRADES,
 } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
-import { STORY_BEATS, getStoryBeat, getStorySpeaker } from '../data/stories.ts';
+import {
+  DEBT_DRONE_OVERDUE_LINES,
+  STORY_BEATS,
+  getStoryBeat,
+  getStorySpeaker,
+} from '../data/stories.ts';
 import {
   canReturnShelfSlotToStorage,
   getCurrentNews,
   getCurrentPrice,
+  getDebtDeadlineStatus,
   getDiscoveredCount,
   getEffectiveAutoBuyPrice,
   getGateRepairProgress,
@@ -258,6 +264,14 @@ export function createDayResultModalPayload(
   if (summary.isNewRecord) {
     lines.push('★ 最高売上更新！（NEW RECORD!）');
   }
+  if (summary.overdueDebtDeducted && summary.overdueDebtDeducted > 0) {
+    lines.push(
+      `延滞自動返済：-${formatNumber(summary.overdueDebtDeducted)} CR（残債 ${formatNumber(summary.overdueDebtRemaining ?? state.debt)} CR）`
+    );
+    if (summary.overdueDebtCleared) {
+      lines.push('借金完済！正規ショップ認可＆星間ゲート修復プロジェクトが解禁されました。');
+    }
+  }
   for (const prod of summary.morningAutoProducers ?? []) {
     const suffix = prod.storedToOverflow ? '（一時保管ドックへ）' : '';
     lines.push(
@@ -278,18 +292,27 @@ export function createDayResultModalPayload(
     );
   }
 
+  const hasOverdueDeductionWithDebt =
+    Boolean(summary.overdueDebtDeducted && summary.overdueDebtDeducted > 0) &&
+    !state.debtCleared &&
+    state.debt > 0;
   const dialogue =
     arrivedRoutes.length > 0
       ? {
           speaker: 'trader' as const,
           text: '港に着いたぞ！掘り出し物を揃えてあるから、市場タブを覗いていきな。',
         }
-      : !state.debtCleared && state.debt > 0 && state.day === 2
+      : hasOverdueDeductionWithDebt
         ? {
             speaker: 'debtDrone' as const,
-            text: 'ピピッ。営業お疲れさまです。借金は1,000 CR単位でいつでも返済可能ですよ。',
+            text: DEBT_DRONE_OVERDUE_LINES[0],
           }
-        : undefined;
+        : !state.debtCleared && state.debt > 0 && state.day === 2
+          ? {
+              speaker: 'debtDrone' as const,
+              text: 'ピピッ。営業お疲れさまです。借金は1,000 CR単位でいつでも返済可能ですよ。',
+            }
+          : undefined;
 
   return {
     title: `Day ${summary.finishedDay} 営業終了`,
@@ -317,11 +340,28 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
 
   if (progress.mode === 'debt') {
     const paid = DEBT_CONFIG.total - state.debt;
+    const { dueDay, isOverdue, daysRemaining } = getDebtDeadlineStatus(state);
+    const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
     const canPartial =
       !isRunning &&
       state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt) &&
       state.debt > 0;
     const canAll = !isRunning && state.cr >= state.debt && state.debt > 0;
+    const deadlineRow: StatRow = isOverdue
+      ? {
+          label: '返済期日',
+          value: `期日超過中（日次売上の${overduePct}%を自動天引き）`,
+          color: 'var(--err)',
+          wrap: true,
+        }
+      : {
+          label: '返済期日',
+          value: `Day ${dueDay}（残り${daysRemaining}日）`,
+          mono: true,
+        };
+    const hintText = isOverdue
+      ? `期日超過中（日次売上の${overduePct}%を自動天引き）。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
+      : `返済期日：Day ${dueDay}（残り${daysRemaining}日）。期日内に完済すると早期完済ボーナス（+${DEBT_CONFIG.earlyRepayBonusTp} TP）を獲得できます。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
 
     return `${renderDetailSection(
       '借金返済 ― 正規ショップ認可',
@@ -329,8 +369,9 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
       ${renderStatList([
         { label: '残り借金', value: `${formatNumber(state.debt)} CR`, mono: true },
         { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
+        deadlineRow,
       ])}
-      <small class="hint">借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。</small>`,
+      <small class="hint">${escapeHtml(hintText)}</small>`,
       { tag: 'div' }
     )}
     ${isRunning ? '<small class="hint">※ 営業中は返済手続きを行えません</small>' : ''}

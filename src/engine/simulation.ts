@@ -5,6 +5,7 @@ import {
   AUTO_PRODUCERS,
   BUSINESS_DAY_CONFIG,
   BUSTLE_CONFIG,
+  DEBT_CONFIG,
   MARKET_CONFIG,
   NEWS_CONFIG,
   SUPPLY_CONFIG,
@@ -25,6 +26,7 @@ import type {
   TickStepResult,
 } from '../types.ts';
 import {
+  completeDebtRepayment,
   tryDroneRestockSlot,
   tryMorningAutoOrderSlot,
   tryMorningAutoOrderStorageItem,
@@ -421,6 +423,32 @@ export function finishBusinessDay(
     }
   }
 
+  let overdueDebtDeducted = 0;
+  let overdueDebtRemaining: number | undefined;
+  let overdueDebtCleared = false;
+  if (!state.debtCleared && state.debt > 0 && finishedDay > state.debtDueDay && revenue > 0) {
+    const rawDeduct = Math.min(
+      state.debt,
+      Math.max(1, Math.round(revenue * DEBT_CONFIG.overdueDeductionRate))
+    );
+    const deduct = Math.min(state.cr, rawDeduct);
+    if (deduct > 0) {
+      state.cr -= deduct;
+      state.debt = Math.max(0, state.debt - deduct);
+      appendLog(
+        state,
+        `延滞自動返済：-${formatCr(deduct)} CR（残債 ${formatCr(state.debt)} CR）`,
+        'sys'
+      );
+      overdueDebtDeducted = deduct;
+      overdueDebtRemaining = state.debt;
+      if (state.debt === 0) {
+        completeDebtRepayment(state, finishedDay);
+        overdueDebtCleared = true;
+      }
+    }
+  }
+
   state.day += 1;
   state.dayRev = 0;
   state.dayExp = 0;
@@ -464,6 +492,13 @@ export function finishBusinessDay(
     endTick,
     isNewRecord,
     topItem,
+    ...(overdueDebtDeducted > 0
+      ? {
+          overdueDebtDeducted,
+          overdueDebtRemaining,
+          ...(overdueDebtCleared ? { overdueDebtCleared: true } : {}),
+        }
+      : {}),
     ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
     ...(morningAutoProducers.length > 0 ? { morningAutoProducers } : {}),
     ...(state.trader.activeRoutes.length > 0

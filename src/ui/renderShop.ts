@@ -1,14 +1,15 @@
 /**
  * 店頭タブ（陳列棚・港の需要動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
  */
-import { BUSTLE_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { BUSTLE_CONFIG, DEBT_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
-import { DEBT_DRONE_MORNING_LINES } from '../data/stories.ts';
+import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../data/stories.ts';
 import {
   getBustle,
   getCurrentNews,
   getCurrentPrice,
   getDailyEnergyMax,
+  getDebtDeadlineStatus,
   getInventoryCount,
   getItemAnalyzeTp,
   getItemUseActions,
@@ -45,11 +46,20 @@ import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 function renderDebtDroneMorningBanner(state: GameState): string {
   if (state.debtCleared || state.debt <= 0) return '';
-  const lineIdx = Math.max(0, state.day - 1) % DEBT_DRONE_MORNING_LINES.length;
-  const line = DEBT_DRONE_MORNING_LINES[lineIdx] ?? DEBT_DRONE_MORNING_LINES[0];
-  return `<div class="debt-drone-banner" style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid rgba(255,107,122,0.35);border-left:3px solid #ff6b7a;border-radius:var(--radius-sm);background:rgba(33,18,28,0.65);font-size:11.5px;line-height:1.4">
+  const { dueDay, isOverdue, daysRemaining } = getDebtDeadlineStatus(state);
+  const lines = isOverdue ? DEBT_DRONE_OVERDUE_LINES : DEBT_DRONE_MORNING_LINES;
+  const lineIdx = Math.max(0, state.day - 1) % lines.length;
+  const line = lines[lineIdx] ?? lines[0];
+  const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
+  const statusText = isOverdue
+    ? `期日超過中（日次売上の${overduePct}%を自動天引き）`
+    : `返済期日：Day ${dueDay}（残り${daysRemaining}日）`;
+  return `<div class="debt-drone-banner" style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid rgba(255,107,122,${isOverdue ? '0.6' : '0.35'});border-left:3px solid #ff6b7a;border-radius:var(--radius-sm);background:rgba(33,18,28,${isOverdue ? '0.82' : '0.65'});font-size:11.5px;line-height:1.4">
     <span style="width:28px;height:28px;flex:0 0 28px;display:inline-block">${renderSpeakerPortraitSvg('debtDrone')}</span>
-    <span style="flex:1;min-width:0;color:var(--text-dim)">${escapeHtml(line)}</span>
+    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+      <span style="color:${isOverdue ? '#ff9aa5' : 'var(--warn)'};font-weight:700">${escapeHtml(statusText)}</span>
+      <span style="color:var(--text-dim)">${escapeHtml(line)}</span>
+    </span>
   </div>`;
 }
 

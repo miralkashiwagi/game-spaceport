@@ -119,11 +119,20 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
 
 export const DEBT_DRONE_MORNING_LINES: readonly string[] = Object.freeze([
   'ピピッ。本日の営業を開始する前に、残債の返済計画を確認してください。',
-  '廃港予定宙域での零細営業、ご苦労さまです。返済期日は自動監視されています。',
+  '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 25、自動監視されています。',
   'そのオンボロ工具で稼げる金額には限界がありますよ。こまめな分割返済を推奨します。',
   'ジャンクを並べるだけで借金が返せるなら、誰も苦労はしませんね。……頑張って。',
   '本日の督促ログを更新しました。1,000 CR 単位での返済が可能ですよ、店主さん。',
 ]);
+
+export const DEBT_DRONE_OVERDUE_LINES: readonly string[] = Object.freeze([
+  'ピピッ。返済期日を超過しています。規定により、毎日の売上から5%を自動天引き回収しています。',
+  '返済期日超過アラート継続中です。日次売上の5%が自動徴収されるため、早めの完済をお勧めします。',
+  '延滞回収モード稼働中。売上の5%天引きに加え、手動での分割・一括返済も引き続き受付中です。',
+]);
+
+export const DEBT_DRONE_EARLY_CLEAR_LINE =
+  'ピピッ……返済期日内の完済を確認しました。優良債務者として評価し、技術ポイント +30 TP の報奨を付与します。見事な経営手腕です。';
 
 export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([
   'おはようございます。正規ショップの営業記録は順調ですね。……ゲートの件は無理をなさらず。',
