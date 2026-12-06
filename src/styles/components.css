@@ -965,7 +965,7 @@
   /* Diverging Turnover Meter */
   .turnover-row {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     align-items: start;
     gap: 4px;
     margin-bottom: 8px;
