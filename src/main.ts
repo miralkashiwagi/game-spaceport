@@ -209,6 +209,7 @@ dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.shelfMenuSlot;
   delete dom.infoDialog.dataset.warehouseMenuItemId;
   delete dom.infoDialog.dataset.rebuildItemId;
+  delete dom.infoDialog.dataset.returnMenu;
   delete dom.infoDialog.dataset.gateModal;
   delete dom.infoDialog.dataset.tpModal;
   pendingImportState = null;
@@ -308,14 +309,16 @@ function syncOpenInfoDialog(): void {
       dom.infoDialog,
       state,
       dom.infoDialog.dataset.rebuildItemId,
-      runtime.running
+      runtime.running,
+      dom.infoDialog.dataset.returnMenu
     );
   } else if (dom.infoDialog.dataset.dexItemId) {
     openDexDetailDialog(
       dom.infoDialog,
       state,
       dom.infoDialog.dataset.dexItemId,
-      runtime.running
+      runtime.running,
+      dom.infoDialog.dataset.returnMenu
     );
   } else if (dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
     const slotIndex = Number(dom.infoDialog.dataset.shelfMenuSlot);
@@ -326,8 +329,8 @@ function syncOpenInfoDialog(): void {
     }
   } else if (dom.infoDialog.dataset.warehouseMenuItemId) {
     const itemId = dom.infoDialog.dataset.warehouseMenuItemId;
-    if (hasStorageSlot(state, itemId)) {
-      openWarehouseMenuDialog(dom.infoDialog, state, itemId, runtime.running);
+    if (hasStorageSlot(state, itemId) && getInventoryCount(state, itemId) > 0) {
+      openWarehouseMenuDialog(dom.infoDialog, state, itemId, runtime.running, runtime.paused);
     } else {
       dom.infoDialog.close();
     }
@@ -336,7 +339,11 @@ function syncOpenInfoDialog(): void {
 
 function refreshOpenAutoDialog(itemId: string): void {
   if (!dom.infoDialog.open) return;
-  if (dom.infoDialog.dataset.dexItemId === itemId || dom.infoDialog.dataset.shelfMenuSlot !== undefined) {
+  if (
+    dom.infoDialog.dataset.dexItemId === itemId ||
+    dom.infoDialog.dataset.shelfMenuSlot !== undefined ||
+    dom.infoDialog.dataset.warehouseMenuItemId === itemId
+  ) {
     syncOpenInfoDialog();
   }
 }
@@ -433,6 +440,24 @@ function handleRebuildAction(
     playRebuildFailSound();
   } else {
     playRebuildSound();
+  }
+}
+
+function handleStockItemToShelf(itemId: string): void {
+  const canEditShelf = !runtime.running || runtime.paused;
+  if (!canEditShelf) {
+    showToast('営業を停止または一時停止すると陳列できます');
+    return;
+  }
+  const slotIndex = state.shelf.findIndex((slot) => !slot.id);
+  if (slotIndex >= 0) {
+    const res = setShelfSlot(state, slotIndex, itemId, canEditShelf);
+    if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
+      runtime.soldOutPaused = false;
+    }
+    handleActionResult(res);
+  } else {
+    openSwapShelfDialog(dom.pickDialog, state, itemId);
   }
 }
 
@@ -896,13 +921,35 @@ document.addEventListener('click', (event) => {
 
     case 'open-rebuild': {
       const id = btn.dataset.id;
-      if (id) openRebuildDialog(dom.infoDialog, state, id, runtime.running);
+      if (id) openRebuildDialog(dom.infoDialog, state, id, runtime.running, btn.dataset.returnMenu);
       break;
     }
 
     case 'open-dex-detail': {
       const id = btn.dataset.id;
-      if (id) openDexDetailDialog(dom.infoDialog, state, id, runtime.running);
+      if (id) openDexDetailDialog(dom.infoDialog, state, id, runtime.running, btn.dataset.returnMenu);
+      break;
+    }
+
+    case 'return-to-menu': {
+      const returnMenu = btn.dataset.returnMenu ?? '';
+      if (returnMenu.startsWith('shelf:')) {
+        const slotIndex = Number(returnMenu.slice('shelf:'.length));
+        if (Number.isInteger(slotIndex) && state.shelf[slotIndex]?.id) {
+          openShelfMenuDialog(dom.infoDialog, state, slotIndex, runtime.running, runtime.paused);
+        } else if (dom.infoDialog.open) {
+          dom.infoDialog.close();
+        }
+      } else if (returnMenu.startsWith('warehouse:')) {
+        const itemId = returnMenu.slice('warehouse:'.length);
+        if (itemId && hasStorageSlot(state, itemId) && getInventoryCount(state, itemId) > 0) {
+          openWarehouseMenuDialog(dom.infoDialog, state, itemId, runtime.running, runtime.paused);
+        } else if (dom.infoDialog.open) {
+          dom.infoDialog.close();
+        }
+      } else if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
       break;
     }
 
@@ -920,6 +967,15 @@ document.addEventListener('click', (event) => {
       if (id) {
         const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
         handleRebuildAction(id, count);
+      }
+      break;
+    }
+
+    case 'warehouse-menu-rebuild': {
+      const id = btn.dataset.id;
+      if (id) {
+        const count = btn.dataset.count === 'all' ? 'all' : Number(btn.dataset.count);
+        handleRebuildAction(id, count, { syncModal: true });
       }
       break;
     }
@@ -975,7 +1031,35 @@ document.addEventListener('click', (event) => {
 
     case 'open-warehouse-menu': {
       const id = btn.dataset.id;
-      if (id) openWarehouseMenuDialog(dom.infoDialog, state, id, runtime.running);
+      if (id) openWarehouseMenuDialog(dom.infoDialog, state, id, runtime.running, runtime.paused);
+      break;
+    }
+
+    case 'shelf-menu-pick': {
+      const slotIndex = Number(btn.dataset.slot);
+      if (!canEditShelf) {
+        showToast('営業を停止または一時停止すると棚を変更できます');
+        break;
+      }
+      if (Number.isInteger(slotIndex) && state.shelf[slotIndex]) {
+        if (dom.infoDialog.open) {
+          dom.infoDialog.close();
+        }
+        openPickDialog(dom.pickDialog, state, slotIndex);
+      }
+      break;
+    }
+
+    case 'warehouse-menu-stock': {
+      const id = btn.dataset.id;
+      if (!canEditShelf) {
+        showToast('営業を停止または一時停止すると陳列できます');
+        break;
+      }
+      if (dom.infoDialog.open) {
+        dom.infoDialog.close();
+      }
+      if (id) handleStockItemToShelf(id);
       break;
     }
 
@@ -994,7 +1078,7 @@ document.addEventListener('click', (event) => {
               : res
           );
         } else {
-          openDiscardInventoryConfirmDialog(dom.infoDialog, state, id);
+          openDiscardInventoryConfirmDialog(dom.infoDialog, state, id, btn.dataset.returnMenu);
         }
       }
       break;
@@ -1023,18 +1107,7 @@ document.addEventListener('click', (event) => {
 
     case 'stock-to-shelf': {
       const id = btn.dataset.id;
-      const slotIndex = state.shelf.findIndex((slot) => !slot.id);
-      if (!canEditShelf) {
-        showToast('営業を停止または一時停止すると陳列できます');
-      } else if (id && slotIndex >= 0) {
-        const res = setShelfSlot(state, slotIndex, id, canEditShelf);
-        if (res.ok && runtime.soldOutPaused && hasAnyShelfStock(state)) {
-          runtime.soldOutPaused = false;
-        }
-        handleActionResult(res);
-      } else if (id && slotIndex < 0) {
-        openSwapShelfDialog(dom.pickDialog, state, id);
-      }
+      if (id) handleStockItemToShelf(id);
       break;
     }
 
@@ -1128,7 +1201,7 @@ document.addEventListener('click', (event) => {
           break;
         }
         if (!canReturnShelfSlotToStorage(state, slotIndex)) {
-          openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex);
+          openDiscardShelfConfirmDialog(dom.infoDialog, state, slotIndex, btn.dataset.returnMenu);
           break;
         }
       }

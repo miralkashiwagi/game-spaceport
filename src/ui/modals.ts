@@ -87,8 +87,23 @@ function clearDialogContext(dialogEl: HTMLDialogElement): void {
   delete dialogEl.dataset.shelfMenuSlot;
   delete dialogEl.dataset.warehouseMenuItemId;
   delete dialogEl.dataset.rebuildItemId;
+  delete dialogEl.dataset.returnMenu;
   delete dialogEl.dataset.gateModal;
   delete dialogEl.dataset.tpModal;
+}
+
+function renderReturnOrCloseFooterHtml(
+  returnMenu?: string,
+  closeAutofocus = true
+): string | undefined {
+  if (!returnMenu) return undefined;
+  const autofocusAttr = closeAutofocus ? ' autofocus' : '';
+  return `<div class="dialog-confirm-actions">
+    <button type="button" class="btn-full" data-action="return-to-menu" data-return-menu="${escapeHtml(returnMenu)}">← メニューに戻る</button>
+    <form method="dialog" class="dialog-confirm-form">
+      <button type="submit" class="btn-full"${autofocusAttr}>閉じる</button>
+    </form>
+  </div>`;
 }
 
 function showAndFocusDialog(dialogEl: HTMLDialogElement, focusOnReplace = false): void {
@@ -575,7 +590,8 @@ export function openRebuildDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
   itemId: string,
-  isRunning: boolean
+  isRunning: boolean,
+  returnMenu?: string
 ): void {
   const item = ITEMS.find((candidate) => candidate.id === itemId);
   if (!item?.rebuild) {
@@ -664,9 +680,13 @@ export function openRebuildDialog(
         <button type="button" class="btn-pri" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
         <button type="button" data-action="rebuild-dialog-run" data-id="${escapeHtml(itemId)}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
       </div>`,
+    footerHtml: renderReturnOrCloseFooterHtml(returnMenu, true),
     onBeforeShow: () => {
       if (dialogEl.dataset) {
         dialogEl.dataset.rebuildItemId = itemId;
+        if (returnMenu) {
+          dialogEl.dataset.returnMenu = returnMenu;
+        }
       }
     },
   });
@@ -785,7 +805,8 @@ export function openDexDetailDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
   itemId: string,
-  isRunning: boolean
+  isRunning: boolean,
+  returnMenu?: string
 ): void {
   const item = getItem(itemId);
   if (!item || !state.disc[itemId]) return;
@@ -929,10 +950,14 @@ export function openDexDetailDialog(
       ${rebuildSectionHtml}
       ${autoSectionHtml}
       ${wholesaleSectionHtml}`,
+    footerHtml: renderReturnOrCloseFooterHtml(returnMenu, false),
     closeAutofocus: false,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
         dialogEl.dataset.dexItemId = itemId;
+        if (returnMenu) {
+          dialogEl.dataset.returnMenu = returnMenu;
+        }
       }
     },
   });
@@ -981,6 +1006,7 @@ interface ConfirmDialogOptions {
   confirmAction: string;
   confirmAttrs?: Readonly<Record<string, string | number>>;
   variant?: 'danger' | 'warn' | 'pri';
+  returnMenu?: string;
 }
 
 function openConfirmDialog(
@@ -995,16 +1021,24 @@ function openConfirmDialog(
   const extraAttrsHtml = Object.entries(options.confirmAttrs ?? {})
     .map(([attr, val]) => ` ${attr}="${escapeHtml(String(val))}"`)
     .join('');
+  const cancelControlHtml = options.returnMenu
+    ? `<button type="button" class="btn-full" data-action="return-to-menu" data-return-menu="${escapeHtml(options.returnMenu)}" autofocus>キャンセル</button>`
+    : `<form method="dialog" class="dialog-confirm-form">
+        <button type="submit" class="btn-full" autofocus>キャンセル</button>
+      </form>`;
 
   openModal(dialogEl, {
     titleHtml: escapeHtml(options.title),
     bodyHtml: `${linesHtml}${statsHtml}`,
     footerHtml: `<div class="dialog-confirm-actions">
-      <form method="dialog" class="dialog-confirm-form">
-        <button type="submit" class="btn-full" autofocus>キャンセル</button>
-      </form>
+      ${cancelControlHtml}
       <button type="button" class="btn-${variant} btn-full" data-action="${escapeHtml(options.confirmAction)}"${extraAttrsHtml}>${escapeHtml(options.confirmLabel)}</button>
     </div>`,
+    onBeforeShow: () => {
+      if (dialogEl.dataset && options.returnMenu) {
+        dialogEl.dataset.returnMenu = options.returnMenu;
+      }
+    },
   });
 }
 
@@ -1074,26 +1108,56 @@ function renderUseMenuButtonsHtml(
   return renderDetailSection('「使う」アクション', `<div class="menu-modal-actions" style="margin-top:4px">${buttons}</div>`);
 }
 
-export function openShelfMenuDialog(
+interface ItemMenuDialogParams {
+  readonly source: 'shelf' | 'warehouse';
+  readonly slotIndex?: number;
+  readonly item: ItemDef;
+  readonly qty: number;
+  readonly isRunning: boolean;
+  readonly isPaused: boolean;
+}
+
+function openItemMenuDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
-  slotIndex: number,
-  isRunning: boolean,
-  isPaused: boolean
+  params: ItemMenuDialogParams
 ): void {
-  const slot = state.shelf[slotIndex];
-  const item = slot?.id ? getItem(slot.id) : null;
-  if (!slot || !item) return;
-
+  const { source, slotIndex, item, qty, isRunning, isPaused } = params;
+  const isShelf = source === 'shelf';
   const canEditShelf = !isRunning || isPaused;
-  const canReturn = canReturnShelfSlotToStorage(state, slotIndex);
   const currentPrice = getCurrentPrice(state, item.id);
+  const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
   const escapedId = escapeHtml(item.id);
   const sold = getSoldCount(state, item.id);
-  const hasRebuild = Boolean(item.rebuild && isRebuildUnlocked(state, item.id));
+  const analysis = getItemAnalysisProgress(state, item.id);
+  const returnMenu = isShelf ? `shelf:${slotIndex ?? 0}` : `warehouse:${item.id}`;
+  const escapedReturnMenu = escapeHtml(returnMenu);
+
+  const titlePrefix = isShelf
+    ? `<span class="slot-num mono">#${(slotIndex ?? 0) + 1}</span> `
+    : '';
+  const titleHtml = `${titlePrefix}${renderItemLabel(item.id)} ${renderMutationKindBadge(item.mutationKind)} ${renderGenreBadge(item.genre)}`;
+
+  const statsHtml = renderStatList([
+    {
+      label: '売値',
+      valueHtml: `${formatNumber(currentPrice)} CR${priceArrow}`,
+      mono: true,
+    },
+    {
+      label: isShelf ? '棚在庫' : '倉庫在庫',
+      value: `${formatNumber(qty)} 個`,
+      mono: true,
+      className: qty > 0 ? 'qty-accent' : 'qty-zero',
+    },
+    { label: '累計販売数', value: `${formatNumber(sold)} 個`, mono: true },
+    { label: '次の販売解放目安', value: analysis.nextGoal, wrap: true },
+  ]);
+
+  const useSectionHtml = renderUseMenuButtonsHtml(state, item, isRunning);
 
   let rebuildSectionHtml = '';
-  if (hasRebuild && item.rebuild) {
+  if (item.rebuild && isRebuildUnlocked(state, item.id)) {
     const cost = getRebuildCost(state, item.id);
     const energy = getRebuildEnergyCost(state, item.id);
     const successRate = getRebuildSuccessRate(state, item.id);
@@ -1106,58 +1170,89 @@ export function openShelfMenuDialog(
     const mutIds = item.rebuild.mutationIds ?? [];
     const hasUnknown =
       !state.disc[item.rebuild.to] || mutIds.some((mutId) => !state.disc[mutId]);
-    const canRun = !isRunning && slot.q >= cost && state.en >= energy;
+    const canRun = !isRunning && qty >= cost && state.en >= energy;
     const unknownTagHtml = hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
     const remainingText = remaining > 0 ? ` ・ あと${remaining}個販売で消費2個化` : '';
+    const rebuildAttrs = isShelf
+      ? `data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex ?? 0}"`
+      : `data-action="warehouse-menu-rebuild" data-id="${escapedId}"`;
+
     rebuildSectionHtml = renderDetailSection(
       'リビルド',
       `<div class="shelf-rebuild-box">
         <div class="rebuild-controls">
           <span class="lock-run row-actions">
-            <button type="button" class="btn-sm btn-pri" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
-            <button type="button" class="btn-sm" data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex}" data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
+            <button type="button" class="btn-sm btn-pri" ${rebuildAttrs} data-count="1"${canRun ? '' : ' disabled'}>リビルド（${cost}→1）</button>
+            <button type="button" class="btn-sm" ${rebuildAttrs} data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
           </span>
           ${unknownTagHtml}
         </div>
         <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 残EN <span class="mono">${state.en}</span> / 成功率 <span class="mono">${successRate}%</span>${remainingText}</small>
-      </div>`
+      </div>
+      <button type="button" class="btn-full shelf-rebuild-detail-btn" data-action="open-rebuild" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}">リビルド詳細（成果物・確率）</button>`
     );
   }
-  const rebuildDetailBtnHtml = hasRebuild
-    ? `<button type="button" class="btn-pri btn-full" data-action="open-rebuild" data-id="${escapedId}">リビルド詳細</button>`
-    : '';
-  const useSectionHtml = renderUseMenuButtonsHtml(state, item, isRunning);
-  const autoHtml = renderAutoSupplySectionHtml(state, item, 'shelf-auto', '自動補充設定');
+
+  const autoPrefix = isShelf ? 'shelf-auto' : 'warehouse-auto';
+  const autoHtml = renderAutoSupplySectionHtml(state, item, autoPrefix, '自動補充設定');
+
+  const placementBtnHtml = isShelf
+    ? `<button type="button" class="btn-full" data-action="shelf-menu-pick" data-slot="${slotIndex ?? 0}"${canEditShelf ? '' : ' disabled'}>商品を変更</button>`
+    : `<button type="button" class="btn-full" data-action="warehouse-menu-stock" data-id="${escapedId}"${canEditShelf ? '' : ' disabled'}>${state.shelf.some((slot) => !slot.id) ? '棚に陳列' : '棚と入れ替え'}</button>`;
+
+  let dangerBtnHtml = '';
+  if (isShelf) {
+    const resolvedSlot = slotIndex ?? 0;
+    const canReturn = canReturnShelfSlotToStorage(state, resolvedSlot);
+    const removeLabel =
+      qty <= 0 ? '撤去' : canReturn ? '棚から外す' : '棚から外して廃棄（倉庫満杯）';
+    dangerBtnHtml = `<button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${resolvedSlot}" data-return-menu="${escapedReturnMenu}"${canEditShelf ? '' : ' disabled'}>${removeLabel}</button>`;
+  } else {
+    dangerBtnHtml = `<button type="button" class="btn-danger btn-full" data-action="confirm-discard-dialog" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}"${isRunning ? ' disabled' : ''}>${qty <= 0 ? '撤去' : '廃棄'}</button>`;
+  }
 
   openModal(dialogEl, {
     titleClass: 'dialog-title--item',
-    titleHtml: `<span class="slot-num mono">#${slotIndex + 1}</span>
-      ${renderItemLabel(item.id)}
-      ${renderMutationKindBadge(item.mutationKind)}
-      ${renderGenreBadge(item.genre)}`,
-    bodyHtml: `${renderStatList([
-      { label: '売値', value: `${formatNumber(currentPrice)} CR`, mono: true },
-      {
-        label: '棚在庫',
-        value: `${formatNumber(slot.q)} 個`,
-        mono: true,
-        className: slot.q > 0 ? 'qty-accent' : 'qty-zero',
-      },
-      { label: '累計販売数', value: `${formatNumber(sold)} 個`, mono: true },
-    ])}
+    titleHtml,
+    bodyHtml: `${statsHtml}
     ${useSectionHtml}
     ${rebuildSectionHtml}
     ${autoHtml}
     <div class="menu-modal-actions">
-      ${rebuildDetailBtnHtml}
-      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
-      <button type="button" class="btn-danger btn-full" data-action="remove-slot" data-slot="${slotIndex}"${canEditShelf ? '' : ' disabled'}>${slot.q <= 0 ? '撤去' : canReturn ? '棚から外す' : '棚から外して廃棄（倉庫満杯）'}</button>
+      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
+      ${placementBtnHtml}
+      ${dangerBtnHtml}
     </div>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
-        dialogEl.dataset.shelfMenuSlot = String(slotIndex);
+        if (isShelf) {
+          dialogEl.dataset.shelfMenuSlot = String(slotIndex ?? 0);
+        } else {
+          dialogEl.dataset.warehouseMenuItemId = item.id;
+        }
       }
     },
+  });
+}
+
+export function openShelfMenuDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  slotIndex: number,
+  isRunning: boolean,
+  isPaused: boolean
+): void {
+  const slot = state.shelf[slotIndex];
+  const item = slot?.id ? getItem(slot.id) : null;
+  if (!slot || !item) return;
+
+  openItemMenuDialog(dialogEl, state, {
+    source: 'shelf',
+    slotIndex,
+    item,
+    qty: slot.q,
+    isRunning,
+    isPaused,
   });
 }
 
@@ -1165,48 +1260,26 @@ export function openWarehouseMenuDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
   itemId: string,
-  isRunning: boolean
+  isRunning: boolean,
+  isPaused = false
 ): void {
   const item = getItem(itemId);
   if (!item || !hasStorageSlot(state, itemId)) return;
 
-  const qty = getInventoryCount(state, itemId);
-  const rebuildBtnHtml =
-    item.rebuild && isRebuildUnlocked(state, itemId)
-      ? `<button type="button" class="btn-pri btn-full" data-action="open-rebuild" data-id="${escapeHtml(itemId)}">リビルド詳細</button>`
-      : '';
-  const useSectionHtml = renderUseMenuButtonsHtml(state, item, isRunning);
-
-  openModal(dialogEl, {
-    titleClass: 'dialog-title--item',
-    titleHtml: `${renderItemLabel(item.id)} ${renderMutationKindBadge(item.mutationKind)} ${renderGenreBadge(item.genre)}`,
-    bodyHtml: `${renderStatList([
-      {
-        label: '倉庫在庫',
-        value: `${formatNumber(qty)} 個`,
-        mono: true,
-        className: qty > 0 ? 'qty-accent' : 'qty-zero',
-      },
-      { label: '累計販売数', value: `${formatNumber(getSoldCount(state, itemId))} 個`, mono: true },
-    ])}
-    ${useSectionHtml}
-    <div class="menu-modal-actions">
-      ${rebuildBtnHtml}
-      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapeHtml(itemId)}"${state.disc[itemId] ? '' : ' disabled'}>図鑑詳細を見る</button>
-      <button type="button" class="btn-danger btn-full" data-action="confirm-discard-dialog" data-id="${escapeHtml(itemId)}"${isRunning ? ' disabled' : ''}>${qty <= 0 ? '撤去' : '廃棄'}</button>
-    </div>`,
-    onBeforeShow: () => {
-      if (dialogEl.dataset) {
-        dialogEl.dataset.warehouseMenuItemId = itemId;
-      }
-    },
+  openItemMenuDialog(dialogEl, state, {
+    source: 'warehouse',
+    item,
+    qty: getInventoryCount(state, itemId),
+    isRunning,
+    isPaused,
   });
 }
 
 export function openDiscardInventoryConfirmDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
-  itemId: string
+  itemId: string,
+  returnMenu?: string
 ): void {
   const item = getItem(itemId);
   if (!item || !hasStorageSlot(state, itemId)) return;
@@ -1223,13 +1296,15 @@ export function openDiscardInventoryConfirmDialog(
     confirmAction: 'confirm-discard-item',
     confirmAttrs: { 'data-id': itemId },
     variant: 'danger',
+    returnMenu,
   });
 }
 
 export function openDiscardShelfConfirmDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
-  slotIndex: number
+  slotIndex: number,
+  returnMenu?: string
 ): void {
   const slot = state.shelf[slotIndex];
   const item = slot?.id ? getItem(slot.id) : null;
@@ -1246,5 +1321,6 @@ export function openDiscardShelfConfirmDialog(
     confirmAction: 'confirm-discard-shelf-slot',
     confirmAttrs: { 'data-slot': slotIndex },
     variant: 'danger',
+    returnMenu,
   });
 }

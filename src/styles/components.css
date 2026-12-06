@@ -645,9 +645,14 @@
   }
 
   .rebuild-meta {
+    display: block;
     font-size: 11px;
     color: var(--text-dim);
     margin-top: 2px;
+  }
+
+  .shelf-rebuild-detail-btn {
+    margin-top: 8px;
   }
 
   .shelf-rebuild-box {
@@ -675,6 +680,11 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
+  .card-item > .slot-auto-chips {
     margin-top: 4px;
   }
 

@@ -66,6 +66,21 @@ function renderDebtDroneMorningBanner(state: GameState): string {
   </div>`;
 }
 
+function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
+  const autoChips: string[] = [];
+  if (isMorningAutoUnlocked(state, itemId) && state.autoMorning[itemId]) {
+    autoChips.push(
+      `<span class="status-chip is-auto mono">朝${getMorningAutoTargetQty(state, itemId)}</span>`
+    );
+  }
+  if (isRealtimeAutoUnlocked(state, itemId) && state.autoRealtime[itemId]) {
+    autoChips.push(
+      `<span class="status-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, itemId)}</span>`
+    );
+  }
+  return autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : '';
+}
+
 export function renderShelfSlotsHtml(
   state: GameState,
   uiState: UiState,
@@ -88,18 +103,7 @@ export function renderShelfSlotsHtml(
       const priceArrow = item ? renderSellPriceArrow(currentPrice, item.sellPrice) : '';
       const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
       const isZeroStock = Boolean(item && slot.q <= 0);
-
-      const autoChips: string[] = [];
-      if (item && isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
-        autoChips.push(
-          `<span class="status-chip is-auto mono">朝${getMorningAutoTargetQty(state, item.id)}</span>`
-        );
-      }
-      if (item && isRealtimeAutoUnlocked(state, item.id) && state.autoRealtime[item.id]) {
-        autoChips.push(
-          `<span class="status-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, item.id)}</span>`
-        );
-      }
+      const autoChipsHtml = item ? renderAutoSupplyChipsHtml(state, item.id) : '';
 
       const cardClasses = [
         'slot-card',
@@ -132,7 +136,7 @@ export function renderShelfSlotsHtml(
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   ${renderSoldProgress(getSoldCount(state, item.id), item.id)}
                 </div>
-                ${autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : ''}
+                ${autoChipsHtml}
               </div>`
             : ''
         }
@@ -379,6 +383,9 @@ export function renderWarehouseBodyHtml(
       ? `${item.name}を陳列`
       : `${item.name}を棚と入れ替え`;
     const sold = getSoldCount(state, item.id);
+    const currentPrice = getCurrentPrice(state, item.id);
+    const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
+    const autoChipsHtml = renderAutoSupplyChipsHtml(state, item.id);
 
     const useActions = getItemUseActions(state, item.id);
     const useButtonsHtml =
@@ -434,7 +441,8 @@ export function renderWarehouseBodyHtml(
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
-      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderMutationKindBadge(item.mutationKind)}${renderSoldProgress(sold, item.id)}</div>
+      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderMutationKindBadge(item.mutationKind)}<span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id)}</div>
+      ${autoChipsHtml}
       ${useButtonsHtml}
       ${rebuildHtml}
     </div>`;

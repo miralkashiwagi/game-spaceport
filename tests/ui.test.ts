@@ -18,6 +18,8 @@ import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
 import {
   createDayResultModalPayload,
   openDexDetailDialog,
+  openDiscardInventoryConfirmDialog,
+  openDiscardShelfConfirmDialog,
   openGateDialog,
   openInfoDialog,
   openLogDialog,
@@ -793,4 +795,112 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzzボタン�
     state
   );
   assert.ok(boomEndPayload.lines?.includes('ブームが去りました（店の賑わい 10% から再スタート）'));
+});
+
+// ===========================================================================
+// 12. 棚・倉庫メニュー統一、戻り導線、倉庫カード表面表示
+// ===========================================================================
+test('棚・倉庫のメニューモーダル統一構造・二次モーダル戻り導線・倉庫カード表示を検証', () => {
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.disc.med_r1_base = 1;
+  state.sold.food_r1_base = 300;
+  state.sold.med_r1_base = 60;
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  state.inv = { med_r1_base: 4 };
+  state.autoMorning.food_r1_base = true;
+  state.autoMorningQty.food_r1_base = 12;
+  state.autoMorning.med_r1_base = true;
+  state.autoMorningQty.med_r1_base = 15;
+  state.autoRealtime.food_r1_base = true;
+  state.autoRealtimeQty.food_r1_base = 8;
+  // 売値変動矢印の確認用（薬品売値UPニュース）
+  state.news = 'interstellar_virus';
+  state.newsPhase = 'active';
+  state.newsDaysLeft = 2;
+
+  const dialog = createMockDialog();
+
+  // 1) 棚メニュー: 4項目ステータス・リビルド(詳細ボタン内包)・自動補充・商品を変更
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.match(dialog.innerHTML, /#1/);
+  assert.match(dialog.innerHTML, /<span>売値<\/span>/);
+  assert.match(dialog.innerHTML, /<span>棚在庫<\/span>/);
+  assert.match(dialog.innerHTML, /<span>累計販売数<\/span>/);
+  assert.match(dialog.innerHTML, /<span>次の販売解放目安<\/span>/);
+  assert.match(dialog.innerHTML, /<section class="detail-section">\s*<div class="detail-section-title">リビルド<\/div>[\s\S]*?data-action="shelf-rebuild" data-id="food_r1_base" data-slot="0"[\s\S]*?data-action="open-rebuild" data-id="food_r1_base" data-return-menu="shelf:0">リビルド詳細（成果物・確率）<\/button>\s*<\/section>/);
+  assert.match(dialog.innerHTML, /<div class="detail-section-title">自動補充設定<\/div>/);
+  assert.match(dialog.innerHTML, /shelf-auto-morning/);
+  assert.match(dialog.innerHTML, /data-action="open-dex-detail" data-id="food_r1_base" data-return-menu="shelf:0"/);
+  assert.match(dialog.innerHTML, /data-action="shelf-menu-pick" data-slot="0">商品を変更<\/button>/);
+  assert.match(dialog.innerHTML, /data-action="remove-slot" data-slot="0" data-return-menu="shelf:0"/);
+
+  // 2) 倉庫メニュー（空き棚あり -> 棚に陳列、売値矢印付き）
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.match(dialog.innerHTML, /<span>売値<\/span><b class="mono">[^<]*CR <span class="price-up">▲<\/span><\/b>/);
+  assert.match(dialog.innerHTML, /<span>倉庫在庫<\/span>/);
+  assert.match(dialog.innerHTML, /<span>累計販売数<\/span>/);
+  assert.match(dialog.innerHTML, /<span>次の販売解放目安<\/span>/);
+  assert.match(dialog.innerHTML, /<section class="detail-section">\s*<div class="detail-section-title">リビルド<\/div>[\s\S]*?data-action="warehouse-menu-rebuild" data-id="med_r1_base"[\s\S]*?data-action="open-rebuild" data-id="med_r1_base" data-return-menu="warehouse:med_r1_base">リビルド詳細（成果物・確率）<\/button>\s*<\/section>/);
+  assert.match(dialog.innerHTML, /<div class="detail-section-title">自動補充設定<\/div>/);
+  assert.match(dialog.innerHTML, /warehouse-auto-morning/);
+  assert.match(dialog.innerHTML, /data-action="open-dex-detail" data-id="med_r1_base" data-return-menu="warehouse:med_r1_base"/);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock" data-id="med_r1_base">棚に陳列<\/button>/);
+  assert.match(dialog.innerHTML, /data-action="confirm-discard-dialog" data-id="med_r1_base" data-return-menu="warehouse:med_r1_base"/);
+
+  // 一時停止中は配置操作が有効、営業中は無効
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', true, true);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock" data-id="med_r1_base">棚に陳列<\/button>/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', true, false);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock" data-id="med_r1_base" disabled>棚に陳列<\/button>/);
+
+  // 満棚時は「棚と入れ替え」になること
+  for (let i = 0; i < state.shelf.length; i++) {
+    state.shelf[i] = { id: 'food_r1_base', q: 1 };
+  }
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock" data-id="med_r1_base">棚と入れ替え<\/button>/);
+
+  // 3) 二次モーダル戻り導線（指定あり/なし）
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, 'warehouse:med_r1_base');
+  assert.equal(dialog.dataset.returnMenu, 'warehouse:med_r1_base');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu" data-return-menu="warehouse:med_r1_base">← メニューに戻る<\/button>/);
+  assert.match(dialog.innerHTML, /<button type="submit" class="btn-full" autofocus>閉じる<\/button>/);
+
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false);
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+  assert.match(dialog.innerHTML, /<button type="submit" class="btn-full" autofocus>閉じる<\/button>/);
+
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, 'shelf:0');
+  assert.equal(dialog.dataset.returnMenu, 'shelf:0');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu" data-return-menu="shelf:0">← メニューに戻る<\/button>/);
+  assert.match(dialog.innerHTML, /<button type="submit" class="btn-full">閉じる<\/button>/);
+
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+
+  openDiscardInventoryConfirmDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', 'warehouse:med_r1_base');
+  assert.equal(dialog.dataset.returnMenu, 'warehouse:med_r1_base');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu" data-return-menu="warehouse:med_r1_base" autofocus>キャンセル<\/button>/);
+
+  openDiscardInventoryConfirmDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base');
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+  assert.match(dialog.innerHTML, /<form method="dialog" class="dialog-confirm-form">\s*<button type="submit" class="btn-full" autofocus>キャンセル<\/button>/);
+
+  openDiscardShelfConfirmDialog(dialog as unknown as HTMLDialogElement, state, 0, 'shelf:0');
+  assert.equal(dialog.dataset.returnMenu, 'shelf:0');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu" data-return-menu="shelf:0" autofocus>キャンセル<\/button>/);
+
+  openDiscardShelfConfirmDialog(dialog as unknown as HTMLDialogElement, state, 0);
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+
+  // 4) 倉庫カード表面: 現在売値（変動矢印付き）と自動補充チップが表示されること
+  state.inv.food_r1_base = 3;
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(warehouseHtml, /<div class="card-meta-line">[\s\S]*?CR<\/span> <span class="price-up">▲<\/span><\/span>/);
+  assert.match(warehouseHtml, /<div class="slot-auto-chips"><span class="status-chip is-auto mono">朝12<\/span><span class="status-chip is-auto mono">随時8<\/span><\/div>/);
 });
