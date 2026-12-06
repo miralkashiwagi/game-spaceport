@@ -1056,6 +1056,41 @@ test('サルベージ: 初期f1・派遣回数でf2/f3解放・同時1機/宙域
   assert.equal(deepBase?.itemId, 'food_f1_base');
 });
 
+test('サルベージ収支: Lv0・各宙域base最低売値・最低個数で通常回収はトントン以上、深層は60%以上', () => {
+  const state = createDefaultState();
+  assert.equal(state.lv.probe, 0);
+
+  for (const zoneId of ['f1', 'f2', 'f3'] as const) {
+    const zone = SALVAGE_CONFIG.zones[zoneId];
+    const baseItems = ITEMS.filter((item) => item.route === zoneId && item.tier === 'base');
+    assert.ok(baseItems.length > 0);
+    const minBaseSellPrice = Math.min(...baseItems.map((item) => item.sellPrice));
+
+    // 通常回収: rng=[0.0, 0.0] で先頭ジャンル(food = 最低売値)かつ最低個数
+    const normalMinRoll = rollSalvageRewardWithQty(state, zoneId, 'normal', createSequenceRng([0.0, 0.0]));
+    assert.ok(normalMinRoll);
+    assert.equal(normalMinRoll.qty, zone.normalQtyRange[0]);
+    const normalItemPrice = getItem(normalMinRoll.itemId)!.sellPrice;
+    assert.equal(normalItemPrice, minBaseSellPrice);
+    assert.ok(
+      normalItemPrice * normalMinRoll.qty >= zone.dispatchCost,
+      `${zoneId} normal min value (${normalItemPrice * normalMinRoll.qty}) should be >= ${zone.dispatchCost}`
+    );
+
+    // 深層スキャン: rng=[0.0, 0.5, 0.0] で先頭ジャンル・同宙域base(最低売値)かつ最低個数
+    const deepMinRoll = rollSalvageRewardWithQty(state, zoneId, 'deep', createSequenceRng([0.0, 0.5, 0.0]));
+    assert.ok(deepMinRoll);
+    assert.equal(deepMinRoll.qty, zone.deepQtyRange[0]);
+    assert.equal(deepMinRoll.qty, 2);
+    const deepItemPrice = getItem(deepMinRoll.itemId)!.sellPrice;
+    assert.equal(deepItemPrice, minBaseSellPrice);
+    assert.ok(
+      deepItemPrice * deepMinRoll.qty >= zone.dispatchCost * 0.6,
+      `${zoneId} deep min value (${deepItemPrice * deepMinRoll.qty}) should be >= 60% of ${zone.dispatchCost}`
+    );
+  }
+});
+
 // ===========================================================================
 // 10. 自動生産ユニット
 // ===========================================================================
