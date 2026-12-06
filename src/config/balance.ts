@@ -127,6 +127,18 @@ export const TRADER_CONFIG = Object.freeze({
   bargainSellPriceRate: 0.72,
 });
 
+export const MARKET_STOCK_CONFIG = Object.freeze({
+  debtRepayingDailyStock: 15,
+  dailyStockByGateStage: Object.freeze<Record<GateStage, number>>({
+    0: 25,
+    1: 40,
+    2: 60,
+    3: 90,
+    4: 120,
+    5: 200,
+  }),
+});
+
 export interface SalvageZoneConfig {
   readonly id: SalvageZoneId;
   readonly name: string;
@@ -424,7 +436,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({ kind: 'specific', label: '汎用マルチテスター', itemId: 'gad_r1_final', qty: 5 }),
       Object.freeze({ kind: 'specific', label: '港湾警備パルスガン', itemId: 'arm_r1_final', qty: 5 }),
     ]),
-    rewardSummary: '定期行商の来航周期短縮（10日→7日）／ 来客数アップ',
+    rewardSummary: '定期行商の来航周期短縮（10日→7日）／ 来客数アップ ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 2,
@@ -440,7 +452,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
         qty: 10,
       }),
     ]),
-    rewardSummary: '定期行商の来航周期短縮（7日→5日・深域便解禁）／ 自動陳列Lv2解禁 ／ まとめ買い増',
+    rewardSummary: '定期行商の来航周期短縮（7日→5日・深域便解禁）／ 自動陳列Lv2解禁 ／ まとめ買い増 ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 3,
@@ -481,7 +493,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
         qty: 10,
       }),
     ]),
-    rewardSummary: '自動生産「星間デブリ抽出機」解禁 ／ 1日の給電スロット+1',
+    rewardSummary: '自動生産「星間デブリ抽出機」解禁 ／ 1日の給電スロット+1 ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 4,
@@ -501,7 +513,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
         qty: 10,
       }),
     ]),
-    rewardSummary: '定期行商の来航周期短縮（5日→3日・両便同時陳列）／ サルベージ深宙域の効率UP',
+    rewardSummary: '定期行商の来航周期短縮（5日→3日・両便同時陳列）／ サルベージ深宙域の効率UP ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 5,
@@ -514,7 +526,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({ kind: 'specific', label: '古代星間ゲート主動力コア', itemId: 'gad_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '次元航路防衛イージス主砲', itemId: 'arm_f3_mut', qty: 1 }),
     ]),
-    rewardSummary: '星間ゲート再起動＆エンディング達成',
+    rewardSummary: '星間ゲート再起動＆エンディング達成 ／ 市場の仕入れ枠拡大',
   }),
 ]);
 

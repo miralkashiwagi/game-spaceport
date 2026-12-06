@@ -1035,12 +1035,17 @@ function renderUseMenuButtonsHtml(
       let label = '';
       let disabled = isRunning;
       switch (kind) {
-        case 'charge_en':
-          label = '⚡ リアクター給電に使う';
-          disabled = disabled || state.dayEnChargesUsed >= maxCharges;
+        case 'charge_en': {
+          const remaining = Math.max(0, maxCharges - (state.dayEnChargesUsed || 0));
+          label =
+            remaining > 0
+              ? `⚡ リアクター給電に使う（残${remaining}）`
+              : '⚡ リアクター給電（本日上限）';
+          disabled = disabled || remaining <= 0;
           break;
+        }
         case 'boost_buzz':
-          label = '🍽 店頭振る舞いに使う';
+          label = state.dayFoodUsed ? '🍽 店頭振る舞い（本日済）' : '🍽 店頭振る舞いに使う';
           disabled = disabled || state.dayFoodUsed;
           break;
         case 'tune_success':

@@ -10,6 +10,7 @@ import {
   FACILITY_COSTS,
   GATE_STAGES,
   INITIAL_STATE_CONFIG,
+  MARKET_STOCK_CONFIG,
   NEWS_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
@@ -95,6 +96,8 @@ import {
   getItemAnalysisProgress,
   getItemAnalyzeTp,
   getItemUseActions,
+  getMarketDailyStock,
+  getMarketStock,
   getMaxEnChargesPerDay,
   getMaxPurchaseQty,
   getMutationProbability,
@@ -121,7 +124,7 @@ import {
   isShopUnlocked,
   isWholesaleUnlocked,
 } from '../src/engine/selectors.ts';
-import { refreshTraderForDay } from '../src/engine/shops.ts';
+import { refreshMarketStockForDay, refreshTraderForDay } from '../src/engine/shops.ts';
 import {
   advanceNewsState,
   createRuntimeState,
@@ -243,6 +246,9 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(state.unlockedShops.bio, false);
   assert.equal(state.unlockedShops.defense, false);
   assert.equal(state.unlockedShops.deepSpace, false);
+  assert.equal(getMarketDailyStock(state), 15);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 15);
+  assert.equal('food_d1_base' in state.marketStock, false);
   assert.equal(state.traderBeacon, false);
   assert.equal(state.newsPhase, 'calm');
   assert.equal(INITIAL_STATE_CONFIG.baseCustomers, 12);
@@ -811,7 +817,7 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
 // ===========================================================================
 // 8. 店舗契約・定期行商
 // ===========================================================================
-test('店舗契約・定期行商: 常設店舗契約と無制限常時購入・ビーコン周期短縮・e2/両便解放', () => {
+test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビーコン周期短縮・e2/両便解放', () => {
   const state = createDefaultState();
   state.cr = 1000000;
 
@@ -819,8 +825,9 @@ test('店舗契約・定期行商: 常設店舗契約と無制限常時購入・
   assert.equal(isShopUnlocked(state, 'junk'), true);
   assert.equal(isShopUnlocked(state, 'bio'), false);
   assert.equal(canBuyFromMarket(state, 'food_d1_base'), false);
+  assert.equal(getMarketStock(state, 'food_d1_base'), 0);
 
-  // 契約金のみで常設店舗解放、在庫上限なしで大量購入可
+  // 契約金で常設店舗解放し、当日の日次在庫数（借金返済中は15）が即時入荷する
   const bioCost = SHOP_CONFIG.find((s) => s.id === 'bio')!.unlockCost;
   assert.equal(bioCost, 15000);
   const crBeforeBio = state.cr;
@@ -829,8 +836,15 @@ test('店舗契約・定期行商: 常設店舗契約と無制限常時購入・
   assert.equal(isShopUnlocked(state, 'bio'), true);
   assert.equal(canBuyFromMarket(state, 'food_d1_base'), true);
   assert.ok(getShopItems(state, 'bio').length > 0);
-  assert.equal(buyItem(state, 'food_d1_base', 100).ok, true);
-  assert.equal(state.inv.food_d1_base, 100);
+  assert.equal(getMarketStock(state, 'food_d1_base'), 15);
+
+  // 在庫上限を超える購入は拒否され、上限以内なら購入して在庫が減る
+  const overRes = buyItem(state, 'food_d1_base', 100);
+  assert.equal(overRes.ok, false);
+  assert.match(overRes.toast ?? '', /残り 15個/);
+  assert.equal(buyItem(state, 'food_d1_base', 15).ok, true);
+  assert.equal(state.inv.food_d1_base, 15);
+  assert.equal(getMarketStock(state, 'food_d1_base'), 0);
 
   // ビーコン設置 (2,000 CR)
   const crBeforeBeacon = state.cr;
@@ -872,6 +886,122 @@ test('店舗契約・定期行商: 常設店舗契約と無制限常時購入・
   refreshTraderForDay(state, () => 0.1);
   assert.deepEqual(state.trader.activeRoutes, ['e1', 'e2']);
   assert.equal(state.trader.nextArrivalDay, 20); // +3日
+});
+
+test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌朝補充・完済/修復即時加算・自動/卸別枠・正規化0保持', () => {
+  // 1) 進行別テーブル（15 -> 25 -> 40 -> 60 -> 90 -> 120 -> 200）
+  const progState = createDefaultState();
+  assert.equal(MARKET_STOCK_CONFIG.debtRepayingDailyStock, 15);
+  assert.equal(getMarketDailyStock(progState), 15);
+  progState.debtCleared = true;
+  const expectedByStage: ReadonlyArray<readonly [0 | 1 | 2 | 3 | 4 | 5, number]> = [
+    [0, 25],
+    [1, 40],
+    [2, 60],
+    [3, 90],
+    [4, 120],
+    [5, 200],
+  ];
+  for (const [stage, expected] of expectedByStage) {
+    progState.gateStage = stage;
+    assert.equal(getMarketDailyStock(progState), expected);
+  }
+
+  // 2) 手動購入による消費・不足エラー・売り切れエラー・0保持・翌朝補充
+  const state = createDefaultState();
+  state.cr = 10000000;
+  assert.equal(buyItem(state, 'food_r1_base', 10).ok, true);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 5);
+
+  const shortRes = buyItem(state, 'food_r1_base', 6);
+  assert.equal(shortRes.ok, false);
+  assert.match(shortRes.toast ?? '', /市場在庫が不足しています（残り 5個）/);
+
+  assert.equal(buyItem(state, 'food_r1_base', 5).ok, true);
+  assert.equal(state.marketStock.food_r1_base, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.marketStock, 'food_r1_base'), true);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 0);
+
+  const soldOutRes = buyItem(state, 'food_r1_base', 1);
+  assert.equal(soldOutRes.ok, false);
+  assert.match(soldOutRes.toast ?? '', /本日の市場在庫は売り切れです/);
+
+  // 翌朝処理で満タン補充され、未解放店舗のキーは増えない
+  const runtime = createRuntimeState();
+  finishBusinessDay(state, runtime, () => 0.5);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 15);
+  assert.equal('food_d1_base' in state.marketStock, false);
+
+  // 3) 借金完済とゲート修復で差分が即時加算される
+  assert.equal(buyItem(state, 'food_r1_base', 15).ok, true); // 売り切れ (0)
+  assert.equal(buyItem(state, 'med_r1_base', 5).ok, true); // 残り 10
+  const clearRes = repayDebt(state, true);
+  assert.equal(clearRes.ok, true);
+  assert.ok(clearRes.modal?.lines?.includes('市場の仕入れ枠が拡大しました。'));
+  assert.equal(getMarketStock(state, 'food_r1_base'), 10); // 0 + (25 - 15)
+  assert.equal(getMarketStock(state, 'med_r1_base'), 20); // 10 + (25 - 15)
+  assert.equal(getMarketStock(state, 'arm_r1_base'), 25); // 15 + (25 - 15)
+
+  // Stage 1 (25 -> 40, delta +15)
+  for (const id of ['food_r1_final', 'med_r1_final', 'gad_r1_final', 'arm_r1_final']) {
+    state.inv[id] = 5;
+  }
+  const stage1Res = repairGateStage(state);
+  assert.equal(stage1Res.ok, true);
+  assert.equal(getMarketStock(state, 'food_r1_base'), 25); // 10 + 15
+  assert.equal(getMarketStock(state, 'med_r1_base'), 35); // 20 + 15
+  assert.equal(getMarketStock(state, 'arm_r1_base'), 40); // 25 + 15
+  for (const stageDef of GATE_STAGES) {
+    assert.match(stageDef.rewardSummary, /市場の仕入れ枠拡大/);
+  }
+
+  // 4) 朝イチ自動仕入れ・随時自動仕入れ・卸発注は市場在庫を消費せず制限も受けない
+  refreshMarketStockForDay(state);
+  state.marketStock.food_r1_base = 0; // 市場は売り切れ状態
+  state.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  assert.equal(buyWholesaleItem(state, 'food_r1_base', 10).ok, true);
+  assert.equal(state.marketStock.food_r1_base, 0);
+
+  state.shelf[0] = { id: 'food_r1_base', q: 2 };
+  state.autoMorning.food_r1_base = true;
+  state.autoMorningQty.food_r1_base = 30;
+  const morningOrder = tryMorningAutoOrderSlot(state, state.shelf[0]);
+  assert.ok(morningOrder);
+  assert.equal(morningOrder.qty, 28);
+  assert.equal(state.shelf[0].q, 30);
+  assert.equal(state.marketStock.food_r1_base, 0);
+
+  state.shelf[0].q = 5;
+  state.autoRealtime.food_r1_base = true;
+  state.autoRealtimeQty.food_r1_base = 30;
+  assert.equal(tryRealtimeAutoOrderSlot(state, state.shelf[0]), true);
+  assert.equal(state.shelf[0].q, 30);
+  assert.equal(state.marketStock.food_r1_base, 0);
+
+  // 5) normalizeState: 0を保持し、不正キー除外・欠落キー補完を行う
+  const normalized = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 2, // dailyStock = 60
+    unlockedShops: { junk: true, bio: true, defense: false, deepSpace: false },
+    marketStock: {
+      food_r1_base: 0,
+      med_r1_base: 12.9,
+      arm_r1_base: -5,
+      gad_r1_base: 1234567,
+      food_d1_base: 7,
+      food_d2_base: 10, // 未解放店舗 -> 除外
+      food_f1_base: 5, // 非shop商品 -> 除外
+    },
+  });
+  assert.equal(normalized.marketStock.food_r1_base, 0);
+  assert.equal(normalized.marketStock.med_r1_base, 12);
+  assert.equal(normalized.marketStock.arm_r1_base, 60); // 負数は無効扱いで補完
+  assert.equal(normalized.marketStock.gad_r1_base, 999999);
+  assert.equal(normalized.marketStock.food_d1_base, 7);
+  assert.equal(normalized.marketStock.med_d1_base, 60); // 欠落キー補完
+  assert.equal('food_d2_base' in normalized.marketStock, false);
+  assert.equal('food_f1_base' in normalized.marketStock, false);
 });
 
 // ===========================================================================

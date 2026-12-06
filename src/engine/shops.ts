@@ -4,10 +4,13 @@
 import { TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { TRADER_GREETING_LINES } from '../data/stories.ts';
-import type { GameState, ItemDef, RngFn, TraderRoute } from '../types.ts';
+import type { GameState, ItemDef, RngFn, ShopId, TraderRoute } from '../types.ts';
 import {
+  canBuyFromMarket,
   canBuyFromTrader,
   getCurrentTraderPrice,
+  getMarketDailyStock,
+  getMarketStock,
   getTraderCycleDays,
   getTraderRouteLabel,
   getTraderStock,
@@ -115,6 +118,36 @@ function setBargainItem(
       1,
       Math.round(item.sellPrice * TRADER_CONFIG.bargainSellPriceRate)
     );
+  }
+}
+
+export function refreshMarketStockForDay(state: GameState): void {
+  const dailyStock = getMarketDailyStock(state);
+  const nextStock: Record<string, number> = {};
+  for (const item of ITEMS) {
+    if (item.source === 'shop' && item.shopId && isShopUnlocked(state, item.shopId)) {
+      nextStock[item.id] = dailyStock;
+    }
+  }
+  state.marketStock = nextStock;
+}
+
+export function stockUnlockedShop(state: GameState, shopId: ShopId): void {
+  const dailyStock = getMarketDailyStock(state);
+  for (const item of ITEMS) {
+    if (item.source === 'shop' && item.shopId === shopId && canBuyFromMarket(state, item)) {
+      state.marketStock[item.id] = dailyStock;
+    }
+  }
+}
+
+export function applyMarketStockGrowth(state: GameState, prevDailyStock: number): void {
+  const delta = getMarketDailyStock(state) - prevDailyStock;
+  if (delta <= 0) return;
+  for (const item of ITEMS) {
+    if (canBuyFromMarket(state, item)) {
+      state.marketStock[item.id] = getMarketStock(state, item) + delta;
+    }
   }
 }
 

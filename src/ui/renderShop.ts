@@ -242,7 +242,8 @@ function getUseActionButtonMeta(
     case 'charge_en': {
       const effect = item.useEffect;
       const maxSlots = getMaxEnChargesPerDay(state);
-      const exhausted = state.dayEnChargesUsed >= maxSlots;
+      const remaining = Math.max(0, maxSlots - (state.dayEnChargesUsed || 0));
+      const exhausted = remaining <= 0;
       let detail = '給電';
       if (effect?.kind === 'charge_en') {
         if (effect.fullEn) {
@@ -252,7 +253,7 @@ function getUseActionButtonMeta(
         }
       }
       return {
-        label: `⚡ ${detail}`,
+        label: exhausted ? '⚡ 給電(本日上限)' : `⚡ ${detail} 残${remaining}`,
         disabledReason: exhausted ? '本日の給電上限' : null,
       };
     }
@@ -263,7 +264,7 @@ function getUseActionButtonMeta(
         detail = effect.maxBuzz ? '振る舞い(賑わいMAX)' : `振る舞い(+${effect.buzzAmount ?? 0}%)`;
       }
       return {
-        label: `🍽 ${detail}`,
+        label: state.dayFoodUsed ? '🍽 振る舞い済' : `🍽 ${detail}`,
         disabledReason: state.dayFoodUsed ? '本日使用済' : null,
       };
     }
@@ -305,8 +306,6 @@ export function renderWarehouseBodyHtml(
   isRunning = false
 ): string {
   const energyMax = getDailyEnergyMax(state);
-  const maxCharges = getMaxEnChargesPerDay(state);
-  const chargesRemaining = Math.max(0, maxCharges - (state.dayEnChargesUsed || 0));
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
   const isEnReduced =
@@ -318,8 +317,6 @@ export function renderWarehouseBodyHtml(
   const statusBarHtml = `<div class="warehouse-status-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
     <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">
       <span class="status-chip mono">枠 ${used}/${cap}</span>
-      <span class="status-chip mono${chargesRemaining > 0 ? ' is-auto' : ' is-sold-out'}">⚡ 給電 ${chargesRemaining}/${maxCharges}</span>
-      ${state.dayFoodUsed ? '<span class="status-chip">🍽 振る舞い済</span>' : '<span class="status-chip is-auto">🍽 振る舞い可</span>'}
       ${formatMedBuffChip(state)}
     </div>
     <button type="button" class="btn-sm btn-pri" data-action="open-tp-modal" title="技術ポイント(TP)で恒久強化">TP <span class="mono">${formatNumber(state.tp)}</span></button>

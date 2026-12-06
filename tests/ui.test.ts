@@ -232,7 +232,13 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、4ステー�
 // ===========================================================================
 // 3. 店頭（一時保管ドック・倉庫ヘッダー・使うボタン・空枠掃除なし）
 // ===========================================================================
-test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP/給電・空枠掃除なし)、使うボタンを検証', () => {
+test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP/空枠掃除なし・給電/振る舞いチップ廃止)、使うボタンを検証', () => {
+  const emptyState = createDefaultState();
+  const emptyWarehouseHtml = renderWarehouseBodyHtml(emptyState, createUiState(), false);
+  assert.doesNotMatch(emptyWarehouseHtml, /⚡ 給電 3\/3/);
+  assert.doesNotMatch(emptyWarehouseHtml, /🍽 振る舞い可/);
+  assert.doesNotMatch(emptyWarehouseHtml, /🍽 振る舞い済/);
+
   const state = createDefaultState();
   state.tp = 42;
   state.inv = {
@@ -254,7 +260,9 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
 
   const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
   assert.match(warehouseHtml, /枠 5\/8/);
-  assert.match(warehouseHtml, /⚡ 給電 3\/3/);
+  assert.doesNotMatch(warehouseHtml, /⚡ 給電 3\/3/);
+  assert.doesNotMatch(warehouseHtml, /🍽 振る舞い可/);
+  assert.doesNotMatch(warehouseHtml, /🍽 振る舞い済/);
   assert.match(warehouseHtml, /data-action="open-tp-modal"[^>]*>TP <span class="mono">42<\/span>/);
   // 空枠掃除ボタンは存在しないこと
   assert.doesNotMatch(warehouseHtml, /clear-zero|discard-zero|空枠/);
@@ -262,17 +270,27 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_base" data-use-kind="boost_buzz"/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_mid" data-use-kind="boost_buzz"/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="med_r1_base" data-use-kind="tune_success"/);
-  assert.match(warehouseHtml, /data-action="use-item" data-id="gad_r1_base" data-use-kind="charge_en"/);
+  assert.match(
+    warehouseHtml,
+    /data-action="use-item" data-id="gad_r1_base" data-use-kind="charge_en"[^>]*>[^<]*残3/
+  );
   assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_base" data-use-kind="analyze_tp"/);
   // リビルドボタン
   assert.match(warehouseHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
 
-  // 1日1回制限・給電上限後のdisabled
+  // 1日1回制限・給電上限後のdisabledとラベル変化
   state.dayFoodUsed = true;
   state.dayEnChargesUsed = 3;
   const usedHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(usedHtml, /data-id="food_r1_mid" data-use-kind="boost_buzz"[^>]*disabled/);
-  assert.match(usedHtml, /data-id="gad_r1_base" data-use-kind="charge_en"[^>]*disabled/);
+  assert.doesNotMatch(usedHtml, /status-chip[^>]*>🍽 振る舞い済/);
+  assert.match(
+    usedHtml,
+    /data-id="food_r1_mid" data-use-kind="boost_buzz"[^>]*disabled[^>]*>🍽 振る舞い済<\/button>/
+  );
+  assert.match(
+    usedHtml,
+    /data-id="gad_r1_base" data-use-kind="charge_en"[^>]*disabled[^>]*>⚡ 給電\(本日上限\)<\/button>/
+  );
 });
 
 // ===========================================================================
@@ -286,13 +304,26 @@ test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契�
   // 初期ロビー: ビーコン未設置・未契約3店舗
   const lobbyInitial = renderMarketViewHtml(state, uiState);
   assert.match(lobbyInitial, /data-action="install-trader-beacon"/);
-  assert.match(lobbyInitial, /常時仕入可/);
+  assert.match(lobbyInitial, /毎日入荷/);
+  assert.match(lobbyInitial, /在庫 15/);
+  assert.doesNotMatch(lobbyInitial, /15\/15/);
+  assert.doesNotMatch(lobbyInitial, /常時仕入可/);
   for (const shop of SHOP_CONFIG.filter((s) => s.id !== 'junk')) {
     assert.match(
       lobbyInitial,
       new RegExp(`data-action="unlock-shop" data-shop-id="${shop.id}"`)
     );
   }
+
+  // 在庫0の商品は SOLD OUT 表示＆購入ボタン disabled
+  state.marketStock.food_r1_base = 0;
+  const junkSoldOutHtml = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'junk' })
+  );
+  assert.match(junkSoldOutHtml, /SOLD OUT/);
+  assert.match(junkSoldOutHtml, /data-action="buy" data-id="food_r1_base" data-qty="1" disabled/);
+  state.marketStock.food_r1_base = 15;
 
   // ビーコン稼働中カウントダウン
   state.traderBeacon = true;

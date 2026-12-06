@@ -46,7 +46,7 @@ import {
   getNewsDemandMultiplier,
   getSoldCount,
 } from './selectors.ts';
-import { refreshTraderForDay } from './shops.ts';
+import { refreshMarketStockForDay, refreshTraderForDay } from './shops.ts';
 import { appendLog } from './state.ts';
 
 function formatCr(n: number): string {
@@ -466,6 +466,7 @@ export function finishBusinessDay(
   advanceNewsState(state, rng);
   const morningAutoProducers = runMorningAutoProducers(state, rng);
   const salvageArrivedCount = resolveArrivingSalvage(state, rng);
+  refreshMarketStockForDay(state);
   refreshTraderForDay(state, rng);
 
   const morningAutoOrders: MorningAutoOrderNotice[] = [];

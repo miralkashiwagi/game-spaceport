@@ -56,6 +56,8 @@ import {
   getGateRepairProgress,
   getItemAnalyzeTp,
   getItemUseActions,
+  getMarketDailyStock,
+  getMarketStock,
   getMaxEnChargesPerDay,
   getMorningAutoTargetQty,
   getMutationProbability,
@@ -82,7 +84,7 @@ import {
   isShopUnlocked,
   isWholesaleUnlocked,
 } from './selectors.ts';
-import { purchaseTraderStock } from './shops.ts';
+import { applyMarketStockGrowth, purchaseTraderStock, stockUnlockedShop } from './shops.ts';
 import { appendLog } from './state.ts';
 import { getGateStageStoryId, markStorySeen } from './stories.ts';
 
@@ -131,6 +133,17 @@ export function buyItem(
     return { ok: false, toast: '現在この商品は市場から仕入れできません' };
   }
 
+  const stock = getMarketStock(state, item);
+  if (amount > stock) {
+    return {
+      ok: false,
+      toast:
+        stock <= 0
+          ? '本日の市場在庫は売り切れです'
+          : `市場在庫が不足しています（残り ${stock}個）`,
+    };
+  }
+
   const totalCost = getEffectiveBuyPrice(state, itemId) * amount;
   if (state.cr < totalCost) {
     return { ok: false, toast: 'CRが不足しています' };
@@ -142,6 +155,7 @@ export function buyItem(
 
   state.cr -= totalCost;
   state.dayExp += totalCost;
+  state.marketStock[item.id] = stock - amount;
   return finalizePurchasedItem(state, itemId, item.name, amount);
 }
 
@@ -232,6 +246,7 @@ export function unlockShop(
 
   state.cr -= shop.unlockCost;
   state.unlockedShops[shopId] = true;
+  stockUnlockedShop(state, shopId);
   appendLog(state, `店舗契約: ${shop.name}（−${formatCr(shop.unlockCost)} CR）`, 'unl');
   return { ok: true, toast: `${shop.name}と取引契約を締結しました` };
 }
@@ -962,8 +977,10 @@ export function completeDebtRepayment(
   state: GameState,
   repaidDay: number
 ): { earlyBonusGranted: boolean; bonusTp: number } {
+  const prevDailyStock = getMarketDailyStock(state);
   state.debt = 0;
   state.debtCleared = true;
+  applyMarketStockGrowth(state, prevDailyStock);
   if (state.debtRepaidOnDay === null) {
     state.debtRepaidOnDay = repaidDay;
   }
@@ -1018,6 +1035,7 @@ export function repayDebt(
           ]
         : []),
       '「星間ゲート修復プロジェクト」が解禁されました。',
+      '市場の仕入れ枠が拡大しました。',
       '資金と代替リビルド品を集めて、全5段階のゲート修復に挑みましょう！',
     ];
     return {
@@ -1092,7 +1110,9 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
     consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, partStatus.required);
   }
 
+  const prevDailyStock = getMarketDailyStock(state);
   state.gateStage = nextStage.stage;
+  applyMarketStockGrowth(state, prevDailyStock);
   const storyId = getGateStageStoryId(nextStage.stage);
   markStorySeen(state, storyId);
 

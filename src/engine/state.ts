@@ -18,6 +18,7 @@ import {
   AUTO_PRODUCERS,
   FACILITIES,
   GENRES,
+  ITEMS,
   TP_UPGRADES,
   getGenre,
   getItem,
@@ -43,7 +44,7 @@ import type {
   TpUpgradeId,
   TraderRoute,
 } from '../types.ts';
-import { getDailyEnergyMax, getTraderCycleDays } from './selectors.ts';
+import { getDailyEnergyMax, getMarketDailyStock, getTraderCycleDays, isShopUnlocked } from './selectors.ts';
 
 const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
 const VALID_NEWS_PHASES: ReadonlySet<string> = new Set(['calm', 'rumor', 'active', 'surprise']);
@@ -77,7 +78,7 @@ export function createDefaultState(): GameState {
     () => ({ id: null, q: 0 })
   );
 
-  return {
+  const state: GameState = {
     version: SCHEMA_VERSION,
     day: INITIAL_STATE_CONFIG.day,
     cr: INITIAL_STATE_CONFIG.credits,
@@ -97,6 +98,7 @@ export function createDefaultState(): GameState {
     sold: {},
     shelf,
     unlockedShops,
+    marketStock: {},
     traderBeacon: false,
     lv,
     autoProducers,
@@ -141,6 +143,15 @@ export function createDefaultState(): GameState {
     bestDayRev: 0,
     seenStories: [],
   };
+
+  const initialMarketStock = getMarketDailyStock(state);
+  for (const item of ITEMS) {
+    if (item.source === 'shop' && item.shopId && unlockedShops[item.shopId]) {
+      state.marketStock[item.id] = initialMarketStock;
+    }
+  }
+
+  return state;
 }
 
 function resolveValidItemId(rawKey: unknown): string | null {
@@ -312,6 +323,27 @@ export function normalizeState(raw: unknown): GameState {
   for (const shop of SHOP_CONFIG) {
     state.unlockedShops[shop.id] = shop.id === 'junk' ? true : Boolean(rawShops?.[shop.id]);
   }
+
+  // 常設市場の日次在庫（0も売り切れ状態として保持する）
+  const rawMarketStock = normalizeItemRecord<number>(r.marketStock, (v) => {
+    if (v === null || v === '' || typeof v === 'boolean') return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    const floored = Math.floor(n);
+    if (floored < 0) return undefined;
+    return Math.min(999999, floored);
+  });
+  const defaultMarketStock = getMarketDailyStock(state);
+  const marketStock: Record<string, number> = {};
+  for (const item of ITEMS) {
+    if (item.source !== 'shop' || !item.shopId || !isShopUnlocked(state, item.shopId)) {
+      continue;
+    }
+    marketStock[item.id] = Object.prototype.hasOwnProperty.call(rawMarketStock, item.id)
+      ? rawMarketStock[item.id]
+      : defaultMarketStock;
+  }
+  state.marketStock = marketStock;
 
   // 設備レベル
   const rawLv =

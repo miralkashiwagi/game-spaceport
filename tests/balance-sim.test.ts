@@ -34,6 +34,7 @@ import {
   getEffectiveBuyPrice,
   getGateRepairProgress,
   getItemUseActions,
+  getMarketStock,
   getMaxEnChargesPerDay,
   getMaxPurchaseQty,
   getOverflowDockCount,
@@ -421,9 +422,15 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       if (owned >= (isGateNeeded ? 20 : 10)) continue;
       const price = getEffectiveBuyPrice(state, item.id);
       const maxBudget = Math.max(0, state.cr - (state.debtCleared ? 300 : 200));
-      const want = Math.min(10 - owned, Math.floor((maxBudget * 0.4) / Math.max(1, price)));
+      const isWholesale = isWholesaleUnlocked(state, item.id);
+      const marketLimit = isWholesale ? Infinity : getMarketStock(state, item);
+      const want = Math.min(
+        10 - owned,
+        marketLimit,
+        Math.floor((maxBudget * 0.4) / Math.max(1, price))
+      );
       if (want > 0) {
-        if (isWholesaleUnlocked(state, item.id)) {
+        if (isWholesale) {
           buyWholesaleItem(state, item.id, want);
         } else {
           buyItem(state, item.id, want);

@@ -10,6 +10,7 @@ import {
   getCurrentTraderPrice,
   getEffectiveBuyPrice,
   getInventoryCount,
+  getMarketStock,
   getShopItems,
   getTraderCycleDays,
   getTraderRouteLabel,
@@ -162,7 +163,7 @@ function renderOverflowLockBannerHtml(state: GameState): string {
 
 interface MarketItemRowOptions {
   readonly item: ItemDef;
-  readonly stock: number | null; // null = 常設店（無制限）
+  readonly stock: number;
   readonly price: number;
   readonly basePrice: number;
   readonly action: 'buy' | 'buy-trader';
@@ -184,9 +185,9 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     isWholesale = false,
     dockLocked,
   } = options;
-  const soldOut = stock !== null && stock <= 0;
+  const soldOut = stock <= 0;
   const affordableMax = price > 0 ? Math.floor(state.cr / price) : 0;
-  const maxQty = stock !== null ? Math.min(stock, affordableMax) : affordableMax;
+  const maxQty = Math.min(stock, affordableMax);
   const { diffClass, arrow } = getCostDiffMeta(price, basePrice);
   const escapedId = escapeHtml(item.id);
   const ownedQty =
@@ -206,8 +207,7 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     .join(' ');
 
   const canBuy1 = !dockLocked && !soldOut && state.cr >= price;
-  const canBuyBulk =
-    !dockLocked && (stock === null || stock >= bulkQty) && state.cr >= price * bulkQty;
+  const canBuyBulk = !dockLocked && stock >= bulkQty && state.cr >= price * bulkQty;
   const canBuyMax = !dockLocked && maxQty >= 1;
 
   return `<div class="${rowClasses}">
@@ -229,11 +229,7 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
         <small class="market-sell-line">売値 <span class="mono">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>
       </div>
       <div class="stock-meter">
-        ${
-          stock !== null
-            ? `<span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>`
-            : '<span class="stock-label">常時仕入可</span>'
-        }
+        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
         <span class="owned-label mono ${ownedQty > 0 ? 'qty-accent' : ''}">所持 ${formatNumber(ownedQty)}</span>
       </div>
     </div>
@@ -300,7 +296,7 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     const canUnlock = state.cr >= cost;
     return `<div class="card-item">
       <p style="margin:0 0 8px;font-size:13px">${escapeHtml(shopCfg?.description ?? '')}</p>
-      <small class="hint" style="display:block;margin-bottom:8px">取引契約を結ぶと、この店舗の全ラインナップが常時購入可能になります。</small>
+      <small class="hint" style="display:block;margin-bottom:8px">取引契約を結ぶと、この店舗の全ラインナップが毎日入荷し購入できるようになります。</small>
       <button type="button" class="btn-pri btn-full lock-run" data-action="unlock-shop" data-shop-id="${escapeHtml(shopId)}"${canUnlock ? '' : ' disabled'}>取引契約を結ぶ（${formatNumber(cost)} CR）</button>
     </div>`;
   }
@@ -314,7 +310,7 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     .map((item) =>
       renderMarketItemRow(state, {
         item,
-        stock: null,
+        stock: getMarketStock(state, item),
         price: getEffectiveBuyPrice(state, item.id),
         basePrice: isWholesaleUnlocked(state, item.id) ? item.wholesalePrice : item.buyPrice,
         action: 'buy',
@@ -414,7 +410,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
     <section class="pane market-lobby-col" aria-label="商業区ロビー">
       <div class="pane-head">
         <h2 class="pane-title">宇宙港 商業区</h2>
-        <small class="hint">常設店舗（契約で常時仕入れ）と定期行商</small>
+        <small class="hint">常設店舗（毎日入荷）と定期行商</small>
       </div>
       <div class="venue-grid">${shopCardsHtml}${traderCardHtml}</div>
     </section>
@@ -428,9 +424,11 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
         <div class="venue-header-top">
           <h2 class="pane-title">${escapeHtml(detailMeta.name)}</h2>
           ${
-            detailMeta.id === 'trader' && isTraderArrived(state)
-              ? '<span class="venue-badge is-highlight mono">★ 入港中</span>'
-              : '<span class="venue-badge is-available">常時仕入可</span>'
+            detailMeta.id === 'trader'
+              ? isTraderArrived(state)
+                ? '<span class="venue-badge is-highlight mono">★ 入港中</span>'
+                : '<span class="venue-badge mono">入港待ち</span>'
+              : '<span class="venue-badge is-available">毎日入荷</span>'
           }
         </div>
         <small class="hint">${escapeHtml(detailMeta.flavor)}</small>

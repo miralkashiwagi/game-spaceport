@@ -7,6 +7,7 @@ import {
   DEBT_CONFIG,
   GATE_STAGES,
   MARKET_CONFIG,
+  MARKET_STOCK_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
@@ -456,6 +457,26 @@ export function canBuyFromMarket(state: GameState, itemOrId: ItemDef | string): 
 
 export function getShopItems(state: GameState, shopId: ShopId): readonly ItemDef[] {
   return ITEMS.filter((item) => item.shopId === shopId && canBuyFromMarket(state, item));
+}
+
+export function getMarketDailyStock(state: GameState): number {
+  if (!state.debtCleared) {
+    return MARKET_STOCK_CONFIG.debtRepayingDailyStock;
+  }
+  return (
+    MARKET_STOCK_CONFIG.dailyStockByGateStage[state.gateStage] ??
+    MARKET_STOCK_CONFIG.dailyStockByGateStage[0]
+  );
+}
+
+export function getMarketStock(state: GameState, itemOrId: ItemDef | string): number {
+  const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
+  if (!item || !canBuyFromMarket(state, item)) return 0;
+  if (Object.prototype.hasOwnProperty.call(state.marketStock, item.id)) {
+    const raw = state.marketStock[item.id];
+    return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : getMarketDailyStock(state);
+  }
+  return getMarketDailyStock(state);
 }
 
 export function getTraderCycleDays(state: GameState): number {

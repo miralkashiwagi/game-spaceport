@@ -282,6 +282,7 @@ export interface GameState {
   sold: Record<string, number>;
   shelf: ShelfSlot[];
   unlockedShops: Record<ShopId, boolean>;
+  marketStock: Record<string, number>;
   traderBeacon: boolean;
   lv: Record<FacilityId, number>;
   autoProducers: Record<AutoProducerId, number>;
