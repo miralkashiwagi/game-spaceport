@@ -44,6 +44,7 @@ import { generateFailureByproduct } from './recycling.ts';
 import {
   dispatchSalvageMission,
   setSalvagePolicy,
+  setSalvageTarget,
   toggleSalvageAutoDispatch,
 } from './salvage.ts';
 import {
@@ -1235,6 +1236,15 @@ export function changeSalvagePolicy(
   isRunning = false
 ): ActionResult {
   return setSalvagePolicy(state, zoneId, policy, isRunning);
+}
+
+export function changeSalvageTarget(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  itemId: string | null,
+  isRunning = false
+): ActionResult {
+  return setSalvageTarget(state, zoneId, itemId, isRunning);
 }
 
 export { toggleSalvageAutoDispatch };

@@ -102,7 +102,9 @@ interface PresetSpec {
   readonly autoProducers: Partial<Record<AutoProducerId, number>>;
   readonly tp: number;
   readonly tpLv: Partial<Record<TpUpgradeId, number>>;
+  readonly salvageExp: number;
   readonly salvageCounts: { f1: number; f2: number; f3: number };
+  readonly salvageDiscovered?: readonly string[];
   readonly shelf: readonly ShelfSlot[];
   readonly inv: Readonly<Record<string, number>>;
   readonly sold: Readonly<Record<string, number>>;
@@ -131,7 +133,9 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 1 },
     tp: 15,
     tpLv: {},
+    salvageExp: 2,
     salvageCounts: { f1: 2, f2: 0, f3: 0 },
+    salvageDiscovered: ['food_f1_base', 'med_f1_base'],
     shelf: [
       { id: 'food_r1_mid', q: 12 },
       { id: 'food_r1_base', q: 15 },
@@ -178,7 +182,9 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 1, solar: 1 },
     tp: 20,
     tpLv: {},
+    salvageExp: 3,
     salvageCounts: { f1: 3, f2: 0, f3: 0 },
+    salvageDiscovered: ['food_f1_base', 'gad_f1_base'],
     shelf: [
       { id: 'food_r1_mid', q: 12 },
       { id: 'gad_r1_mid', q: 10 },
@@ -225,7 +231,9 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2, solar: 1 },
     tp: 40,
     tpLv: { techCraft: 1 },
+    salvageExp: 5,
     salvageCounts: { f1: 5, f2: 0, f3: 0 },
+    salvageDiscovered: ['food_f1_base', 'med_f1_base', 'gad_f1_base', 'arm_f1_base'],
     shelf: [
       { id: 'food_r1_final', q: 10 },
       { id: 'food_f1_mid', q: 10 },
@@ -285,7 +293,16 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2, solar: 2, scrap: 1 },
     tp: 65,
     tpLv: { techCraft: 3, techEnergy: 1, techReputation: 1 },
+    salvageExp: 11,
     salvageCounts: { f1: 7, f2: 2, f3: 0 },
+    salvageDiscovered: [
+      'food_f1_base',
+      'med_f1_base',
+      'gad_f1_base',
+      'arm_f1_base',
+      'food_f2_base',
+      'med_f2_base',
+    ],
     shelf: [
       { id: 'food_r1_final', q: 15 },
       { id: 'med_d1_mid', q: 12 },
@@ -355,7 +372,18 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 3, solar: 2, scrap: 2, nano: 1 },
     tp: 140,
     tpLv: { techCraft: 7, techEnergy: 3, techReputation: 3, techMutation: 2 },
+    salvageExp: 20,
     salvageCounts: { f1: 8, f2: 6, f3: 0 },
+    salvageDiscovered: [
+      'food_f1_base',
+      'med_f1_base',
+      'gad_f1_base',
+      'arm_f1_base',
+      'food_f2_base',
+      'med_f2_base',
+      'gad_f2_base',
+      'arm_f2_base',
+    ],
     shelf: [
       { id: 'med_d1_final', q: 14 },
       { id: 'gad_d2_final', q: 12 },
@@ -432,7 +460,18 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 3, solar: 3, scrap: 2, nano: 2, debris: 1 },
     tp: 280,
     tpLv: { techCraft: 14, techEnergy: 6, techReputation: 5, techMutation: 4 },
+    salvageExp: 30,
     salvageCounts: { f1: 10, f2: 10, f3: 0 },
+    salvageDiscovered: [
+      'food_f1_base',
+      'med_f1_base',
+      'gad_f1_base',
+      'arm_f1_base',
+      'food_f2_base',
+      'med_f2_base',
+      'gad_f2_base',
+      'arm_f2_base',
+    ],
     shelf: [
       { id: 'food_r2_mid', q: 15 },
       { id: 'gad_d2_final', q: 15 },
@@ -507,11 +546,26 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     bustle: 90,
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true, deepSpace: true },
-    lv: { shelf: 4, store: 6, reactor: 5, scan: 4, mkt: 4, drone: 2, probe: 3 },
+    lv: { shelf: 4, store: 6, reactor: 5, scan: 4, mkt: 4, drone: 2, probe: 2 },
     autoProducers: { hydroponic: 4, solar: 4, scrap: 3, nano: 3, debris: 2 },
     tp: 600,
     tpLv: { techCraft: 24, techEnergy: 10, techReputation: 8, techMutation: 6 },
+    salvageExp: 55,
     salvageCounts: { f1: 12, f2: 14, f3: 5 },
+    salvageDiscovered: [
+      'food_f1_base',
+      'med_f1_base',
+      'gad_f1_base',
+      'arm_f1_base',
+      'food_f2_base',
+      'med_f2_base',
+      'gad_f2_base',
+      'arm_f2_base',
+      'food_f3_base',
+      'med_f3_base',
+      'gad_f3_base',
+      'arm_f3_base',
+    ],
     shelf: [
       { id: 'gad_r2_final', q: 16 },
       { id: 'med_e2_final', q: 14 },
@@ -604,7 +658,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     boomDaysLeft: 2,
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true, deepSpace: true },
-    lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 2, mkt: 5, probe: 3 },
+    lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 2, mkt: 5, probe: 2 },
     autoProducers: {
       hydroponic: AUTO_PRODUCER_MAX_COUNT,
       solar: AUTO_PRODUCER_MAX_COUNT,
@@ -614,7 +668,22 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     },
     tp: 1200,
     tpLv: { techCraft: 40, techEnergy: 16, techReputation: 12, techMutation: 9 },
+    salvageExp: 120,
     salvageCounts: { f1: 15, f2: 18, f3: 12 },
+    salvageDiscovered: [
+      'food_f1_base',
+      'med_f1_base',
+      'gad_f1_base',
+      'arm_f1_base',
+      'food_f2_base',
+      'med_f2_base',
+      'gad_f2_base',
+      'arm_f2_base',
+      'food_f3_base',
+      'med_f3_base',
+      'gad_f3_base',
+      'arm_f3_base',
+    ],
     shelf: [
       { id: 'food_f3_mut', q: 3 },
       { id: 'gad_f3_mut', q: 3 },
@@ -729,7 +798,12 @@ export function createDebugPresetState(presetId: DebugPresetId): GameState {
     }
   }
   raw.en = Number.MAX_SAFE_INTEGER;
+  raw.salvageExp = spec.salvageExp;
   raw.salvageCounts = { ...spec.salvageCounts };
+  for (const id of spec.salvageDiscovered ?? []) {
+    assertValidItemId(id);
+    raw.salvageDiscovered[id] = 1;
+  }
   raw.marketStock = {};
 
   raw.shelf = spec.shelf.map((slot) => {

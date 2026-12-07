@@ -8,7 +8,6 @@ import {
   INITIAL_STATE_CONFIG,
   NEWS_CONFIG,
   REBUILD_ENERGY_CONFIG,
-  SALVAGE_CONFIG,
   SCHEMA_VERSION,
   SHOP_CONFIG,
   STORAGE_KEY,
@@ -45,7 +44,14 @@ import type {
   TpUpgradeId,
   TraderRoute,
 } from '../types.ts';
-import { getDailyEnergyMax, getMarketDailyStock, getTraderCycleDays, isShopUnlocked } from './selectors.ts';
+import {
+  getDailyEnergyMax,
+  getMarketDailyStock,
+  getSalvageMaxSlots,
+  getTraderCycleDays,
+  isShopUnlocked,
+  isValidSalvageTargetItem,
+} from './selectors.ts';
 
 const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
 const VALID_NEWS_PHASES: ReadonlySet<string> = new Set(['calm', 'rumor', 'active', 'surprise']);
@@ -131,8 +137,11 @@ export function createDefaultState(): GameState {
       greetingIndex: 0,
     },
     salvageMissions: [],
+    salvageExp: 0,
     salvageCounts: { f1: 0, f2: 0, f3: 0 },
+    salvageDiscovered: {},
     salvagePolicies: { f1: 'normal', f2: 'normal', f3: 'normal' },
+    salvageTargets: { f1: null, f2: null, f3: null },
     salvageAutoDispatch: { f1: false, f2: false, f3: false },
     autoMorning: {},
     autoRealtime: {},
@@ -607,7 +616,17 @@ export function normalizeState(raw: unknown): GameState {
         : 0,
   };
 
-  // サルベージミッション・実績・探索方針
+  // サルベージミッション・探索経験値・発見済素材・探索方針・ターゲット
+  state.salvageExp =
+    typeof r.salvageExp === 'number' && Number.isFinite(r.salvageExp)
+      ? Math.max(0, Math.floor(r.salvageExp))
+      : 0;
+  state.salvageDiscovered = normalizeItemRecord<1>(
+    r.salvageDiscovered,
+    (v) => (v ? 1 : undefined),
+    () => 1
+  );
+
   const validZoneSet = new Set<SalvageZoneId>(VALID_SALVAGE_ZONES);
   const rawMissions = Array.isArray(r.salvageMissions) ? r.salvageMissions : [];
   state.salvageMissions = rawMissions
@@ -628,6 +647,7 @@ export function normalizeState(raw: unknown): GameState {
       );
     })
     .map((mission) => {
+      const zoneId = mission.zoneId as SalvageZoneId;
       const resolvedId =
         mission.rewardResolved && resolveValidItemId(mission.rewardItemId)
           ? resolveValidItemId(mission.rewardItemId)
@@ -636,9 +656,16 @@ export function normalizeState(raw: unknown): GameState {
       const rewardQty =
         Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(999999, Math.floor(rawQty)) : 1;
       const policy: SalvagePolicy = mission.policy === 'deep' ? 'deep' : 'normal';
+      const rawTargetId =
+        policy === 'normal' && typeof mission.targetItemId === 'string'
+          ? resolveValidItemId(mission.targetItemId)
+          : null;
+      const targetItemId =
+        rawTargetId && isValidSalvageTargetItem(zoneId, rawTargetId) ? rawTargetId : null;
       return {
-        zoneId: mission.zoneId as SalvageZoneId,
+        zoneId,
         policy,
+        targetItemId,
         launchedDay: Number(mission.launchedDay),
         arrivalDay: Number(mission.arrivalDay),
         rewardResolved: Boolean(resolvedId),
@@ -646,7 +673,7 @@ export function normalizeState(raw: unknown): GameState {
         rewardQty,
       };
     })
-    .slice(0, SALVAGE_CONFIG.maxMissionSlots);
+    .slice(0, getSalvageMaxSlots(state));
 
   const rawCounts =
     r.salvageCounts && typeof r.salvageCounts === 'object' && !Array.isArray(r.salvageCounts)
@@ -655,6 +682,10 @@ export function normalizeState(raw: unknown): GameState {
   const rawPolicies =
     r.salvagePolicies && typeof r.salvagePolicies === 'object' && !Array.isArray(r.salvagePolicies)
       ? (r.salvagePolicies as Record<string, unknown>)
+      : null;
+  const rawTargets =
+    r.salvageTargets && typeof r.salvageTargets === 'object' && !Array.isArray(r.salvageTargets)
+      ? (r.salvageTargets as Record<string, unknown>)
       : null;
   const rawAutoDispatch =
     r.salvageAutoDispatch &&
@@ -667,7 +698,15 @@ export function normalizeState(raw: unknown): GameState {
     state.salvageCounts[zoneId] =
       typeof c === 'number' && Number.isFinite(c) ? Math.max(0, Math.floor(c)) : 0;
     state.salvagePolicies[zoneId] = rawPolicies?.[zoneId] === 'deep' ? 'deep' : 'normal';
-    state.salvageAutoDispatch[zoneId] = Boolean(rawAutoDispatch?.[zoneId]);
+    const rawTarget = rawTargets?.[zoneId];
+    state.salvageTargets[zoneId] =
+      typeof rawTarget === 'string' &&
+      isValidSalvageTargetItem(zoneId, rawTarget) &&
+      Boolean(state.salvageDiscovered[rawTarget])
+        ? rawTarget
+        : null;
+    const isDispatched = state.salvageMissions.some((mission) => mission.zoneId === zoneId);
+    state.salvageAutoDispatch[zoneId] = isDispatched ? Boolean(rawAutoDispatch?.[zoneId]) : false;
   }
 
   // 棚スロット

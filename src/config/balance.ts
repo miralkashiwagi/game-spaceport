@@ -65,7 +65,7 @@ export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = O
   scan: Object.freeze([8000, 30000, 120000, 500000, 2000000] as const),
   drone: Object.freeze([10000, 150000] as const),
   mkt: Object.freeze([5000, 25000, 120000, 600000, 2500000] as const),
-  probe: Object.freeze([15000, 100000, 600000] as const),
+  probe: Object.freeze([8000, 60000] as const),
 });
 
 export interface ShopConfig {
@@ -148,19 +148,22 @@ export interface SalvageZoneConfig {
   readonly description: string;
   readonly durationDays: number;
   readonly dispatchCost: number;
-  readonly unlockZone: SalvageZoneId | null;
-  readonly unlockDispatches: number;
+  readonly unlockLevel: number;
+  readonly expReward: number;
   readonly normalQtyRange: readonly [number, number];
   readonly deepQtyRange: readonly [number, number];
-  readonly deepMaxProbeBonus: number;
   readonly deepMidChance: number;
   readonly deepUpperZone: SalvageZoneId | null;
   readonly deepUpperChance: number;
 }
 
 export const SALVAGE_CONFIG = Object.freeze({
+  baseMissionSlots: 1,
+  slotsPerProbeLevel: 1,
   maxMissionSlots: 3,
-  probeBonusPerLevel: 1,
+  levelThresholds: Object.freeze([0, 2, 5, 10, 17, 26, 40, 60, 85, 120] as const),
+  maxLevel: 10,
+  maxQtyMultiplier: 2.0,
   gateStage4DeepBonusChance: 0.15,
   zones: Object.freeze<Record<SalvageZoneId, SalvageZoneConfig>>({
     f1: Object.freeze({
@@ -169,11 +172,10 @@ export const SALVAGE_CONFIG = Object.freeze({
       description: '軌道周辺のデブリ帯。1日で安全に素材を回収できる。',
       durationDays: 1,
       dispatchCost: 150,
-      unlockZone: null,
-      unlockDispatches: 0,
+      unlockLevel: 1,
+      expReward: 1,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
-      deepMaxProbeBonus: 1,
       deepMidChance: 0.25,
       deepUpperZone: 'f2',
       deepUpperChance: 0.05,
@@ -184,11 +186,10 @@ export const SALVAGE_CONFIG = Object.freeze({
       description: '難破船が漂う調査宙域。高価値な光学部品や軍需残骸が眠る。',
       durationDays: 2,
       dispatchCost: 600,
-      unlockZone: 'f1',
-      unlockDispatches: 5,
+      unlockLevel: 3,
+      expReward: 2,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
-      deepMaxProbeBonus: 1,
       deepMidChance: 0.25,
       deepUpperZone: 'f3',
       deepUpperChance: 0.05,
@@ -199,11 +200,10 @@ export const SALVAGE_CONFIG = Object.freeze({
       description: '古代ゲートの残骸が漂う最深宙域。ゲート最終パーツの素材が出土する。',
       durationDays: 3,
       dispatchCost: 1950,
-      unlockZone: 'f2',
-      unlockDispatches: 10,
+      unlockLevel: 6,
+      expReward: 3,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
-      deepMaxProbeBonus: 1,
       deepMidChance: 0.25,
       deepUpperZone: null,
       deepUpperChance: 0,

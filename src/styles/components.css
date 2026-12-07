@@ -3377,10 +3377,184 @@
     padding: 3px 9px;
   }
 
+  .salvage-level-panel {
+    margin: 6px 0 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: rgba(7, 13, 23, 0.75);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .salvage-level-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .salvage-level-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .salvage-level-bar-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .salvage-exp-progress {
+    appearance: none;
+    border: 0 solid;
+    overflow: clip;
+    --progress-bar-radius: 999px;
+    border-radius: var(--progress-bar-radius);
+    background: #070d17;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    flex: 1 1 140px;
+    min-width: 110px;
+    height: 10px;
+  }
+
+  .salvage-exp-progress::-webkit-progress-bar {
+    background: transparent;
+  }
+
+  .salvage-exp-progress::-webkit-progress-value {
+    background: linear-gradient(90deg, rgba(77, 226, 197, 0.7), var(--accent));
+    border-radius: var(--progress-bar-radius);
+    transition: inline-size 0.25s ease-out;
+  }
+
+  .salvage-exp-progress::-moz-progress-bar {
+    background: linear-gradient(90deg, rgba(77, 226, 197, 0.7), var(--accent));
+    border-radius: var(--progress-bar-radius);
+    transition: inline-size 0.25s ease-out;
+  }
+
+  .salvage-exp-text {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .salvage-active-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 8px;
+    padding: 5px 8px;
+    border: 1px solid rgba(77, 226, 197, 0.35);
+    border-radius: var(--radius-sm);
+    background: rgba(77, 226, 197, 0.08);
+    font-size: 11.5px;
+  }
+
+  .salvage-active-status b {
+    color: var(--accent);
+  }
+
+  .salvage-active-status small {
+    color: var(--text-dim);
+  }
+
+  .salvage-policy-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .salvage-control-label {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    min-width: 0;
+  }
+
+  .salvage-target-box {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .salvage-target-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .salvage-target-chip {
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+    white-space: normal;
+    text-align: left;
+  }
+
+  .salvage-target-chip.is-active {
+    border-color: var(--accent);
+    background: rgba(77, 226, 197, 0.18);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .salvage-target-hint {
+    display: block;
+    margin: 0;
+  }
+
+  .salvage-mission-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .salvage-mission-target {
+    color: var(--accent);
+    border-color: rgba(77, 226, 197, 0.45);
+    background: rgba(77, 226, 197, 0.1);
+  }
+
   .salvage-auto-toggle {
     margin-top: 6px;
     padding-top: 6px;
     border-top: 1px dashed var(--line);
+  }
+
+  .salvage-auto-toggle .hint.is-active-hint {
+    color: var(--accent);
+  }
+
+  .seg-toggle-row.is-disabled .seg-toggle-label,
+  .salvage-policy-row.is-disabled .salvage-control-label,
+  .salvage-target-box.is-disabled .salvage-control-label {
+    color: var(--text-dim);
+    opacity: 0.72;
+  }
+
+  .seg-toggle-row.is-disabled .seg-toggle,
+  .salvage-policy-row.is-disabled .seg-toggle {
+    border-color: rgba(43, 66, 102, 0.45);
+    background: rgba(7, 13, 23, 0.5);
   }
 
   .salvage-zone-list .salvage-auto-toggle .seg-toggle-opt {

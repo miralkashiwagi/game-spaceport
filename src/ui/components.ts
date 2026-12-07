@@ -190,22 +190,30 @@ export interface SegmentToggleOptions {
   readonly ariaLabel: string;
   readonly action: string;
   readonly enabled: boolean;
+  readonly disabled?: boolean;
   readonly attrs?: Readonly<Record<string, string | number>>;
   readonly className?: string;
 }
 
 /** 2択セグメントトグル（[ OFF | ON ]）を描画する。 */
 export function renderSegmentToggle(options: SegmentToggleOptions): string {
-  const rowCls = options.className ? `seg-toggle-row ${options.className}` : 'seg-toggle-row';
+  const rowCls = [
+    'seg-toggle-row',
+    options.disabled ? 'is-disabled' : '',
+    options.className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const attrsHtml = Object.entries(options.attrs ?? {})
     .map(([key, val]) => ` ${escapeHtml(key)}="${escapeHtml(val)}"`)
     .join('');
   const actionAttr = escapeHtml(options.action);
+  const disabledAttr = options.disabled ? ' disabled' : '';
   return `<div class="${escapeHtml(rowCls)}">
     <span class="seg-toggle-label">${options.labelHtml}</span>
     <div class="seg-toggle" role="group" aria-label="${escapeHtml(options.ariaLabel)}">
-      <button type="button" class="seg-toggle-opt is-off${!options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="off" aria-pressed="${!options.enabled}">OFF</button>
-      <button type="button" class="seg-toggle-opt is-on${options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="on" aria-pressed="${options.enabled}">ON</button>
+      <button type="button" class="seg-toggle-opt is-off${!options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="off" aria-pressed="${!options.enabled}"${disabledAttr}>OFF</button>
+      <button type="button" class="seg-toggle-opt is-on${options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="on" aria-pressed="${options.enabled}"${disabledAttr}>ON</button>
     </div>
   </div>`;
 }

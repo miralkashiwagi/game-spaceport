@@ -21,6 +21,7 @@ import {
   buyTraderItem,
   buyWholesaleItem,
   changeSalvagePolicy,
+  changeSalvageTarget,
   claimAllOverflowDock,
   claimOverflowDockItem,
   deliverGateRepairPart,
@@ -876,6 +877,16 @@ document.addEventListener('click', (event) => {
         if (state.salvagePolicies[zoneId] !== policy) {
           handleActionResult(changeSalvagePolicy(state, zoneId, policy, runtime.running));
         }
+      }
+      break;
+    }
+
+    case 'set-salvage-target': {
+      const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
+      const rawItemId = btn.dataset.itemId;
+      const itemId = rawItemId ? rawItemId : null;
+      if (zoneId && state.salvageTargets[zoneId] !== itemId) {
+        handleActionResult(changeSalvageTarget(state, zoneId, itemId, runtime.running));
       }
       break;
     }

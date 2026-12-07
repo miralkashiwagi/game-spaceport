@@ -76,7 +76,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'probe',
     name: '探査ドローン増設',
     costs: FACILITY_COSTS.probe,
-    description: `サルベージ1回の持ち帰り個数+${SALVAGE_CONFIG.probeBonusPerLevel}個/Lv（最大Lv${FACILITY_COSTS.probe.length}）`,
+    description: `探査機の同時派遣枠を+${SALVAGE_CONFIG.slotsPerProbeLevel}機拡張（初期${SALVAGE_CONFIG.baseMissionSlots}機→最大${SALVAGE_CONFIG.maxMissionSlots}機）`,
     toggle: null,
   }),
 ]);

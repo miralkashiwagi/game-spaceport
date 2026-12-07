@@ -1,19 +1,51 @@
 /**
- * サルベージ探査機タブの描画（v2・初期解放・方針2択トグル対応）。
+ * サルベージ探査機タブの描画（v2・探索Lv・狙い撃ち探索・派遣中ロック対応）。
  */
 import { SALVAGE_CONFIG } from '../config/balance.ts';
+import { getItem } from '../data/registry.ts';
 import {
   getCurrentSalvageDispatchCost,
+  getDiscoveredSalvageBaseItems,
+  getSalvageLevelProgress,
+  getSalvageMaxSlots,
+  getSalvageQtyMultiplier,
+  getSalvageQtyRange,
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, SalvagePolicy, SalvageZoneId } from '../types.ts';
+import type { GameState, SalvageMission, SalvagePolicy, SalvageZoneId } from '../types.ts';
 import { getCostDiffMeta, renderSegmentToggle } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 const ZONE_ORDER: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
 
+function renderSalvageLevelStatusHtml(state: GameState): string {
+  const progress = getSalvageLevelProgress(state);
+  const mult = getSalvageQtyMultiplier(state);
+  const maxSlots = getSalvageMaxSlots(state);
+  const activeCount = state.salvageMissions.length;
+  const progressValue = progress.isMax ? 1 : progress.expInLevel;
+  const progressMax = progress.isMax ? 1 : progress.expNeededForNext;
+  const expText = progress.isMax
+    ? 'MAX（最大レベル到達）'
+    : `EXP ${formatNumber(progress.exp)} / ${formatNumber(progress.nextThreshold ?? progress.exp)}`;
+
+  return `<div class="salvage-level-panel">
+    <div class="salvage-level-head">
+      <div class="salvage-level-title">
+        <b>探索Lv <span class="mono">${progress.level}</span> / ${progress.maxLevel}</b>
+        <span class="status-chip is-auto mono">持ち帰り倍率 ×${mult.toFixed(2)}</span>
+      </div>
+      <span class="status-chip mono">派遣中 ${activeCount}/${maxSlots}機</span>
+    </div>
+    <div class="salvage-level-bar-row">
+      <progress class="salvage-exp-progress" value="${progressValue}" max="${progressMax}" aria-label="次の探索レベルまでの進捗"></progress>
+      <small class="mono salvage-exp-text">${escapeHtml(expText)}</small>
+    </div>
+  </div>`;
+}
+
 function renderSalvageMissionsPaneHtml(state: GameState): string {
-  const maxSlots = SALVAGE_CONFIG.maxMissionSlots;
+  const maxSlots = getSalvageMaxSlots(state);
   const bodyHtml =
     state.salvageMissions.length === 0
       ? '<small class="hint">現在派遣中の探査機はありません。</small>'
@@ -21,15 +53,23 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
           .map((mission) => {
             const zone = SALVAGE_CONFIG.zones[mission.zoneId];
             const policyLabel = mission.policy === 'deep' ? '深層スキャン' : '通常回収';
+            const targetItem =
+              mission.policy === 'normal' && mission.targetItemId
+                ? getItem(mission.targetItemId)
+                : null;
+            const targetChipHtml = targetItem
+              ? `<span class="status-chip salvage-mission-target">狙い: ${escapeHtml(targetItem.name)}</span>`
+              : '';
             const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
             const etaText =
               daysRemaining <= 0
                 ? '翌朝到着'
                 : `Day ${mission.arrivalDay} 帰還予定（あと${daysRemaining}日）`;
             return `<div class="salvage-mission-row">
-              <div>
+              <div class="salvage-mission-main">
                 <b>${escapeHtml(zone?.name ?? mission.zoneId)}</b>
-                <span class="status-chip${mission.policy === 'deep' ? ' is-wholesale' : ''}" style="margin-left:6px">${policyLabel}</span>
+                <span class="status-chip${mission.policy === 'deep' ? ' is-wholesale' : ''}">${policyLabel}</span>
+                ${targetChipHtml}
               </div>
               <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
             </div>`;
@@ -45,18 +85,83 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
   </section>`;
 }
 
-function renderPolicyToggleHtml(zoneId: SalvageZoneId, currentPolicy: SalvagePolicy): string {
+function renderPolicyToggleHtml(
+  zoneId: SalvageZoneId,
+  currentPolicy: SalvagePolicy,
+  disabled: boolean
+): string {
   const isNormal = currentPolicy !== 'deep';
+  const disabledAttr = disabled ? ' disabled' : '';
   return `<div class="seg-toggle" role="group" aria-label="探索方針">
-    <button type="button" class="seg-toggle-opt ${isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="normal" aria-pressed="${isNormal}">通常回収</button>
-    <button type="button" class="seg-toggle-opt ${!isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="deep" aria-pressed="${!isNormal}">深層スキャン</button>
+    <button type="button" class="seg-toggle-opt ${isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="normal" aria-pressed="${isNormal}"${disabledAttr}>通常回収</button>
+    <button type="button" class="seg-toggle-opt ${!isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="deep" aria-pressed="${!isNormal}"${disabledAttr}>深層スキャン</button>
+  </div>`;
+}
+
+function renderSalvageTargetChipsHtml(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  zoneName: string,
+  activeMission: SalvageMission | undefined
+): string {
+  const isDispatched = Boolean(activeMission);
+  const disabledAttr = isDispatched ? ' disabled' : '';
+  const discoveredItems = getDiscoveredSalvageBaseItems(state, zoneId);
+  const rawTarget = isDispatched
+    ? (activeMission?.targetItemId ?? null)
+    : (state.salvageTargets?.[zoneId] ?? null);
+  const currentTarget =
+    rawTarget && discoveredItems.some((item) => item.id === rawTarget) ? rawTarget : null;
+
+  const itemChipsHtml = discoveredItems
+    .map((item) => {
+      const isSelected = currentTarget === item.id;
+      return `<button type="button" class="btn-sm salvage-target-chip${isSelected ? ' is-active' : ''}" data-action="set-salvage-target" data-zone="${zoneId}" data-item-id="${escapeHtml(item.id)}" aria-pressed="${isSelected}"${disabledAttr}>${escapeHtml(item.name)}</button>`;
+    })
+    .join('');
+
+  const noDiscoveredHint =
+    discoveredItems.length === 0
+      ? '<small class="hint salvage-target-hint">一度持ち帰った素材を狙い撃ちできます</small>'
+      : '';
+
+  return `<div class="salvage-target-box${isDispatched ? ' is-disabled' : ''}">
+    <div class="salvage-target-head">
+      <span class="salvage-control-label">狙うアイテム${isDispatched ? ' <small class="hint">（派遣中は変更不可）</small>' : ''}</span>
+    </div>
+    <div class="salvage-target-chips" role="group" aria-label="${escapeHtml(zoneName)} 狙うアイテム">
+      <button type="button" class="btn-sm salvage-target-chip${currentTarget === null ? ' is-active' : ''}" data-action="set-salvage-target" data-zone="${zoneId}" data-item-id="" aria-pressed="${currentTarget === null}"${disabledAttr}>おまかせ</button>
+      ${itemChipsHtml}
+    </div>
+    ${noDiscoveredHint}
+  </div>`;
+}
+
+function renderActiveMissionBannerHtml(state: GameState, mission: SalvageMission): string {
+  const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
+  const etaText =
+    daysRemaining <= 0
+      ? '翌朝帰還予定'
+      : `Day ${mission.arrivalDay} 帰還予定（あと${daysRemaining}日）`;
+  const targetItem =
+    mission.policy === 'normal' && mission.targetItemId ? getItem(mission.targetItemId) : null;
+  const modeLabel =
+    mission.policy === 'deep'
+      ? '深層スキャン'
+      : targetItem
+        ? `通常回収（狙い：${targetItem.name}）`
+        : '通常回収（おまかせ）';
+
+  return `<div class="salvage-active-status">
+    <span>現在探索中：<b>${escapeHtml(modeLabel)}</b></span>
+    <small class="mono">${escapeHtml(etaText)}</small>
   </div>`;
 }
 
 function renderSalvageDispatchBodyHtml(state: GameState): string {
-  const maxSlots = SALVAGE_CONFIG.maxMissionSlots;
+  const maxSlots = getSalvageMaxSlots(state);
   const openSlots = Math.max(0, maxSlots - state.salvageMissions.length);
-  const probeBonus = (state.lv.probe || 0) * SALVAGE_CONFIG.probeBonusPerLevel;
+  const progress = getSalvageLevelProgress(state);
 
   const zoneCardsHtml = ZONE_ORDER.map((zoneId) => {
     const zone = SALVAGE_CONFIG.zones[zoneId];
@@ -64,12 +169,7 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     const dispatchCount = state.salvageCounts[zoneId] || 0;
 
     if (!unlocked) {
-      const reqZone = zone.unlockZone ? SALVAGE_CONFIG.zones[zone.unlockZone] : null;
-      const reqDone = zone.unlockZone ? state.salvageCounts[zone.unlockZone] || 0 : 0;
-      const remain = Math.max(0, zone.unlockDispatches - reqDone);
-      const lockText = reqZone
-        ? `${reqZone.name}をあと${remain}回派遣で解放`
-        : '条件未達';
+      const lockText = `探索Lv ${zone.unlockLevel} で解放（現在 Lv ${progress.level}）`;
       return `<div class="card-item" style="opacity:0.65">
         <div class="salvage-zone-head">
           <b>🔒 ${escapeHtml(zone.name)}</b>
@@ -79,17 +179,18 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
       </div>`;
     }
 
-    const policy: SalvagePolicy = state.salvagePolicies[zoneId] ?? 'normal';
-    const autoDispatchEnabled = Boolean(state.salvageAutoDispatch?.[zoneId]);
-    const isDispatched = state.salvageMissions.some((m) => m.zoneId === zoneId);
+    const activeMission = state.salvageMissions.find((m) => m.zoneId === zoneId);
+    const isDispatched = Boolean(activeMission);
+    const policy: SalvagePolicy = activeMission
+      ? activeMission.policy
+      : (state.salvagePolicies[zoneId] ?? 'normal');
+    const autoDispatchEnabled = isDispatched && Boolean(state.salvageAutoDispatch?.[zoneId]);
     const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
     const { diffClass, arrow } = getCostDiffMeta(dispatchCost, zone.dispatchCost);
     const canDispatch = !isDispatched && openSlots > 0 && state.cr >= dispatchCost;
 
-    const normalMin = zone.normalQtyRange[0] + probeBonus + (zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0);
-    const normalMax = zone.normalQtyRange[1] + probeBonus + (zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0);
-    const deepMin = zone.deepQtyRange[0] + Math.min(zone.deepMaxProbeBonus, probeBonus);
-    const deepMax = zone.deepQtyRange[1] + Math.min(zone.deepMaxProbeBonus, probeBonus);
+    const [normalMin, normalMax] = getSalvageQtyRange(state, zoneId, 'normal');
+    const [deepMin, deepMax] = getSalvageQtyRange(state, zoneId, 'deep');
 
     const policySummary =
       policy === 'deep'
@@ -102,12 +203,28 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         ? '<button type="button" class="btn-sm" disabled>枠満杯</button>'
         : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''}" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
 
+    const activeBannerHtml = activeMission
+      ? renderActiveMissionBannerHtml(state, activeMission)
+      : '';
+
+    const targetChipsHtml =
+      policy === 'normal'
+        ? renderSalvageTargetChipsHtml(state, zoneId, zone.name, activeMission)
+        : '';
+
+    const autoToggleLabel = !isDispatched
+      ? '自動再派遣 <small class="hint">（派遣中のみ切替可）</small>'
+      : autoDispatchEnabled
+        ? '自動再派遣 <small class="hint is-active-hint">（帰還後、同じ設定で自動再派遣）</small>'
+        : '自動再派遣 <small class="hint">（ONで帰還後に自動再派遣）</small>';
+
     return `<div class="card-item">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div class="salvage-zone-info" style="flex:1;min-width:180px">
           <div class="salvage-zone-head">
             <b>${escapeHtml(zone.name)}</b>
             <span class="salvage-duration-badge mono">所要 ${zone.durationDays}日</span>
+            <span class="status-chip mono">探索EXP +${zone.expReward}</span>
             <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
           </div>
           <small style="display:block;margin-top:2px">${escapeHtml(zone.description)}</small>
@@ -115,22 +232,26 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         </div>
         ${buttonHtml}
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)">
-        <span style="font-size:11.5px;color:var(--text-dim)">探索方針</span>
-        ${renderPolicyToggleHtml(zoneId, policy)}
+      ${activeBannerHtml}
+      <div class="salvage-policy-row${isDispatched ? ' is-disabled' : ''}">
+        <span class="salvage-control-label">探索方針${isDispatched ? ' <small class="hint">（派遣中は変更不可）</small>' : ''}</span>
+        ${renderPolicyToggleHtml(zoneId, policy, isDispatched)}
       </div>
+      ${targetChipsHtml}
       ${renderSegmentToggle({
-        labelHtml: '自動再派遣',
+        labelHtml: autoToggleLabel,
         ariaLabel: `${zone.name} 自動再派遣`,
         action: 'toggle-salvage-auto',
         enabled: autoDispatchEnabled,
+        disabled: !isDispatched,
         attrs: { 'data-zone': zoneId },
         className: 'salvage-auto-toggle',
       })}
     </div>`;
   }).join('');
 
-  return `<small class="hint" style="display:block;margin-bottom:8px">各宙域へ同時に1機ずつ（最大${maxSlots}機）派遣できます。探査ドローン増設で持ち帰り個数が増加します。</small>
+  return `${renderSalvageLevelStatusHtml(state)}
+    <small class="hint" style="display:block;margin-bottom:8px">各宙域へ同時に1機ずつ（現在最大${maxSlots}機）派遣できます。帰還で探索Lvが上がり持ち帰り数が増えます（探査ドローン増設で同時派遣枠を拡張）。</small>
     <div class="salvage-zone-list">${zoneCardsHtml}</div>`;
 }
 

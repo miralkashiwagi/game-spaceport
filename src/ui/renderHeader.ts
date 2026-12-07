@@ -1,7 +1,6 @@
 /**
  * ヘッダー（1行スリムステータス・看板名称・ゲート修復ピル・銀河ニュース・5タブ）描画（v2）。
  */
-import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { FACILITIES } from '../data/registry.ts';
 import {
   getCurrentNews,
@@ -9,6 +8,7 @@ import {
   getDaysUntilNewsUpdate,
   getDebtDeadlineStatus,
   getGateRepairProgress,
+  getSalvageMaxSlots,
   getShopSignName,
   hasOverflowDockItems,
   isFacilityLevelUnlocked,
@@ -169,7 +169,7 @@ export function renderPrepTabs(
   const hasMarketDot =
     !isRunning && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
   const hasSalvageDispatchReady =
-    state.salvageMissions.length < SALVAGE_CONFIG.maxMissionSlots &&
+    state.salvageMissions.length < getSalvageMaxSlots(state) &&
     (['f1', 'f2', 'f3'] as SalvageZoneId[]).some(
       (zoneId) =>
         isSalvageZoneUnlocked(state, zoneId) &&

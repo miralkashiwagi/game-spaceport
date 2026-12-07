@@ -388,37 +388,94 @@ test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契�
 });
 
 // ===========================================================================
-// 5. 探査機（3宙域カード・通常回収/深層スキャン2択トグル）
+// 5. 探査機（探索Lv・狙い撃ち探索ネタバレ防止・未派遣時グレーアウト・派遣中ロック）
 // ===========================================================================
-test('探査機: 3宙域カードと通常回収/深層スキャン2択トグル・自動再派遣トグルを検証', () => {
+test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時自動再派遣グレーアウト・派遣中ロックを検証', () => {
   const state = createDefaultState();
   const html = renderSalvageViewHtml(state);
+  // 探索Lvステータス・初期枠 0/1
+  assert.match(html, /探索Lv <span class="mono">1<\/span> \/ 10/);
+  assert.match(html, /持ち帰り倍率 ×1\.00/);
+  assert.match(html, /派遣中 0\/1機/);
+  assert.match(html, /派遣中の探査機（0\/1）/);
+  assert.match(html, /<progress class="salvage-exp-progress"/);
+
+  // 未解禁宙域は探索Lv条件のみ表示（ネタバレなし）
   assert.match(html, /近宙域/);
   assert.match(html, /🔒 中宙域/);
+  assert.match(html, /探索Lv 3 で解放（現在 Lv 1）/);
   assert.match(html, /🔒 深宙域/);
-  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"/);
-  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"/);
+  assert.match(html, /探索Lv 6 で解放（現在 Lv 1）/);
+
+  // 未回収品が1つもない時は「おまかせ」＋控えめ案内のみ、未回収アイテム名は非表示
+  assert.match(html, /data-action="set-salvage-target" data-zone="f1" data-item-id="" aria-pressed="true"/);
+  assert.match(html, /一度持ち帰った素材を狙い撃ちできます/);
+  assert.doesNotMatch(html, /漂流非常食缶|救命ポッドの救急箱|漂流ブイの通信機|破損した船外カッター/);
+
+  // 未派遣時: 探索方針は操作可能、自動再派遣トグルはグレーアウト(disabled)
+  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal" aria-pressed="true">/);
+  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep" aria-pressed="false">/);
   assert.match(html, /data-action="dispatch-salvage" data-zone="f1"/);
-  assert.match(html, /自動再派遣/);
-  assert.match(html, /data-action="toggle-salvage-auto" data-zone="f1" data-value="off" aria-pressed="true"/);
-  assert.match(html, /data-action="toggle-salvage-auto" data-zone="f1" data-value="on" aria-pressed="false"/);
+  assert.match(html, /seg-toggle-row is-disabled salvage-auto-toggle/);
+  assert.match(html, /派遣中のみ切替可/);
+  assert.match(
+    html,
+    /data-action="toggle-salvage-auto" data-zone="f1" data-value="off" aria-pressed="true" disabled/
+  );
+  assert.match(
+    html,
+    /data-action="toggle-salvage-auto" data-zone="f1" data-value="on" aria-pressed="false" disabled/
+  );
   assert.doesNotMatch(html, /data-action="toggle-salvage-auto" data-zone="f2"/);
 
-  state.salvageCounts.f1 = 5;
-  state.salvageCounts.f2 = 10;
+  // 発見済み素材のみ狙うアイテムに表示（未回収の med_f1_base 等は出ない）
+  state.salvageDiscovered.food_f1_base = 1;
+  state.salvageTargets.f1 = 'food_f1_base';
+  const discoveredHtml = renderSalvageContent(state);
+  assert.match(discoveredHtml, /data-item-id="food_f1_base" aria-pressed="true">漂流非常食缶<\/button>/);
+  assert.doesNotMatch(discoveredHtml, /救命ポッドの救急箱/);
+  assert.doesNotMatch(discoveredHtml, /一度持ち帰った素材を狙い撃ちできます/);
+
+  // 探索Lv6 (f2/f3解放)、probe Lv1 (2枠)、f1派遣中 & 自動再派遣ON、f2は深層スキャン未派遣
+  state.salvageExp = 26;
+  state.lv.probe = 1;
   state.salvagePolicies.f2 = 'deep';
-  state.salvageAutoDispatch.f2 = true;
-  const allUnlocked = renderSalvageContent(state);
-  assert.match(allUnlocked, /data-action="dispatch-salvage" data-zone="f2"/);
-  assert.match(allUnlocked, /data-action="dispatch-salvage" data-zone="f3"/);
+  state.salvageAutoDispatch.f1 = true;
+  state.salvageMissions.push({
+    zoneId: 'f1',
+    policy: 'normal',
+    targetItemId: 'food_f1_base',
+    launchedDay: 1,
+    arrivalDay: 2,
+    rewardResolved: false,
+    rewardItemId: null,
+  });
+  const unlockedAndDispatched = renderSalvageContent(state);
+  assert.match(unlockedAndDispatched, /探索Lv <span class="mono">6<\/span> \/ 10/);
+  assert.match(unlockedAndDispatched, /派遣中 1\/2機/);
+  assert.match(unlockedAndDispatched, /data-action="dispatch-salvage" data-zone="f2"/);
+  assert.match(unlockedAndDispatched, /data-action="dispatch-salvage" data-zone="f3"/);
+  // 派遣中f1は現在探索中・方針/ターゲットロック・自動再派遣操作可
+  assert.match(unlockedAndDispatched, /現在探索中：<b>通常回収（狙い：漂流非常食缶）<\/b>/);
+  assert.match(unlockedAndDispatched, /狙い: 漂流非常食缶/);
   assert.match(
-    allUnlocked,
-    /data-action="set-salvage-policy" data-zone="f2" data-policy="deep" aria-pressed="true"/
+    unlockedAndDispatched,
+    /data-action="set-salvage-policy" data-zone="f1" data-policy="normal" aria-pressed="true" disabled/
   );
   assert.match(
-    allUnlocked,
-    /data-action="toggle-salvage-auto" data-zone="f2" data-value="on" aria-pressed="true"/
+    unlockedAndDispatched,
+    /data-action="set-salvage-target" data-zone="f1" data-item-id="food_f1_base" aria-pressed="true" disabled/
   );
+  assert.match(
+    unlockedAndDispatched,
+    /data-action="toggle-salvage-auto" data-zone="f1" data-value="on" aria-pressed="true">/
+  );
+  // 未派遣深層スキャンf2には狙うアイテム欄が出ない
+  assert.match(
+    unlockedAndDispatched,
+    /data-action="set-salvage-policy" data-zone="f2" data-policy="deep" aria-pressed="true">/
+  );
+  assert.doesNotMatch(unlockedAndDispatched, /data-action="set-salvage-target" data-zone="f2"/);
 });
 
 // ===========================================================================

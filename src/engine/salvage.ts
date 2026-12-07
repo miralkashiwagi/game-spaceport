@@ -12,7 +12,14 @@ import type {
   SalvageZoneId,
 } from '../types.ts';
 import { grantItemOrDock } from './inventory.ts';
-import { getCurrentSalvageDispatchCost, isSalvageZoneUnlocked } from './selectors.ts';
+import {
+  getCurrentSalvageDispatchCost,
+  getSalvageLevel,
+  getSalvageMaxSlots,
+  getSalvageQtyRange,
+  isSalvageZoneUnlocked,
+  isValidSalvageTargetItem,
+} from './selectors.ts';
 import { appendLog } from './state.ts';
 
 export interface SalvageRewardRoll {
@@ -43,6 +50,9 @@ export function toggleSalvageAutoDispatch(
   if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
     return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
   }
+  if (!state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
+    return { ok: false, toast: '自動再派遣は派遣中のみ切り替えできます' };
+  }
   state.salvageAutoDispatch[zoneId] = !state.salvageAutoDispatch[zoneId];
   return { ok: true };
 }
@@ -54,10 +64,40 @@ export function setSalvagePolicy(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
-  if (!SALVAGE_CONFIG.zones[zoneId] || (policy !== 'normal' && policy !== 'deep')) {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone || (policy !== 'normal' && policy !== 'deep')) {
     return { ok: false };
   }
+  if (!isSalvageZoneUnlocked(state, zoneId)) {
+    return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
+  }
+  if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
+    return { ok: false, toast: '派遣中は探索方針を変更できません' };
+  }
   state.salvagePolicies[zoneId] = policy;
+  return { ok: true };
+}
+
+export function setSalvageTarget(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  itemId: string | null,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
+    return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
+  }
+  if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
+    return { ok: false, toast: '派遣中は狙うアイテムを変更できません' };
+  }
+  if (itemId !== null) {
+    if (!isValidSalvageTargetItem(zoneId, itemId) || !state.salvageDiscovered?.[itemId]) {
+      return { ok: false, toast: 'このアイテムは狙い撃ち指定できません' };
+    }
+  }
+  state.salvageTargets[zoneId] = itemId;
   return { ok: true };
 }
 
@@ -65,7 +105,8 @@ export function dispatchSalvageMission(
   state: GameState,
   zoneId: SalvageZoneId,
   policy?: SalvagePolicy,
-  isRunning = false
+  isRunning = false,
+  options?: { preserveAutoDispatch?: boolean }
 ): ActionResult {
   if (isRunning) return { ok: false };
   const zone = SALVAGE_CONFIG.zones[zoneId];
@@ -75,7 +116,7 @@ export function dispatchSalvageMission(
   if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
     return { ok: false, toast: `${zone.name}にはすでに探査機が派遣中です` };
   }
-  if (state.salvageMissions.length >= SALVAGE_CONFIG.maxMissionSlots) {
+  if (state.salvageMissions.length >= getSalvageMaxSlots(state)) {
     return { ok: false, toast: '探査機の派遣枠がいっぱいです' };
   }
 
@@ -89,14 +130,24 @@ export function dispatchSalvageMission(
       ? policy
       : (state.salvagePolicies[zoneId] ?? 'normal');
 
+  const rawTarget = resolvedPolicy === 'normal' ? state.salvageTargets?.[zoneId] : null;
+  const targetItemId =
+    rawTarget && isValidSalvageTargetItem(zoneId, rawTarget) && state.salvageDiscovered?.[rawTarget]
+      ? rawTarget
+      : null;
+
   state.cr -= dispatchCost;
   state.dayExp += dispatchCost;
   state.salvagePolicies[zoneId] = resolvedPolicy;
   state.salvageCounts[zoneId] = (state.salvageCounts[zoneId] || 0) + 1;
+  if (!options?.preserveAutoDispatch) {
+    state.salvageAutoDispatch[zoneId] = false;
+  }
 
   const mission: SalvageMission = {
     zoneId,
     policy: resolvedPolicy,
+    targetItemId,
     launchedDay: state.day,
     arrivalDay: state.day + zone.durationDays,
     rewardResolved: false,
@@ -105,7 +156,13 @@ export function dispatchSalvageMission(
   };
   state.salvageMissions.push(mission);
 
-  const policyLabel = resolvedPolicy === 'deep' ? '深層スキャン' : '通常回収';
+  const targetItem = targetItemId ? getItem(targetItemId) : null;
+  const policyLabel =
+    resolvedPolicy === 'deep'
+      ? '深層スキャン'
+      : targetItem
+        ? `通常回収・狙い:${targetItem.name}`
+        : '通常回収';
   appendLog(
     state,
     `サルベージ派遣: ${zone.name}（${policyLabel}・Day ${mission.arrivalDay} 到着予定） −${dispatchCost.toLocaleString()} CR`,
@@ -139,28 +196,25 @@ export function rollSalvageRewardWithQty(
   state: GameState,
   zoneId: SalvageZoneId,
   policy: SalvagePolicy = 'normal',
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  targetItemId?: string | null
 ): SalvageRewardRoll | null {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (!zone) return null;
 
-  const genre = pickRandomGenreId(rng);
-  const probeLv = Math.max(0, state.lv.probe || 0);
-  const probeBonus = probeLv * SALVAGE_CONFIG.probeBonusPerLevel;
-
   let itemId: string;
-  let qty: number;
-
   if (policy === 'deep') {
+    const genre = pickRandomGenreId(rng);
     itemId = resolveDeepScanItemId(zoneId, genre, rng);
-    const baseQty = rollInt(zone.deepQtyRange[0], zone.deepQtyRange[1], rng);
-    qty = baseQty + Math.min(zone.deepMaxProbeBonus, probeBonus);
+  } else if (isValidSalvageTargetItem(zoneId, targetItemId)) {
+    itemId = targetItemId;
   } else {
+    const genre = pickRandomGenreId(rng);
     itemId = `${genre}_${zoneId}_base`;
-    const baseQty = rollInt(zone.normalQtyRange[0], zone.normalQtyRange[1], rng);
-    const gate4Bonus = zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0;
-    qty = baseQty + probeBonus + gate4Bonus;
   }
+
+  const [minQty, maxQty] = getSalvageQtyRange(state, zoneId, policy);
+  const qty = rollInt(minQty, maxQty, rng);
 
   if (!getItem(itemId)) return null;
   return { itemId, qty: Math.max(1, qty) };
@@ -170,14 +224,16 @@ export function rollSalvageReward(
   state: GameState,
   zoneId: SalvageZoneId,
   policy: SalvagePolicy = 'normal',
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  targetItemId?: string | null
 ): string | null {
-  return rollSalvageRewardWithQty(state, zoneId, policy, rng)?.itemId ?? null;
+  return rollSalvageRewardWithQty(state, zoneId, policy, rng, targetItemId)?.itemId ?? null;
 }
 
 export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): number {
   let arrivedCount = 0;
   const remaining: SalvageMission[] = [];
+  const prevLevel = getSalvageLevel(state);
 
   for (const mission of state.salvageMissions) {
     if (mission.arrivalDay > state.day) {
@@ -188,10 +244,18 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
     const rolled =
       mission.rewardResolved && mission.rewardItemId && getItem(mission.rewardItemId)
         ? { itemId: mission.rewardItemId, qty: Math.max(1, mission.rewardQty ?? 1) }
-        : rollSalvageRewardWithQty(state, mission.zoneId, mission.policy, rng);
+        : rollSalvageRewardWithQty(
+            state,
+            mission.zoneId,
+            mission.policy,
+            rng,
+            mission.targetItemId ?? null
+          );
+
+    const zone = SALVAGE_CONFIG.zones[mission.zoneId];
 
     if (!rolled) {
-      const zoneName = SALVAGE_CONFIG.zones[mission.zoneId]?.name ?? mission.zoneId;
+      const zoneName = zone?.name ?? mission.zoneId;
       appendLog(state, `サルベージ帰還: ${zoneName} から回収品はありませんでした`, 'sys');
       continue;
     }
@@ -200,6 +264,10 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
     const grant = grantItemOrDock(state, rolled.itemId, rolled.qty);
     if (grant.ok && item) {
       arrivedCount += 1;
+      state.salvageDiscovered[rolled.itemId] = 1;
+      if (zone && zone.expReward > 0) {
+        state.salvageExp = (state.salvageExp || 0) + zone.expReward;
+      }
       const suffix =
         grant.destination === 'dock'
           ? '（倉庫満杯のため一時保管ドックへ）'
@@ -211,6 +279,20 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
   }
 
   state.salvageMissions = remaining;
+
+  const nextLevel = getSalvageLevel(state);
+  if (nextLevel > prevLevel) {
+    const newlyUnlockedZones = ZONE_ORDER.filter((zoneId) => {
+      const req = SALVAGE_CONFIG.zones[zoneId].unlockLevel;
+      return prevLevel < req && nextLevel >= req;
+    }).map((zoneId) => SALVAGE_CONFIG.zones[zoneId].name);
+    const unlockSuffix =
+      newlyUnlockedZones.length > 0
+        ? `（${newlyUnlockedZones.join('・')}が解放されました）`
+        : '';
+    appendLog(state, `探索Lvアップ！ Lv${prevLevel} → Lv${nextLevel}${unlockSuffix}`, 'unl');
+  }
+
   return arrivedCount;
 }
 
@@ -218,21 +300,33 @@ export function runMorningAutoSalvageDispatch(state: GameState): number {
   let dispatchedCount = 0;
   for (const zoneId of ZONE_ORDER) {
     const zone = SALVAGE_CONFIG.zones[zoneId];
-    if (!zone) continue;
-    if (!state.salvageAutoDispatch[zoneId]) continue;
-    if (!isSalvageZoneUnlocked(state, zoneId)) continue;
+    if (!zone || !state.salvageAutoDispatch[zoneId]) continue;
+    if (!isSalvageZoneUnlocked(state, zoneId)) {
+      state.salvageAutoDispatch[zoneId] = false;
+      continue;
+    }
     if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) continue;
-    if (state.salvageMissions.length >= SALVAGE_CONFIG.maxMissionSlots) break;
+
+    if (state.salvageMissions.length >= getSalvageMaxSlots(state)) {
+      state.salvageAutoDispatch[zoneId] = false;
+      appendLog(state, `サルベージ自動再派遣見送り: ${zone.name}（派遣枠満杯）`, 'sys');
+      continue;
+    }
 
     const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
     if (state.cr < dispatchCost) {
+      state.salvageAutoDispatch[zoneId] = false;
       appendLog(state, `サルベージ自動再派遣見送り: ${zone.name}（資金不足）`, 'sys');
       continue;
     }
 
-    const res = dispatchSalvageMission(state, zoneId, undefined, false);
+    const res = dispatchSalvageMission(state, zoneId, undefined, false, {
+      preserveAutoDispatch: true,
+    });
     if (res.ok) {
       dispatchedCount += 1;
+    } else {
+      state.salvageAutoDispatch[zoneId] = false;
     }
   }
   return dispatchedCount;

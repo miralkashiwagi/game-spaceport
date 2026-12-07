@@ -36,6 +36,7 @@ import type {
   ItemDef,
   ItemUseKind,
   NewsEventDef,
+  SalvagePolicy,
   SalvageZoneId,
   ShelfSlot,
   ShopId,
@@ -501,11 +502,118 @@ export function getCurrentTraderPrice(state: GameState, itemId: string): number 
   return Math.max(1, Math.round(basePrice * mult));
 }
 
+export interface SalvageLevelProgress {
+  readonly level: number;
+  readonly maxLevel: number;
+  readonly exp: number;
+  readonly currentThreshold: number;
+  readonly nextThreshold: number | null;
+  readonly expInLevel: number;
+  readonly expNeededForNext: number;
+  readonly isMax: boolean;
+}
+
+export function getSalvageLevel(state: GameState): number {
+  const exp = Math.max(0, Math.floor(state.salvageExp || 0));
+  const thresholds = SALVAGE_CONFIG.levelThresholds;
+  let level = 1;
+  for (let i = 0; i < thresholds.length && i < SALVAGE_CONFIG.maxLevel; i += 1) {
+    if (exp >= thresholds[i]) {
+      level = i + 1;
+    } else {
+      break;
+    }
+  }
+  return Math.min(SALVAGE_CONFIG.maxLevel, Math.max(1, level));
+}
+
+export function getSalvageLevelProgress(state: GameState): SalvageLevelProgress {
+  const exp = Math.max(0, Math.floor(state.salvageExp || 0));
+  const level = getSalvageLevel(state);
+  const maxLevel = SALVAGE_CONFIG.maxLevel;
+  const isMax = level >= maxLevel;
+  const currentThreshold = SALVAGE_CONFIG.levelThresholds[level - 1] ?? 0;
+  const nextThreshold = isMax ? null : (SALVAGE_CONFIG.levelThresholds[level] ?? null);
+  const expInLevel = Math.max(0, exp - currentThreshold);
+  const expNeededForNext =
+    nextThreshold !== null ? Math.max(1, nextThreshold - currentThreshold) : 0;
+  return {
+    level,
+    maxLevel,
+    exp,
+    currentThreshold,
+    nextThreshold,
+    expInLevel,
+    expNeededForNext,
+    isMax,
+  };
+}
+
+export function getSalvageQtyMultiplier(state: GameState): number {
+  const level = getSalvageLevel(state);
+  if (SALVAGE_CONFIG.maxLevel <= 1) return 1;
+  return (
+    1 + ((level - 1) / (SALVAGE_CONFIG.maxLevel - 1)) * (SALVAGE_CONFIG.maxQtyMultiplier - 1)
+  );
+}
+
+export function getSalvageQtyRange(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  policy: SalvagePolicy
+): [number, number] {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return [1, 1];
+  const mult = getSalvageQtyMultiplier(state);
+  if (policy === 'deep') {
+    return [
+      Math.max(1, Math.round(zone.deepQtyRange[0] * mult)),
+      Math.max(1, Math.round(zone.deepQtyRange[1] * mult)),
+    ];
+  }
+  const gate4Bonus = zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0;
+  return [
+    Math.max(1, Math.round(zone.normalQtyRange[0] * mult)) + gate4Bonus,
+    Math.max(1, Math.round(zone.normalQtyRange[1] * mult)) + gate4Bonus,
+  ];
+}
+
+export function getSalvageMaxSlots(state: GameState): number {
+  return Math.min(
+    SALVAGE_CONFIG.maxMissionSlots,
+    SALVAGE_CONFIG.baseMissionSlots +
+      Math.max(0, state.lv.probe || 0) * SALVAGE_CONFIG.slotsPerProbeLevel
+  );
+}
+
 export function isSalvageZoneUnlocked(state: GameState, zoneId: SalvageZoneId): boolean {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (!zone) return false;
-  if (!zone.unlockZone) return true;
-  return (state.salvageCounts[zone.unlockZone] || 0) >= zone.unlockDispatches;
+  return getSalvageLevel(state) >= zone.unlockLevel;
+}
+
+export function isValidSalvageTargetItem(
+  zoneId: SalvageZoneId,
+  itemId: string | null | undefined
+): itemId is string {
+  if (!itemId) return false;
+  const item = getItem(itemId);
+  return Boolean(
+    item && item.source === 'salvage' && item.route === zoneId && item.tier === 'base'
+  );
+}
+
+export function getDiscoveredSalvageBaseItems(
+  state: GameState,
+  zoneId: SalvageZoneId
+): ItemDef[] {
+  return ITEMS.filter(
+    (item) =>
+      item.source === 'salvage' &&
+      item.route === zoneId &&
+      item.tier === 'base' &&
+      Boolean(state.salvageDiscovered?.[item.id])
+  );
 }
 
 export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZoneId): number {

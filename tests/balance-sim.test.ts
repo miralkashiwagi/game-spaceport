@@ -348,7 +348,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
         { id: 'reactor', maxLv: 5 },
         { id: 'scan', maxLv: 5 },
         { id: 'mkt', maxLv: 5 },
-        { id: 'probe', maxLv: 3 },
+        { id: 'probe', maxLv: 2 },
         { id: 'drone', maxLv: 2 },
       ]
     : [];
@@ -550,7 +550,7 @@ test('スモークシミュレーション: Day 1 から借金完済・店舗開
     `定期行商ビーコンを設置すること (day=${state.day}, cr=${state.cr}, total=${state.total}, inv=${JSON.stringify(state.inv)}, shelf=${JSON.stringify(state.shelf)}, lv=${JSON.stringify(state.lv)}, auto=${JSON.stringify(state.autoProducers)})`
   );
   assert.equal(reachedAutoProducer, true, '自動生産ユニットを導入すること');
-  assert.equal(reachedSalvageF2, true, 'f1派遣5回で中宙域f2を解放すること');
+  assert.equal(reachedSalvageF2, true, '探索Lv3到達で中宙域f2を解放すること');
   assert.ok(state.total > 50000, '売上が順調に成長していること');
   assert.ok(getSoldCount(state, 'food_r1_base') >= 0);
 
