@@ -174,6 +174,26 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、4ステー�
   renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
   assert.match(headerEl.innerHTML, /完済可能!/);
 
+  // ゲート修復: 納品可能パーツ所持時の「納品可能!」コールアウト & 修復可能優先
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.cr = 0;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+
+  state.inv.gad_r1_mid = 1;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.match(headerEl.innerHTML, /<span class="rank-callout" aria-label="納品可能!">納品可能!<\/span>/);
+
+  state.cr = GATE_STAGES[0].cost;
+  state.inv.food_r1_mid = 5;
+  state.inv.gad_r1_mid = 5;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.match(headerEl.innerHTML, /<span class="rank-callout" aria-label="修復可能!">修復可能!<\/span>/);
+  delete state.inv.food_r1_mid;
+  delete state.inv.gad_r1_mid;
+
   // ゲート修復 0%〜100%
   state.debt = 0;
   state.debtCleared = true;
@@ -294,18 +314,75 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   // リビルドボタン
   assert.match(warehouseHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
 
-  // 給電・振る舞いには1日回数制限の表記が出ないこと（倉庫メニュー・図鑑説明・設備・ゲートStage3）
+  // 給電・振る舞い・調合・解析の効果量表示、1日回数制限の表記が出ないこと
   const dialog = createMockDialog();
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="charge_en">⚡ リアクター給電に使う<\/button>/);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="charge_en">⚡ リアクター給電に使う \(\+35 EN\)<\/button>/
+  );
   assert.doesNotMatch(dialog.innerHTML, /残\d|本日上限/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r1_base', false, false);
   assert.doesNotMatch(dialog.innerHTML, /data-action="use-item"/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz">🍽 店頭振る舞いに使う<\/button>/);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="boost_buzz">🍽 店頭振る舞いに使う \(賑わい \+50%\)<\/button>/
+  );
   assert.doesNotMatch(dialog.innerHTML, /本日済/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_final', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="tune_success">🧪 工房チューニングに使う \(成功率 \+30%\)<\/button>/
+  );
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="analyze_tp">🔬 技術解析する \(\+\d+ TP\)<\/button>/
+  );
+
+  // 特殊効果バリアント（EN全回復+翌日上限UP / EN全回復のみ / 賑わいMAX / ブーム中 / 消費EN50% / 当日成功率100%）
+  state.inv.gad_r2_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r2_mut_b', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="charge_en">⚡ リアクター給電に使う \(EN全回復 \+ 翌日上限\+50\)<\/button>/
+  );
+  state.inv.gad_f2_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_f2_mut_b', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="charge_en">⚡ リアクター給電に使う \(EN全回復\)<\/button>/
+  );
+  state.inv.food_e2_mut = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_e2_mut', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="boost_buzz">🍽 店頭振る舞いに使う \(賑わいMAX\)<\/button>/
+  );
+  state.boomDaysLeft = 2;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="boost_buzz" disabled>🍽 店頭振る舞い（すでにブーム中）<\/button>/
+  );
+  state.boomDaysLeft = 0;
+  state.inv.med_e1_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e1_mut_b', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="tune_success">🧪 工房チューニングに使う \(消費EN 50%\)<\/button>/
+  );
+  state.inv.med_e2_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e2_mut_b', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-use-kind="tune_success">🧪 工房チューニングに使う \(当日成功率100%\)<\/button>/
+  );
 
   const foodDescs = getItemUseEffectDescriptions(getItem('food_r1_final')!);
   assert.ok(foodDescs.some((d) => d.includes('店頭振る舞い') && !d.includes('1日1回')));
@@ -370,15 +447,18 @@ test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契�
   assert.match(arrivedHtml, /定期行商 入港中【外縁便】/);
   assert.match(arrivedHtml, /「[^」]+」/);
 
-  // ドック未回収ロック表示（購入ボタン disabled）
+  // ドック未回収ロック表示（新規商品は disabled、棚・倉庫にある商品は購入可）
   state.overflowDock.food_g_base = 1;
+  state.inv.med_r1_base = 1;
   const lockedHtml = renderMarketViewHtml(
     state,
     createUiState({ prepTab: 'market', marketVenue: 'junk' })
   );
   assert.match(lockedHtml, /一時保管ドックに未回収品があります/);
+  assert.match(lockedHtml, /新規商品の仕入れはロックされます（陳列棚・倉庫にある商品は購入可）/);
   assert.match(lockedHtml, /data-action="buy" data-id="food_r1_base" data-qty="1" disabled/);
   assert.match(lockedHtml, /data-action="buy" data-id="food_r1_base" data-qty="10" disabled/);
+  assert.match(lockedHtml, /data-action="buy" data-id="med_r1_base" data-qty="1">/);
 
   // 初期表示店舗の自動選択
   const fresh = createDefaultState();
@@ -395,8 +475,8 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
   const state = createDefaultState();
   const html = renderSalvageViewHtml(state);
   // 探索Lvステータス・初期枠 0/1
-  assert.match(html, /探索Lv <span class="mono">1<\/span> \/ 10/);
-  assert.match(html, /持ち帰り倍率 ×1\.00/);
+  assert.match(html, /探索Lv <span class="mono">1<\/span> \/ 20/);
+  assert.doesNotMatch(html, /持ち帰り倍率/);
   assert.match(html, /派遣中 0\/1機/);
   assert.match(html, /派遣中の探査機（0\/1）/);
   assert.match(html, /<progress class="salvage-exp-progress"/);
@@ -408,8 +488,9 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
   assert.match(html, /🔒 深宙域/);
   assert.match(html, /探索Lv 6 で解放（現在 Lv 1）/);
 
-  // 未回収品が1つもない時は「おまかせ」＋控えめ案内のみ、未回収アイテム名は非表示
+  // 未回収品が1つもない時は「おまかせ」＋「？？？」4個＋控えめ案内のみ、未回収アイテム名は非表示
   assert.match(html, /data-action="set-salvage-target" data-zone="f1" data-item-id="" aria-pressed="true"/);
+  assert.equal((html.match(/class="btn-sm salvage-target-chip is-undiscovered" disabled[^>]*>？？？<\/button>/g) ?? []).length, 4);
   assert.match(html, /一度持ち帰った素材を狙い撃ちできます/);
   assert.doesNotMatch(html, /漂流非常食缶|救命ポッドの救急箱|漂流ブイの通信機|破損した船外カッター/);
 
@@ -429,16 +510,24 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
   );
   assert.doesNotMatch(html, /data-action="toggle-salvage-auto" data-zone="f2"/);
 
-  // 発見済み素材のみ狙うアイテムに表示（未回収の med_f1_base 等は出ない）
+  // 発見済み素材のみ狙うアイテムに表示（未回収の med_f1_base 等は出ず ？？？3個が出る）
   state.salvageDiscovered.food_f1_base = 1;
   state.salvageTargets.f1 = 'food_f1_base';
   const discoveredHtml = renderSalvageContent(state);
   assert.match(discoveredHtml, /data-item-id="food_f1_base" aria-pressed="true">漂流非常食缶<\/button>/);
+  assert.equal((discoveredHtml.match(/class="btn-sm salvage-target-chip is-undiscovered" disabled[^>]*>？？？<\/button>/g) ?? []).length, 3);
   assert.doesNotMatch(discoveredHtml, /救命ポッドの救急箱/);
   assert.doesNotMatch(discoveredHtml, /一度持ち帰った素材を狙い撃ちできます/);
 
-  // 探索Lv6 (f2/f3解放)、probe Lv1 (2枠)、f1派遣中 & 自動再派遣ON、f2は深層スキャン未派遣
-  state.salvageExp = 26;
+  // 4種すべて発見済みの場合は ？？？ は0個になる
+  state.salvageDiscovered.med_f1_base = 1;
+  state.salvageDiscovered.gad_f1_base = 1;
+  state.salvageDiscovered.arm_f1_base = 1;
+  const allDiscoveredHtml = renderSalvageContent(state);
+  assert.equal((allDiscoveredHtml.match(/is-undiscovered/g) ?? []).length, 0);
+
+  // 探索Lv6 (EXP=42, f2/f3解放)、probe Lv1 (2枠)、f1派遣中 & 自動再派遣ON、f2は深層スキャン未派遣
+  state.salvageExp = 42;
   state.lv.probe = 1;
   state.salvagePolicies.f2 = 'deep';
   state.salvageAutoDispatch.f1 = true;
@@ -452,7 +541,7 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
     rewardItemId: null,
   });
   const unlockedAndDispatched = renderSalvageContent(state);
-  assert.match(unlockedAndDispatched, /探索Lv <span class="mono">6<\/span> \/ 10/);
+  assert.match(unlockedAndDispatched, /探索Lv <span class="mono">6<\/span> \/ 20/);
   assert.match(unlockedAndDispatched, /派遣中 1\/2機/);
   assert.match(unlockedAndDispatched, /data-action="dispatch-salvage" data-zone="f2"/);
   assert.match(unlockedAndDispatched, /data-action="dispatch-salvage" data-zone="f3"/);

@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  
-  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="#f5c542" stroke-opacity="0.92" stroke-width="1.5"/>
-  <polygon points="12,4.2 14.3,9.7 19.8,12 14.3,14.3 12,19.8 9.7,14.3 4.2,12 9.7,9.7" fill="#f5c542" fill-opacity="0.28" stroke="#f5c542" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="2.3" fill="#fde68a"/>
+  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="#f59e0b" stroke-opacity="0.92" stroke-width="1.5"/>
+  <polygon points="12,4.2 14.3,9.7 19.8,12 14.3,14.3 12,19.8 9.7,14.3 4.2,12 9.7,9.7" fill="#f59e0b" fill-opacity="0.28" stroke="#f59e0b" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.3" fill="#f8fafc"/>
   <polygon points="19.4,2.6 21.3,4.6 19.4,6.6 17.5,4.6" fill="#4de2c5"/>
+  <path d="M5.2 2.8L5.88 4.72L7.8 5.4L5.88 6.08L5.2 8L4.52 6.08L2.6 5.4L4.52 4.72Z" fill="#f5c542"/>
+  <path d="M5.2 4.15L5.53 5.07L6.45 5.4L5.53 5.73L5.2 6.65L4.87 5.73L3.95 5.4L4.87 5.07Z" fill="#fde68a"/>
+  <path d="M18.6 15.7L19.15 17.25L20.7 17.8L19.15 18.35L18.6 19.9L18.05 18.35L16.5 17.8L18.05 17.25Z" fill="#f5c542"/>
+  <path d="M18.6 16.79L18.86 17.54L19.61 17.8L18.86 18.06L18.6 18.81L18.34 18.06L17.59 17.8L18.34 17.54Z" fill="#fde68a"/>
 </svg>

@@ -6,9 +6,9 @@ import { getItem } from '../data/registry.ts';
 import {
   getCurrentSalvageDispatchCost,
   getDiscoveredSalvageBaseItems,
+  getSalvageBaseItemCount,
   getSalvageLevelProgress,
   getSalvageMaxSlots,
-  getSalvageQtyMultiplier,
   getSalvageQtyRange,
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
@@ -20,7 +20,6 @@ const ZONE_ORDER: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
 
 function renderSalvageLevelStatusHtml(state: GameState): string {
   const progress = getSalvageLevelProgress(state);
-  const mult = getSalvageQtyMultiplier(state);
   const maxSlots = getSalvageMaxSlots(state);
   const activeCount = state.salvageMissions.length;
   const progressValue = progress.isMax ? 1 : progress.expInLevel;
@@ -33,7 +32,6 @@ function renderSalvageLevelStatusHtml(state: GameState): string {
     <div class="salvage-level-head">
       <div class="salvage-level-title">
         <b>探索Lv <span class="mono">${progress.level}</span> / ${progress.maxLevel}</b>
-        <span class="status-chip is-auto mono">持ち帰り倍率 ×${mult.toFixed(2)}</span>
       </div>
       <span class="status-chip mono">派遣中 ${activeCount}/${maxSlots}機</span>
     </div>
@@ -120,6 +118,13 @@ function renderSalvageTargetChipsHtml(
     })
     .join('');
 
+  const undiscoveredCount = Math.max(0, getSalvageBaseItemCount(zoneId) - discoveredItems.length);
+  const undiscoveredChipsHtml = Array.from(
+    { length: undiscoveredCount },
+    () =>
+      '<button type="button" class="btn-sm salvage-target-chip is-undiscovered" disabled aria-label="未発見素材">？？？</button>'
+  ).join('');
+
   const noDiscoveredHint =
     discoveredItems.length === 0
       ? '<small class="hint salvage-target-hint">一度持ち帰った素材を狙い撃ちできます</small>'
@@ -131,7 +136,7 @@ function renderSalvageTargetChipsHtml(
     </div>
     <div class="salvage-target-chips" role="group" aria-label="${escapeHtml(zoneName)} 狙うアイテム">
       <button type="button" class="btn-sm salvage-target-chip${currentTarget === null ? ' is-active' : ''}" data-action="set-salvage-target" data-zone="${zoneId}" data-item-id="" aria-pressed="${currentTarget === null}"${disabledAttr}>おまかせ</button>
-      ${itemChipsHtml}
+      ${itemChipsHtml}${undiscoveredChipsHtml}
     </div>
     ${noDiscoveredHint}
   </div>`;

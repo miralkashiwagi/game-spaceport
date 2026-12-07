@@ -5,6 +5,7 @@
 import {
   BUSTLE_CONFIG,
   DEBT_CONFIG,
+  REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SHOP_CONFIG,
   SUPPLY_CONFIG,
@@ -77,13 +78,13 @@ import {
   getTpUpgradeCost,
   getTraderCycleDays,
   getTraderStock,
-  hasOverflowDockItems,
   hasStorageSlot,
   isAnyAutoEnabled,
   isAutoProducerUnlocked,
   isBustleBoomActive,
   isFacilityLevelUnlocked,
   isGenreNewsDebuffed,
+  isMarketPurchaseBlockedByDock,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -95,7 +96,7 @@ import { applyMarketStockGrowth, purchaseTraderStock, stockUnlockedShop } from '
 import { appendLog } from './state.ts';
 import { getGateStageStoryId, markStorySeen } from './stories.ts';
 
-const OVERFLOW_DOCK_LOCK_TOAST = '一時保管ドックの未回収品を先に片付けてください';
+const OVERFLOW_DOCK_LOCK_TOAST = '一時保管ドックの未回収品を先に片付けてください（陳列棚・倉庫にある商品は購入可）';
 
 function formatCr(n: number): string {
   return Math.round(n).toLocaleString();
@@ -129,7 +130,7 @@ export function buyItem(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
-  if (hasOverflowDockItems(state)) {
+  if (isMarketPurchaseBlockedByDock(state, itemId)) {
     return { ok: false, toast: OVERFLOW_DOCK_LOCK_TOAST };
   }
   const item = getItem(itemId);
@@ -173,7 +174,7 @@ export function buyTraderItem(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
-  if (hasOverflowDockItems(state)) {
+  if (isMarketPurchaseBlockedByDock(state, itemId)) {
     return { ok: false, toast: OVERFLOW_DOCK_LOCK_TOAST };
   }
   const item = getItem(itemId);
@@ -208,7 +209,7 @@ export function buyWholesaleItem(
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
-  if (hasOverflowDockItems(state)) {
+  if (isMarketPurchaseBlockedByDock(state, itemId)) {
     return { ok: false, toast: OVERFLOW_DOCK_LOCK_TOAST };
   }
   const item = getItem(itemId);
@@ -318,6 +319,7 @@ export function rebuildItem(
     return { ok: false, toast: `ENが不足しています（必要: ${energyCost} EN）` };
   }
 
+  const prevRebuilds = state.totalRebuilds;
   let normalCount = 0;
   let mutationCount = 0;
   let failCount = 0;
@@ -408,6 +410,21 @@ export function rebuildItem(
     appendLog(state, `リビルド失敗: ${failCount}回（副産物 ${byproductCount}個回収）`, 'sys');
   }
 
+  const rewardStep = REBUILD_CONFIG.tpRewardEveryRebuilds;
+  const rewardCount =
+    rewardStep > 0
+      ? Math.floor(state.totalRebuilds / rewardStep) - Math.floor(prevRebuilds / rewardStep)
+      : 0;
+  const tpGain = Math.max(0, rewardCount) * REBUILD_CONFIG.tpRewardAmount;
+  if (tpGain > 0) {
+    state.tp += tpGain;
+    appendLog(
+      state,
+      `リビルド熟練ボーナス: TP +${tpGain}（累計リビルド ${state.totalRebuilds.toLocaleString()}回 / 所持 ${state.tp} TP）`,
+      'unl'
+    );
+  }
+
   const stoppedByEnergy =
     iterations < maxIterations && getAvailableStock() >= k && state.en < energyCost;
 
@@ -419,6 +436,9 @@ export function rebuildItem(
   let toast = stoppedByEnergy
     ? `${summaryPrefix}EN不足で停止（EN −${energySpent}）`
     : `${summaryPrefix}EN −${energySpent}`;
+  if (tpGain > 0) {
+    toast += ` / TP +${tpGain}`;
+  }
   if (dockedCount > 0) {
     toast += `（${dockedCount}個を一時保管ドックへ収容）`;
   } else if (placedOnEmptyShelf) {

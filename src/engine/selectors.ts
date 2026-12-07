@@ -176,6 +176,14 @@ export function hasOverflowDockItems(state: GameState): boolean {
   return Object.values(state.overflowDock).some((qty) => qty > 0);
 }
 
+export function hasExistingItemSlot(state: GameState, itemId: string): boolean {
+  return isOnShelf(state, itemId) || hasStorageSlot(state, itemId);
+}
+
+export function isMarketPurchaseBlockedByDock(state: GameState, itemId: string): boolean {
+  return hasOverflowDockItems(state) && !hasExistingItemSlot(state, itemId);
+}
+
 export function getRemovableZeroStockShelfSlotIndices(state: GameState): number[] {
   const indices: number[] = [];
   for (let i = 0; i < state.shelf.length; i += 1) {
@@ -550,12 +558,20 @@ export function getSalvageLevelProgress(state: GameState): SalvageLevelProgress 
   };
 }
 
-export function getSalvageQtyMultiplier(state: GameState): number {
+function getSalvageZoneGrowthProgress(state: GameState, zoneId: SalvageZoneId): number {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return 0;
   const level = getSalvageLevel(state);
-  if (SALVAGE_CONFIG.maxLevel <= 1) return 1;
-  return (
-    1 + ((level - 1) / (SALVAGE_CONFIG.maxLevel - 1)) * (SALVAGE_CONFIG.maxQtyMultiplier - 1)
-  );
+  const span = Math.max(1, zone.qtyCapLevel - zone.unlockLevel);
+  return Math.max(0, Math.min(1, (level - zone.unlockLevel) / span));
+}
+
+export function getSalvageQtyMultiplier(
+  state: GameState,
+  zoneId: SalvageZoneId = 'f1'
+): number {
+  const progress = getSalvageZoneGrowthProgress(state, zoneId);
+  return 1 + progress * (SALVAGE_CONFIG.maxQtyMultiplier - 1);
 }
 
 export function getSalvageQtyRange(
@@ -565,17 +581,21 @@ export function getSalvageQtyRange(
 ): [number, number] {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (!zone) return [1, 1];
-  const mult = getSalvageQtyMultiplier(state);
+  const progress = getSalvageZoneGrowthProgress(state, zoneId);
   if (policy === 'deep') {
+    const [baseMin, baseMax] = zone.deepQtyRange;
+    const [capMin, capMax] = SALVAGE_CONFIG.maxDeepQtyRange;
     return [
-      Math.max(1, Math.round(zone.deepQtyRange[0] * mult)),
-      Math.max(1, Math.round(zone.deepQtyRange[1] * mult)),
+      Math.max(1, Math.round(baseMin + (capMin - baseMin) * progress)),
+      Math.max(1, Math.round(baseMax + (capMax - baseMax) * progress)),
     ];
   }
+  const [baseMin, baseMax] = zone.normalQtyRange;
+  const [capMin, capMax] = SALVAGE_CONFIG.maxNormalQtyRange;
   const gate4Bonus = zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0;
   return [
-    Math.max(1, Math.round(zone.normalQtyRange[0] * mult)) + gate4Bonus,
-    Math.max(1, Math.round(zone.normalQtyRange[1] * mult)) + gate4Bonus,
+    Math.max(1, Math.round(baseMin + (capMin - baseMin) * progress)) + gate4Bonus,
+    Math.max(1, Math.round(baseMax + (capMax - baseMax) * progress)) + gate4Bonus,
   ];
 }
 
@@ -604,17 +624,21 @@ export function isValidSalvageTargetItem(
   );
 }
 
+export function getSalvageBaseItems(zoneId: SalvageZoneId): ItemDef[] {
+  return ITEMS.filter(
+    (item) => item.source === 'salvage' && item.route === zoneId && item.tier === 'base'
+  );
+}
+
+export function getSalvageBaseItemCount(zoneId: SalvageZoneId): number {
+  return getSalvageBaseItems(zoneId).length;
+}
+
 export function getDiscoveredSalvageBaseItems(
   state: GameState,
   zoneId: SalvageZoneId
 ): ItemDef[] {
-  return ITEMS.filter(
-    (item) =>
-      item.source === 'salvage' &&
-      item.route === zoneId &&
-      item.tier === 'base' &&
-      Boolean(state.salvageDiscovered?.[item.id])
-  );
+  return getSalvageBaseItems(zoneId).filter((item) => Boolean(state.salvageDiscovered?.[item.id]));
 }
 
 export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZoneId): number {
@@ -798,11 +822,14 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
   const nextStage = GATE_STAGES.find((entry) => entry.stage === nextStageNum) ?? null;
   const parts = getGatePartRequirementStatus(state, nextStageNum);
   const partsReady = parts.every((part) => part.fulfilled);
+  const hasDeliverableParts = parts.some((part) => part.deliverable > 0);
   const requiredCredits = nextStage?.cost ?? 0;
   const creditsPaid = Boolean(state.gateRepair?.creditsPaid);
   const remainingCredits = creditsPaid ? 0 : requiredCredits;
   const creditsReady = creditsPaid || state.cr >= requiredCredits;
   const ready = Boolean(nextStage) && creditsReady && partsReady;
+  const callout = ready ? '修復可能!' : hasDeliverableParts ? '納品可能!' : null;
+  const calloutTone = ready || hasDeliverableParts ? 'default' : null;
 
   return {
     mode: 'gate',
@@ -814,8 +841,8 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
         ? `${nextStage.name} 修復可能!`
         : `次: ${nextStage.name} (${nextStage.repairPercent}%)`
       : 'ゲート修復',
-    callout: ready ? '修復可能!' : null,
-    calloutTone: ready ? 'default' : null,
+    callout,
+    calloutTone,
     gateStage: state.gateStage,
     nextStage,
     requiredCredits,

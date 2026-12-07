@@ -3521,6 +3521,15 @@
     font-weight: 700;
   }
 
+  .salvage-target-chip.is-undiscovered {
+    border-style: dashed;
+    border-color: rgba(140, 165, 200, 0.32);
+    background: rgba(10, 18, 32, 0.45);
+    color: var(--text-dim);
+    opacity: 0.65;
+    cursor: default;
+  }
+
   .salvage-target-hint {
     display: block;
     margin: 0;

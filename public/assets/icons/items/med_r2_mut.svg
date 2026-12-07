@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  
-  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="#22d3ee" stroke-opacity="0.92" stroke-width="1.5"/>
-  <polygon points="12,4.5 18.5,8.5 18.5,15.5 12,19.5 5.5,15.5 5.5,8.5" fill="#22d3ee" fill-opacity="0.26" stroke="#22d3ee" stroke-width="1.5"/>
-            <path d="M12 8.5v7M8.5 12h7" stroke="#a5f3fc" stroke-width="1.6"/>
+  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="#10b981" stroke-opacity="0.92" stroke-width="1.5"/>
+  <polygon points="12,4.5 18.5,8.5 18.5,15.5 12,19.5 5.5,15.5 5.5,8.5" fill="#10b981" fill-opacity="0.26" stroke="#10b981" stroke-width="1.5"/>
+            <path d="M12 8.5v7M8.5 12h7" stroke="#f8fafc" stroke-width="1.6"/>
   <rect x="17.8" y="3" width="3.2" height="3.2" rx="0.7" fill="#f5c542"/>
+  <path d="M5.2 2.8L5.88 4.72L7.8 5.4L5.88 6.08L5.2 8L4.52 6.08L2.6 5.4L4.52 4.72Z" fill="#22d3ee"/>
+  <path d="M5.2 4.15L5.53 5.07L6.45 5.4L5.53 5.73L5.2 6.65L4.87 5.73L3.95 5.4L4.87 5.07Z" fill="#a5f3fc"/>
+  <path d="M18.6 15.7L19.15 17.25L20.7 17.8L19.15 18.35L18.6 19.9L18.05 18.35L16.5 17.8L18.05 17.25Z" fill="#22d3ee"/>
+  <path d="M18.6 16.79L18.86 17.54L19.61 17.8L18.86 18.06L18.6 18.81L18.34 18.06L17.59 17.8L18.34 17.54Z" fill="#a5f3fc"/>
 </svg>

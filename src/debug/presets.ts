@@ -231,7 +231,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2, solar: 1 },
     tp: 40,
     tpLv: { techCraft: 1 },
-    salvageExp: 5,
+    salvageExp: 12,
     salvageCounts: { f1: 5, f2: 0, f3: 0 },
     salvageDiscovered: ['food_f1_base', 'med_f1_base', 'gad_f1_base', 'arm_f1_base'],
     shelf: [
@@ -293,7 +293,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2, solar: 2, scrap: 1 },
     tp: 65,
     tpLv: { techCraft: 3, techEnergy: 1, techReputation: 1 },
-    salvageExp: 11,
+    salvageExp: 16,
     salvageCounts: { f1: 7, f2: 2, f3: 0 },
     salvageDiscovered: [
       'food_f1_base',
@@ -372,7 +372,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 3, solar: 2, scrap: 2, nano: 1 },
     tp: 140,
     tpLv: { techCraft: 7, techEnergy: 3, techReputation: 3, techMutation: 2 },
-    salvageExp: 20,
+    salvageExp: 25,
     salvageCounts: { f1: 8, f2: 6, f3: 0 },
     salvageDiscovered: [
       'food_f1_base',
@@ -460,7 +460,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 3, solar: 3, scrap: 2, nano: 2, debris: 1 },
     tp: 280,
     tpLv: { techCraft: 14, techEnergy: 6, techReputation: 5, techMutation: 4 },
-    salvageExp: 30,
+    salvageExp: 45,
     salvageCounts: { f1: 10, f2: 10, f3: 0 },
     salvageDiscovered: [
       'food_f1_base',
@@ -550,7 +550,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 4, solar: 4, scrap: 3, nano: 3, debris: 2 },
     tp: 600,
     tpLv: { techCraft: 24, techEnergy: 10, techReputation: 8, techMutation: 6 },
-    salvageExp: 55,
+    salvageExp: 75,
     salvageCounts: { f1: 12, f2: 14, f3: 5 },
     salvageDiscovered: [
       'food_f1_base',
@@ -668,7 +668,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     },
     tp: 1200,
     tpLv: { techCraft: 40, techEnergy: 16, techReputation: 12, techMutation: 9 },
-    salvageExp: 120,
+    salvageExp: 160,
     salvageCounts: { f1: 15, f2: 18, f3: 12 },
     salvageDiscovered: [
       'food_f1_base',

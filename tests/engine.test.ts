@@ -116,6 +116,7 @@ import {
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildSuccessRate,
+  getSalvageBaseItemCount,
   getSalvageLevel,
   getSalvageMaxSlots,
   getSalvageQtyMultiplier,
@@ -125,10 +126,12 @@ import {
   getStorageUsed,
   getTpUpgradeCost,
   getTraderCycleDays,
+  hasExistingItemSlot,
   hasOverflowDockItems,
   hasStorageSlot,
   isAutoProducerUnlocked,
   isBustleBoomActive,
+  isMarketPurchaseBlockedByDock,
   isMorningAutoUnlocked,
   isNewsEffectActive,
   isRealtimeAutoUnlocked,
@@ -525,7 +528,7 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   assert.equal(state.overflowDock.food_g_base, 1);
   assert.equal(hasOverflowDockItems(state), true);
 
-  // 2) 未回収中は buyItem / buyTraderItem / buyWholesaleItem が拒否される
+  // 2) 未回収中は既存枠（棚・倉庫）のない商品の buyItem / buyTraderItem / buyWholesaleItem が拒否され、既存枠あり商品は許可される
   state.cr = 100000;
   state.traderBeacon = true;
   state.trader.route = 'e1';
@@ -534,6 +537,8 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   state.trader.prices.food_e1_base = 100;
   state.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
 
+  assert.equal(hasExistingItemSlot(state, 'food_r1_base'), false);
+  assert.equal(isMarketPurchaseBlockedByDock(state, 'food_r1_base'), true);
   const rBuy = buyItem(state, 'food_r1_base', 1);
   const rTrader = buyTraderItem(state, 'food_e1_base', 1);
   const rWholesale = buyWholesaleItem(state, 'food_r1_base', 1);
@@ -543,6 +548,28 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   assert.match(rTrader.toast ?? '', /一時保管ドック/);
   assert.equal(rWholesale.ok, false);
   assert.match(rWholesale.toast ?? '', /一時保管ドック/);
+
+  // 倉庫・陳列棚に既存枠がある商品はドック未回収品があっても購入可能
+  const existingInvId = Object.keys(state.inv)[0];
+  const existingShelfId = state.shelf[0].id!;
+  assert.equal(hasExistingItemSlot(state, existingInvId), true);
+  assert.equal(isMarketPurchaseBlockedByDock(state, existingInvId), false);
+  assert.equal(hasExistingItemSlot(state, existingShelfId), true);
+  assert.equal(isMarketPurchaseBlockedByDock(state, existingShelfId), false);
+
+  const prevInv = { ...state.inv };
+  const prevShelf1 = { ...state.shelf[1] };
+  state.inv.food_r1_base = 1;
+  state.shelf[1] = { id: 'food_e1_base', q: 1 };
+  assert.equal(isMarketPurchaseBlockedByDock(state, 'food_r1_base'), false);
+  assert.equal(isMarketPurchaseBlockedByDock(state, 'food_e1_base'), false);
+  assert.equal(buyItem(state, 'food_r1_base', 1).ok, true);
+  assert.equal(buyTraderItem(state, 'food_e1_base', 1).ok, true);
+  assert.equal(buyWholesaleItem(state, 'food_r1_base', 1).ok, true);
+  assert.equal(state.inv.food_r1_base, 3);
+  assert.equal(state.shelf[1].q, 2);
+  state.inv = prevInv;
+  state.shelf[1] = prevShelf1;
 
   // 3) 毎朝の自動生産も満杯時は overflowDock へ入る
   state.autoProducers.hydroponic = 1;
@@ -1258,11 +1285,17 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
 // ===========================================================================
 // 9. サルベージ
 // ===========================================================================
-test('サルベージ: 探索Lv(EXP加算/Lv3でf2・Lv6でf3解放/Lv10で2倍)・ドローン増設(1→2→3枠)・狙い撃ち探索', () => {
+test('サルベージ: 探索Lv(Lv1→2=5EXP/Lv3でf2・Lv6でf3解放/Lv20＆距離別持ち帰り個数)・ドローン増設(1→2→3枠)・狙い撃ち探索', () => {
   const state = createDefaultState();
   state.cr = 500000;
 
   // 初期状態: Lv1, 枠1, f1のみ解放
+  assert.equal(SALVAGE_CONFIG.maxLevel, 20);
+  assert.equal(SALVAGE_CONFIG.levelThresholds.length, 20);
+  assert.equal(SALVAGE_CONFIG.levelThresholds[1], 5);
+  assert.equal(getSalvageBaseItemCount('f1'), 4);
+  assert.equal(getSalvageBaseItemCount('f2'), 4);
+  assert.equal(getSalvageBaseItemCount('f3'), 4);
   assert.equal(getSalvageLevel(state), 1);
   assert.equal(getSalvageMaxSlots(state), 1);
   assert.equal(getSalvageQtyMultiplier(state), 1);
@@ -1270,14 +1303,20 @@ test('サルベージ: 探索Lv(EXP加算/Lv3でf2・Lv6でf3解放/Lv10で2倍)
   assert.equal(isSalvageZoneUnlocked(state, 'f2'), false);
   assert.equal(isSalvageZoneUnlocked(state, 'f3'), false);
 
+  // EXP=4 では Lv1、EXP=5 で Lv2
+  state.salvageExp = 4;
+  assert.equal(getSalvageLevel(state), 1);
+  state.salvageExp = 5;
+  assert.equal(getSalvageLevel(state), 2);
+
   // 1) 探査ドローン増設 Lv0->1->2 で枠が 1->2->3 に拡張（最大2段階）
   assert.deepEqual(FACILITY_COSTS.probe, [8000, 60000]);
   assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true);
   assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, false);
 
-  // EXP加算: 帰還時に f1(+1) を5回繰り返すと EXP=5 (Lv3) になり f2 解禁、ログ通知が出る
+  // EXP加算: 帰還時に f1(+1) で EXP=12 (Lv3) になり f2 解禁、ログ通知が出る
   state.salvageMissions = [];
-  state.salvageExp = 4; // Lv2 (次Lv3まであと1)
+  state.salvageExp = 11; // Lv2 (次Lv3まであと1)
   state.salvageMissions.push({
     zoneId: 'f1',
     policy: 'normal',
@@ -1290,7 +1329,7 @@ test('サルベージ: 探索Lv(EXP加算/Lv3でf2・Lv6でf3解放/Lv10で2倍)
   state.day += 1;
   const arrivedForLv3 = resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
   assert.equal(arrivedForLv3, 1);
-  assert.equal(state.salvageExp, 5);
+  assert.equal(state.salvageExp, 12);
   assert.equal(getSalvageLevel(state), 3);
   assert.equal(isSalvageZoneUnlocked(state, 'f2'), true);
   assert.equal(state.salvageDiscovered.food_f1_base, 1);
@@ -1309,18 +1348,8 @@ test('サルベージ: 探索Lv(EXP加算/Lv3でf2・Lv6でf3解放/Lv10で2倍)
   assert.equal(dispatchSalvage(state, 'f2').ok, true);
   assert.equal(state.salvageMissions.length, 2);
 
-  // Lv6 (EXP=26) で f3 解禁、probe Lv2 で枠3になり3宙域同時派遣可能
-  state.salvageExp = 25;
-  state.salvageMissions.push({
-    zoneId: 'f1',
-    policy: 'normal',
-    targetItemId: null,
-    launchedDay: state.day,
-    arrivalDay: state.day,
-    rewardResolved: false,
-    rewardItemId: null,
-  });
-  // f1 が重複しないよう一旦既存f1を除く
+  // Lv6 (EXP=42) で f3 解禁、probe Lv2 で枠3になり3宙域同時派遣可能
+  state.salvageExp = 41;
   state.salvageMissions = state.salvageMissions.filter((m) => m.zoneId !== 'f1');
   state.salvageMissions.push({
     zoneId: 'f1',
@@ -1339,20 +1368,48 @@ test('サルベージ: 探索Lv(EXP加算/Lv3でf2・Lv6でf3解放/Lv10で2倍)
   assert.equal(getSalvageMaxSlots(state), 3);
   assert.equal(upgradeFacility(state, 'probe').ok, false); // Lv2が最大
 
-  // 2) Lv10 (EXP=120) で持ち帰り倍率 2.00倍（通常＆深層両方に適用）
+  // 2) 距離別の持ち帰り個数成長と上限Lv（f1=Lv10, f2=Lv15, f3=Lv20）
+  // Lv3（f2解放直後）: f2は基礎 [3,5] / [2,3] から開始、f1は既に成長済み
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // Lv3
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [3, 5]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [2, 3]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [4, 7]);
+
+  // Lv6（f3解放直後）: f3は基礎 [3,5] / [2,3] から開始
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5]; // Lv6
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [3, 5]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [2, 3]);
+
+  // Lv10 (EXP=110): f1が上限 [8,12] / [5,8] 到達
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[9];
   assert.equal(getSalvageLevel(state), 10);
-  assert.equal(getSalvageQtyMultiplier(state), 2);
-  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [6, 10]);
-  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'deep'), [4, 6]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [8, 12]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'deep'), [5, 8]);
   const lv10NormalMin = rollSalvageRewardWithQty(state, 'f1', 'normal', createSequenceRng([0.0, 0.0]));
   const lv10NormalMax = rollSalvageRewardWithQty(state, 'f1', 'normal', createSequenceRng([0.0, 0.99]));
   const lv10DeepMin = rollSalvageRewardWithQty(state, 'f1', 'deep', createSequenceRng([0.0, 0.5, 0.0]));
   const lv10DeepMax = rollSalvageRewardWithQty(state, 'f1', 'deep', createSequenceRng([0.0, 0.5, 0.99]));
-  assert.equal(lv10NormalMin?.qty, 6);
-  assert.equal(lv10NormalMax?.qty, 10);
-  assert.equal(lv10DeepMin?.qty, 4);
-  assert.equal(lv10DeepMax?.qty, 6);
+  assert.equal(lv10NormalMin?.qty, 8);
+  assert.equal(lv10NormalMax?.qty, 12);
+  assert.equal(lv10DeepMin?.qty, 5);
+  assert.equal(lv10DeepMax?.qty, 8);
+
+  // Lv15 (EXP=240): f1は据え置き、f2が上限 [8,12] / [5,8] 到達、f3は未到達
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[14];
+  assert.equal(getSalvageLevel(state), 15);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [8, 12]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [8, 12]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [5, 8]);
+  assert.ok(getSalvageQtyRange(state, 'f3', 'normal')[0] < 8);
+
+  // Lv20 (EXP=420): 全宙域上限到達、f3はgateStage>=4で通常回収+1維持
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[19];
+  assert.equal(getSalvageLevel(state), 20);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [8, 12]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [5, 8]);
+  state.gateStage = 4;
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [9, 13]);
+  state.gateStage = 0;
 
   // 3) normal と deep の抽選動作 + 狙い撃ち探索
   state.salvageExp = 0; // Lv1 に戻して基本抽選検証
@@ -2222,7 +2279,7 @@ test('サルベージ自動再派遣・派遣中ロック: normalizeState・未�
   // 帰還した朝の自動再派遣（finishBusinessDay内で resolveArrivingSalvage -> runMorningAutoSalvageDispatch）
   const state = createDefaultState();
   state.cr = 10000;
-  state.salvageExp = 5; // Lv3 (f2解放)
+  state.salvageExp = 12; // Lv3 (f2解放)
   state.lv.probe = 1; // 同時2枠
   state.salvageDiscovered.gad_f1_base = 1;
   assert.equal(changeSalvageTarget(state, 'f1', 'gad_f1_base').ok, true);
@@ -2559,4 +2616,95 @@ test('初期分岐ルートの基礎変異率: 分岐ルートは30%/20%、通�
   assert.ok(Math.abs(getMutationProbability(state, 'food_f2_base') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
   assert.ok(Math.abs(getMutationProbability(state, 'med_r1_base') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
   assert.ok(Math.abs(getMutationProbability(state, 'med_p1_mid') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
+});
+
+// ===========================================================================
+// 25. 累計リビルド10回ごとに自動で +1 TP 獲得
+// ===========================================================================
+test('リビルド熟練ボーナス: 累計リビルド10回ごとに自動で+1 TP獲得（失敗・変異含む＆まとめ買い対応）', () => {
+  const state = createDefaultState();
+  state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.en = 500;
+  state.tp = 5;
+  state.totalRebuilds = 8;
+  state.inv.food_r1_base = 100;
+
+  assert.equal(REBUILD_CONFIG.tpRewardEveryRebuilds, 10);
+  assert.equal(REBUILD_CONFIG.tpRewardAmount, 1);
+
+  // 8 -> 9回: まだ10の倍数未達
+  const r9 = rebuildItem(state, 'food_r1_base', 1, false, createSequenceRng([0.0]));
+  assert.equal(r9.ok, true);
+  assert.equal(state.totalRebuilds, 9);
+  assert.equal(state.tp, 5);
+  assert.doesNotMatch(r9.toast ?? '', /TP \+/);
+
+  // 9 -> 10回（失敗でもカウント＆+1 TP）
+  const r10 = rebuildItem(state, 'food_r1_base', 1, false, createSequenceRng([0.99]));
+  assert.equal(r10.ok, true);
+  assert.equal(r10.failCount, 1);
+  assert.equal(state.totalRebuilds, 10);
+  assert.equal(state.tp, 6);
+  assert.match(r10.toast ?? '', /TP \+1/);
+  assert.ok(
+    state.log.some((entry) => entry.t.includes('リビルド熟練ボーナス: TP +1（累計リビルド 10回'))
+  );
+
+  // まとめて15回（10 -> 25回）で20を1回跨ぐので+1、25 -> 41で30と40を2回跨ぐので+2
+  const rBatch1 = rebuildItem(state, 'food_r1_base', 15, false, () => 0.0);
+  assert.equal(rBatch1.ok, true);
+  assert.equal(state.totalRebuilds, 25);
+  assert.equal(state.tp, 7);
+  assert.match(rBatch1.toast ?? '', /TP \+1/);
+
+  const rBatch2 = rebuildItem(state, 'food_r1_base', 16, false, () => 0.0);
+  assert.equal(rBatch2.ok, true);
+  assert.equal(state.totalRebuilds, 41);
+  assert.equal(state.tp, 9);
+  assert.match(rBatch2.toast ?? '', /TP \+2/);
+});
+
+// ===========================================================================
+// 26. ゲート修復パーツ納品可能コールアウト & 改名アイテム整合
+// ===========================================================================
+test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能!」コールアウトと修復可能優先を検証', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.cr = 0;
+
+  // 何も持っていないときは callout なし
+  const noneProgress = getGateRepairProgress(state);
+  assert.equal(noneProgress.callout, null);
+  assert.equal(noneProgress.calloutTone, null);
+
+  // 資金・全パーツ未達だが納品可能パーツを1個所持 -> 「納品可能!」
+  state.inv.gad_r1_mid = 1;
+  const deliverableProgress = getGateRepairProgress(state);
+  assert.equal(deliverableProgress.ready, false);
+  assert.equal(deliverableProgress.callout, '納品可能!');
+  assert.equal(deliverableProgress.calloutTone, 'default');
+
+  // 全条件達成時は「修復可能!」が優先される
+  state.cr = GATE_STAGES[0].cost;
+  state.inv.food_r1_mid = 5;
+  state.inv.gad_r1_mid = 5;
+  const readyProgress = getGateRepairProgress(state);
+  assert.equal(readyProgress.ready, true);
+  assert.equal(readyProgress.callout, '修復可能!');
+  assert.equal(readyProgress.calloutTone, 'default');
+
+  // 改名されたゲート修復素材名の整合確認
+  assert.equal(getItem('gad_r1_mid')?.name, '再生パワーパック');
+  assert.equal(getItem('arm_f1_mid')?.name, '改造プラズマカッター');
+  assert.equal(getItem('gad_d2_base')?.name, '軍用リアクターセル');
+  assert.equal(getItem('med_d1_base')?.name, '試作ナノ培養液');
+  assert.equal(getItem('med_d1_mid')?.name, '濃縮ナノリペア血清');
+  assert.equal(getItem('med_r2_base')?.name, '未精製チューン原液');
+  assert.equal(getItem('med_r2_mid')?.name, '精密チューン触媒液');
+  assert.equal(getItem('arm_r2_base')?.name, '違法改造バリア素子');
+  assert.equal(getItem('arm_r2_mid')?.name, '位相シフトバリア膜');
+  assert.equal(getItem('med_f3_base')?.name, '位相安定の星屑結晶');
+  assert.equal(getItem('arm_f3_base')?.name, '遺跡のイージス合金片');
 });

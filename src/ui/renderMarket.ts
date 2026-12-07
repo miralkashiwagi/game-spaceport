@@ -16,6 +16,7 @@ import {
   getTraderRouteLabel,
   getTraderStock,
   hasOverflowDockItems,
+  isMarketPurchaseBlockedByDock,
   isShopUnlocked,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
@@ -154,7 +155,7 @@ function renderOverflowLockBannerHtml(state: GameState): string {
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
       <div style="flex:1;min-width:180px">
         <div style="font-weight:700;color:#ff9aa4;font-size:12.5px">⚠ 一時保管ドックに未回収品があります</div>
-        <small class="hint" style="display:block;margin:2px 0 0;color:#ffd4d9">ドックの未回収品を回収・処分するまで、市場での手動仕入れはロックされます。</small>
+        <small class="hint" style="display:block;margin:2px 0 0;color:#ffd4d9">ドックの未回収品を回収・処分するまで、新規商品の仕入れはロックされます（陳列棚・倉庫にある商品は購入可）。</small>
       </div>
       <button type="button" class="btn-sm btn-warn" data-action="switch-prep-tab" data-tab="shop">店頭へ移動</button>
     </div>
@@ -242,8 +243,6 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
 }
 
 function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): string {
-  const dockLocked = hasOverflowDockItems(state);
-
   if (venueId === 'trader') {
     if (!state.traderBeacon) {
       return '<small class="hint">定期行商ビーコンを設置すると、行商船が定期的に入港します。</small>';
@@ -277,7 +276,7 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
           action: 'buy-trader',
           bulkQty: 5,
           isBargain,
-          dockLocked,
+          dockLocked: isMarketPurchaseBlockedByDock(state, item.id),
         });
       })
       .join('');
@@ -316,7 +315,7 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
         action: 'buy',
         bulkQty: 10,
         isWholesale: isWholesaleUnlocked(state, item.id),
-        dockLocked,
+        dockLocked: isMarketPurchaseBlockedByDock(state, item.id),
       })
     )
     .join('');

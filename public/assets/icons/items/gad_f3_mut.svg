@@ -1,14 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <defs>
-    <linearGradient id="key-grad-gad_f3_mut" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ff5ccf"/>
-      <stop offset="50%" stop-color="#f5c542"/>
-      <stop offset="100%" stop-color="#22d3ee"/>
-    </linearGradient>
-  </defs>
-  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="url(#key-grad-gad_f3_mut)" stroke-opacity="0.92" stroke-width="1.5"/>
-  <circle cx="12" cy="12" r="6.5" fill="#ff5ccf" fill-opacity="0.26" stroke="#ff5ccf" stroke-width="1.5"/>
-            <polygon points="12,6.2 16.8,12 12,17.8 7.2,12" fill="#06b6d4" fill-opacity="0.45" stroke="#fef08a" stroke-width="1.2"/><path d="M5 4.2l.6 1.4L7 6.2l-1.4.6L5 8.2l-.6-1.4L3 6.2l1.4-.6z" fill="#22d3ee"/>
-       <path d="M18.8 16.2l.6 1.2 1.2.6-1.2.6-.6 1.2-.6-1.2-1.2-.6 1.2-.6z" fill="#f5c542"/>
+  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="#06b6d4" stroke-opacity="0.92" stroke-width="1.5"/>
+  <circle cx="12" cy="12" r="6.5" fill="#06b6d4" fill-opacity="0.26" stroke="#06b6d4" stroke-width="1.5"/>
+            <polygon points="12,6.2 16.8,12 12,17.8 7.2,12" fill="#06b6d4" fill-opacity="0.45" stroke="#f8fafc" stroke-width="1.2"/>
   <polygon points="19.4,2.6 21.3,4.6 19.4,6.6 17.5,4.6" fill="#ff5ccf"/>
+  <path d="M5.2 2.8L5.88 4.72L7.8 5.4L5.88 6.08L5.2 8L4.52 6.08L2.6 5.4L4.52 4.72Z" fill="#f5c542"/>
+  <path d="M5.2 4.15L5.53 5.07L6.45 5.4L5.53 5.73L5.2 6.65L4.87 5.73L3.95 5.4L4.87 5.07Z" fill="#fde68a"/>
+  <path d="M18.6 15.6L19.17 17.23L20.8 17.8L19.17 18.37L18.6 20L18.03 18.37L16.4 17.8L18.03 17.23Z" fill="#22d3ee"/>
+  <path d="M18.6 16.74L18.88 17.52L19.66 17.8L18.88 18.08L18.6 18.86L18.32 18.08L17.54 17.8L18.32 17.52Z" fill="#a5f3fc"/>
+  <path d="M5 17L5.42 18.18L6.6 18.6L5.42 19.02L5 20.2L4.58 19.02L3.4 18.6L4.58 18.18Z" fill="#fde68a"/>
+  <path d="M5 17.83L5.2 18.4L5.77 18.6L5.2 18.8L5 19.37L4.8 18.8L4.23 18.6L4.8 18.4Z" fill="#ffffff"/>
 </svg>

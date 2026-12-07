@@ -14,21 +14,14 @@ const force = process.argv.includes('--force');
 
 const genreColor = Object.fromEntries(GENRES.map((g) => [g.id, g.color]));
 
-const MUTATION_PALETTE = {
+const SPARKLE_PALETTE = {
   profit: {
-    border: '#f5c542',
-    accent: '#f5c542',
-    glow: '#fde68a',
+    primary: '#f5c542',
+    highlight: '#fde68a',
   },
   use: {
-    border: '#22d3ee',
-    accent: '#22d3ee',
-    glow: '#a5f3fc',
-  },
-  key: {
-    border: '#ff5ccf',
-    accent: '#ff5ccf',
-    glow: '#fef08a',
+    primary: '#22d3ee',
+    highlight: '#a5f3fc',
   },
 };
 
@@ -99,19 +92,42 @@ function renderRouteBadge(route) {
   }
 }
 
-function renderMotif(item, tier, color) {
-  const mutKind = resolveMutationKind(item);
-  const sub = ROUTE_SUB_COLOR[item.route] ?? color;
-  const mutColors = mutKind ? MUTATION_PALETTE[mutKind] : null;
-  const accent = mutColors?.accent ?? color;
-  const glow = mutColors?.glow ?? '#ffffff';
-  const isMut = tier.startsWith('mut_');
-  const isKey = tier === 'mut_key';
+function sparklePath(cx, cy, r, kRatio = 0.26) {
+  const k = +(r * kRatio).toFixed(2);
+  const top = +(cy - r).toFixed(2);
+  const bottom = +(cy + r).toFixed(2);
+  const left = +(cx - r).toFixed(2);
+  const right = +(cx + r).toFixed(2);
+  const kx1 = +(cx - k).toFixed(2);
+  const kx2 = +(cx + k).toFixed(2);
+  const ky1 = +(cy - k).toFixed(2);
+  const ky2 = +(cy + k).toFixed(2);
+  return `M${cx} ${top}L${kx2} ${ky1}L${right} ${cy}L${kx2} ${ky2}L${cx} ${bottom}L${kx1} ${ky2}L${left} ${cy}L${kx1} ${ky1}Z`;
+}
 
-  const keySparkle = isKey
-    ? `<path d="M5 4.2l.6 1.4L7 6.2l-1.4.6L5 8.2l-.6-1.4L3 6.2l1.4-.6z" fill="#22d3ee"/>
-       <path d="M18.8 16.2l.6 1.2 1.2.6-1.2.6-.6 1.2-.6-1.2-1.2-.6 1.2-.6z" fill="#f5c542"/>`
-    : '';
+function renderSparkle(cx, cy, r, primary, highlight) {
+  const innerR = +(r * 0.48).toFixed(2);
+  return `<path d="${sparklePath(cx, cy, r)}" fill="${primary}"/>
+  <path d="${sparklePath(cx, cy, innerR)}" fill="${highlight}"/>`;
+}
+
+function renderMutationSparkles(mutKind) {
+  if (!mutKind) return '';
+  if (mutKind === 'key') {
+    return `${renderSparkle(5.2, 5.4, 2.6, SPARKLE_PALETTE.profit.primary, SPARKLE_PALETTE.profit.highlight)}
+  ${renderSparkle(18.6, 17.8, 2.2, SPARKLE_PALETTE.use.primary, SPARKLE_PALETTE.use.highlight)}
+  ${renderSparkle(5.0, 18.6, 1.6, '#fde68a', '#ffffff')}`;
+  }
+  const palette = SPARKLE_PALETTE[mutKind];
+  if (!palette) return '';
+  return `${renderSparkle(5.2, 5.4, 2.6, palette.primary, palette.highlight)}
+  ${renderSparkle(18.6, 17.8, 2.1, palette.primary, palette.highlight)}`;
+}
+
+function renderMotif(item, tier, color) {
+  const sub = ROUTE_SUB_COLOR[item.route] ?? color;
+  const glow = '#f8fafc';
+  const isMut = tier.startsWith('mut_');
 
   const shapes = {
     food: {
@@ -121,8 +137,8 @@ function renderMotif(item, tier, color) {
             <circle cx="12" cy="12" r="2.2" fill="${sub}"/>`,
       final: `<circle cx="12" cy="12" r="6.5" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.5"/>
               <polygon points="12,6.5 14.2,10.8 17.5,12 14.2,13.2 12,17.5 9.8,13.2 6.5,12 9.8,10.8" fill="${sub}"/>`,
-      mut: `<polygon points="12,4.2 14.3,9.7 19.8,12 14.3,14.3 12,19.8 9.7,14.3 4.2,12 9.7,9.7" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="2.3" fill="${glow}"/>${keySparkle}`,
+      mut: `<polygon points="12,4.2 14.3,9.7 19.8,12 14.3,14.3 12,19.8 9.7,14.3 4.2,12 9.7,9.7" fill="${color}" fill-opacity="0.28" stroke="${color}" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.3" fill="${glow}"/>`,
     },
     med: {
       base: `<rect x="9" y="5.5" width="6" height="13" rx="3" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
@@ -130,8 +146,8 @@ function renderMotif(item, tier, color) {
       mid: `<path d="M10.5 6h3v4.5H18v3h-4.5V18h-3v-4.5H6v-3h4.5z" fill="${color}" fill-opacity="0.25" stroke="${color}" stroke-width="1.4"/>`,
       final: `<circle cx="12" cy="12" r="6.5" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
               <path d="M12 7.5v9M7.5 12h9" stroke="${sub}" stroke-width="1.8"/>`,
-      mut: `<polygon points="12,4.5 18.5,8.5 18.5,15.5 12,19.5 5.5,15.5 5.5,8.5" fill="${accent}" fill-opacity="0.26" stroke="${accent}" stroke-width="1.5"/>
-            <path d="M12 8.5v7M8.5 12h7" stroke="${glow}" stroke-width="1.6"/>${keySparkle}`,
+      mut: `<polygon points="12,4.5 18.5,8.5 18.5,15.5 12,19.5 5.5,15.5 5.5,8.5" fill="${color}" fill-opacity="0.26" stroke="${color}" stroke-width="1.5"/>
+            <path d="M12 8.5v7M8.5 12h7" stroke="${glow}" stroke-width="1.6"/>`,
     },
     arm: {
       base: `<polygon points="12,5.5 18,17.5 6,17.5" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5"/>
@@ -141,8 +157,8 @@ function renderMotif(item, tier, color) {
       final: `<circle cx="12" cy="12" r="6" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.5"/>
               <path d="M12 4.5v3M12 16.5v3M4.5 12h3M16.5 12h3" stroke="${sub}" stroke-width="1.6"/>
               <circle cx="12" cy="12" r="2" fill="${sub}"/>`,
-      mut: `<polygon points="12,4 15,9 20,12 15,15 12,20 9,15 4,12 9,9" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="2.5" fill="${color}" stroke="${glow}" stroke-width="1.2"/>${keySparkle}`,
+      mut: `<polygon points="12,4 15,9 20,12 15,15 12,20 9,15 4,12 9,9" fill="${color}" fill-opacity="0.28" stroke="${color}" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="2.5" fill="${color}" stroke="${glow}" stroke-width="1.2"/>`,
     },
     gad: {
       base: `<rect x="6" y="6" width="12" height="12" rx="1.5" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
@@ -153,8 +169,8 @@ function renderMotif(item, tier, color) {
       final: `<rect x="6" y="6" width="12" height="12" rx="2" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.5"/>
               <path d="M9 4v2M15 4v2M9 18v2M15 18v2M4 9h2M4 15h2M18 9h2M18 15h2" stroke="${sub}" stroke-width="1.4"/>
               <circle cx="12" cy="12" r="2.2" fill="${sub}"/>`,
-      mut: `<circle cx="12" cy="12" r="6.5" fill="${accent}" fill-opacity="0.26" stroke="${accent}" stroke-width="1.5"/>
-            <polygon points="12,6.2 16.8,12 12,17.8 7.2,12" fill="${color}" fill-opacity="0.45" stroke="${glow}" stroke-width="1.2"/>${keySparkle}`,
+      mut: `<circle cx="12" cy="12" r="6.5" fill="${color}" fill-opacity="0.26" stroke="${color}" stroke-width="1.5"/>
+            <polygon points="12,6.2 16.8,12 12,17.8 7.2,12" fill="${color}" fill-opacity="0.45" stroke="${glow}" stroke-width="1.2"/>`,
     },
   };
 
@@ -166,27 +182,14 @@ function buildSvg(item) {
   const color = genreColor[item.genre] ?? '#4de2c5';
   const tier = getTier(item);
   const mutKind = resolveMutationKind(item);
-  const mutPalette = mutKind ? MUTATION_PALETTE[mutKind] : null;
-  const borderColor = mutPalette ? mutPalette.border : color;
-  const borderOpacity = mutPalette ? '0.92' : '0.7';
-  const gradId = `key-grad-${item.id}`;
-  const defs =
-    tier === 'mut_key'
-      ? `<defs>
-    <linearGradient id="${gradId}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ff5ccf"/>
-      <stop offset="50%" stop-color="#f5c542"/>
-      <stop offset="100%" stop-color="#22d3ee"/>
-    </linearGradient>
-  </defs>`
-      : '';
-  const frameStroke = tier === 'mut_key' ? `url(#${gradId})` : borderColor;
+  const borderOpacity = mutKind ? '0.92' : '0.7';
+  const borderWidth = mutKind ? '1.5' : '1.2';
+  const sparkles = renderMutationSparkles(mutKind);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  ${defs}
-  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="${frameStroke}" stroke-opacity="${borderOpacity}" stroke-width="${mutPalette ? '1.5' : '1.2'}"/>
+  <rect x="1" y="1" width="22" height="22" rx="4" fill="#0b1424" stroke="${color}" stroke-opacity="${borderOpacity}" stroke-width="${borderWidth}"/>
   ${renderMotif(item, tier, color)}
-  ${renderRouteBadge(item.route)}
+  ${renderRouteBadge(item.route)}${sparkles ? `\n  ${sparkles}` : ''}
 </svg>
 `;
 }

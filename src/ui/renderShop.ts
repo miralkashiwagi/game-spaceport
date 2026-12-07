@@ -257,7 +257,7 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
       <span style="font-size:11px;color:var(--text-dim)">未回収あり ▾</span>
     </summary>
     <div style="margin-top:8px">
-      <small class="hint" style="display:block;margin:0 0 6px;color:#ffe27a">倉庫満杯時の受取品を一時保管中（未回収の間は市場での手動購入がロックされます）</small>
+      <small class="hint" style="display:block;margin:0 0 6px;color:#ffe27a">倉庫満杯時の受取品を一時保管中（未回収の間は新規商品の仕入れがロックされます）</small>
       <div class="row-actions" style="margin-bottom:8px">
         <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-all-dock"${isRunning ? ' disabled' : ''}>倉庫へ一括回収</button>
         <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-all-dock"${isRunning ? ' disabled' : ''}>破棄</button>

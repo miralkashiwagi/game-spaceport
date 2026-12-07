@@ -41,9 +41,9 @@ import {
   getTotalOwnedCount,
   getTpUpgradeCost,
   getTraderRouteLabel,
-  hasOverflowDockItems,
   hasStorageSlot,
   isBustleBoomActive,
+  isMarketPurchaseBlockedByDock,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -944,7 +944,7 @@ export function openDexDetailDialog(
 
   let wholesaleSectionHtml = '';
   if (isWholesaleUnlocked(state, itemId)) {
-    const dockLocked = hasOverflowDockItems(state);
+    const dockLocked = isMarketPurchaseBlockedByDock(state, itemId);
     const quantities = [50, 100] as const;
     const buttonsHtml = quantities
       .map((qty) => {
@@ -964,7 +964,7 @@ export function openDexDetailDialog(
         <small class="hint">所持CR: <span class="mono">${formatNumber(state.cr)} CR</span></small>
       </div>
       <div class="dex-wholesale-actions">${buttonsHtml}</div>
-      ${dockLocked ? '<small class="hint" style="color:var(--warn)">※ 一時保管ドックの未回収品を先に片付けてください</small>' : ''}
+      ${dockLocked ? '<small class="hint" style="color:var(--warn)">※ 一時保管ドックの未回収品を先に片付けてください（陳列棚・倉庫にある商品は購入可）</small>' : ''}
       ${isRunning ? '<small class="hint">※ 営業中は卸発注を行えません</small>' : ''}`
     );
   }
@@ -1129,20 +1129,53 @@ function renderUseMenuButtonsHtml(
       let label = '';
       let disabled = isRunning;
       switch (kind) {
-        case 'charge_en':
-          label = '⚡ リアクター給電に使う';
+        case 'charge_en': {
+          const effect = item.useEffect;
+          let detail = '';
+          if (effect?.kind === 'charge_en') {
+            if (effect.fullEn) {
+              detail = effect.nextDayMaxEnBonus
+                ? `EN全回復 + 翌日上限+${effect.nextDayMaxEnBonus}`
+                : 'EN全回復';
+            } else {
+              detail = effect.nextDayMaxEnBonus
+                ? `+${effect.enAmount ?? 0} EN + 翌日上限+${effect.nextDayMaxEnBonus}`
+                : `+${effect.enAmount ?? 0} EN`;
+            }
+          }
+          label = detail ? `⚡ リアクター給電に使う (${detail})` : '⚡ リアクター給電に使う';
           break;
+        }
         case 'boost_buzz':
           if (isBustleBoomActive(state)) {
             label = '🍽 店頭振る舞い（すでにブーム中）';
             disabled = true;
           } else {
-            label = '🍽 店頭振る舞いに使う';
+            const effect = item.useEffect;
+            const detail =
+              effect?.kind === 'boost_buzz'
+                ? effect.maxBuzz
+                  ? '賑わいMAX'
+                  : `賑わい +${effect.buzzAmount ?? 0}%`
+                : '';
+            label = detail ? `🍽 店頭振る舞いに使う (${detail})` : '🍽 店頭振る舞いに使う';
           }
           break;
-        case 'tune_success':
-          label = '🧪 工房チューニングに使う';
+        case 'tune_success': {
+          const effect = item.useEffect;
+          let detail = '';
+          if (effect?.kind === 'tune_success') {
+            if (effect.guaranteeSuccess) {
+              detail = '当日成功率100%';
+            } else if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
+              detail = `消費EN ${Math.round(effect.enCostMultiplier * 100)}%`;
+            } else {
+              detail = `成功率 +${effect.successBonus ?? 0}%`;
+            }
+          }
+          label = detail ? `🧪 工房チューニングに使う (${detail})` : '🧪 工房チューニングに使う';
           break;
+        }
         case 'analyze_tp':
           label = `🔬 技術解析する (+${getItemAnalyzeTp(item.id)} TP)`;
           break;

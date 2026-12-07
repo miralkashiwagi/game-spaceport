@@ -149,6 +149,7 @@ export interface SalvageZoneConfig {
   readonly durationDays: number;
   readonly dispatchCost: number;
   readonly unlockLevel: number;
+  readonly qtyCapLevel: number;
   readonly expReward: number;
   readonly normalQtyRange: readonly [number, number];
   readonly deepQtyRange: readonly [number, number];
@@ -161,9 +162,13 @@ export const SALVAGE_CONFIG = Object.freeze({
   baseMissionSlots: 1,
   slotsPerProbeLevel: 1,
   maxMissionSlots: 3,
-  levelThresholds: Object.freeze([0, 2, 5, 10, 17, 26, 40, 60, 85, 120] as const),
-  maxLevel: 10,
+  levelThresholds: Object.freeze([
+    0, 5, 12, 20, 30, 42, 56, 72, 90, 110, 132, 156, 182, 210, 240, 272, 306, 342, 380, 420,
+  ] as const),
+  maxLevel: 20,
   maxQtyMultiplier: 2.0,
+  maxNormalQtyRange: Object.freeze([8, 12] as const),
+  maxDeepQtyRange: Object.freeze([5, 8] as const),
   gateStage4DeepBonusChance: 0.15,
   zones: Object.freeze<Record<SalvageZoneId, SalvageZoneConfig>>({
     f1: Object.freeze({
@@ -173,6 +178,7 @@ export const SALVAGE_CONFIG = Object.freeze({
       durationDays: 1,
       dispatchCost: 150,
       unlockLevel: 1,
+      qtyCapLevel: 10,
       expReward: 1,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
@@ -187,6 +193,7 @@ export const SALVAGE_CONFIG = Object.freeze({
       durationDays: 2,
       dispatchCost: 600,
       unlockLevel: 3,
+      qtyCapLevel: 15,
       expReward: 2,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
@@ -201,6 +208,7 @@ export const SALVAGE_CONFIG = Object.freeze({
       durationDays: 3,
       dispatchCost: 1950,
       unlockLevel: 6,
+      qtyCapLevel: 20,
       expReward: 3,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
@@ -275,6 +283,8 @@ export const REBUILD_CONFIG = Object.freeze({
   shortBranchMutationBaseRate: 0.20, // 1段階短縮分岐 med_r1_base 用の基礎変異率 20%
   scannerBonusPerLevel: 0.05, // +5%/Lv
   failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
+  tpRewardEveryRebuilds: 10,
+  tpRewardAmount: 1,
 });
 
 export const SCAVENGE_CONFIG = Object.freeze({
@@ -433,7 +443,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     cost: 30000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '港の焼きクラッカー', itemId: 'food_r1_mid', qty: 5 }),
-      Object.freeze({ kind: 'specific', label: '携帯ワークライト', itemId: 'gad_r1_mid', qty: 5 }),
+      Object.freeze({ kind: 'specific', label: '再生パワーパック', itemId: 'gad_r1_mid', qty: 5 }),
     ]),
     rewardSummary: '定期行商の来航周期短縮（10日→7日）／ 来客数アップ ／ 市場の仕入れ枠拡大',
   }),
@@ -444,7 +454,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     cost: 150000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '復刻コンビーフ缶', itemId: 'food_f1_mid', qty: 5 }),
-      Object.freeze({ kind: 'specific', label: '改造プラズマトーチ', itemId: 'arm_f1_mid', qty: 5 }),
+      Object.freeze({ kind: 'specific', label: '改造プラズマカッター', itemId: 'arm_f1_mid', qty: 5 }),
     ]),
     rewardSummary: '定期行商の来航周期短縮（7日→5日・深域便解禁）／ 自動陳列Lv2解禁 ／ まとめ買い増 ／ 市場の仕入れ枠拡大',
   }),
