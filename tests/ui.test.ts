@@ -141,9 +141,9 @@ function createMockClassListTarget() {
 }
 
 // ===========================================================================
-// 1. アイコンSVG 167件過不足ゼロ検証
+// 1. アイコンSVG 174件過不足ゼロ検証
 // ===========================================================================
-test('全167件のitem.iconに対応する.svgがpublic/assets/icons/items/に過不足なく存在する', () => {
+test('全174件のitem.iconに対応する.svgがpublic/assets/icons/items/に過不足なく存在する', () => {
   const iconDir = join(__dirname, '../public/assets/icons/items');
   const actualFiles = readdirSync(iconDir).filter((f) => f.endsWith('.svg')).sort();
   const expectedFiles = ITEMS.map((item) => {
@@ -151,8 +151,8 @@ test('全167件のitem.iconに対応する.svgがpublic/assets/icons/items/に�
     return rel.split('/').pop()!;
   }).sort();
 
-  assert.equal(ITEMS.length, 167);
-  assert.equal(actualFiles.length, 167);
+  assert.equal(ITEMS.length, 174);
+  assert.equal(actualFiles.length, 174);
   assert.deepEqual(actualFiles, expectedFiles);
 });
 
@@ -572,7 +572,7 @@ test('図鑑・モーダル: 未発見マスク・2種変異マスク・変異�
   state.disc.food_r1_base = 1;
   state.sold.food_r1_base = 10;
   const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex', dexFilter: 'food' }));
-  assert.match(dexHtml, /登録 2 \/ 167/);
+  assert.match(dexHtml, /登録 2 \/ 174/);
   assert.match(dexHtml, /data-source="producer"/);
   assert.match(dexHtml, /<b class="item-name">？？？<\/b>/);
   assert.doesNotMatch(dexHtml, /data-action="open-dex-detail" data-id="food_r1_mid"/);
@@ -597,6 +597,19 @@ test('図鑑・モーダル: 未発見マスク・2種変異マスク・変異�
   assert.equal(dialog.open, true);
   assert.match(dialog.innerHTML, /<span>通常成果物<\/span><b>？？？ ×1<\/b>/);
   assert.match(dialog.innerHTML, /<span>変異枠<\/span><b class="dialog-stat-value-wrap">\[利\] 細胞再生エリクサー \/ ？？？<\/b>/);
+
+  // tier: 'mut' からのリビルド詳細・図鑑詳細（変異なし・通常成果物のみ）
+  state.disc.med_p1_sp_mut = 1;
+  state.sold.med_p1_sp_mut = 60;
+  state.inv.med_p1_sp_mut = 3;
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_p1_sp_mut', false);
+  assert.equal(dialog.open, true);
+  assert.match(dialog.innerHTML, /<span>通常成果物<\/span><b>？？？ ×1<\/b>/);
+  assert.match(dialog.innerHTML, /<span>変異<\/span><b>変異なし<\/b>/);
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'med_p1_sp_mut', false);
+  assert.equal(dialog.open, true);
+  assert.match(dialog.innerHTML, /<span>リビルド解放<\/span><b class="mono">解放済み<\/b>/);
+  assert.match(dialog.innerHTML, /<span>変異枠<\/span><b class="dialog-stat-value-wrap">変異なし<\/b>/);
 
   // TP強化モーダル
   state.tp = 100;

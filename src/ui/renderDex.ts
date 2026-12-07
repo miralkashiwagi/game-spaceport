@@ -1,5 +1,5 @@
 /**
- * 図鑑タブ・自動補充トグル・入手元ラベル・「使う」効果説明描画（v2・全167種対応）。
+ * 図鑑タブ・自動補充トグル・入手元ラベル・「使う」効果説明描画（v2・全174種対応）。
  */
 import { SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';

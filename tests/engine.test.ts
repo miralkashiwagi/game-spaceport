@@ -205,11 +205,11 @@ function fillShelfAndStorage(state: ReturnType<typeof createDefaultState>, fille
 // ===========================================================================
 // 1. マスターデータ整合性
 // ===========================================================================
-test('マスターデータ整合性: 167アイテム・エラー0・全10ルート×4ジャンルの基本3段階＋自動生産専用13種存在確認', () => {
+test('マスターデータ整合性: 174アイテム・エラー0・全10ルート×4ジャンル＋自動生産専用16種存在確認', () => {
   assert.equal(STORAGE_KEY, 'starport_rebuilder_v2');
   assert.equal(SCHEMA_VERSION, 2);
-  assert.equal(ITEMS.length, 167);
-  assert.equal(new Set(ITEMS.map((item) => item.id)).size, 167);
+  assert.equal(ITEMS.length, 174);
+  assert.equal(new Set(ITEMS.map((item) => item.id)).size, 174);
   assert.deepEqual(validateMasterData(), []);
 
   assert.equal(GENRES.length, 4);
@@ -220,21 +220,28 @@ test('マスターデータ整合性: 167アイテム・エラー0・全10ルー
   assert.equal(GATE_STAGES.length, 5);
 
   const routes: readonly ItemRoute[] = ['g', 'r1', 'f1', 'd1', 'e1', 'd2', 'f2', 'r2', 'e2', 'f3'];
+  const shortenedLines = new Set(['gad_f1', 'gad_e1']);
   for (const route of routes) {
     for (const genre of GENRES) {
-      const base = getItem(`${genre.id}_${route}_base`);
-      const mid = getItem(`${genre.id}_${route}_mid`);
-      const fin = getItem(`${genre.id}_${route}_final`);
-      assert.ok(base, `Missing ${genre.id}_${route}_base`);
-      assert.ok(mid, `Missing ${genre.id}_${route}_mid`);
-      assert.ok(fin, `Missing ${genre.id}_${route}_final`);
-      assert.equal(base.rebuild?.to, mid.id);
-      assert.equal(mid.rebuild?.to, fin.id);
+      const lineKey = `${genre.id}_${route}`;
+      const base = getItem(`${lineKey}_base`);
+      const mid = getItem(`${lineKey}_mid`);
+      const fin = getItem(`${lineKey}_final`);
+      assert.ok(base, `Missing ${lineKey}_base`);
+      assert.ok(fin, `Missing ${lineKey}_final`);
+      if (shortenedLines.has(lineKey)) {
+        assert.equal(mid, null, `${lineKey}_mid should not exist`);
+        assert.equal(base.rebuild?.to, fin.id);
+      } else {
+        assert.ok(mid, `Missing ${lineKey}_mid`);
+        assert.equal(base.rebuild?.to, mid.id);
+        assert.equal(mid.rebuild?.to, fin.id);
+      }
       assert.equal(fin.rebuild, null);
     }
   }
 
-  // 自動生産専用13種（p1: 8種, p2: 5種）と市場非対象検証
+  // 自動生産専用16種（p1: 11種, p2: 5種）と市場非対象検証
   const producerState = createDefaultState();
   producerState.unlockedShops = { junk: true, bio: true, defense: true, deepSpace: true };
   const producerBaseIds = ['food_p1_base', 'gad_p1_base', 'med_p1_base', 'arm_p2_base'] as const;
@@ -839,7 +846,7 @@ test('「使う」4アクション＆TP恒久強化: 無制限使用・翌日上
   for (const [id, enAmount] of expectedGadEn) {
     assert.deepEqual(getItem(id)?.useEffect, { kind: 'charge_en', enAmount });
   }
-  for (const excludedId of ['gad_g_base', 'gad_r1_base', 'gad_r1_mid', 'gad_d1_base', 'gad_e1_mid', 'gad_r2_base']) {
+  for (const excludedId of ['gad_g_base', 'gad_r1_base', 'gad_r1_mid', 'gad_d1_base', 'gad_r2_base']) {
     assert.equal(getItem(excludedId)?.useEffect, null, `${excludedId} should not have useEffect`);
   }
   assert.deepEqual(getItem('gad_g_mut')?.useEffect, { kind: 'charge_en', enAmount: 100 });
@@ -878,12 +885,16 @@ test('「使う」4アクション＆TP恒久強化: 無制限使用・翌日上
     if (item.tier === 'base' || item.tier === 'mid') {
       assert.equal(item.useEffect, null, `${item.id} should not have useEffect`);
     } else if (item.tier === 'final') {
-      const expectedBuzz = item.id === 'food_p1_final' ? 35 : 50;
-      assert.deepEqual(
-        item.useEffect,
-        { kind: 'boost_buzz', buzzAmount: expectedBuzz },
-        `${item.id} should boost ${expectedBuzz}`
-      );
+      if (item.id === 'food_f2_vintage_final') {
+        assert.equal(item.useEffect, null, 'food_f2_vintage_final should have null useEffect');
+      } else {
+        const expectedBuzz = item.id === 'food_p1_final' ? 40 : 50;
+        assert.deepEqual(
+          item.useEffect,
+          { kind: 'boost_buzz', buzzAmount: expectedBuzz },
+          `${item.id} should boost ${expectedBuzz}`
+        );
+      }
     }
   }
   assert.deepEqual(getItem('food_e1_mut')?.useEffect, { kind: 'boost_buzz', buzzAmount: 70 });
@@ -985,11 +996,11 @@ test('「使う」4アクション＆TP恒久強化: 無制限使用・翌日上
   assert.equal(upgradeTpStat(state, 'techMutation').ok, false);
 });
 
-test('使えるアイテムの絞り込み: 全65種・1アイテム1役割・特例5種・除外対象を検証', () => {
+test('使えるアイテムの絞り込み: 全66種・1アイテム1役割・特例5種・除外対象を検証', () => {
   const state = createDefaultState();
 
   const usableItems = ITEMS.filter((item) => item.useEffect !== null);
-  assert.equal(usableItems.length, 65, 'useEffect !== null なアイテムがちょうど65種であること');
+  assert.equal(usableItems.length, 66, 'useEffect !== null なアイテムがちょうど66種であること');
 
   const finalCount = usableItems.filter((item) => item.tier === 'final').length;
   const useMutCount = usableItems.filter((item) => item.mutationKind === 'use').length;
@@ -997,11 +1008,11 @@ test('使えるアイテムの絞り込み: 全65種・1アイテム1役割・�
   const specialCount = usableItems.filter((item) =>
     (specialIds as readonly string[]).includes(item.id)
   ).length;
-  assert.equal(finalCount, 44);
+  assert.equal(finalCount, 45);
   assert.equal(useMutCount, 16);
   assert.equal(specialCount, 5);
 
-  // 全167種について、1アイテム最大1役割かつ useEffect と完全一致すること
+  // 全174種について、1アイテム最大1役割かつ useEffect と完全一致すること
   for (const item of ITEMS) {
     const actions = getItemUseActions(state, item.id);
     assert.ok(actions.length <= 1, `${item.id} must have at most 1 use action`);
@@ -1033,9 +1044,17 @@ test('使えるアイテムの絞り込み: 全65種・1アイテム1役割・�
     'arm_p2_mid',
     'med_r1_base',
     'med_r1_mid',
+    'med_r1_fast_final',
     'food_r1_base',
     'food_r1_mid',
     'food_r1_mut',
+    'food_p1_mid',
+    'med_p1_sp_mut',
+    'gad_f1_mut',
+    'food_d1_mut',
+    'gad_e1_mut',
+    'food_f2_mut',
+    'food_f2_vintage_final',
     'med_d1_mut_a',
     'food_f3_mut',
     'arm_f3_mut',
@@ -2390,4 +2409,154 @@ test('ゴミ回収救済: 在庫ゼロかつ所持金が最安仕入れ値×3未
   dockStockState.inv = {};
   dockStockState.overflowDock = { food_r1_base: 1 };
   assert.equal(tryMorningAutoScavenge(dockStockState, () => 0), null);
+});
+
+// ===========================================================================
+// 22. マスターデータ拡張・mutからの再リビルド・1段階短縮・深層スキャンフォールバック
+// ===========================================================================
+test('マスターデータ拡張: food_p1/food_f2/med_r1/gad_f1/gad_e1/food_d1 のリビルド・mut再リビルド・深層フォールバック', () => {
+  // 1) validateMasterData() がエラーなし
+  assert.deepEqual(validateMasterData(), []);
+
+  // 2) gad_f1_mid / gad_e1_mid が存在しないことと1段階短縮・変異生成
+  assert.equal(getItem('gad_f1_mid'), null);
+  assert.equal(getItem('gad_e1_mid'), null);
+  assert.equal(getItem('food_d1_mid')?.rebuild?.mutationIds?.[0], 'food_d1_mut');
+  assert.equal(getItem('food_d1_mut')?.sellPrice, 920);
+
+  // med_p1_base 現行一致確認
+  assert.equal(getItem('med_p1_base')?.rebuild?.to, 'med_p1_mid');
+  assert.equal(getItem('med_p1_mid')?.rebuild?.to, 'med_p1_final');
+  assert.deepEqual(getItem('med_p1_mid')?.rebuild?.mutationIds, ['med_p1_mut']);
+  assert.deepEqual(getItem('med_p1_final')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.equal(getItem('med_p1_mut')?.sellPrice, 2100);
+  assert.equal(getItem('med_p1_mut')?.useEffect, null);
+
+  const state = createDefaultState();
+  state.en = 500;
+
+  // 3) food_p1_base 通常リビルド (food_p1_mid -> food_p1_final)
+  state.sold.food_p1_base = 60;
+  state.sold.food_p1_mid = 60;
+  state.inv = { food_p1_base: 6 };
+  const p1Normal = rebuildItem(state, 'food_p1_base', 1, false, createSequenceRng([0.0, 0.99]));
+  assert.equal(p1Normal.ok, true);
+  assert.equal(p1Normal.normalCount, 1);
+  assert.equal(state.inv.food_p1_mid, 1);
+
+  state.inv.food_p1_mid = 3;
+  const p1Final = rebuildItem(state, 'food_p1_mid', 1, false, createSequenceRng([0.0]));
+  assert.equal(p1Final.ok, true);
+  assert.equal(p1Final.normalCount, 1);
+  assert.equal(state.inv.food_p1_final, 1);
+  assert.deepEqual(getItem('food_p1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
+
+  // 4) food_p1_base 確率変異 (med_p1_sp_mut) -> 再リビルド (med_p1_sp_final, さらなる変異なし)
+  state.inv = { food_p1_base: 3 };
+  const p1Mut = rebuildItem(state, 'food_p1_base', 1, false, createSequenceRng([0.0, 0.0, 0.0]));
+  assert.equal(p1Mut.ok, true);
+  assert.equal(p1Mut.mutationCount, 1);
+  assert.equal(state.inv.med_p1_sp_mut, 1);
+
+  assert.equal(isRebuildUnlocked(state, 'med_p1_sp_mut'), false);
+  state.sold.med_p1_sp_mut = 60;
+  assert.equal(isRebuildUnlocked(state, 'med_p1_sp_mut'), true);
+  assert.equal(getMutationProbability(state, 'med_p1_sp_mut'), 0);
+
+  state.inv = { med_p1_sp_mut: 3 };
+  const spFinal = rebuildItem(state, 'med_p1_sp_mut', 1, false, createSequenceRng([0.0, 0.0, 0.0]));
+  assert.equal(spFinal.ok, true);
+  assert.equal(spFinal.normalCount, 1);
+  assert.equal(spFinal.mutationCount, 0);
+  assert.equal(state.inv.med_p1_sp_final, 1);
+  assert.deepEqual(getItem('med_p1_sp_final')?.useEffect, { kind: 'tune_success', successBonus: 25 });
+
+  // 5) food_f2_base 確率変異 (food_f2_mut) -> 再リビルド (food_f2_vintage_final)
+  state.sold.food_f2_base = 60;
+  state.sold.food_f2_mut = 60;
+  state.inv = { food_f2_base: 3 };
+  const f2Mut = rebuildItem(state, 'food_f2_base', 1, false, createSequenceRng([0.0, 0.0, 0.0]));
+  assert.equal(f2Mut.ok, true);
+  assert.equal(f2Mut.mutationCount, 1);
+  assert.equal(state.inv.food_f2_mut, 1);
+  assert.equal(getMutationProbability(state, 'food_f2_mut'), 0);
+
+  state.inv = { food_f2_mut: 3 };
+  const f2Vintage = rebuildItem(state, 'food_f2_mut', 1, false, createSequenceRng([0.0, 0.0]));
+  assert.equal(f2Vintage.ok, true);
+  assert.equal(f2Vintage.normalCount, 1);
+  assert.equal(f2Vintage.mutationCount, 0);
+  assert.equal(state.inv.food_f2_vintage_final, 1);
+  assert.equal(getItem('food_f2_vintage_final')?.useEffect, null);
+
+  // 6) med_r1_base 確率変異 (med_r1_fast_final)
+  state.sold.med_r1_base = 60;
+  state.inv = { med_r1_base: 3 };
+  const r1Mut = rebuildItem(state, 'med_r1_base', 1, false, createSequenceRng([0.0, 0.0, 0.0]));
+  assert.equal(r1Mut.ok, true);
+  assert.equal(r1Mut.mutationCount, 1);
+  assert.equal(state.inv.med_r1_fast_final, 1);
+  assert.equal(getItem('med_r1_fast_final')?.sellPrice, 135);
+  assert.equal(getItem('med_r1_fast_final')?.useEffect, null);
+
+  // 7) gad_f1_base / gad_e1_base の1段階短縮リビルドおよび変異生成
+  state.sold.gad_f1_base = 60;
+  state.sold.gad_e1_base = 60;
+  state.inv = { gad_f1_base: 6, gad_e1_base: 6 };
+
+  const gadF1Normal = rebuildItem(state, 'gad_f1_base', 1, false, createSequenceRng([0.0, 0.99]));
+  assert.equal(gadF1Normal.normalCount, 1);
+  assert.equal(state.inv.gad_f1_final, 1);
+
+  const gadF1Mut = rebuildItem(state, 'gad_f1_base', 1, false, createSequenceRng([0.0, 0.0, 0.0]));
+  assert.equal(gadF1Mut.mutationCount, 1);
+  assert.equal(state.inv.gad_f1_mut, 1);
+
+  const gadE1Normal = rebuildItem(state, 'gad_e1_base', 1, false, createSequenceRng([0.0, 0.99]));
+  assert.equal(gadE1Normal.normalCount, 1);
+  assert.equal(state.inv.gad_e1_final, 1);
+
+  const gadE1Mut = rebuildItem(state, 'gad_e1_base', 1, false, createSequenceRng([0.0, 0.0, 0.0]));
+  assert.equal(gadE1Mut.mutationCount, 1);
+  assert.equal(state.inv.gad_e1_mut, 1);
+
+  // 8) f1 深層スキャンで gad + deepMidChance を引いても null にならず gad_f1_final にフォールバックすること
+  const gadDeepRoll = rollSalvageRewardWithQty(
+    state,
+    'f1',
+    'deep',
+    createSequenceRng([0.9, 0.0, 0.0])
+  );
+  assert.ok(gadDeepRoll);
+  assert.equal(gadDeepRoll.itemId, 'gad_f1_final');
+  assert.equal(gadDeepRoll.qty, 2);
+});
+
+// ===========================================================================
+// 24. 初期分岐ルートの基礎変異率引き上げ（案A）
+// ===========================================================================
+test('初期分岐ルートの基礎変異率: 分岐ルートは30%/20%、通常変異は5%、mutOff時は一律5%', () => {
+  const state = createDefaultState();
+
+  // 初期状態（scan=0, techMutation=0, mutOff=false）
+  assert.ok(Math.abs(getMutationProbability(state, 'food_p1_base') - 0.3) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'food_f2_base') - 0.3) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'med_r1_base') - 0.2) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'med_p1_mid') - 0.05) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'food_d1_mid') - 0.05) < 1e-9);
+
+  // スキャナーLv・techMutation が加算されること
+  state.lv.scan = 2; // +10%
+  state.tpLv.techMutation = 3; // +3%
+  assert.ok(Math.abs(getMutationProbability(state, 'food_p1_base') - 0.43) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'food_f2_base') - 0.43) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'med_r1_base') - 0.33) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'med_p1_mid') - 0.18) < 1e-9);
+
+  // state.mutOff = true のときは一律 baseMutationRate (0.05) に抑えられること
+  state.mutOff = true;
+  assert.ok(Math.abs(getMutationProbability(state, 'food_p1_base') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'food_f2_base') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'med_r1_base') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
+  assert.ok(Math.abs(getMutationProbability(state, 'med_p1_mid') - REBUILD_CONFIG.baseMutationRate) < 1e-9);
 });

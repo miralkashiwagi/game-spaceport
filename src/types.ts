@@ -96,6 +96,7 @@ export interface RebuildDef {
   readonly to: string;
   readonly difficulty: 1 | 2 | 3 | 4 | 5;
   readonly mutationIds?: readonly string[];
+  readonly mutationBaseRate?: number;
 }
 
 export type ItemUseEffect =

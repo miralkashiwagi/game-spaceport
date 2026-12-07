@@ -271,6 +271,8 @@ export const REBUILD_CONFIG = Object.freeze({
   minSuccessRate: 10,
   maxSuccessRate: 100,
   baseMutationRate: 0.05, // 5%
+  branchMutationBaseRate: 0.30, // 再リビルド可能な初期分岐mut用の基礎変異率 30%
+  shortBranchMutationBaseRate: 0.20, // 1段階短縮分岐 med_r1_base 用の基礎変異率 20%
   scannerBonusPerLevel: 0.05, // +5%/Lv
   failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
 });

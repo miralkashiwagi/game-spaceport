@@ -181,7 +181,11 @@ function resolveDeepScanItemId(
   const upperChance = zone.deepUpperChance > 0 ? zone.deepUpperChance : 0.05;
 
   if (roll < zone.deepMidChance) {
-    return `${genre}_${zoneId}_mid`;
+    const midId = `${genre}_${zoneId}_mid`;
+    if (getItem(midId)) return midId;
+    const finalId = `${genre}_${zoneId}_final`;
+    if (getItem(finalId)) return finalId;
+    return `${genre}_${zoneId}_base`;
   }
   if (roll < zone.deepMidChance + upperChance) {
     if (zone.deepUpperZone) {

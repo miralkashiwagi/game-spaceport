@@ -388,12 +388,13 @@ export function getMutationProbability(state: GameState, itemId: string): number
   const item = getItem(itemId);
   if (!item?.rebuild?.mutationIds?.length) return 0;
   if (state.mutOff) return REBUILD_CONFIG.baseMutationRate;
+  const baseRate = item.rebuild.mutationBaseRate ?? REBUILD_CONFIG.baseMutationRate;
   const mutationPerLv = getTpUpgrade('techMutation')?.effectPerLevel ?? 0.01;
   const newsBonus = isNewsEffectActive(state)
     ? (getCurrentNews(state).mutationBonus[item.genre] ?? 0)
     : 0;
   const raw =
-    REBUILD_CONFIG.baseMutationRate +
+    baseRate +
     (state.lv.scan || 0) * REBUILD_CONFIG.scannerBonusPerLevel +
     (state.tpLv.techMutation || 0) * mutationPerLv +
     newsBonus;

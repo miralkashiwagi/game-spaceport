@@ -37,7 +37,7 @@
 | 内容 | 定義元 |
 |---|---|
 | 初期状態、ゲート修復、販売マイルストーン、各種定数 | `src/config/balance.ts` |
-| 全167種の商品マスターと価格・リビルド・使用効果 | `src/data/items.ts` |
+| 全174種の商品マスターと価格・リビルド・使用効果 | `src/data/items.ts` |
 | 設備名・費用・効果 | `src/data/facilities.ts` |
 | ジャンル、ニュース4ステート、ストーリー、マスター統合 | `src/data/genres.ts`、`news.ts`、`stories.ts`、`registry.ts` |
 | ゲート進捗・在庫・市場・リビルド・使用効果の判定 | `src/engine/selectors.ts` |
@@ -95,7 +95,7 @@
 
 ## 5. 商品・常設市場・定期行商
 
-商品は `src/data/items.ts` の `ITEMS`（全 **167種**、ID規則 `{genre}_{route}_{tier}`）が正本です。4ジャンル（`food` 食品 / `med` 薬品 / `arm` 武具 / `gad` 機器）× 10ルート（`g`, `r1`, `f1`, `d1`, `e1`, `d2`, `f2`, `r2`, `e2`, `f3`）および自動生産専用2ルート（`p1`, `p2`）で構成されます。
+商品は `src/data/items.ts` の `ITEMS`（全 **174種**、ID規則 `{genre}_{route}_{tier}`）が正本です。4ジャンル（`food` 食品 / `med` 薬品 / `arm` 武具 / `gad` 機器）× 10ルート（`g`, `r1`, `f1`, `d1`, `e1`, `d2`, `f2`, `r2`, `e2`, `f3`）および自動生産専用2ルート（`p1`, `p2`）で構成されます。
 
 ### 常設店舗（`SHOP_CONFIG`・`MARKET_STOCK_CONFIG`）
 
@@ -165,12 +165,12 @@
 
 倉庫または陳列棚にある商品は、ジャンルや特性に応じて「使う」アクションを実行できます（`src/engine/actions.ts`・`src/engine/selectors.ts`）。
 
-### 「使う」アクション（4種・全65種対象・1アイテム1役割）
+### 「使う」アクション（4種・全66種対象・1アイテム1役割）
 
 | アクション (`ItemUseKind`) | 主な対象 | 効果 | 1日の制限 |
 |---|---|---|---|
 | **リアクター給電** (`charge_en`) | 機器（`gad`）の `final` 品・特例おすすめ5種（`gad_p1_base`/`gad_g_mid`/`gad_d2_base`/`gad_d2_mid`/`gad_f3_mid`）・給電系`[使]`変異品 | 当日の加工ENを回復（序盤帯 `g`/`r1`/`f1`: final+90、中盤帯 `d1`/`e1`/`d2`/`f2`: +150、終盤帯 `r2`/`e2`/`f3`: +200、特例5種は+25〜+120。最大ENで頭打ち。一部変異品はEN全回復や翌日最大EN+を持つ） | 無制限 |
-| **店頭振る舞い** (`boost_buzz`) | 料理（`food`）の `final` 品・振る舞い系`[使]`変異品 | 当日の「賑わい」を加算（既定 final+50、`food_p1_final`+35、一部変異品は+70%やMAX。100%到達で即座にブーム発動） | 無制限（ブーム中は使用不可） |
+| **店頭振る舞い** (`boost_buzz`) | 料理（`food`）の `final` 品・振る舞い系`[使]`変異品 | 当日の「賑わい」を加算（既定 final+50、`food_p1_final`+40、一部変異品は+70%やMAX。100%到達で即座にブーム発動） | 無制限（ブーム中は使用不可） |
 | **工房チューニング** (`tune_success`) | 薬品（`med`）の `final` 品・調合系`[使]`変異品 | 当日の加工成功率UP（既定 final+30%、`med_p1_final`+35%、変異品で+45%・消費EN半減・当日成功率100%） | 1日1回分有効（別薬品で上書き可） |
 | **技術解析** (`analyze_tp`) | 武具（`arm`）の `final` 品・解析系`[使]`変異品 | 技術ポイント（TP）を獲得（`max(1, round(売値 / 40)) × 倍率`、通常`final`は1倍・`arm_p2_final`は1.5倍・`[使]`変異品は2.5〜3.5倍） | 無制限 |
 
@@ -236,7 +236,7 @@ npm test
 npm run build
 ```
 
-アイテムアイコン（`public/assets/icons/items/*.svg`、全167種）の仮SVGを一括再生成する場合は次を実行します。
+アイテムアイコン（`public/assets/icons/items/*.svg`、全174種）の仮SVGを一括再生成する場合は次を実行します。
 
 ```sh
 node scripts/generate-placeholder-icons.mjs --force

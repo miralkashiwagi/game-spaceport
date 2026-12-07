@@ -105,10 +105,11 @@ function simulateFixedLoadoutAvgRevenue(
 }
 
 // ===========================================================================
-// 1. 全10ルート×4ジャンルのリビルド黒字保証＆通常28ライン/当たり枠12ライン倍率レンジ検証
+// 1. 全10ルート×4ジャンルのリビルド黒字保証＆通常26ライン/1段階2ライン/当たり枠12ライン倍率レンジ検証
 // ===========================================================================
-test('全28通常ラインが1.35〜1.48倍、全12当たり枠(★)が1.80〜2.05倍に収まり、final成長と価格帯も適正である', () => {
+test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当たり枠(★)が適正倍率に収まり、final成長と価格帯も適正である', () => {
   const routes: readonly ItemRoute[] = ['g', 'r1', 'f1', 'd1', 'e1', 'd2', 'f2', 'r2', 'e2', 'f3'];
+  const shortenedLines = new Set(['gad_f1', 'gad_e1']);
   const expectedHighlightLines = new Set([
     'gad_g',
     'food_r1',
@@ -125,20 +126,34 @@ test('全28通常ラインが1.35〜1.48倍、全12当たり枠(★)が1.80〜2.
   ]);
 
   let normalCount = 0;
+  let shortenedCount = 0;
   let highlightCount = 0;
 
   for (const route of routes) {
     for (const genre of GENRES) {
       const lineKey = `${genre.id}_${route}`;
       const base = getItem(`${lineKey}_base`)!;
-      const mid = getItem(`${lineKey}_mid`)!;
+      const mid = getItem(`${lineKey}_mid`);
       const fin = getItem(`${lineKey}_final`)!;
-      assert.ok(base && mid && fin, `Missing base/mid/final for ${lineKey}`);
+      assert.ok(base && fin, `Missing base/final for ${lineKey}`);
 
       const isStar = expectedHighlightLines.has(lineKey);
       assert.equal(base.isHighlight, isStar, `${lineKey}_base isHighlight mismatch`);
-      assert.equal(mid.isHighlight, isStar, `${lineKey}_mid isHighlight mismatch`);
       assert.equal(fin.isHighlight, isStar, `${lineKey}_final isHighlight mismatch`);
+
+      if (shortenedLines.has(lineKey)) {
+        shortenedCount += 1;
+        assert.equal(mid, null, `${lineKey}_mid should be abolished`);
+        assert.equal(base.rebuild?.to, fin.id);
+        assert.ok(
+          fin.sellPrice > 3 * base.buyPrice,
+          `${fin.id} sellPrice (${fin.sellPrice}) must exceed 3 * ${base.id} buyPrice (${3 * base.buyPrice})`
+        );
+        continue;
+      }
+
+      assert.ok(mid, `Missing mid for ${lineKey}`);
+      assert.equal(mid.isHighlight, isStar, `${lineKey}_mid isHighlight mismatch`);
 
       const ratioBaseToMid = mid.sellPrice / (3 * base.buyPrice);
       if (isStar) {
@@ -162,7 +177,8 @@ test('全28通常ラインが1.35〜1.48倍、全12当たり枠(★)が1.80〜2.
     }
   }
 
-  assert.equal(normalCount, 28);
+  assert.equal(normalCount, 26);
+  assert.equal(shortenedCount, 2);
   assert.equal(highlightCount, 12);
 
   const minPrice = Math.min(...ITEMS.map((item) => item.sellPrice));
