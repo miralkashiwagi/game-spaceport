@@ -150,6 +150,13 @@ export const TRADER_GREETING_LINES: readonly string[] = Object.freeze([
   '奥の宙域から珍しい荷を回してもらったぞ。この港も景気が良くなってきたな！',
 ]);
 
+export const OWNER_SCAVENGE_LINES: readonly string[] = Object.freeze([
+  '……懐も棚もスッカラカンか。仕方ない、港の廃棄コンテナを漁って使えそうなジャンクを拾ってきたぞ。',
+  '仕入れの金も尽きちまったな……。裏のスクラップ置き場をひっくり返して、なんとか売り物になりそうな屑をかき集めた。',
+  '底をついたときは足で稼ぐしかねえ。港湾のゴミ山から、まだ直せそうな部品をいくつか拾い上げてきたぞ。',
+  'まいったな、棚が空っぽだ。早朝に廃棄ベイを漁って、どうにか並べる分のジャンクを確保してきた。',
+]);
+
 const storyBeatMap = new Map<StoryBeatId, StoryBeatDef>(
   STORY_BEATS.map((beat) => [beat.id, beat])
 );

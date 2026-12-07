@@ -546,7 +546,7 @@ export function finishBusinessDay(
     }
   }
 
-  tryMorningAutoScavenge(state, rng);
+  const morningAutoScavenge = tryMorningAutoScavenge(state, rng);
 
   return {
     finishedDay,
@@ -566,6 +566,7 @@ export function finishBusinessDay(
       : {}),
     ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
     ...(morningAutoProducers.length > 0 ? { morningAutoProducers } : {}),
+    ...(morningAutoScavenge ? { morningAutoScavenge } : {}),
     ...(state.trader.activeRoutes.length > 0
       ? { traderArrivedRoutes: [...state.trader.activeRoutes] }
       : {}),

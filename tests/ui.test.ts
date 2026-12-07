@@ -10,6 +10,7 @@ import {
   DEBT_DRONE_EARLY_CLEAR_LINE,
   DEBT_DRONE_MORNING_LINES,
   DEBT_DRONE_OVERDUE_LINES,
+  OWNER_SCAVENGE_LINES,
   getStoryBeat,
 } from '../src/data/stories.ts';
 import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
@@ -1212,4 +1213,85 @@ test('ドロワー: 初回描画時のみ閉じるボタンにautofocusを付与
   assert.doesNotMatch(drawer.innerHTML, /aria-label="メニューを閉じる" autofocus>/);
   assert.match(drawer.innerHTML, /aria-label="メニューを閉じる">/);
   assert.match(drawer.innerHTML, /class="btn-full btn-danger is-armed" data-action="reset"/);
+});
+
+// ===========================================================================
+// 15. 営業終了モーダル：ゴミ回収表示と店主つぶやき優先表示
+// ===========================================================================
+test('営業終了モーダル: morningAutoScavenge 時にゴミ回収行と店主のつぶやきが最優先で表示される', () => {
+  const state = createDefaultState();
+  state.day = 3; // OWNER_SCAVENGE_LINES[(3 - 1) % 4] = index 2
+  state.debt = 5000;
+  state.debtCleared = false;
+  const dialog = createMockDialog();
+
+  // 1) storage格納 & 行商入港・延滞ペナルティと同時発生しても店主つぶやきが最優先
+  const priorityPayload = createDayResultModalPayload(
+    {
+      finishedDay: 2,
+      revenue: 0,
+      profit: 0,
+      endReason: 'soldOut',
+      endTick: 45,
+      traderArrivedRoutes: ['e1'],
+      overdueDebtDeducted: 100,
+      overdueDebtInterest: 50,
+      overdueDebtRemaining: 5000,
+      morningAutoScavenge: {
+        itemId: 'food_g_base',
+        itemName: '期限切れ合成ペースト',
+        qty: 3,
+        destination: 'storage',
+      },
+    },
+    state
+  );
+
+  assert.ok(priorityPayload.lines?.includes('ゴミ回収: 期限切れ合成ペースト ×3'));
+  assert.deepEqual(priorityPayload.dialogue, {
+    speaker: 'owner',
+    text: OWNER_SCAVENGE_LINES[2],
+  });
+
+  openInfoDialog(dialog as unknown as HTMLDialogElement, priorityPayload);
+  assert.match(dialog.innerHTML, /ゴミ回収: 期限切れ合成ペースト ×3/);
+  assert.match(dialog.innerHTML, /店主/);
+  assert.ok(dialog.innerHTML.includes(OWNER_SCAVENGE_LINES[2]));
+
+  // 2) shelf_new / dock 格納時の接尾辞表示
+  const shelfPayload = createDayResultModalPayload(
+    {
+      finishedDay: 4,
+      revenue: 0,
+      profit: 0,
+      endReason: 'time',
+      endTick: 120,
+      morningAutoScavenge: {
+        itemId: 'gad_g_base',
+        itemName: '焼損ジャンク基板',
+        qty: 3,
+        destination: 'shelf_new',
+      },
+    },
+    state
+  );
+  assert.ok(shelfPayload.lines?.includes('ゴミ回収: 焼損ジャンク基板 ×3（陳列棚へ配置）'));
+
+  const dockPayload = createDayResultModalPayload(
+    {
+      finishedDay: 5,
+      revenue: 0,
+      profit: 0,
+      endReason: 'time',
+      endTick: 120,
+      morningAutoScavenge: {
+        itemId: 'med_g_base',
+        itemName: '変質医療アンプル',
+        qty: 3,
+        destination: 'dock',
+      },
+    },
+    state
+  );
+  assert.ok(dockPayload.lines?.includes('ゴミ回収: 変質医療アンプル ×3（一時保管ドックへ）'));
 });

@@ -15,6 +15,7 @@ import {
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
+  SCAVENGE_CONFIG,
   SCHEMA_VERSION,
   SHOP_CONFIG,
   STORAGE_KEY,
@@ -352,7 +353,8 @@ test('在庫0自動消滅: 消費・撤去・正規化でstate.invに0以下の�
   const scavenge = tryMorningAutoScavenge(normalized, () => 0);
   assert.ok(scavenge);
   assert.equal(scavenge.itemId, 'food_g_base');
-  assert.equal(normalized.inv.food_g_base, 2);
+  assert.equal(scavenge.qty, SCAVENGE_CONFIG.grantQty);
+  assert.equal(normalized.inv.food_g_base, 3);
 });
 
 test('自動補充ONの倉庫枠維持: consumeItemStock・cleanupZeroInventory・normalizeStateで0保持と負数消去', () => {
@@ -2297,4 +2299,95 @@ test('ゲート修復による行商周期短縮時に trader.nextArrivalDay が
 
   assert.equal(repairGateStage(noBeacon).ok, true);
   assert.equal(noBeacon.trader.nextArrivalDay, 0);
+});
+
+// ===========================================================================
+// 18. ゴミ回収救済（tryMorningAutoScavenge / finishBusinessDay）
+// ===========================================================================
+test('ゴミ回収救済: 在庫ゼロかつ所持金が最安仕入れ値×3未満で3個付与され、条件外では発動しない', () => {
+  const getMinShopPrice = (state: ReturnType<typeof createDefaultState>): number => {
+    let minPrice = Infinity;
+    for (const item of ITEMS) {
+      if (!canBuyFromMarket(state, item)) continue;
+      const price = getEffectiveBuyPrice(state, item.id);
+      if (price > 0 && price < minPrice) {
+        minPrice = price;
+      }
+    }
+    return minPrice;
+  };
+
+  // 1) 在庫ゼロ & 所持金が (最安仕入れ値 × 3 - 1) で tryMorningAutoScavenge が発動し 3個付与される
+  const lowCrState = createDefaultState();
+  const minPrice = getMinShopPrice(lowCrState);
+  assert.ok(minPrice > 0);
+  const threshold = minPrice * SCAVENGE_CONFIG.minShopPriceMultiplier;
+  lowCrState.cr = threshold - 1;
+  lowCrState.inv = {};
+  lowCrState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  lowCrState.overflowDock = {};
+
+  const directNotice = tryMorningAutoScavenge(lowCrState, () => 0);
+  assert.ok(directNotice);
+  assert.equal(directNotice.itemId, 'food_g_base');
+  assert.equal(directNotice.qty, 3);
+  assert.equal(directNotice.destination, 'storage');
+  assert.equal(lowCrState.inv.food_g_base, 3);
+
+  // 2) finishBusinessDay 経由でも発動し、DaySummary.morningAutoScavenge が返る
+  const simState = createDefaultState();
+  simState.newsDaysLeft = 5;
+  simState.cr = threshold - 1;
+  simState.inv = {};
+  simState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  simState.overflowDock = {};
+
+  const summary = finishBusinessDay(simState, createRuntimeState(), () => 0);
+  assert.ok(summary.morningAutoScavenge);
+  assert.equal(summary.morningAutoScavenge.itemId, 'food_g_base');
+  assert.equal(summary.morningAutoScavenge.qty, 3);
+  assert.equal(simState.inv.food_g_base, 3);
+
+  // 3) 所持金が 最安仕入れ値 × 3 ちょうど（およびそれ以上）では発動しない
+  const exactState = createDefaultState();
+  exactState.newsDaysLeft = 5;
+  exactState.cr = threshold;
+  exactState.inv = {};
+  exactState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  exactState.overflowDock = {};
+
+  assert.equal(tryMorningAutoScavenge(exactState, () => 0), null);
+  const exactSummary = finishBusinessDay(exactState, createRuntimeState(), () => 0);
+  assert.equal(exactSummary.morningAutoScavenge, undefined);
+  assert.equal(Object.keys(exactState.inv).length, 0);
+
+  exactState.cr = threshold + 100;
+  assert.equal(tryMorningAutoScavenge(exactState, () => 0), null);
+
+  // 4) 在庫が1個でも残っている場合は発動しない（倉庫・棚・ドック）
+  const invStockState = createDefaultState();
+  invStockState.cr = 0;
+  invStockState.inv = { food_r1_base: 1 };
+  assert.equal(tryMorningAutoScavenge(invStockState, () => 0), null);
+
+  const shelfStockState = createDefaultState();
+  shelfStockState.cr = 0;
+  shelfStockState.inv = {};
+  shelfStockState.shelf[0] = { id: 'food_r1_base', q: 1 };
+  assert.equal(tryMorningAutoScavenge(shelfStockState, () => 0), null);
+
+  const dockStockState = createDefaultState();
+  dockStockState.cr = 0;
+  dockStockState.inv = {};
+  dockStockState.overflowDock = { food_r1_base: 1 };
+  assert.equal(tryMorningAutoScavenge(dockStockState, () => 0), null);
 });

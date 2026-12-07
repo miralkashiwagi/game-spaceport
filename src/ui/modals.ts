@@ -13,6 +13,7 @@ import {
 import { ITEMS, getItem } from '../data/registry.ts';
 import {
   DEBT_DRONE_OVERDUE_LINES,
+  OWNER_SCAVENGE_LINES,
   STORY_BEATS,
   getStoryBeat,
   getStorySpeaker,
@@ -322,6 +323,18 @@ export function createDayResultModalPayload(
       `朝補充: ${order.itemName} ×${formatNumber(order.qty)}（−${formatNumber(order.cost)} CR）`
     );
   }
+  if (summary.morningAutoScavenge) {
+    const scavenge = summary.morningAutoScavenge;
+    const destTag =
+      scavenge.destination === 'dock'
+        ? '（一時保管ドックへ）'
+        : scavenge.destination === 'shelf_new'
+          ? '（陳列棚へ配置）'
+          : '';
+    lines.push(
+      `ゴミ回収: ${scavenge.itemName} ×${formatNumber(scavenge.qty)}${destTag}`
+    );
+  }
   if (summary.boomEnded) {
     lines.push(`ブームが去りました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}% から再スタート）`);
   } else if (summary.boomDaysRemaining && summary.boomDaysRemaining > 0) {
@@ -332,8 +345,15 @@ export function createDayResultModalPayload(
     (hasOverdueDeducted || hasOverdueInterest) &&
     !state.debtCleared &&
     state.debt > 0;
+  const scavengeDialogue = summary.morningAutoScavenge
+    ? {
+        speaker: 'owner' as const,
+        text: OWNER_SCAVENGE_LINES[Math.max(0, state.day - 1) % OWNER_SCAVENGE_LINES.length],
+      }
+    : undefined;
   const dialogue =
-    arrivedRoutes.length > 0
+    scavengeDialogue ??
+    (arrivedRoutes.length > 0
       ? {
           speaker: 'trader' as const,
           text: '港に着いたぞ！掘り出し物を揃えてあるから、市場タブを覗いていきな。',
@@ -348,7 +368,7 @@ export function createDayResultModalPayload(
               speaker: 'debtDrone' as const,
               text: 'ピピッ。営業お疲れさまです。借金は1,000 CR単位でいつでも返済可能ですよ。',
             }
-          : undefined;
+          : undefined);
 
   return {
     title: `Day ${summary.finishedDay} 営業終了`,

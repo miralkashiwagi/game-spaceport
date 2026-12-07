@@ -1,19 +1,15 @@
 /**
  * リビルド失敗副産物と資材枯渇時のゴミ回収救済（v2）。
  */
-import { REBUILD_CONFIG } from '../config/balance.ts';
+import { REBUILD_CONFIG, SCAVENGE_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
-import type { GameState, GenreId, RngFn } from '../types.ts';
+import type { GameState, GenreId, MorningAutoScavengeNotice, RngFn } from '../types.ts';
 import { type GrantOrDockDestination, grantItemOrDock } from './inventory.ts';
 import { canBuyFromMarket, getEffectiveBuyPrice, hasOverflowDockItems } from './selectors.ts';
 import { appendLog } from './state.ts';
 
-export interface MorningScavengeNotice {
-  readonly itemId: string;
-  readonly itemName: string;
-  readonly qty: number;
-  readonly destination: GrantOrDockDestination;
-}
+export type MorningScavengeNotice = MorningAutoScavengeNotice;
+export type { MorningAutoScavengeNotice };
 
 /**
  * リビルド失敗時の G 系再生副産物を生成し、棚・倉庫または一時保管ドックへ格納する。
@@ -62,8 +58,10 @@ function getMinimumUnlockedShopBuyPrice(state: GameState): number {
 }
 
 /**
- * 資金が極端に枯渇し、棚・倉庫・ドックにも在庫がない場合の救済処理。
- * いずれかのジャンルの `${genre}_g_base` を回収して格納する。
+ * 資金と在庫が乏しい場合の救済処理。
+ * 棚・倉庫・一時保管ドックの在庫がすべて空で、かつ所持金が解禁済み常設市場の
+ * 最安仕入れ値 × SCAVENGE_CONFIG.minShopPriceMultiplier 未満のとき、
+ * いずれかのジャンルの `${genre}_g_base` を SCAVENGE_CONFIG.grantQty 個回収して格納する。
  */
 export function tryMorningAutoScavenge(
   state: GameState,
@@ -72,7 +70,8 @@ export function tryMorningAutoScavenge(
   if (hasAnyOwnedStock(state)) return null;
 
   const minShopPrice = getMinimumUnlockedShopBuyPrice(state);
-  if (minShopPrice > 0 && state.cr >= minShopPrice) return null;
+  const threshold = minShopPrice * SCAVENGE_CONFIG.minShopPriceMultiplier;
+  if (threshold > 0 && state.cr >= threshold) return null;
 
   const candidates = GENRES.map((genre) => getItem(`${genre.id}_g_base`)).filter(
     (item): item is NonNullable<typeof item> => Boolean(item)
@@ -82,15 +81,22 @@ export function tryMorningAutoScavenge(
   const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
   const idx = Math.floor(clampedRoll * candidates.length);
   const chosen = candidates[idx];
-  const qty = 2;
+  const qty = SCAVENGE_CONFIG.grantQty;
 
   const grant = grantItemOrDock(state, chosen.id, qty);
   if (!grant.ok || !grant.destination) return null;
 
-  const suffix =
+  const destination: MorningAutoScavengeNotice['destination'] =
     grant.destination === 'dock'
-      ? '（一時保管ドックへ）'
+      ? 'dock'
       : grant.destination === 'shelf_new'
+        ? 'shelf_new'
+        : 'storage';
+
+  const suffix =
+    destination === 'dock'
+      ? '（一時保管ドックへ）'
+      : destination === 'shelf_new'
         ? '（陳列棚へ配置）'
         : '';
   appendLog(state, `ゴミ回収: ${chosen.name} ×${qty}${suffix}`, 'sys');
@@ -99,6 +105,6 @@ export function tryMorningAutoScavenge(
     itemId: chosen.id,
     itemName: chosen.name,
     qty,
-    destination: grant.destination,
+    destination,
   };
 }

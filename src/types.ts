@@ -385,6 +385,13 @@ export interface MorningAutoProducerNotice {
   readonly isLucky?: boolean;
 }
 
+export interface MorningAutoScavengeNotice {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly qty: number;
+  readonly destination: 'storage' | 'shelf_new' | 'dock';
+}
+
 export interface DayTopItem {
   readonly itemId: string;
   readonly itemName: string;
@@ -403,6 +410,7 @@ export interface DaySummary {
   readonly unlocks?: readonly ItemUnlockNotice[];
   readonly morningAutoOrders?: readonly MorningAutoOrderNotice[];
   readonly morningAutoProducers?: readonly MorningAutoProducerNotice[];
+  readonly morningAutoScavenge?: MorningAutoScavengeNotice;
   readonly traderArrivedRoutes?: readonly TraderRoute[];
   readonly salvageArrivedCount?: number;
   readonly overdueDebtDeducted?: number;

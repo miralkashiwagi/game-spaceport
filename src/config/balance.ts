@@ -275,6 +275,11 @@ export const REBUILD_CONFIG = Object.freeze({
   failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
 });
 
+export const SCAVENGE_CONFIG = Object.freeze({
+  minShopPriceMultiplier: 3, // 解禁済み常設市場の最安仕入れ値 × 3 未満で発動
+  grantQty: 3, // G系base品を3個回収
+});
+
 export const SUPPLY_CONFIG = Object.freeze({
   autoMorningUnlockSold: 30,
   rebuildUnlockSold: 60,
