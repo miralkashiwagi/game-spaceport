@@ -41,7 +41,11 @@ import {
   grantItemWithDestination,
 } from './inventory.ts';
 import { generateFailureByproduct } from './recycling.ts';
-import { dispatchSalvageMission, setSalvagePolicy } from './salvage.ts';
+import {
+  dispatchSalvageMission,
+  setSalvagePolicy,
+  toggleSalvageAutoDispatch,
+} from './salvage.ts';
 import {
   canBuyFromMarket,
   canBuyFromTrader,
@@ -58,7 +62,6 @@ import {
   getItemUseActions,
   getMarketDailyStock,
   getMarketStock,
-  getMaxEnChargesPerDay,
   getMorningAutoTargetQty,
   getMutationProbability,
   getNewsDemandMultiplier,
@@ -71,6 +74,7 @@ import {
   getStorageUsed,
   getTotalOwnedCount,
   getTpUpgradeCost,
+  getTraderCycleDays,
   getTraderStock,
   hasOverflowDockItems,
   hasStorageSlot,
@@ -476,10 +480,6 @@ export function useItem(
     case 'charge_en': {
       const effect = item.useEffect;
       if (!effect || effect.kind !== 'charge_en') return { ok: false };
-      const maxSlots = getMaxEnChargesPerDay(state);
-      if (state.dayEnChargesUsed >= maxSlots) {
-        return { ok: false, toast: `本日の給電スロット（${maxSlots}回）は上限に達しました` };
-      }
       if (!consumeItemStock(state, itemId, 1)) {
         return { ok: false, toast: '在庫がありません' };
       }
@@ -494,7 +494,6 @@ export function useItem(
       if (effect.nextDayMaxEnBonus) {
         state.nextDayMaxEnBonus += effect.nextDayMaxEnBonus;
       }
-      state.dayEnChargesUsed += 1;
 
       const gained = Math.max(0, state.en - prevEn);
       const bonusMsg = effect.nextDayMaxEnBonus
@@ -513,9 +512,6 @@ export function useItem(
       if (isBustleBoomActive(state)) {
         return { ok: false, toast: 'すでにブーム中です' };
       }
-      if (state.dayFoodUsed) {
-        return { ok: false, toast: '店頭振る舞いは1日1回までです' };
-      }
       if (!consumeItemStock(state, itemId, 1)) {
         return { ok: false, toast: '在庫がありません' };
       }
@@ -527,7 +523,6 @@ export function useItem(
           getBustle(state) + (effect.buzzAmount ?? 0)
         );
       }
-      state.dayFoodUsed = true;
       const boomStarted = tryTriggerBustleBoom(state, rng);
       const bustleVal = Math.round(state.bustle);
       appendLog(state, `店頭振る舞い: ${item.name}（賑わい ${bustleVal}%）`, 'sys');
@@ -1156,6 +1151,13 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
 
   const prevDailyStock = getMarketDailyStock(state);
   state.gateStage = nextStage.stage;
+  if (state.traderBeacon && state.trader.nextArrivalDay > 0) {
+    const nextCycleDays = getTraderCycleDays(state);
+    const maxNextArrivalDay = state.day + nextCycleDays;
+    if (state.trader.nextArrivalDay > maxNextArrivalDay) {
+      state.trader.nextArrivalDay = maxNextArrivalDay;
+    }
+  }
   state.gateRepair = { creditsPaid: false, partsDelivered: [] };
   applyMarketStockGrowth(state, prevDailyStock);
   const storyId = getGateStageStoryId(nextStage.stage);
@@ -1234,6 +1236,8 @@ export function changeSalvagePolicy(
 ): ActionResult {
   return setSalvagePolicy(state, zoneId, policy, isRunning);
 }
+
+export { toggleSalvageAutoDispatch };
 
 // ===========================================================================
 // 自動仕入れ・自動陳列ドローン

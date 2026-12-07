@@ -85,7 +85,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     title: '主動力コンデンサ置換（60%）',
     speaker: 'owner',
     text: '規格外のパーツを無理やり噛ませたが、出力は安定してる。純正品なんざなくても、動くものは動くんだよ。',
-    hint: '自動生産「星間ダスト凝縮炉」と給電スロット追加が解禁。次はいよいよ「位相制御リング再構築」',
+    hint: '自動生産「星間ダスト凝縮炉」が解禁。次はいよいよ「位相制御リング再構築」',
   }),
   Object.freeze({
     id: 'gate_stage_4',

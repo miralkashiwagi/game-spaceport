@@ -42,6 +42,7 @@ import {
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
+  toggleSalvageAutoDispatch,
   unlockShop,
   upgradeFacility,
   upgradeTpStat,
@@ -665,19 +666,26 @@ function startTickTimer(): void {
   }, intervalMs);
 }
 
+function syncResetButtonState(): void {
+  if (!dom.navDrawer.open) return;
+  const resetBtn = dom.navDrawer.querySelector<HTMLButtonElement>('[data-action="reset"]');
+  if (!resetBtn) {
+    renderDrawer(dom.navDrawer, state, uiState);
+    return;
+  }
+  resetBtn.classList.toggle('is-armed', uiState.resetArmed);
+  resetBtn.textContent = uiState.resetArmed ? '確認: 本当に初期化' : 'リセット';
+}
+
 function handleReset(): void {
   if (!uiState.resetArmed) {
     uiState.resetArmed = true;
-    if (dom.navDrawer.open) {
-      renderDrawer(dom.navDrawer, state, uiState);
-    }
+    syncResetButtonState();
     if (resetTimer !== null) clearTimeout(resetTimer);
     resetTimer = setTimeout(() => {
       if (uiState.resetArmed) {
         uiState.resetArmed = false;
-        if (dom.navDrawer.open) {
-          renderDrawer(dom.navDrawer, state, uiState);
-        }
+        syncResetButtonState();
       }
     }, UI_CONFIG.confirmArmTimeoutMs);
     return;
@@ -876,6 +884,14 @@ document.addEventListener('click', (event) => {
       const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
       if (zoneId) {
         handleActionResult(dispatchSalvage(state, zoneId, undefined, runtime.running));
+      }
+      break;
+    }
+
+    case 'toggle-salvage-auto': {
+      const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
+      if (zoneId && shouldApplySegmentToggle(btn, Boolean(state.salvageAutoDispatch?.[zoneId]))) {
+        handleActionResult(toggleSalvageAutoDispatch(state, zoneId, runtime.running));
       }
       break;
     }

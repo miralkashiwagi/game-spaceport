@@ -13,7 +13,6 @@ import {
   getInventoryCount,
   getItemAnalyzeTp,
   getItemUseActions,
-  getMaxEnChargesPerDay,
   getMorningAutoTargetQty,
   getNewsPriceMultiplier,
   getOverflowDockCount,
@@ -274,9 +273,6 @@ function getUseActionButtonMeta(
   switch (kind) {
     case 'charge_en': {
       const effect = item.useEffect;
-      const maxSlots = getMaxEnChargesPerDay(state);
-      const remaining = Math.max(0, maxSlots - (state.dayEnChargesUsed || 0));
-      const exhausted = remaining <= 0;
       let detail = '給電';
       if (effect?.kind === 'charge_en') {
         if (effect.fullEn) {
@@ -286,8 +282,8 @@ function getUseActionButtonMeta(
         }
       }
       return {
-        label: exhausted ? '⚡ 給電(本日上限)' : `⚡ ${detail} 残${remaining}`,
-        disabledReason: exhausted ? '本日の給電上限' : null,
+        label: `⚡ ${detail}`,
+        disabledReason: null,
       };
     }
     case 'boost_buzz': {
@@ -300,8 +296,8 @@ function getUseActionButtonMeta(
         detail = effect.maxBuzz ? '振る舞い(賑わいMAX)' : `振る舞い(+${effect.buzzAmount ?? 0}%)`;
       }
       return {
-        label: state.dayFoodUsed ? '🍽 振る舞い済' : `🍽 ${detail}`,
-        disabledReason: state.dayFoodUsed ? '本日使用済' : null,
+        label: `🍽 ${detail}`,
+        disabledReason: null,
       };
     }
     case 'tune_success': {

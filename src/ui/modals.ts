@@ -31,7 +31,6 @@ import {
   getItemAnalysisProgress,
   getItemAnalyzeTp,
   getItemUseActions,
-  getMaxEnChargesPerDay,
   getMutationProbability,
   getOwnedStockForRebuild,
   getRebuildCost,
@@ -1105,28 +1104,20 @@ function renderUseMenuButtonsHtml(
   const actions = getItemUseActions(state, item.id);
   if (actions.length === 0) return '';
 
-  const maxCharges = getMaxEnChargesPerDay(state);
   const buttons = actions
     .map((kind: ItemUseKind) => {
       let label = '';
       let disabled = isRunning;
       switch (kind) {
-        case 'charge_en': {
-          const remaining = Math.max(0, maxCharges - (state.dayEnChargesUsed || 0));
-          label =
-            remaining > 0
-              ? `⚡ リアクター給電に使う（残${remaining}）`
-              : '⚡ リアクター給電（本日上限）';
-          disabled = disabled || remaining <= 0;
+        case 'charge_en':
+          label = '⚡ リアクター給電に使う';
           break;
-        }
         case 'boost_buzz':
           if (isBustleBoomActive(state)) {
             label = '🍽 店頭振る舞い（すでにブーム中）';
             disabled = true;
           } else {
-            label = state.dayFoodUsed ? '🍽 店頭振る舞い（本日済）' : '🍽 店頭振る舞いに使う';
-            disabled = disabled || state.dayFoodUsed;
+            label = '🍽 店頭振る舞いに使う';
           }
           break;
         case 'tune_success':

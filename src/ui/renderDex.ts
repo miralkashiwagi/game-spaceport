@@ -106,7 +106,7 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
         const desc = effect.maxBuzz
           ? '当日の店の賑わいを100%（MAX）にする'
           : `当日の店の賑わいを +${effect.buzzAmount ?? 0}% 加算`;
-        lines.push(`🍽 店頭振る舞い: ${desc}（1日1回）`);
+        lines.push(`🍽 店頭振る舞い: ${desc}`);
         break;
       }
       case 'tune_success': {
@@ -123,15 +123,6 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
         break;
       }
     }
-  }
-
-  const canAnalyze =
-    item.isMutation ||
-    item.genre === 'arm' ||
-    item.genre === 'gad' ||
-    item.analyzeTpMultiplier !== undefined;
-  if (canAnalyze && effect?.kind !== 'analyze_tp') {
-    lines.push(`🔬 技術解析: ${getItemAnalyzeTp(item.id)} TP を獲得`);
   }
 
   return lines;

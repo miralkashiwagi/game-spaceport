@@ -3377,6 +3377,16 @@
     padding: 3px 9px;
   }
 
+  .salvage-auto-toggle {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .salvage-zone-list .salvage-auto-toggle .seg-toggle-opt {
+    min-width: 44px;
+  }
+
   .facility-sections {
     display: flex;
     flex-direction: column;

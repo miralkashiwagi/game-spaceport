@@ -30,6 +30,10 @@ export function renderDrawer(
   state: GameState,
   uiState: UiState
 ): void {
+  const hasExistingContent = Boolean(dialogEl.innerHTML);
+  const prevScrollTop =
+    hasExistingContent && typeof dialogEl.scrollTop === 'number' ? dialogEl.scrollTop : 0;
+  const closeAutofocusAttr = dialogEl.open ? '' : ' autofocus';
   const signName = getShopSignName(state);
   const gateProgress = getGateRepairProgress(state);
   const energyMax = getDailyEnergyMax(state);
@@ -88,7 +92,7 @@ export function renderDrawer(
         <small class="hint" style="display:block;margin:2px 0 0">${escapeHtml(signName)}</small>
       </div>
       <form method="dialog">
-        <button type="submit" class="btn-sm" aria-label="メニューを閉じる" autofocus>✕</button>
+        <button type="submit" class="btn-sm" aria-label="メニューを閉じる"${closeAutofocusAttr}>✕</button>
       </form>
     </div>
 
@@ -141,4 +145,8 @@ export function renderDrawer(
 
     ${debugSectionHtml}
   </div>`;
+
+  if (hasExistingContent && typeof dialogEl.scrollTop === 'number') {
+    dialogEl.scrollTop = prevScrollTop;
+  }
 }

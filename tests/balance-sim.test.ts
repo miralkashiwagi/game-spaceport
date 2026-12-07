@@ -35,7 +35,6 @@ import {
   getGateRepairProgress,
   getItemUseActions,
   getMarketStock,
-  getMaxEnChargesPerDay,
   getMaxPurchaseQty,
   getOverflowDockCount,
   getOwnedStockForRebuild,
@@ -367,7 +366,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   // 武具などを解析してTP獲得＆TP強化
   for (const item of ITEMS) {
     if (gateTargets.has(item.id)) continue;
-    if (item.genre === 'arm' && item.tier === 'base' && (state.inv[item.id] || 0) > 5) {
+    if (item.genre === 'arm' && (state.inv[item.id] || 0) > 5) {
       if (getItemUseActions(state, item.id).includes('analyze_tp')) {
         useItem(state, item.id, 'analyze_tp');
       }
@@ -455,7 +454,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
 
   for (const item of rebuildable) {
     const enCost = getRebuildEnergyCost(state, item.id);
-    if (state.en < enCost && state.dayEnChargesUsed < getMaxEnChargesPerDay(state)) {
+    if (state.en < enCost) {
       const cell = ITEMS.find(
         (c) => c.useEffect?.kind === 'charge_en' && (state.inv[c.id] || 0) > 0 && !gateTargets.has(c.id)
       );
@@ -466,9 +465,9 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     }
   }
 
-  // 店頭振る舞いで賑わいブースト（mid 以降の余剰食品を活用）
-  if (!state.dayFoodUsed && state.bustle < 80) {
-    const foodBuzz = ['food_g_mid', 'food_r1_mid', 'food_g_final', 'food_r1_final'].find(
+  // 店頭振る舞いで賑わいブースト（final の余剰食品を活用）
+  if (state.bustle < 80) {
+    const foodBuzz = ['food_g_final', 'food_r1_final'].find(
       (id) => (state.inv[id] || 0) > 6 && !gateTargets.has(id)
     );
     if (foodBuzz) useItem(state, foodBuzz, 'boost_buzz');

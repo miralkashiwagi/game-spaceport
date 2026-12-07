@@ -7,7 +7,7 @@ import {
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, SalvagePolicy, SalvageZoneId } from '../types.ts';
-import { getCostDiffMeta } from './components.ts';
+import { getCostDiffMeta, renderSegmentToggle } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 const ZONE_ORDER: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
@@ -80,6 +80,7 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     }
 
     const policy: SalvagePolicy = state.salvagePolicies[zoneId] ?? 'normal';
+    const autoDispatchEnabled = Boolean(state.salvageAutoDispatch?.[zoneId]);
     const isDispatched = state.salvageMissions.some((m) => m.zoneId === zoneId);
     const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
     const { diffClass, arrow } = getCostDiffMeta(dispatchCost, zone.dispatchCost);
@@ -118,6 +119,14 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         <span style="font-size:11.5px;color:var(--text-dim)">探索方針</span>
         ${renderPolicyToggleHtml(zoneId, policy)}
       </div>
+      ${renderSegmentToggle({
+        labelHtml: '自動再派遣',
+        ariaLabel: `${zone.name} 自動再派遣`,
+        action: 'toggle-salvage-auto',
+        enabled: autoDispatchEnabled,
+        attrs: { 'data-zone': zoneId },
+        className: 'salvage-auto-toggle',
+      })}
     </div>`;
   }).join('');
 

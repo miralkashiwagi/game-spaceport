@@ -263,9 +263,6 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
   baseMaxEn: INITIAL_STATE_CONFIG.baseMaxEn,
   reactorBonusPerLevel: 40,
   enCostPerDifficulty: 6, // 難度1=6EN 〜 難度5=30EN
-  baseEnChargesPerDay: 3,
-  reactorExtraChargeLevels: Object.freeze([2, 4] as const),
-  gateExtraChargeStage: 3 as GateStage,
 });
 
 export const REBUILD_CONFIG = Object.freeze({
@@ -453,7 +450,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({ kind: 'specific', label: '艦載用サブリアクター', itemId: 'gad_d2_final', qty: 10 }),
       Object.freeze({ kind: 'specific', label: '医療用ナノマシン液', itemId: 'med_d1_final', qty: 10 }),
     ]),
-    rewardSummary: '自動生産「星間ダスト凝縮炉」解禁 ／ 1日の給電スロット+1 ／ 市場の仕入れ枠拡大',
+    rewardSummary: '自動生産「星間ダスト凝縮炉」解禁 ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 4,

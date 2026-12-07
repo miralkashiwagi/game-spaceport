@@ -350,19 +350,6 @@ export function getDailyEnergyMax(state: GameState): number {
   );
 }
 
-export function getMaxEnChargesPerDay(state: GameState): number {
-  let slots = REBUILD_ENERGY_CONFIG.baseEnChargesPerDay;
-  for (const requiredLevel of REBUILD_ENERGY_CONFIG.reactorExtraChargeLevels) {
-    if ((state.lv.reactor || 0) >= requiredLevel) {
-      slots += 1;
-    }
-  }
-  if (state.gateStage >= REBUILD_ENERGY_CONFIG.gateExtraChargeStage) {
-    slots += 1;
-  }
-  return slots;
-}
-
 export function getRebuildEnergyCost(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item?.rebuild) return 0;
@@ -418,20 +405,8 @@ export function getMutationProbability(state: GameState, itemId: string): number
 
 export function getItemUseActions(_state: GameState, itemId: string): ItemUseKind[] {
   const item = getItem(itemId);
-  if (!item) return [];
-  const actions: ItemUseKind[] = [];
-  if (item.useEffect) {
-    actions.push(item.useEffect.kind);
-  }
-  const canAnalyze =
-    item.isMutation ||
-    item.genre === 'arm' ||
-    item.genre === 'gad' ||
-    item.analyzeTpMultiplier !== undefined;
-  if (canAnalyze && !actions.includes('analyze_tp')) {
-    actions.push('analyze_tp');
-  }
-  return actions;
+  if (!item?.useEffect) return [];
+  return [item.useEffect.kind];
 }
 
 export function getItemAnalyzeTp(itemId: string): number {

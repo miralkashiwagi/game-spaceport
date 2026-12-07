@@ -35,7 +35,7 @@ import {
 } from './actions.ts';
 import { grantItemOrDock } from './inventory.ts';
 import { tryMorningAutoScavenge } from './recycling.ts';
-import { resolveArrivingSalvage } from './salvage.ts';
+import { resolveArrivingSalvage, runMorningAutoSalvageDispatch } from './salvage.ts';
 import {
   getBaseCustomerCount,
   getBoomDaysLeft,
@@ -518,8 +518,6 @@ export function finishBusinessDay(
   state.dayExp = 0;
 
   // 当日バフリセット & EN全回復（nextDayMaxEnBonus適用後に翌々日用をリセット）
-  state.dayEnChargesUsed = 0;
-  state.dayFoodUsed = false;
   state.dayMedBuff = null;
   state.en = getDailyEnergyMax(state);
   state.nextDayMaxEnBonus = 0;
@@ -530,6 +528,7 @@ export function finishBusinessDay(
   advanceNewsState(state, rng);
   const morningAutoProducers = runMorningAutoProducers(state, rng);
   const salvageArrivedCount = resolveArrivingSalvage(state, rng);
+  runMorningAutoSalvageDispatch(state);
   refreshMarketStockForDay(state);
   refreshTraderForDay(state, rng);
 

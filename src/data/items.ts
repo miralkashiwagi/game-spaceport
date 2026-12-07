@@ -4,7 +4,7 @@
  *   - tier: base / mid / final / mut（単一変異） / mut_a（2種変異・利益型） / mut_b（2種変異・使う型）
  */
 
-import { ANALYZE_TP_CONFIG, SUPPLY_CONFIG, USE_EFFECT_DEFAULTS } from '../config/balance.ts';
+import { SUPPLY_CONFIG, USE_EFFECT_DEFAULTS } from '../config/balance.ts';
 import type {
   GenreId,
   ItemDef,
@@ -59,41 +59,33 @@ function resolveDefaultUseEffect(
   tier: ItemTier,
   isMutation: boolean
 ): ItemUseEffect | null {
-  if (isMutation) {
+  if (isMutation || tier !== 'final') {
+    return null;
+  }
+  if (genre === 'food') {
     return Object.freeze({
-      kind: 'analyze_tp',
-      tpMultiplier: ANALYZE_TP_CONFIG.mutationMultiplier,
+      kind: 'boost_buzz',
+      buzzAmount: USE_EFFECT_DEFAULTS.boostBuzz.final,
     });
   }
-  if (tier === 'base' || tier === 'mid' || tier === 'final') {
-    if (genre === 'food') {
-      if (tier === 'mid' || tier === 'final') {
-        return Object.freeze({
-          kind: 'boost_buzz',
-          buzzAmount: USE_EFFECT_DEFAULTS.boostBuzz[tier],
-        });
-      }
-      return null;
-    }
-    if (genre === 'med') {
-      return Object.freeze({
-        kind: 'tune_success',
-        successBonus: USE_EFFECT_DEFAULTS.tuneSuccess[tier],
-      });
-    }
-    if (genre === 'gad') {
-      const band = USE_EFFECT_DEFAULTS.chargeEnRouteBand[route];
-      return Object.freeze({
-        kind: 'charge_en',
-        enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand[band][tier],
-      });
-    }
-    if (genre === 'arm') {
-      return Object.freeze({
-        kind: 'analyze_tp',
-        tpMultiplier: 1,
-      });
-    }
+  if (genre === 'med') {
+    return Object.freeze({
+      kind: 'tune_success',
+      successBonus: USE_EFFECT_DEFAULTS.tuneSuccess.final,
+    });
+  }
+  if (genre === 'gad') {
+    const band = USE_EFFECT_DEFAULTS.chargeEnRouteBand[route];
+    return Object.freeze({
+      kind: 'charge_en',
+      enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand[band].final,
+    });
+  }
+  if (genre === 'arm') {
+    return Object.freeze({
+      kind: 'analyze_tp',
+      tpMultiplier: 1,
+    });
   }
   return null;
 }
@@ -110,13 +102,7 @@ function createItem(def: ItemInput): ItemDef {
       : resolveDefaultUseEffect(def.genre, def.route, def.tier, isMutation);
   const analyzeTpMultiplier =
     def.analyzeTpMultiplier ??
-    (useEffect?.kind === 'analyze_tp'
-      ? useEffect.tpMultiplier
-      : isMutation
-        ? ANALYZE_TP_CONFIG.mutationMultiplier
-        : def.genre === 'arm' || def.genre === 'gad'
-          ? 1
-          : undefined);
+    (useEffect?.kind === 'analyze_tp' ? useEffect.tpMultiplier : undefined);
 
   return Object.freeze({
     id: def.id,
@@ -227,6 +213,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 90,
     demand: 65,
     isHighlight: true,
+    useEffect: { kind: 'charge_en', enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand.early.mid },
     rebuild: { to: 'gad_g_final', difficulty: 2, mutationIds: ['gad_g_mut'] },
   }),
   createItem({
@@ -1030,6 +1017,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 175,
     demand: 60,
     isHighlight: true,
+    useEffect: { kind: 'charge_en', enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand.mid.base },
     rebuild: { to: 'gad_d2_mid', difficulty: 3 },
   }),
   createItem({
@@ -1041,6 +1029,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 700,
     demand: 55,
     isHighlight: true,
+    useEffect: { kind: 'charge_en', enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand.mid.mid },
     rebuild: { to: 'gad_d2_final', difficulty: 4, mutationIds: ['gad_d2_mut_a', 'gad_d2_mut_b'] },
   }),
   createItem({
@@ -1798,6 +1787,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 3600,
     demand: 50,
     isHighlight: true,
+    useEffect: { kind: 'charge_en', enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand.late.mid },
     rebuild: { to: 'gad_f3_final', difficulty: 5, mutationIds: ['gad_f3_mut'] },
   }),
   createItem({
@@ -1967,8 +1957,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 360,
     demand: 40,
     isHighlight: true,
-    useEffect: { kind: 'analyze_tp', tpMultiplier: 1.5 },
-    analyzeTpMultiplier: 1.5,
     rebuild: { to: 'arm_p2_mid', difficulty: 3 },
   }),
   createItem({
@@ -1980,8 +1968,6 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 1150,
     demand: 32,
     isHighlight: true,
-    useEffect: { kind: 'analyze_tp', tpMultiplier: 1.5 },
-    analyzeTpMultiplier: 1.5,
     rebuild: { to: 'arm_p2_final', difficulty: 4, mutationIds: ['arm_p2_mut_a', 'arm_p2_mut_b'] },
   }),
   createItem({

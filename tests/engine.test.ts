@@ -63,6 +63,7 @@ import {
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
+  toggleSalvageAutoDispatch,
   tryMorningAutoOrderSlot,
   tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
@@ -78,7 +79,11 @@ import {
   grantItemToInventory,
 } from '../src/engine/inventory.ts';
 import { generateFailureByproduct, tryMorningAutoScavenge } from '../src/engine/recycling.ts';
-import { resolveArrivingSalvage, rollSalvageRewardWithQty } from '../src/engine/salvage.ts';
+import {
+  resolveArrivingSalvage,
+  rollSalvageRewardWithQty,
+  runMorningAutoSalvageDispatch,
+} from '../src/engine/salvage.ts';
 import {
   canBuyFromMarket,
   canBuyFromTrader,
@@ -101,7 +106,6 @@ import {
   getItemUseActions,
   getMarketDailyStock,
   getMarketStock,
-  getMaxEnChargesPerDay,
   getMaxPurchaseQty,
   getMutationProbability,
   getNewsCustomerMultiplier,
@@ -794,40 +798,41 @@ test('リビルド失敗副産物・まとめリビルド独立抽選・変異�
 // ===========================================================================
 // 7. 「使う」4アクション＆TP恒久強化
 // ===========================================================================
-test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・上書き・解析TP・コスト計算', () => {
+test('「使う」4アクション＆TP恒久強化: 無制限使用・翌日上限+50・上書き・解析TP・コスト計算', () => {
   const state = createDefaultState();
 
-  // 1) charge_en: 最大EN頭打ち・1日上限（初期3→リアクターLv2で4→Lv4で5→ゲート60%で6）
-  assert.equal(getMaxEnChargesPerDay(state), 3);
-  state.lv.reactor = 2;
-  assert.equal(getMaxEnChargesPerDay(state), 4);
-  state.lv.reactor = 4;
-  assert.equal(getMaxEnChargesPerDay(state), 5);
-  state.gateStage = 3;
-  assert.equal(getMaxEnChargesPerDay(state), 6);
-
-  // 初期に戻して検証
-  state.lv.reactor = 0;
-  state.gateStage = 0;
+  // 1) charge_en: 最大EN頭打ち・1日の使用回数制限なし（final・特例5種・[使]変異のみ）
   state.en = 90;
-  state.inv.gad_r1_base = 5; // 序盤帯 base: +20 EN -> 100 で頭打ち
-  assert.equal(useItem(state, 'gad_r1_base', 'charge_en').ok, true);
+  state.inv.gad_r1_base = 2;
+  state.inv.gad_p1_base = 5; // 特例おすすめ: +25 EN -> 100 で頭打ち
+  assert.equal(useItem(state, 'gad_r1_base', 'charge_en').ok, false);
+  assert.equal(useItem(state, 'gad_p1_base', 'charge_en').ok, true);
   assert.equal(state.en, 100);
 
-  // 機器(gad) ルート帯域別給電量（序盤20/50/90、中盤35/90/150、終盤50/120/200）と[使]変異品優位性
+  // 機器(gad) final帯別・特例おすすめ5種・[使]変異品
   const expectedGadEn: ReadonlyArray<readonly [string, number]> = [
-    ['gad_g_base', 20],
-    ['gad_r1_mid', 50],
+    ['gad_p1_base', 25],
+    ['gad_g_mid', 50],
+    ['gad_d2_base', 35],
+    ['gad_d2_mid', 90],
+    ['gad_f3_mid', 120],
+    ['gad_g_final', 90],
+    ['gad_r1_final', 90],
     ['gad_f1_final', 90],
-    ['gad_d1_base', 35],
-    ['gad_e1_mid', 90],
+    ['gad_p1_final', 95],
+    ['gad_d1_final', 150],
+    ['gad_e1_final', 150],
     ['gad_d2_final', 150],
-    ['gad_r2_base', 50],
-    ['gad_e2_mid', 120],
+    ['gad_f2_final', 150],
+    ['gad_r2_final', 200],
+    ['gad_e2_final', 200],
     ['gad_f3_final', 200],
   ];
   for (const [id, enAmount] of expectedGadEn) {
     assert.deepEqual(getItem(id)?.useEffect, { kind: 'charge_en', enAmount });
+  }
+  for (const excludedId of ['gad_g_base', 'gad_r1_base', 'gad_r1_mid', 'gad_d1_base', 'gad_e1_mid', 'gad_r2_base']) {
+    assert.equal(getItem(excludedId)?.useEffect, null, `${excludedId} should not have useEffect`);
   }
   assert.deepEqual(getItem('gad_g_mut')?.useEffect, { kind: 'charge_en', enAmount: 100 });
   assert.deepEqual(getItem('gad_r1_mut')?.useEffect, { kind: 'charge_en', enAmount: 120 });
@@ -838,16 +843,15 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
     fullEn: true,
     nextDayMaxEnBonus: 50,
   });
-  assert.equal(state.dayEnChargesUsed, 1);
-  assert.equal(useItem(state, 'gad_r1_base', 'charge_en').ok, true);
-  assert.equal(useItem(state, 'gad_r1_base', 'charge_en').ok, true);
-  assert.equal(state.dayEnChargesUsed, 3);
-  const overCharge = useItem(state, 'gad_r1_base', 'charge_en');
-  assert.equal(overCharge.ok, false);
-  assert.match(overCharge.toast ?? '', /上限/);
+  // 同一日内に4回目以降も問題なく給電できること
+  state.en = 0;
+  assert.equal(useItem(state, 'gad_p1_base', 'charge_en').ok, true);
+  assert.equal(useItem(state, 'gad_p1_base', 'charge_en').ok, true);
+  assert.equal(useItem(state, 'gad_p1_base', 'charge_en').ok, true);
+  assert.equal(useItem(state, 'gad_p1_base', 'charge_en').ok, true);
+  assert.equal(state.en, 100);
 
   // gad_r2_mut_b の翌日最大EN+50効果
-  state.dayEnChargesUsed = 0;
   state.en = 10;
   state.inv.gad_r2_mut_b = 1;
   assert.equal(useItem(state, 'gad_r2_mut_b', 'charge_en').ok, true);
@@ -860,13 +864,11 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
   assert.equal(state.nextDayMaxEnBonus, 0); // 翌々日分はリセット
   assert.equal(getDailyEnergyMax(state), 100);
 
-  // 2) boost_buzz: 料理（mid 以上）のみ対象、1日1回制限、food_e2_mut は 100 MAX
+  // 2) boost_buzz: 料理（final と [使]変異のみ対象、ブーム中以外は1日何回でも使用可、food_e2_mut は 100 MAX）
   const foodItems = ITEMS.filter((item) => item.genre === 'food');
   for (const item of foodItems) {
-    if (item.tier === 'base') {
+    if (item.tier === 'base' || item.tier === 'mid') {
       assert.equal(item.useEffect, null, `${item.id} should not have useEffect`);
-    } else if (item.tier === 'mid') {
-      assert.deepEqual(item.useEffect, { kind: 'boost_buzz', buzzAmount: 30 }, `${item.id} should boost 30`);
     } else if (item.tier === 'final') {
       const expectedBuzz = item.id === 'food_p1_final' ? 35 : 50;
       assert.deepEqual(
@@ -878,31 +880,37 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
   }
   assert.deepEqual(getItem('food_e1_mut')?.useEffect, { kind: 'boost_buzz', buzzAmount: 70 });
   assert.deepEqual(getItem('food_e2_mut')?.useEffect, { kind: 'boost_buzz', maxBuzz: true });
-  assert.notEqual(getItem('food_f3_mut')?.useEffect?.kind, 'boost_buzz');
+  assert.equal(getItem('food_f3_mut')?.useEffect, null);
   assert.equal(getItemUseActions(state, 'food_f3_mut').includes('boost_buzz'), false);
 
   state.inv.food_r1_base = 2;
   state.inv.food_r1_mid = 2;
+  state.inv.food_r1_final = 3;
   state.bustle = 20;
   assert.equal(useItem(state, 'food_r1_base', 'boost_buzz').ok, false);
-  assert.equal(useItem(state, 'food_r1_mid', 'boost_buzz').ok, true);
-  assert.equal(state.bustle, 50);
-  assert.equal(state.dayFoodUsed, true);
   assert.equal(useItem(state, 'food_r1_mid', 'boost_buzz').ok, false);
+  assert.equal(useItem(state, 'food_r1_final', 'boost_buzz').ok, true);
+  assert.equal(state.bustle, 70);
+  assert.equal(useItem(state, 'food_r1_final', 'boost_buzz').ok, true);
+  assert.equal(state.bustle, 100);
 
-  state.dayFoodUsed = false;
   state.bustle = 0;
+  state.boomDaysLeft = 0;
   state.inv.food_e2_mut = 1;
   assert.equal(useItem(state, 'food_e2_mut', 'boost_buzz').ok, true);
   assert.equal(state.bustle, 100);
   assert.equal(BUSTLE_CONFIG.bustleMax, 100);
 
-  // 3) tune_success: 上書き可、med_e1_mut_b (消費EN半減)、med_e2_mut_b (当日成功率100%)
+  // 3) tune_success: final と [使]変異のみ対象、上書き可、med_e1_mut_b (消費EN半減)、med_e2_mut_b (当日成功率100%)
   state.inv.med_r1_base = 1;
+  state.inv.med_r1_mid = 1;
+  state.inv.med_r1_final = 1;
   state.inv.med_e1_mut_b = 1;
   state.inv.med_e2_mut_b = 1;
-  assert.equal(useItem(state, 'med_r1_base', 'tune_success').ok, true);
-  assert.equal(state.dayMedBuff?.successBonus, 10);
+  assert.equal(useItem(state, 'med_r1_base', 'tune_success').ok, false);
+  assert.equal(useItem(state, 'med_r1_mid', 'tune_success').ok, false);
+  assert.equal(useItem(state, 'med_r1_final', 'tune_success').ok, true);
+  assert.equal(state.dayMedBuff?.successBonus, 30);
 
   assert.equal(useItem(state, 'med_e1_mut_b', 'tune_success').ok, true);
   assert.equal(state.dayMedBuff?.enCostMultiplier, 0.5);
@@ -913,20 +921,20 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
   assert.equal(state.dayMedBuff?.guaranteeSuccess, true);
   assert.equal(getRebuildSuccessRate(state, 'med_r2_mid'), 100);
 
-  // 4) analyze_tp: 無制限・sellPrice/40（変異1.5倍・特化倍率）
-  const armBase = getItem('arm_r1_base')!;
-  const medMutA = getItem('med_d1_mut_a')!;
+  // 4) analyze_tp: arm final と 解析系[使]変異のみ対象、無制限・sellPrice/40（特化倍率）
+  const armFinal = getItem('arm_r1_final')!;
+  const armP2Final = getItem('arm_p2_final')!; // tpMultiplier: 1.5
   const armF2Mut = getItem('arm_f2_mut')!; // analyzeTpMultiplier: 3.0
   assert.equal(
-    getItemAnalyzeTp(armBase.id),
-    Math.max(1, Math.round(armBase.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor))
+    getItemAnalyzeTp(armFinal.id),
+    Math.max(1, Math.round(armFinal.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor))
   );
   assert.equal(
-    getItemAnalyzeTp(medMutA.id),
+    getItemAnalyzeTp(armP2Final.id),
     Math.max(
       1,
       Math.round(
-        Math.max(1, Math.round(medMutA.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor)) * 1.5
+        Math.max(1, Math.round(armP2Final.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor)) * 1.5
       )
     )
   );
@@ -939,16 +947,16 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
       )
     )
   );
-  assert.ok(getItemUseActions(state, armBase.id).includes('analyze_tp'));
-  assert.ok(getItemUseActions(state, 'food_r1_mut').includes('analyze_tp'));
-  assert.equal(getItemUseActions(state, 'food_r1_base').includes('analyze_tp'), false);
+  assert.deepEqual(getItemUseActions(state, armFinal.id), ['analyze_tp']);
+  assert.deepEqual(getItemUseActions(state, 'arm_r1_base'), []);
+  assert.deepEqual(getItemUseActions(state, 'food_r1_mut'), []);
 
-  state.inv[armBase.id] = 3;
+  state.inv[armFinal.id] = 3;
   state.tp = 0;
   for (let i = 0; i < 3; i += 1) {
-    assert.equal(useItem(state, armBase.id, 'analyze_tp').ok, true);
+    assert.equal(useItem(state, armFinal.id, 'analyze_tp').ok, true);
   }
-  assert.equal(state.tp, getItemAnalyzeTp(armBase.id) * 3);
+  assert.equal(state.tp, getItemAnalyzeTp(armFinal.id) * 3);
 
   // 5) upgradeTpStat の4項目コスト計算と上限
   for (const def of TP_UPGRADES) {
@@ -967,6 +975,67 @@ test('「使う」4アクション＆TP恒久強化: 上限・翌日上限+50・
   const mutDef = getTpUpgrade('techMutation')!;
   state.tpLv.techMutation = mutDef.maxLevel;
   assert.equal(upgradeTpStat(state, 'techMutation').ok, false);
+});
+
+test('使えるアイテムの絞り込み: 全65種・1アイテム1役割・特例5種・除外対象を検証', () => {
+  const state = createDefaultState();
+
+  const usableItems = ITEMS.filter((item) => item.useEffect !== null);
+  assert.equal(usableItems.length, 65, 'useEffect !== null なアイテムがちょうど65種であること');
+
+  const finalCount = usableItems.filter((item) => item.tier === 'final').length;
+  const useMutCount = usableItems.filter((item) => item.mutationKind === 'use').length;
+  const specialIds = ['gad_p1_base', 'gad_g_mid', 'gad_d2_base', 'gad_d2_mid', 'gad_f3_mid'] as const;
+  const specialCount = usableItems.filter((item) =>
+    (specialIds as readonly string[]).includes(item.id)
+  ).length;
+  assert.equal(finalCount, 44);
+  assert.equal(useMutCount, 16);
+  assert.equal(specialCount, 5);
+
+  // 全167種について、1アイテム最大1役割かつ useEffect と完全一致すること
+  for (const item of ITEMS) {
+    const actions = getItemUseActions(state, item.id);
+    assert.ok(actions.length <= 1, `${item.id} must have at most 1 use action`);
+    assert.deepEqual(actions, item.useEffect ? [item.useEffect.kind] : []);
+  }
+
+  // 特例おすすめ5種が charge_en を持つこと
+  const expectedSpecialEn: Readonly<Record<(typeof specialIds)[number], number>> = {
+    gad_p1_base: 25,
+    gad_g_mid: 50,
+    gad_d2_base: 35,
+    gad_d2_mid: 90,
+    gad_f3_mid: 120,
+  };
+  for (const id of specialIds) {
+    assert.deepEqual(getItem(id)?.useEffect, {
+      kind: 'charge_en',
+      enAmount: expectedSpecialEn[id],
+    });
+    assert.deepEqual(getItemUseActions(state, id), ['charge_en']);
+  }
+
+  // 除外対象は useEffect === null かつ getItemUseActions が空配列であること
+  const excludedIds = [
+    'gad_r1_base',
+    'gad_g_base',
+    'arm_r1_base',
+    'arm_p2_base',
+    'arm_p2_mid',
+    'med_r1_base',
+    'med_r1_mid',
+    'food_r1_base',
+    'food_r1_mid',
+    'food_r1_mut',
+    'med_d1_mut_a',
+    'food_f3_mut',
+    'arm_f3_mut',
+  ] as const;
+  for (const id of excludedIds) {
+    assert.equal(getItem(id)?.useEffect, null, `${id} should have null useEffect`);
+    assert.deepEqual(getItemUseActions(state, id), [], `${id} should have empty use actions`);
+  }
 });
 
 // ===========================================================================
@@ -1477,7 +1546,6 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 3);
   assert.equal(isAutoProducerUnlocked(state, 'debris'), true);
-  assert.equal(getMaxEnChargesPerDay(state), 4);
 
   // Stage 4: specific 2品 x 10
   for (const id of ['med_r2_final', 'arm_r2_final']) {
@@ -1793,25 +1861,21 @@ test('店の賑わい: 100%到達でブーム発動(2〜4日持続)・期間中1
 
 test('店の賑わい: ブーム中のboost_buzz拒否と振る舞いによる100%到達時即ブーム発動', () => {
   const state = createDefaultState();
-  state.inv.food_r1_mid = 3;
-  state.bustle = 75;
-  state.dayFoodUsed = false;
+  state.inv.food_r1_final = 3;
+  state.bustle = 55;
 
-  // 75% + 30% = 100%到達で即ブーム発動（rng=0.0 -> 2日間）
-  const triggerRes = useItem(state, 'food_r1_mid', 'boost_buzz', false, () => 0.0);
+  // 55% + 50% = 100%到達で即ブーム発動（rng=0.0 -> 2日間）
+  const triggerRes = useItem(state, 'food_r1_final', 'boost_buzz', false, () => 0.0);
   assert.equal(triggerRes.ok, true);
-  assert.equal(state.inv.food_r1_mid, 2);
-  assert.equal(state.dayFoodUsed, true);
+  assert.equal(state.inv.food_r1_final, 2);
   assert.equal(state.bustle, 100);
   assert.equal(state.boomDaysLeft, 2);
   assert.match(triggerRes.toast ?? '', /ブーム到来（2日間・賑わい100%持続）/);
 
-  // 翌日になってもブーム中であれば boost_buzz は拒否され、在庫も dayFoodUsed も消費しない
-  state.dayFoodUsed = false;
-  const blockedRes = useItem(state, 'food_r1_mid', 'boost_buzz', false, () => 0.5);
+  // ブーム中は boost_buzz が拒否され、在庫も消費しない
+  const blockedRes = useItem(state, 'food_r1_final', 'boost_buzz', false, () => 0.5);
   assert.deepEqual(blockedRes, { ok: false, toast: 'すでにブーム中です' });
-  assert.equal(state.inv.food_r1_mid, 2);
-  assert.equal(state.dayFoodUsed, false);
+  assert.equal(state.inv.food_r1_final, 2);
 });
 
 // ===========================================================================
@@ -1962,4 +2026,120 @@ test('ゲート修復分割納品: normalizeStateのgateRepair正規化・クラ
     gateStage: 0,
   });
   assert.deepEqual(missingState.gateRepair, { creditsPaid: false, partsDelivered: [0, 0] });
+});
+
+// ===========================================================================
+// 16. サルベージ自動再派遣（継続派遣）
+// ===========================================================================
+test('サルベージ自動再派遣: 初期値・normalizeState・トグル制御・朝再派遣・資金不足時スキップを検証', () => {
+  const fresh = createDefaultState();
+  assert.deepEqual(fresh.salvageAutoDispatch, { f1: false, f2: false, f3: false });
+
+  const normalized = normalizeState({
+    salvageAutoDispatch: { f1: true, f2: 0, f3: 'yes' },
+  });
+  assert.deepEqual(normalized.salvageAutoDispatch, { f1: true, f2: false, f3: true });
+
+  // 未解放宙域・営業中はトグル不可、解放済み宙域はON/OFF切替可能
+  assert.equal(toggleSalvageAutoDispatch(fresh, 'f2').ok, false);
+  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1', true).ok, false);
+  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1').ok, true);
+  assert.equal(fresh.salvageAutoDispatch.f1, true);
+  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1').ok, true);
+  assert.equal(fresh.salvageAutoDispatch.f1, false);
+
+  // 帰還した朝の自動再派遣（finishBusinessDay内で resolveArrivingSalvage -> runMorningAutoSalvageDispatch）
+  const state = createDefaultState();
+  state.cr = 10000;
+  state.salvageCounts.f1 = 5; // f2解放
+  assert.equal(toggleSalvageAutoDispatch(state, 'f1').ok, true);
+  assert.equal(toggleSalvageAutoDispatch(state, 'f2').ok, true);
+  assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true); // Day 1 -> Day 2到着 (150CR消費)
+  const crAfterManual = state.cr;
+
+  // Day 1 終了 -> Day 2朝: f1帰還後、f1とf2が自動再派遣される
+  finishBusinessDay(state, createRuntimeState(), () => 0.0);
+  assert.equal(state.day, 2);
+  assert.equal(state.salvageMissions.length, 2);
+  assert.deepEqual(
+    state.salvageMissions.map((m) => m.zoneId),
+    ['f1', 'f2']
+  );
+  assert.equal(state.salvageMissions[0].arrivalDay, 3);
+  assert.equal(state.salvageMissions[1].arrivalDay, 4);
+  assert.equal(
+    state.cr,
+    crAfterManual - SALVAGE_CONFIG.zones.f1.dispatchCost - SALVAGE_CONFIG.zones.f2.dispatchCost
+  );
+
+  // 資金不足時はトグルをONのまま維持してスキップし、見送りログを記録する
+  const poorState = createDefaultState();
+  poorState.cr = 100; // f1派遣費 150 未満
+  poorState.salvageAutoDispatch.f1 = true;
+  const dispatched = runMorningAutoSalvageDispatch(poorState);
+  assert.equal(dispatched, 0);
+  assert.equal(poorState.salvageAutoDispatch.f1, true);
+  assert.equal(poorState.salvageMissions.length, 0);
+  assert.ok(
+    poorState.log.some((entry) => entry.t === 'サルベージ自動再派遣見送り: 近宙域（資金不足）')
+  );
+});
+
+// ===========================================================================
+// 17. 外縁ビーコン・周期短縮ゲート修復時の定期行商次回来航日丸め
+// ===========================================================================
+test('ゲート修復による行商周期短縮時に trader.nextArrivalDay が新周期上限へ丸められること', () => {
+  // 1) Stage 0 (10日周期) -> Stage 1 (7日周期): nextArrivalDay が state.day + 7 を超えていれば丸める
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.day = 11;
+  state.cr = 50000;
+  state.traderBeacon = true;
+  state.trader.nextArrivalDay = 20; // Day 10に10日周期で設定された想定
+  state.inv.food_r1_mid = 5;
+  state.inv.gad_r1_mid = 5;
+
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 1);
+  assert.equal(state.trader.nextArrivalDay, 18); // Day 11 + 7
+
+  // 2) すでに新周期以内なら丸めない（引き延ばさない）
+  state.day = 15;
+  state.cr = 200000;
+  state.trader.nextArrivalDay = 17; // Stage 2 (5日周期 -> 上限20) より小さい
+  state.inv.food_f1_mid = 5;
+  state.inv.arm_f1_mid = 5;
+
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 2);
+  assert.equal(state.trader.nextArrivalDay, 17);
+
+  // 3) Stage 3 -> Stage 4 (5日周期 -> 3日周期): 超過時に state.day + 3 へ丸める
+  state.gateStage = 3;
+  state.day = 50;
+  state.cr = 5000000;
+  state.trader.nextArrivalDay = 55;
+  state.inv.med_r2_final = 10;
+  state.inv.arm_r2_final = 10;
+
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 4);
+  assert.equal(state.trader.nextArrivalDay, 53);
+
+  // 4) ビーコン未設置時は nextArrivalDay を変更しない
+  const noBeacon = createDefaultState();
+  noBeacon.debt = 0;
+  noBeacon.debtCleared = true;
+  noBeacon.gateStage = 0;
+  noBeacon.day = 11;
+  noBeacon.cr = 50000;
+  noBeacon.traderBeacon = false;
+  noBeacon.trader.nextArrivalDay = 0;
+  noBeacon.inv.food_r1_mid = 5;
+  noBeacon.inv.gad_r1_mid = 5;
+
+  assert.equal(repairGateStage(noBeacon).ok, true);
+  assert.equal(noBeacon.trader.nextArrivalDay, 0);
 });

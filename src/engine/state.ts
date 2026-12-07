@@ -109,8 +109,6 @@ export function createDefaultState(): GameState {
     tpLv,
     en: REBUILD_ENERGY_CONFIG.baseMaxEn,
     nextDayMaxEnBonus: 0,
-    dayEnChargesUsed: 0,
-    dayFoodUsed: false,
     dayMedBuff: null,
     bustle: 0,
     boomDaysLeft: 0,
@@ -135,6 +133,7 @@ export function createDefaultState(): GameState {
     salvageMissions: [],
     salvageCounts: { f1: 0, f2: 0, f3: 0 },
     salvagePolicies: { f1: 'normal', f2: 'normal', f3: 'normal' },
+    salvageAutoDispatch: { f1: false, f2: false, f3: false },
     autoMorning: {},
     autoRealtime: {},
     autoMorningQty: {},
@@ -340,11 +339,6 @@ export function normalizeState(raw: unknown): GameState {
       typeof r.nextDayMaxEnBonus === 'number' && Number.isFinite(r.nextDayMaxEnBonus)
         ? Math.max(0, Math.floor(r.nextDayMaxEnBonus))
         : 0,
-    dayEnChargesUsed:
-      typeof r.dayEnChargesUsed === 'number' && Number.isFinite(r.dayEnChargesUsed)
-        ? Math.max(0, Math.floor(r.dayEnChargesUsed))
-        : 0,
-    dayFoodUsed: Boolean(r.dayFoodUsed),
     dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
     mutOff: Boolean(r.mutOff),
     droneOff: Boolean(r.droneOff),
@@ -662,11 +656,18 @@ export function normalizeState(raw: unknown): GameState {
     r.salvagePolicies && typeof r.salvagePolicies === 'object' && !Array.isArray(r.salvagePolicies)
       ? (r.salvagePolicies as Record<string, unknown>)
       : null;
+  const rawAutoDispatch =
+    r.salvageAutoDispatch &&
+    typeof r.salvageAutoDispatch === 'object' &&
+    !Array.isArray(r.salvageAutoDispatch)
+      ? (r.salvageAutoDispatch as Record<string, unknown>)
+      : null;
   for (const zoneId of VALID_SALVAGE_ZONES) {
     const c = rawCounts?.[zoneId];
     state.salvageCounts[zoneId] =
       typeof c === 'number' && Number.isFinite(c) ? Math.max(0, Math.floor(c)) : 0;
     state.salvagePolicies[zoneId] = rawPolicies?.[zoneId] === 'deep' ? 'deep' : 'normal';
+    state.salvageAutoDispatch[zoneId] = Boolean(rawAutoDispatch?.[zoneId]);
   }
 
   // 棚スロット

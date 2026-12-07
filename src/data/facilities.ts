@@ -41,7 +41,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'reactor',
     name: '工房リアクター',
     costs: FACILITY_COSTS.reactor,
-    description: `最大EN+${REBUILD_ENERGY_CONFIG.reactorBonusPerLevel}/Lv（初期${REBUILD_ENERGY_CONFIG.baseMaxEn}→最大${reactorMaxEn}）。Lv2・Lv4で1日の給電スロット+1`,
+    description: `最大EN+${REBUILD_ENERGY_CONFIG.reactorBonusPerLevel}/Lv（初期${REBUILD_ENERGY_CONFIG.baseMaxEn}→最大${reactorMaxEn}）`,
     toggle: null,
   }),
   Object.freeze({

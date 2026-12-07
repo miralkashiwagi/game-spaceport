@@ -297,8 +297,6 @@ export interface GameState {
   tpLv: Record<TpUpgradeId, number>;
   en: number;
   nextDayMaxEnBonus: number;
-  dayEnChargesUsed: number;
-  dayFoodUsed: boolean;
   dayMedBuff: DayMedBuff | null;
   bustle: number;
   boomDaysLeft: number;
@@ -313,6 +311,7 @@ export interface GameState {
   salvageMissions: SalvageMission[];
   salvageCounts: Record<SalvageZoneId, number>;
   salvagePolicies: Record<SalvageZoneId, SalvagePolicy>;
+  salvageAutoDispatch: Record<SalvageZoneId, boolean>;
   autoMorning: Record<string, boolean>;
   autoRealtime: Record<string, boolean>;
   autoMorningQty: Record<string, number>;

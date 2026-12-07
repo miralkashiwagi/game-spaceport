@@ -31,6 +31,22 @@ function pickRandomGenreId(rng: RngFn): string {
   return GENRES[idx]?.id ?? 'food';
 }
 
+const ZONE_ORDER: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
+
+export function toggleSalvageAutoDispatch(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
+    return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
+  }
+  state.salvageAutoDispatch[zoneId] = !state.salvageAutoDispatch[zoneId];
+  return { ok: true };
+}
+
 export function setSalvagePolicy(
   state: GameState,
   zoneId: SalvageZoneId,
@@ -196,4 +212,28 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
 
   state.salvageMissions = remaining;
   return arrivedCount;
+}
+
+export function runMorningAutoSalvageDispatch(state: GameState): number {
+  let dispatchedCount = 0;
+  for (const zoneId of ZONE_ORDER) {
+    const zone = SALVAGE_CONFIG.zones[zoneId];
+    if (!zone) continue;
+    if (!state.salvageAutoDispatch[zoneId]) continue;
+    if (!isSalvageZoneUnlocked(state, zoneId)) continue;
+    if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) continue;
+    if (state.salvageMissions.length >= SALVAGE_CONFIG.maxMissionSlots) break;
+
+    const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
+    if (state.cr < dispatchCost) {
+      appendLog(state, `サルベージ自動再派遣見送り: ${zone.name}（資金不足）`, 'sys');
+      continue;
+    }
+
+    const res = dispatchSalvageMission(state, zoneId, undefined, false);
+    if (res.ok) {
+      dispatchedCount += 1;
+    }
+  }
+  return dispatchedCount;
 }
