@@ -239,10 +239,52 @@ export function isItemAnalysisComplete(state: GameState, itemId: string): boolea
   );
 }
 
+export interface RebuildCostReductionNotice {
+  readonly remainingSold: number;
+  readonly nextCost: number;
+}
+
 export function getRebuildCost(state: GameState, itemId: string): number {
-  return isRebuildEfficient(state, itemId)
-    ? SUPPLY_CONFIG.rebuildMaterialCountEfficient
+  const item = getItem(itemId);
+  const baseCost = item?.rebuild
+    ? SUPPLY_CONFIG.rebuildMaterialCountByDifficulty[item.rebuild.difficulty]
     : SUPPLY_CONFIG.rebuildMaterialCountBase;
+  const sold = getSoldCount(state, itemId);
+  const craftLv = state.tpLv.techCraft || 0;
+
+  let reduction = 0;
+  if (sold >= SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) reduction += 1;
+  if (sold >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold) reduction += 1;
+  for (const threshold of SUPPLY_CONFIG.rebuildCraftReductionLevels) {
+    if (craftLv >= threshold) reduction += 1;
+  }
+
+  return Math.max(SUPPLY_CONFIG.rebuildMaterialCountMin, baseCost - reduction);
+}
+
+export function getNextRebuildCostReductionBySold(
+  state: GameState,
+  itemId: string
+): RebuildCostReductionNotice | null {
+  const item = getItem(itemId);
+  if (!item?.rebuild) return null;
+
+  const currentCost = getRebuildCost(state, itemId);
+  if (currentCost <= SUPPLY_CONFIG.rebuildMaterialCountMin) return null;
+
+  const sold = getSoldCount(state, itemId);
+  let target: number | null = null;
+  if (sold < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) {
+    target = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
+  } else if (sold < SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold) {
+    target = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  }
+  if (target === null) return null;
+
+  return {
+    remainingSold: target - sold,
+    nextCost: Math.max(SUPPLY_CONFIG.rebuildMaterialCountMin, currentCost - 1),
+  };
 }
 
 export function getEffectiveBuyPrice(state: GameState, itemId: string): number {
@@ -322,7 +364,7 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
     return {
       current: sold,
       target: SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
-      nextGoal: 'リビルド効率化（素材2個）',
+      nextGoal: 'リビルド効率化（素材-1個）',
       completed: false,
     };
   }

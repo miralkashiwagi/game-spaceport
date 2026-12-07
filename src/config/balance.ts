@@ -296,6 +296,15 @@ export const SUPPLY_CONFIG = Object.freeze({
   autoMorningUnlockSold: 30,
   rebuildUnlockSold: 60,
   rebuildMaterialCountBase: 3,
+  rebuildMaterialCountByDifficulty: Object.freeze<Record<1 | 2 | 3 | 4 | 5, number>>({
+    1: 2,
+    2: 3,
+    3: 3,
+    4: 4,
+    5: 5,
+  }),
+  rebuildMaterialCountMin: 1,
+  rebuildCraftReductionLevels: Object.freeze([15, 30] as const),
   rebuildEfficiencyUnlockSold: 150,
   rebuildMaterialCountEfficient: 2,
   autoRealtimeAndWholesaleUnlockSold: 300,
@@ -396,7 +405,7 @@ export const TP_UPGRADES: readonly TpUpgradeDef[] = Object.freeze([
   Object.freeze({
     id: 'techCraft' as TpUpgradeId,
     name: '加工技術',
-    description: '全リビルド成功率 +2% / Lv',
+    description: '全リビルド成功率 +2% / Lv（Lv15・Lv30で必要素材 -1個）',
     effectPerLevel: 2,
     effectUnit: '%',
     maxLevel: 50,
@@ -473,7 +482,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 4,
     repairPercent: 80,
     name: '位相制御リング再構築',
-    cost: 4000000,
+    cost: 4500000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '限界突破チューン剤', itemId: 'med_r2_final', qty: 10 }),
       Object.freeze({ kind: 'specific', label: '空間歪曲バリア発生機', itemId: 'arm_r2_final', qty: 10 }),
@@ -484,7 +493,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 5,
     repairPercent: 100,
     name: '星間ゲート再起動',
-    cost: 20000000,
+    cost: 25000000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '永遠の実りの生命樹果実', itemId: 'food_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '星間位相安定フィールド液', itemId: 'med_f3_mut', qty: 1 }),

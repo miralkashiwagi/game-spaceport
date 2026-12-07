@@ -112,6 +112,7 @@ import {
   getMutationProbability,
   getNewsCustomerMultiplier,
   getNewsDemandMultiplier,
+  getNextRebuildCostReductionBySold,
   getOverflowDockCount,
   getRebuildCost,
   getRebuildEnergyCost,
@@ -673,16 +674,18 @@ test('販売マイルストーン（30/60/150/300）: 朝補充・リビルド�
   assert.equal(processCustomer(state, () => 0, (n) => notices150.push(n)), true);
   assert.equal(isRebuildEfficient(state, item.id), true);
   assert.equal(getRebuildCost(state, item.id), 2);
-  assert.ok(notices150[0]?.lines.some((l) => l.includes('3個→2個')));
+  assert.ok(notices150[0]?.lines.some((l) => l.includes('3個 → 2個')));
 
-  // 300個で随時自動仕入れ＋卸割引（売値の55%）
+  // 300個で随時自動仕入れ＋卸割引（売値の55%）＋難度2の素材2→1個
   state.shelf[0] = { id: item.id, q: 1 };
   state.sold[item.id] = 299;
   const notices300: ItemUnlockNotice[] = [];
   assert.equal(processCustomer(state, () => 0, (n) => notices300.push(n)), true);
   assert.equal(isRealtimeAutoUnlocked(state, item.id), true);
   assert.equal(isWholesaleUnlocked(state, item.id), true);
+  assert.equal(getRebuildCost(state, item.id), 1);
   assert.equal(notices300[0]?.isMastered, true);
+  assert.ok(notices300[0]?.lines.some((l) => l.includes('2個→1個')));
   assert.equal(item.wholesalePrice, Math.round(item.sellPrice * 0.55));
   assert.equal(getEffectiveBuyPrice(state, item.id), item.wholesalePrice);
   assert.equal(getCurrentBuyPrice(state, item.id), item.wholesalePrice);
@@ -771,7 +774,7 @@ test('リビルド失敗副産物・まとめリビルド独立抽選・変異�
 
   // med_r2_mid (難度5, 成功率15%) で失敗ロール (0.9) -> med_g_mid
   state.sold.med_r2_mid = 60;
-  state.inv.med_r2_mid = 3;
+  state.inv.med_r2_mid = 5;
   const failHigh = rebuildItem(state, 'med_r2_mid', 1, false, createSequenceRng([0.9]));
   assert.equal(failHigh.ok, true);
   assert.equal(failHigh.failCount, 1);
@@ -2538,7 +2541,7 @@ test('マスターデータ拡張: food_p1/food_f2/med_r1/gad_f1/gad_e1/food_d1 
   assert.equal(state.inv.food_f2_mut, 1);
   assert.equal(getMutationProbability(state, 'food_f2_mut'), 0);
 
-  state.inv = { food_f2_mut: 3 };
+  state.inv = { food_f2_mut: 4 };
   const f2Vintage = rebuildItem(state, 'food_f2_mut', 1, false, createSequenceRng([0.0, 0.0]));
   assert.equal(f2Vintage.ok, true);
   assert.equal(f2Vintage.normalCount, 1);
@@ -2707,4 +2710,134 @@ test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能!�
   assert.equal(getItem('arm_r2_mid')?.name, '位相シフトバリア膜');
   assert.equal(getItem('med_f3_base')?.name, '位相安定の星屑結晶');
   assert.equal(getItem('arm_f3_base')?.name, '遺跡のイージス合金片');
+});
+
+// ===========================================================================
+// 27. リビルド必要素材数の難度・販売数・加工技術軽減 & ゲート修復資金
+// ===========================================================================
+test('リビルド必要素材数: 難度別基礎個数・販売数(150/300)・加工技術(Lv15/30)・最小1個クランプ', () => {
+  const state = createDefaultState();
+
+  // 難度1..5の基礎個数: 2 / 3 / 3 / 4 / 5
+  assert.equal(getRebuildCost(state, 'food_g_base'), 2); // 難度1
+  assert.equal(getRebuildCost(state, 'food_r1_base'), 3); // 難度2
+  assert.equal(getRebuildCost(state, 'food_r1_mid'), 3); // 難度3
+  assert.equal(getRebuildCost(state, 'food_r2_base'), 4); // 難度4
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 5); // 難度5
+
+  // 難度5 (基礎5個): 販売150/300 + techCraft Lv15/30 で段階的に 5 -> 4 -> 3 -> 2 -> 1
+  state.sold.med_r2_mid = 150;
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 4);
+  state.sold.med_r2_mid = 300;
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 3);
+  state.tpLv.techCraft = 14;
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 3);
+  state.tpLv.techCraft = 15;
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 2);
+  state.tpLv.techCraft = 29;
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 2);
+  state.tpLv.techCraft = 30;
+  assert.equal(getRebuildCost(state, 'med_r2_mid'), 1);
+
+  // 最小1個クランプ（難度1で全軽減を重ねても1未満にならない）
+  state.sold.food_g_base = 300;
+  assert.equal(getRebuildCost(state, 'food_g_base'), 1);
+  state.tpLv.techCraft = 0;
+  state.sold.food_g_base = 150;
+  assert.equal(getRebuildCost(state, 'food_g_base'), 1);
+
+  // techCraft のみでも軽減されること
+  state.sold.food_r2_base = 0;
+  state.tpLv.techCraft = 15;
+  assert.equal(getRebuildCost(state, 'food_r2_base'), 3);
+  state.tpLv.techCraft = 30;
+  assert.equal(getRebuildCost(state, 'food_r2_base'), 2);
+});
+
+test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文言・下限1個時の重複抑制', () => {
+  const state = createDefaultState();
+
+  // リビルド不可商品は null
+  assert.equal(getNextRebuildCostReductionBySold(state, 'food_r1_final'), null);
+
+  // 難度1 (food_g_base): 60 -> 150 で1個化、150到達済みまたはtechCraft15到達済みは null
+  state.sold.food_g_base = 60;
+  assert.deepEqual(getNextRebuildCostReductionBySold(state, 'food_g_base'), {
+    remainingSold: 90,
+    nextCost: 1,
+  });
+  state.sold.food_g_base = 150;
+  assert.equal(getNextRebuildCostReductionBySold(state, 'food_g_base'), null);
+
+  state.sold.food_g_base = 60;
+  state.tpLv.techCraft = 15;
+  assert.equal(getNextRebuildCostReductionBySold(state, 'food_g_base'), null);
+
+  // 難度2 (food_r1_base): techCraft=0 では 60->150(2個化), 150->300(1個化), 300->null
+  state.tpLv.techCraft = 0;
+  state.sold.food_r1_base = 60;
+  assert.deepEqual(getNextRebuildCostReductionBySold(state, 'food_r1_base'), {
+    remainingSold: 90,
+    nextCost: 2,
+  });
+  assert.equal(getItemAnalysisProgress(state, 'food_r1_base').nextGoal, 'リビルド効率化（素材-1個）');
+
+  state.sold.food_r1_base = 150;
+  assert.deepEqual(getNextRebuildCostReductionBySold(state, 'food_r1_base'), {
+    remainingSold: 150,
+    nextCost: 1,
+  });
+  state.sold.food_r1_base = 300;
+  assert.equal(getNextRebuildCostReductionBySold(state, 'food_r1_base'), null);
+
+  // 難度5 (med_r2_mid): 150->300 で3個化、300到達後は販売軽減なしなので null
+  state.sold.med_r2_mid = 150;
+  assert.deepEqual(getNextRebuildCostReductionBySold(state, 'med_r2_mid'), {
+    remainingSold: 150,
+    nextCost: 3,
+  });
+  state.sold.med_r2_mid = 300;
+  assert.equal(getNextRebuildCostReductionBySold(state, 'med_r2_mid'), null);
+
+  // すでに下限1個（難度1 + techCraft=15）のとき、150個到達で素材減少ログ・通知を出さない
+  const clampedState = createDefaultState();
+  clampedState.tpLv.techCraft = 15;
+  clampedState.shelf[0] = { id: 'food_g_base', q: 2 };
+  clampedState.sold.food_g_base = 149;
+  const noticesAt150: ItemUnlockNotice[] = [];
+  assert.equal(
+    processCustomer(clampedState, () => 0, (n) => noticesAt150.push(n)),
+    true
+  );
+  assert.equal(noticesAt150.length, 0);
+  assert.equal(clampedState.log.some((l) => l.t.includes('加工最適化')), false);
+
+  // 300個到達時も下限1個なら必要素材減少の併記なし
+  clampedState.shelf[0] = { id: 'food_g_base', q: 1 };
+  clampedState.sold.food_g_base = 299;
+  const noticesAt300: ItemUnlockNotice[] = [];
+  assert.equal(
+    processCustomer(clampedState, () => 0, (n) => noticesAt300.push(n)),
+    true
+  );
+  assert.equal(noticesAt300.length, 1);
+  assert.equal(noticesAt300[0]?.lines.some((l) => l.includes('必要素材')), false);
+  assert.equal(
+    clampedState.log.some((l) => l.t.includes('完全解析完了') && !l.t.includes('必要素材')),
+    true
+  );
+});
+
+test('ゲート修復Stage4/5新資金 & TP加工技術説明文の検証', () => {
+  assert.equal(GATE_STAGES[0]?.cost, 30000);
+  assert.equal(GATE_STAGES[1]?.cost, 150000);
+  assert.equal(GATE_STAGES[2]?.cost, 800000);
+  assert.equal(GATE_STAGES[3]?.cost, 4500000);
+  assert.equal(GATE_STAGES[4]?.cost, 25000000);
+
+  const craftUpgrade = getTpUpgrade('techCraft');
+  assert.equal(
+    craftUpgrade?.description,
+    '全リビルド成功率 +2% / Lv（Lv15・Lv30で必要素材 -1個）'
+  );
 });

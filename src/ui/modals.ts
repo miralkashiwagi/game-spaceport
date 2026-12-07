@@ -33,6 +33,7 @@ import {
   getItemAnalyzeTp,
   getItemUseActions,
   getMutationProbability,
+  getNextRebuildCostReductionBySold,
   getOwnedStockForRebuild,
   getRebuildCost,
   getRebuildEnergyCost,
@@ -47,7 +48,6 @@ import {
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
-  isRebuildEfficient,
   isRebuildEnergyReduced,
   isRebuildUnlocked,
   isWholesaleUnlocked,
@@ -658,10 +658,7 @@ export function openRebuildDialog(
   const energy = getRebuildEnergyCost(state, itemId);
   const successRate = getRebuildSuccessRate(state, itemId);
   const isEnReduced = isRebuildEnergyReduced(state);
-  const sold = getSoldCount(state, itemId);
-  const remainingToEff = isRebuildEfficient(state, itemId)
-    ? 0
-    : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);
+  const nextReduction = getNextRebuildCostReductionBySold(state, itemId);
 
   const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
   const normalKnown = Boolean(normal && state.disc[normal.id]);
@@ -676,10 +673,10 @@ export function openRebuildDialog(
     { label: '現在所持数', value: `${formatNumber(count)} 個`, mono: true },
     { label: '1回あたり消費', value: `${cost} 個`, mono: true },
   ];
-  if (remainingToEff > 0) {
+  if (nextReduction) {
     topStats.push({
-      label: '消費2個化まで',
-      value: `あと ${formatNumber(remainingToEff)} 個販売`,
+      label: `消費${nextReduction.nextCost}個化まで`,
+      value: `あと ${formatNumber(nextReduction.remainingSold)} 個販売`,
       mono: true,
     });
   }
@@ -1240,15 +1237,15 @@ function openItemMenuDialog(
     const energy = getRebuildEnergyCost(state, item.id);
     const successRate = getRebuildSuccessRate(state, item.id);
     const isEnReduced = isRebuildEnergyReduced(state);
-    const remaining = isRebuildEfficient(state, item.id)
-      ? 0
-      : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);
+    const nextReduction = getNextRebuildCostReductionBySold(state, item.id);
     const mutIds = item.rebuild.mutationIds ?? [];
     const hasUnknown =
       !state.disc[item.rebuild.to] || mutIds.some((mutId) => !state.disc[mutId]);
     const canRun = !isRunning && qty >= cost && state.en >= energy;
     const unknownTagHtml = hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
-    const remainingText = remaining > 0 ? ` ・ あと${remaining}個販売で消費2個化` : '';
+    const remainingText = nextReduction
+      ? ` ・ あと${formatNumber(nextReduction.remainingSold)}個販売で消費${nextReduction.nextCost}個化`
+      : '';
     const rebuildAttrs = isShelf
       ? `data-action="shelf-rebuild" data-id="${escapedId}" data-slot="${slotIndex ?? 0}"`
       : `data-action="warehouse-menu-rebuild" data-id="${escapedId}"`;

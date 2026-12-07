@@ -1,7 +1,7 @@
 /**
  * 店頭タブ（陳列棚・港の市場動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
  */
-import { BUSTLE_CONFIG, DEBT_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
+import { BUSTLE_CONFIG, DEBT_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../data/stories.ts';
 import {
@@ -15,6 +15,7 @@ import {
   getItemUseActions,
   getMorningAutoTargetQty,
   getNewsPriceMultiplier,
+  getNextRebuildCostReductionBySold,
   getOverflowDockCount,
   getRealtimeAutoTargetQty,
   getRebuildCost,
@@ -29,7 +30,6 @@ import {
   isBustleBoomActive,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
-  isRebuildEfficient,
   isRebuildEnergyReduced,
   isRebuildUnlocked,
 } from '../engine/selectors.ts';
@@ -399,10 +399,10 @@ export function renderWarehouseBodyHtml(
       const cost = getRebuildCost(state, item.id);
       const energy = getRebuildEnergyCost(state, item.id);
       const successRate = getRebuildSuccessRate(state, item.id);
-      const efficientDone = isRebuildEfficient(state, item.id);
-      const remainingToEff = efficientDone
-        ? 0
-        : Math.max(0, SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - sold);
+      const nextReduction = getNextRebuildCostReductionBySold(state, item.id);
+      const remainingText = nextReduction
+        ? ` ・ あと${formatNumber(nextReduction.remainingSold)}個販売で消費${nextReduction.nextCost}個化`
+        : '';
       const can1 = !isRunning && qty >= cost && state.en >= energy;
       rebuildHtml = `<div class="rebuild-controls">
         <span class="lock-run row-actions">
@@ -411,7 +411,7 @@ export function renderWarehouseBodyHtml(
         </span>
         ${hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : ''}
       </div>
-      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 成功率 <span class="mono">${successRate}%</span>${remainingToEff > 0 ? ` ・ あと${remainingToEff}個販売で消費2個化` : ''}</small>`;
+      <small class="rebuild-meta">消費 ${cost}個 / <span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span> / 成功率 <span class="mono">${successRate}%</span>${remainingText}</small>`;
     }
 
     const mutCardStyle =

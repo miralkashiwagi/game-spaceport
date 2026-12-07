@@ -46,6 +46,7 @@ import {
   getEligibleNewsEvents,
   getMaxPurchaseQty,
   getNewsDemandMultiplier,
+  getRebuildCost,
   getSoldCount,
   isBustleBoomActive,
 } from './selectors.ts';
@@ -162,6 +163,7 @@ export function processCustomer(
   const revenue = getCurrentPrice(state, item.id) * qty;
   const prevSold = getSoldCount(state, item.id);
   const nextSold = prevSold + qty;
+  const prevCost = item.rebuild ? getRebuildCost(state, item.id) : 0;
 
   chosenSlot.q -= qty;
   const slotIndex = state.shelf.indexOf(chosenSlot);
@@ -169,6 +171,7 @@ export function processCustomer(
   state.total += revenue;
   state.dayRev += revenue;
   state.sold[item.id] = nextSold;
+  const nextCost = item.rebuild ? getRebuildCost(state, item.id) : 0;
 
   const isBulk = qty >= BUSINESS_DAY_CONFIG.bulkSaleHighlightQty;
   const isHighValue = revenue >= BUSINESS_DAY_CONFIG.bigSaleHighlightAmount;
@@ -222,14 +225,15 @@ export function processCustomer(
   if (
     item.rebuild &&
     prevSold < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold &&
-    nextSold >= SUPPLY_CONFIG.rebuildEfficiencyUnlockSold
+    nextSold >= SUPPLY_CONFIG.rebuildEfficiencyUnlockSold &&
+    prevCost > nextCost
   ) {
     appendLog(
       state,
-      `加工最適化: ${item.name} のリビルド必要素材が ${SUPPLY_CONFIG.rebuildMaterialCountBase}個 → ${SUPPLY_CONFIG.rebuildMaterialCountEfficient}個 に減少`,
+      `加工最適化: ${item.name} のリビルド必要素材が ${prevCost}個 → ${nextCost}個 に減少`,
       'unl'
     );
-    unlockLines.push('リビルド効率化（必要素材3個→2個）が解放されました。');
+    unlockLines.push(`リビルド効率化（必要素材 ${prevCost}個 → ${nextCost}個）が解放されました。`);
   }
 
   if (
@@ -237,8 +241,12 @@ export function processCustomer(
     nextSold >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold
   ) {
     isMastered = true;
-    appendLog(state, `完全解析完了: ${item.name}（随時自動仕入れ・卸割引解放）`, 'unl');
-    unlockLines.push('完全解析完了！随時自動仕入れと卸割引（55%仕入れ）が解放されました。');
+    const costReduced = Boolean(item.rebuild) && prevCost > nextCost;
+    const costNote = costReduced ? `・必要素材 ${prevCost}個→${nextCost}個` : '';
+    appendLog(state, `完全解析完了: ${item.name}（随時自動仕入れ・卸割引解放${costNote}）`, 'unl');
+    unlockLines.push(
+      `完全解析完了！随時自動仕入れと卸割引（55%仕入れ）${costNote}が解放されました。`
+    );
   }
 
   if (unlockLines.length > 0) {

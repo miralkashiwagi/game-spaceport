@@ -1258,10 +1258,14 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
 
   // Stage 5 で支払済みのときは費用表記なしになること
   state.gateStage = 4;
+  state.gateRepair = { creditsPaid: false, partsDelivered: [1, 1, 1, 1] };
+  const stage5UnpaidHtml = renderGateContentHtml(state, false);
+  assert.match(stage5UnpaidHtml, /25,000,000 CR/);
+
   state.gateRepair = { creditsPaid: true, partsDelivered: [1, 1, 1, 1] };
   const stage5PaidHtml = renderGateContentHtml(state, false);
   assert.match(stage5PaidHtml, /data-action="repair-gate">🚀 星間ゲート再起動<\/button>/);
-  assert.doesNotMatch(stage5PaidHtml, /−20,000,000 CR/);
+  assert.doesNotMatch(stage5PaidHtml, /−25,000,000 CR/);
 });
 
 // ===========================================================================
@@ -1471,4 +1475,44 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
 
   assert.match(onWarehouseHtml, /<span class="status-chip is-auto mono">朝12<\/span>/);
   assert.doesNotMatch(onWarehouseHtml, /朝OFF/);
+});
+
+// ===========================================================================
+// 17. リビルド必要素材軽減の動的UI表示 & TP加工技術説明文
+// ===========================================================================
+test('リビルド必要素材軽減の動的表示: 倉庫カード・メニュー・リビルド詳細で次目標を表示し、下限到達時は非表示', () => {
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+
+  // 難度2 (food_r1_base) at 150 sold -> 次目標は300で消費1個化（あと150個販売）
+  const state = createDefaultState();
+  state.inv = { food_r1_base: 5 };
+  state.sold.food_r1_base = 150;
+
+  const warehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(warehouseHtml, /消費 2個/);
+  assert.match(warehouseHtml, /あと150個販売で消費1個化/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.match(dialog.innerHTML, /消費 2個/);
+  assert.match(dialog.innerHTML, /あと150個販売で消費1個化/);
+
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.match(dialog.innerHTML, /<span>消費1個化まで<\/span><b class="mono">あと 150 個販売<\/b>/);
+
+  // techCraft=15 で最小1個に到達すると「あと〜販売で消費〜個化」は非表示
+  state.tpLv.techCraft = 15;
+  const minWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(minWarehouseHtml, /消費 1個/);
+  assert.doesNotMatch(minWarehouseHtml, /販売で消費/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /販売で消費/);
+
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.doesNotMatch(dialog.innerHTML, /個化まで/);
+
+  // TPモーダルに新説明文が表示される
+  openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
+  assert.match(dialog.innerHTML, /Lv15・Lv30で必要素材 -1個/);
 });
