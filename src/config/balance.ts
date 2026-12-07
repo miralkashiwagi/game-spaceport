@@ -486,7 +486,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     name: '星間ゲート再起動',
     cost: 20000000,
     parts: Object.freeze([
-      Object.freeze({ kind: 'specific', label: '永遠の生命維持エコシステム', itemId: 'food_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '永遠の実りの生命樹果実', itemId: 'food_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '星間位相安定フィールド液', itemId: 'med_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '古代星間ゲート主動力コア', itemId: 'gad_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '次元航路防衛イージス主砲', itemId: 'arm_f3_mut', qty: 1 }),

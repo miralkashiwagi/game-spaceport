@@ -38,7 +38,6 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
-  renderMutationKindBadge,
   renderScannerSegmentToggle,
   renderSellPriceArrow,
   renderSoldProgress,
@@ -131,7 +130,6 @@ export function renderShelfSlotsHtml(
             ? `<div class="slot-meta">
                 <div class="slot-stats">
                   ${renderGenreBadge(item.genre)}
-                  ${renderMutationKindBadge(item.mutationKind)}
                   <span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   <span>棚在庫 <span class="mono ${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
@@ -433,7 +431,7 @@ export function renderWarehouseBodyHtml(
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
-      <div class="card-meta-line">${renderGenreBadge(item.genre)}${renderMutationKindBadge(item.mutationKind)}<span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id)}</div>
+      <div class="card-meta-line">${renderGenreBadge(item.genre)}<span><span class="mono" style="font-weight:700">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id)}</div>
       ${autoChipsHtml}
       ${useButtonsHtml}
       ${rebuildHtml}

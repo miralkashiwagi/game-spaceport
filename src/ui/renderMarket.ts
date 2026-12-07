@@ -25,7 +25,6 @@ import {
   getCostDiffMeta,
   renderGenreBadge,
   renderItemLabel,
-  renderMutationKindBadge,
   renderSellPriceArrow,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -217,7 +216,6 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
       <span class="market-title-badges">
         ${bargainBadgeHtml}
         ${wholesaleBadgeHtml}
-        ${renderMutationKindBadge(item.mutationKind)}
         ${renderGenreBadge(item.genre)}
       </span>
     </div>

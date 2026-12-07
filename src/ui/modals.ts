@@ -69,7 +69,6 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
-  renderMutationKindBadge,
   renderScannerSegmentToggle,
   renderSellPriceArrow,
   renderStatList,
@@ -791,7 +790,7 @@ export function openPickDialog(
         return `<button type="button" class="pick-opt" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="${escapeHtml(item.id)}">
           <span class="pick-opt-main">
             ${renderItemLabel(item.id, { small: true })}
-            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}${renderMutationKindBadge(item.mutationKind)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${rebuildChipHtml}</small>
+            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${rebuildChipHtml}</small>
           </span>
           <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'} pick-opt-qty">在庫 ${qty}</span>
         </button>`;
@@ -996,7 +995,7 @@ export function openDexDetailDialog(
 
   openModal(dialogEl, {
     titleClass: 'dialog-title--item',
-    titleHtml: `${renderItemLabel(item.id)} ${renderMutationKindBadge(item.mutationKind)} ${renderGenreBadge(item.genre)}`,
+    titleHtml: `${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}`,
     bodyHtml: `${topStatsHtml}
       ${priceSectionHtml}
       ${useSectionHtml}
@@ -1215,7 +1214,7 @@ function openItemMenuDialog(
   const titlePrefix = isShelf
     ? `<span class="slot-num mono">#${(slotIndex ?? 0) + 1}</span> `
     : '';
-  const titleHtml = `${titlePrefix}${renderItemLabel(item.id)} ${renderMutationKindBadge(item.mutationKind)} ${renderGenreBadge(item.genre)}`;
+  const titleHtml = `${titlePrefix}${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}`;
 
   const statsHtml = renderStatList([
     {
