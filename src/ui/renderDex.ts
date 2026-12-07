@@ -268,8 +268,12 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   if (isWholesaleUnlocked(state, item.id)) {
     chips.push('<span class="status-chip is-wholesale">卸可</span>');
   }
-  if (isMorningAutoUnlocked(state, item.id) && state.autoMorning[item.id]) {
-    chips.push('<span class="status-chip is-auto">朝ON</span>');
+  if (isMorningAutoUnlocked(state, item.id)) {
+    chips.push(
+      state.autoMorning[item.id]
+        ? '<span class="status-chip is-auto">朝ON</span>'
+        : '<span class="status-chip is-auto-off">朝OFF</span>'
+    );
   }
   if (isRealtimeAutoUnlocked(state, item.id) && state.autoRealtime[item.id]) {
     chips.push('<span class="status-chip is-auto">随時ON</span>');

@@ -1248,6 +1248,12 @@
     background: rgba(77, 226, 197, 0.12);
   }
 
+  .status-chip.is-auto-off {
+    color: var(--text-dim);
+    border-color: rgba(139, 158, 184, 0.35);
+    background: rgba(20, 35, 60, 0.55);
+  }
+
   .status-chip.is-sold-out {
     color: #ff9aa4;
     border-color: rgba(255, 92, 108, 0.55);

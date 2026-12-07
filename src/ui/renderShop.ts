@@ -69,9 +69,11 @@ function renderDebtDroneMorningBanner(state: GameState): string {
 
 function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
   const autoChips: string[] = [];
-  if (isMorningAutoUnlocked(state, itemId) && state.autoMorning[itemId]) {
+  if (isMorningAutoUnlocked(state, itemId)) {
     autoChips.push(
-      `<span class="status-chip is-auto mono">朝${getMorningAutoTargetQty(state, itemId)}</span>`
+      state.autoMorning[itemId]
+        ? `<span class="status-chip is-auto mono">朝${getMorningAutoTargetQty(state, itemId)}</span>`
+        : '<span class="status-chip is-auto-off">朝OFF</span>'
     );
   }
   if (isRealtimeAutoUnlocked(state, itemId) && state.autoRealtime[itemId]) {

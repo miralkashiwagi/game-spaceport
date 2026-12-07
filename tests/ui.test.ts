@@ -1295,3 +1295,78 @@ test('営業終了モーダル: morningAutoScavenge 時にゴミ回収行と店�
   );
   assert.ok(dockPayload.lines?.includes('ゴミ回収: 変質医療アンプル ×3（一時保管ドックへ）'));
 });
+
+// ===========================================================================
+// 16. 朝補充ラベル（未解禁 / 解禁済みOFF / 解禁済みON）の図鑑・棚・倉庫表示
+// ===========================================================================
+test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解禁済みONは図鑑で朝ON・棚と倉庫で目標数付き表示', () => {
+  const uiState = createUiState();
+
+  // 1) 朝補充が未解禁のとき: 図鑑・棚・倉庫のいずれにも朝OFF/朝ONが出ない
+  const lockedState = createDefaultState();
+  lockedState.disc = { food_r1_base: 1 };
+  lockedState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold - 1 };
+  lockedState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  lockedState.shelf[0] = { id: 'food_r1_base', q: 3 };
+  lockedState.inv = { food_r1_base: 2 };
+
+  const lockedDexHtml = renderDexViewHtml(lockedState, uiState);
+  const lockedShelfHtml = renderShelfSlotsHtml(lockedState, uiState);
+  const lockedWarehouseHtml = renderWarehouseBodyHtml(lockedState, uiState, false);
+
+  for (const html of [lockedDexHtml, lockedShelfHtml, lockedWarehouseHtml]) {
+    assert.doesNotMatch(html, /朝OFF/);
+    assert.doesNotMatch(html, /朝ON/);
+    assert.doesNotMatch(html, /status-chip is-auto/);
+  }
+
+  // 2) 朝補充が解禁済みでOFFのとき: 図鑑・棚・倉庫で <span class="status-chip is-auto-off">朝OFF</span> が表示される
+  const offState = createDefaultState();
+  offState.disc = { food_r1_base: 1 };
+  offState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold };
+  offState.autoMorning = { food_r1_base: false };
+  offState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  offState.shelf[0] = { id: 'food_r1_base', q: 3 };
+  offState.inv = { food_r1_base: 2 };
+
+  const offDexHtml = renderDexViewHtml(offState, uiState);
+  const offShelfHtml = renderShelfSlotsHtml(offState, uiState);
+  const offWarehouseHtml = renderWarehouseBodyHtml(offState, uiState, false);
+
+  for (const html of [offDexHtml, offShelfHtml, offWarehouseHtml]) {
+    assert.match(html, /<span class="status-chip is-auto-off">朝OFF<\/span>/);
+    assert.doesNotMatch(html, /<span class="status-chip is-auto(?:\s+mono)?">朝/);
+  }
+
+  // 3) 朝補充が解禁済みでONのとき: 図鑑で朝ON、棚・倉庫で目標数付き（朝12）が表示される
+  const onState = createDefaultState();
+  onState.disc = { food_r1_base: 1 };
+  onState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold };
+  onState.autoMorning = { food_r1_base: true };
+  onState.autoMorningQty = { food_r1_base: 12 };
+  onState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  onState.shelf[0] = { id: 'food_r1_base', q: 3 };
+  onState.inv = { food_r1_base: 2 };
+
+  const onDexHtml = renderDexViewHtml(onState, uiState);
+  const onShelfHtml = renderShelfSlotsHtml(onState, uiState);
+  const onWarehouseHtml = renderWarehouseBodyHtml(onState, uiState, false);
+
+  assert.match(onDexHtml, /<span class="status-chip is-auto">朝ON<\/span>/);
+  assert.doesNotMatch(onDexHtml, /朝OFF/);
+
+  assert.match(onShelfHtml, /<span class="status-chip is-auto mono">朝12<\/span>/);
+  assert.doesNotMatch(onShelfHtml, /朝OFF/);
+
+  assert.match(onWarehouseHtml, /<span class="status-chip is-auto mono">朝12<\/span>/);
+  assert.doesNotMatch(onWarehouseHtml, /朝OFF/);
+});
