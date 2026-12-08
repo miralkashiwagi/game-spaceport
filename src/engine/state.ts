@@ -95,7 +95,7 @@ export function createDefaultState(): GameState {
     debtRepaidOnDay: null,
     debtEarlyBonusClaimed: false,
     gateStage: INITIAL_STATE_CONFIG.gateStage,
-    gateRepair: { creditsPaid: false, partsDelivered: [] },
+    gateRepair: { creditsPaid: 0, partsDelivered: [] },
     end: false,
     clearDay: null,
     total: 0,
@@ -286,18 +286,23 @@ export function normalizeState(raw: unknown): GameState {
       ? normalizeGateStage(r.gateStage)
       : 0;
 
-  let gateRepair: GameState['gateRepair'] = { creditsPaid: false, partsDelivered: [] };
+  let gateRepair: GameState['gateRepair'] = { creditsPaid: 0, partsDelivered: [] };
   if (debtCleared && gateStage < 5) {
     const nextStage = GATE_STAGES.find((entry) => entry.stage === gateStage + 1);
     const rawGateRepair =
       r.gateRepair && typeof r.gateRepair === 'object' && !Array.isArray(r.gateRepair)
         ? (r.gateRepair as Record<string, unknown>)
         : null;
+    const rawCreditsPaid = rawGateRepair?.creditsPaid;
+    const creditsPaid =
+      nextStage && typeof rawCreditsPaid === 'number' && Number.isFinite(rawCreditsPaid)
+        ? Math.max(0, Math.min(nextStage.cost, Math.floor(rawCreditsPaid)))
+        : 0;
     const rawPartsDelivered = Array.isArray(rawGateRepair?.partsDelivered)
       ? rawGateRepair.partsDelivered
       : [];
     gateRepair = {
-      creditsPaid: Boolean(rawGateRepair?.creditsPaid),
+      creditsPaid,
       partsDelivered: nextStage
         ? nextStage.parts.map((part, idx) => {
             const rawVal = rawPartsDelivered[idx];

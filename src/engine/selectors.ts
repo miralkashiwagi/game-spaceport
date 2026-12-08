@@ -5,6 +5,7 @@ import {
   ANALYZE_TP_CONFIG,
   BUSTLE_CONFIG,
   DEBT_CONFIG,
+  GATE_CONFIG,
   GATE_STAGES,
   MARKET_CONFIG,
   MARKET_STOCK_CONFIG,
@@ -70,6 +71,7 @@ export interface GateRepairProgressInfo {
   readonly gateStage: GateStage;
   readonly nextStage: GateStageDef | null;
   readonly requiredCredits: number;
+  readonly creditsPaidAmount: number;
   readonly creditsPaid: boolean;
   readonly remainingCredits: number;
   readonly creditsReady: boolean;
@@ -789,6 +791,24 @@ export function getDebtDeadlineStatus(state: GameState): DebtDeadlineStatus {
   };
 }
 
+export function getEarlyRepayBonusTp(
+  repaidDay: number,
+  dueDay: number = DEBT_CONFIG.dueDay
+): number {
+  if (repaidDay > dueDay) return 0;
+  const daysRemaining = dueDay - repaidDay;
+  for (const tier of DEBT_CONFIG.earlyRepayBonusTiers) {
+    if (daysRemaining >= tier.minDaysRemaining) {
+      return tier.bonusTp;
+    }
+  }
+  return 0;
+}
+
+export function getGatePartialPayStep(requiredCredits: number): number {
+  return Math.max(1000, Math.round(requiredCredits * GATE_CONFIG.partialPayRatio));
+}
+
 export function getGateRepairProgress(state: GameState): GateRepairProgressInfo {
   if (!state.debtCleared && state.debt > 0) {
     const pct = Math.min(
@@ -830,6 +850,7 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
       gateStage: 0,
       nextStage: null,
       requiredCredits: state.debt,
+      creditsPaidAmount: 0,
       creditsPaid: false,
       remainingCredits: state.debt,
       creditsReady: canFullRepay,
@@ -851,6 +872,7 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
       gateStage: 5,
       nextStage: null,
       requiredCredits: 0,
+      creditsPaidAmount: 0,
       creditsPaid: false,
       remainingCredits: 0,
       creditsReady: true,
@@ -866,9 +888,13 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
   const partsReady = parts.every((part) => part.fulfilled);
   const hasDeliverableParts = parts.some((part) => part.deliverable > 0);
   const requiredCredits = nextStage?.cost ?? 0;
-  const creditsPaid = Boolean(state.gateRepair?.creditsPaid);
-  const remainingCredits = creditsPaid ? 0 : requiredCredits;
-  const creditsReady = creditsPaid || state.cr >= requiredCredits;
+  const creditsPaidAmount = Math.max(
+    0,
+    Math.min(requiredCredits, Math.floor(state.gateRepair?.creditsPaid ?? 0))
+  );
+  const creditsPaid = creditsPaidAmount >= requiredCredits;
+  const remainingCredits = Math.max(0, requiredCredits - creditsPaidAmount);
+  const creditsReady = creditsPaid || state.cr >= remainingCredits;
   const ready = Boolean(nextStage) && creditsReady && partsReady;
   const callout = ready ? '修復可能!' : hasDeliverableParts ? '納品可能!' : null;
   const calloutTone = ready || hasDeliverableParts ? 'default' : null;
@@ -888,6 +914,7 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
     gateStage: state.gateStage,
     nextStage,
     requiredCredits,
+    creditsPaidAmount,
     creditsPaid,
     remainingCredits,
     creditsReady,

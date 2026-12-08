@@ -131,8 +131,91 @@ export const DEBT_DRONE_OVERDUE_LINES: readonly string[] = Object.freeze([
   '延滞回収モード稼働中。日次売上5%天引き・日利1%（上限100 CR）の延滞利息が適用中です。手動での分割・一括返済も引き続き受付中です。',
 ]);
 
-export const DEBT_DRONE_EARLY_CLEAR_LINE =
-  'ピピッ……返済期日内の完済を確認しました。優良債務者として評価し、技術ポイント +30 TP の報奨を付与します。見事な経営手腕です。';
+export function getDebtDroneEarlyClearLine(bonusTp: number): string {
+  return `ピピッ……返済期日内の完済を確認しました。優良債務者として評価し、技術ポイント +${bonusTp} TP の報奨を付与します。見事な経営手腕です。`;
+}
+
+export interface GateRemainingPart {
+  name: string;
+  remaining: number;
+}
+
+export interface GateHintContext {
+  gateStage: number;
+  remainingCr?: number;
+  remainingParts?: readonly GateRemainingPart[];
+}
+
+const OWNER_GATE_STAGE_TITLES: Readonly<Record<number, string>> = Object.freeze({
+  0: '外縁ビーコンの修復',
+  1: '大型旅客ドックの再生',
+  2: '主動力コンデンサの置換',
+  3: '位相制御リングの再構築',
+  4: '星間ゲートの再起動',
+});
+
+const OWNER_GATE_STAGE5_LINES: readonly string[] = Object.freeze([
+  '星間ゲートの修復はもう済んでるな。あとは好きなように店を回して、思う存分やっていこう。',
+  'ゲートは再起動したし、やるべき納品はもう残ってねえ。今日も自分のペースで店を開けよう。',
+  'ゲートの仕事はやり切ったな。これからは好きなように営業を続けていこう。',
+]);
+
+function pickHintLine(lines: readonly string[], seed?: number): string {
+  if (lines.length === 0) return '';
+  const idx =
+    seed === undefined
+      ? Math.floor(Math.random() * lines.length)
+      : Math.abs(Math.floor(seed)) % lines.length;
+  return lines[idx] ?? lines[0];
+}
+
+export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): string {
+  const stage = Math.max(0, Math.min(5, Math.floor(ctx.gateStage)));
+  if (stage >= 5) {
+    return pickHintLine(OWNER_GATE_STAGE5_LINES, seed);
+  }
+
+  const stageTitle = OWNER_GATE_STAGE_TITLES[stage] ?? '星間ゲートの修復';
+  const remainingCr = Math.max(0, Math.floor(ctx.remainingCr ?? 0));
+  const crText = remainingCr > 0 ? `${remainingCr.toLocaleString()} CR` : '';
+  const pendingParts = (ctx.remainingParts ?? []).filter((part) => part.remaining > 0);
+  const partsText = pendingParts
+    .map((part) => `${part.name}×${Math.floor(part.remaining)}`)
+    .join('・');
+
+  if (crText && partsText) {
+    return pickHintLine(
+      [
+        `次は${stageTitle}だ。残りは${crText}と、${partsText}だな。`,
+        `${stageTitle}に向けて、あと${crText}に${partsText}が必要だ。コツコツ積み上げていこう。`,
+        `さて、${stageTitle}の続きだ。資金はあと${crText}、パーツは${partsText}を残すのみだな。`,
+      ],
+      seed
+    );
+  }
+
+  if (partsText) {
+    return pickHintLine(
+      [
+        `金の方は目処がついたな。${stageTitle}は、あと${partsText}を揃えればいける。`,
+        `残るパーツは${partsText}だ。これを揃えて${stageTitle}を進めよう。`,
+      ],
+      seed
+    );
+  }
+
+  if (crText) {
+    return pickHintLine(
+      [
+        `必要なパーツはもう揃ってるな。${stageTitle}には、あと${crText}だ。`,
+        `パーツの納品は済んだ。あとは${crText}を用意して${stageTitle}に踏み切るぞ。`,
+      ],
+      seed
+    );
+  }
+
+  return `資金もパーツも揃ったな。${stageTitle}、いつでもいけるぞ。`;
+}
 
 export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([
   'おはようございます。正規ショップの営業記録は順調ですね。……ゲートの件は無理をなさらず。',

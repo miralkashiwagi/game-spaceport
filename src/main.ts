@@ -1480,7 +1480,7 @@ document.addEventListener('click', (event) => {
     }
 
     case 'pay-gate-credits': {
-      const res = payGateRepairCredits(state, runtime.running);
+      const res = payGateRepairCredits(state, btn.dataset.all !== '0', runtime.running);
       handleActionResult(res);
       if (res.ok) {
         syncOpenInfoDialog();

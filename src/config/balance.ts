@@ -42,7 +42,15 @@ export const DEBT_CONFIG = Object.freeze({
   total: 10000,
   partialRepayStep: 1000,
   dueDay: 30,
-  earlyRepayBonusTp: 30,
+  earlyRepayBonusTiers: Object.freeze([
+    Object.freeze({ minDaysRemaining: 10, bonusTp: 50 }),
+    Object.freeze({ minDaysRemaining: 8, bonusTp: 45 }),
+    Object.freeze({ minDaysRemaining: 6, bonusTp: 40 }),
+    Object.freeze({ minDaysRemaining: 4, bonusTp: 35 }),
+    Object.freeze({ minDaysRemaining: 2, bonusTp: 30 }),
+    Object.freeze({ minDaysRemaining: 1, bonusTp: 25 }),
+    Object.freeze({ minDaysRemaining: 0, bonusTp: 20 }),
+  ] as const),
   overdueDeductionRate: 0.05,
   overdueDeductionRoundUnit: 10,
   overdueInterestRate: 0.01,
@@ -443,6 +451,10 @@ export const TP_UPGRADES: readonly TpUpgradeDef[] = Object.freeze([
     costStep: 20,
   }),
 ]);
+
+export const GATE_CONFIG = Object.freeze({
+  partialPayRatio: 0.1,
+});
 
 export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   Object.freeze({

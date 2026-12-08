@@ -260,7 +260,7 @@ export interface DayMedBuff {
 }
 
 export interface GateRepairDeposit {
-  creditsPaid: boolean;
+  creditsPaid: number;
   partsDelivered: number[];
 }
 

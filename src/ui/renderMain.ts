@@ -19,6 +19,7 @@ import {
   renderBustleHtml,
   renderOverflowDockHtml,
   renderShelfSlotsHtml,
+  renderShopStatusBannerHtml,
   renderWarehouseBodyHtml,
 } from './renderShop.ts';
 
@@ -55,6 +56,7 @@ function renderShopView(
 
   container.innerHTML = `<div class="view-grid-2col view-shop-grid">
       <section class="pane shop-col-shelf" aria-label="陳列棚と店の賑わい">
+        <div id="shop-status-banner">${renderShopStatusBannerHtml(state)}</div>
         ${shelfSection}
         ${bustleSection}
       </section>
@@ -135,6 +137,10 @@ function setInnerHtmlIfChanged(el: HTMLElement, html: string): void {
 }
 
 export function renderMainTickFrame(state: GameState, uiState: UiState): void {
+  const shopStatusBanner = document.getElementById('shop-status-banner');
+  if (shopStatusBanner) {
+    setInnerHtmlIfChanged(shopStatusBanner, renderShopStatusBannerHtml(state));
+  }
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
     setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false, true));

@@ -3,12 +3,17 @@
  */
 import { BUSTLE_CONFIG, DEBT_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
-import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../data/stories.ts';
+import {
+  DEBT_DRONE_MORNING_LINES,
+  DEBT_DRONE_OVERDUE_LINES,
+  buildOwnerGateHintLine,
+} from '../data/stories.ts';
 import {
   getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
   getDebtDeadlineStatus,
+  getGateRepairProgress,
   getInventoryCount,
   getItemAnalyzeTp,
   getItemUseActions,
@@ -44,25 +49,49 @@ import {
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
-function renderDebtDroneMorningBanner(state: GameState): string {
-  if (state.debtCleared || state.debt <= 0) return '';
-  const { dueDay, isOverdue, daysRemaining } = getDebtDeadlineStatus(state);
-  const lines = isOverdue ? DEBT_DRONE_OVERDUE_LINES : DEBT_DRONE_MORNING_LINES;
-  const lineIdx = Math.max(0, state.day - 1) % lines.length;
-  const line = lines[lineIdx] ?? lines[0];
-  const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
-  const interestPct = Math.round(DEBT_CONFIG.overdueInterestRate * 100);
-  const interestCap = formatNumber(DEBT_CONFIG.overdueInterestDailyCap);
-  const statusText = isOverdue
-    ? `期日超過中（売上${overduePct}%自動天引き＋日利${interestPct}%・上限${interestCap}CRの延滞利息）`
-    : `返済期日：Day ${dueDay}（残り${daysRemaining}日）`;
-  return `<div class="debt-drone-banner" style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:8px;border:1px solid rgba(255,107,122,${isOverdue ? '0.6' : '0.35'});border-left:3px solid #ff6b7a;border-radius:var(--radius-sm);background:rgba(33,18,28,${isOverdue ? '0.82' : '0.65'});font-size:11.5px;line-height:1.4">
-    <span style="width:28px;height:28px;flex:0 0 28px;display:inline-block">${renderSpeakerPortraitSvg('debtDrone')}</span>
-    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
-      <span style="color:${isOverdue ? '#ff9aa5' : 'var(--warn)'};font-weight:700">${escapeHtml(statusText)}</span>
-      <span style="color:var(--text-dim)">${escapeHtml(line)}</span>
+export function renderShopStatusBannerHtml(state: GameState): string {
+  if (!state.debtCleared && state.debt > 0) {
+    const { dueDay, isOverdue, daysRemaining } = getDebtDeadlineStatus(state);
+    const lines = isOverdue ? DEBT_DRONE_OVERDUE_LINES : DEBT_DRONE_MORNING_LINES;
+    const lineIdx = Math.max(0, state.day - 1) % lines.length;
+    const line = lines[lineIdx] ?? lines[0];
+    const overduePct = Math.round(DEBT_CONFIG.overdueDeductionRate * 100);
+    const interestPct = Math.round(DEBT_CONFIG.overdueInterestRate * 100);
+    const interestCap = formatNumber(DEBT_CONFIG.overdueInterestDailyCap);
+    const statusText = isOverdue
+      ? `期日超過中（売上${overduePct}%自動天引き＋日利${interestPct}%・上限${interestCap}CRの延滞利息）`
+      : `返済期日：Day ${dueDay}（残り${daysRemaining}日）`;
+    return `<button type="button" class="debt-drone-banner shop-status-banner${isOverdue ? ' is-overdue' : ''}" data-action="open-gate-modal" aria-label="借金返済モーダルを開く">
+      <span class="shop-status-portrait">${renderSpeakerPortraitSvg('debtDrone')}</span>
+      <span class="shop-status-body">
+        <span class="shop-status-title">${escapeHtml(statusText)}</span>
+        <span class="shop-status-text">${escapeHtml(line)}</span>
+      </span>
+    </button>`;
+  }
+
+  const progress = getGateRepairProgress(state);
+  const remainingCr = progress.remainingCredits;
+  const remainingParts = progress.parts.map((part) => ({
+    name: part.label,
+    remaining: part.remaining,
+  }));
+  const hintLine = buildOwnerGateHintLine(
+    {
+      gateStage: state.gateStage,
+      remainingCr,
+      remainingParts,
+    },
+    state.day
+  );
+
+  return `<button type="button" class="owner-hint-banner shop-status-banner" data-action="open-gate-modal" aria-label="星間ゲート修復モーダルを開く">
+    <span class="shop-status-portrait">${renderSpeakerPortraitSvg('owner')}</span>
+    <span class="shop-status-body">
+      <span class="shop-status-title">店主のつぶやき</span>
+      <span class="shop-status-text">${escapeHtml(hintLine)}</span>
     </span>
-  </div>`;
+  </button>`;
 }
 
 function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
@@ -89,7 +118,6 @@ export function renderShelfSlotsHtml(
   isRunning = false
 ): string {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  const droneBannerHtml = renderDebtDroneMorningBanner(state);
   const hasAutoArrange = (state.lv.drone || 0) >= 2;
   const toolbarHtml = hasAutoArrange
     ? `<div class="shelf-toolbar">
@@ -144,7 +172,7 @@ export function renderShelfSlotsHtml(
     })
     .join('');
 
-  return `${droneBannerHtml}${toolbarHtml}${slotsHtml}`;
+  return `${toolbarHtml}${slotsHtml}`;
 }
 
 function getTurnoverStatus(pct: number): { label: string; toneClass: string } {

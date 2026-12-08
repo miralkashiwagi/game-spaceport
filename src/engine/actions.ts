@@ -18,7 +18,7 @@ import {
   getItem,
   getTpUpgrade,
 } from '../data/registry.ts';
-import { DEBT_DRONE_EARLY_CLEAR_LINE, getStoryBeat } from '../data/stories.ts';
+import { getDebtDroneEarlyClearLine, getStoryBeat } from '../data/stories.ts';
 import type {
   ActionResult,
   AutoProducerId,
@@ -57,8 +57,10 @@ import {
   getCurrentPrice,
   getCurrentTraderPrice,
   getDailyEnergyMax,
+  getEarlyRepayBonusTp,
   getEffectiveAutoBuyPrice,
   getEffectiveBuyPrice,
+  getGatePartialPayStep,
   getGateRepairProgress,
   getItemAnalyzeTp,
   getItemUseActions,
@@ -977,15 +979,17 @@ export function completeDebtRepayment(
   let earlyBonusGranted = false;
   let bonusTp = 0;
   if (!state.debtEarlyBonusClaimed && repaidDay <= state.debtDueDay) {
-    bonusTp = DEBT_CONFIG.earlyRepayBonusTp;
-    state.tp += bonusTp;
-    state.debtEarlyBonusClaimed = true;
-    earlyBonusGranted = true;
-    appendLog(
-      state,
-      `早期完済ボーナス！ Day ${repaidDay} 完済により +${bonusTp} TP を獲得（所持 ${state.tp} TP）`,
-      'unl'
-    );
+    bonusTp = getEarlyRepayBonusTp(repaidDay, state.debtDueDay);
+    if (bonusTp > 0) {
+      state.tp += bonusTp;
+      state.debtEarlyBonusClaimed = true;
+      earlyBonusGranted = true;
+      appendLog(
+        state,
+        `早期完済ボーナス！ Day ${repaidDay} 完済により +${bonusTp} TP を獲得（所持 ${state.tp} TP）`,
+        'unl'
+      );
+    }
   }
 
   markStorySeen(state, 'debt_cleared');
@@ -1036,7 +1040,7 @@ export function repayDebt(
           ? {
               dialogue: {
                 speaker: 'debtDrone' as const,
-                text: DEBT_DRONE_EARLY_CLEAR_LINE,
+                text: getDebtDroneEarlyClearLine(bonusTp),
               },
             }
           : {}),
@@ -1078,7 +1082,11 @@ function consumeGatePartsFromStorageFirst(
   }
 }
 
-export function payGateRepairCredits(state: GameState, isRunning = false): ActionResult {
+export function payGateRepairCredits(
+  state: GameState,
+  amountOrPayAll: number | boolean = true,
+  isRunning = false
+): ActionResult {
   if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
@@ -1086,23 +1094,40 @@ export function payGateRepairCredits(state: GameState, isRunning = false): Actio
   if (progress.creditsPaid) {
     return { ok: false, toast: '修復費用はすでに支払い済みです' };
   }
-  if (state.cr < progress.requiredCredits) {
+
+  const payAmount =
+    typeof amountOrPayAll === 'boolean'
+      ? amountOrPayAll
+        ? progress.remainingCredits
+        : Math.min(getGatePartialPayStep(progress.requiredCredits), progress.remainingCredits)
+      : Math.min(progress.remainingCredits, Math.max(0, Math.floor(amountOrPayAll)));
+
+  if (payAmount <= 0) return { ok: false };
+  if (state.cr < payAmount) {
     return {
       ok: false,
-      toast: `修復資金が不足しています（必要: ${formatCr(progress.requiredCredits)} CR）`,
+      toast: `修復資金が不足しています（必要: ${formatCr(payAmount)} CR）`,
     };
   }
 
-  state.cr -= progress.requiredCredits;
-  state.gateRepair.creditsPaid = true;
+  state.cr -= payAmount;
+  const nextPaid = Math.min(progress.requiredCredits, progress.creditsPaidAmount + payAmount);
+  state.gateRepair.creditsPaid = nextPaid;
+  const nextRemaining = Math.max(0, progress.requiredCredits - nextPaid);
+
   appendLog(
     state,
-    `ゲート修復費用支払い: ${progress.nextStage.name}（−${formatCr(progress.requiredCredits)} CR）`,
+    nextRemaining > 0
+      ? `ゲート修復費用支払い: ${progress.nextStage.name}（−${formatCr(payAmount)} CR / 残 ${formatCr(nextRemaining)} CR）`
+      : `ゲート修復費用完納: ${progress.nextStage.name}（−${formatCr(payAmount)} CR）`,
     'sys'
   );
   return {
     ok: true,
-    toast: `修復費用（${formatCr(progress.requiredCredits)} CR）を支払いました`,
+    toast:
+      nextRemaining > 0
+        ? `修復費用 ${formatCr(payAmount)} CR を支払いました（残り ${formatCr(nextRemaining)} CR）`
+        : `修復費用（計 ${formatCr(progress.requiredCredits)} CR）を完納しました`,
   };
 }
 
@@ -1153,7 +1178,7 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
   if (!progress.creditsReady) {
     return {
       ok: false,
-      toast: `修復資金が不足しています（必要: ${formatCr(progress.requiredCredits)} CR）`,
+      toast: `修復資金が不足しています（必要: ${formatCr(progress.remainingCredits)} CR）`,
     };
   }
   if (!progress.partsReady) {
@@ -1179,7 +1204,7 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
       state.trader.nextArrivalDay = maxNextArrivalDay;
     }
   }
-  state.gateRepair = { creditsPaid: false, partsDelivered: [] };
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [] };
   applyMarketStockGrowth(state, prevDailyStock);
   const storyId = getGateStageStoryId(nextStage.stage);
   markStorySeen(state, storyId);

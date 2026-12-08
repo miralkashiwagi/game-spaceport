@@ -26,7 +26,9 @@ import {
   getDailyEnergyMax,
   getDebtDeadlineStatus,
   getDiscoveredCount,
+  getEarlyRepayBonusTp,
   getEffectiveAutoBuyPrice,
+  getGatePartialPayStep,
   getGateRepairProgress,
   getInventoryCount,
   getItemAnalysisProgress,
@@ -416,9 +418,11 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
           value: `Day ${dueDay}（残り${daysRemaining}日）`,
           mono: true,
         };
+    const todayBonusTp = getEarlyRepayBonusTp(state.day, dueDay);
+    const maxBonusTp = DEBT_CONFIG.earlyRepayBonusTiers[0].bonusTp;
     const hintText = isOverdue
       ? `期日超過中：日次売上の${overduePct}%（1の位切り上げ）を自動天引きし、残債に毎日${interestPct}%（上限${interestCap} CR）の延滞利息が加算されます。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
-      : `返済期日：Day ${dueDay}（残り${daysRemaining}日）。期日内に完済すると早期完済ボーナス（+${DEBT_CONFIG.earlyRepayBonusTp} TP）を獲得できます。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
+      : `返済期日：Day ${dueDay}（残り${daysRemaining}日）。本日完済すると早期完済ボーナス（+${todayBonusTp} TP）を獲得できます（早く完済するほどボーナスが増えます／10日以上前で最大 +${maxBonusTp} TP）。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
 
     return `${renderDetailSection(
       '借金返済 ― 正規ショップ認可',
@@ -480,12 +484,20 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
     </div>`;
   }).join('');
 
+  const partialAmount = Math.min(getGatePartialPayStep(nextStage.cost), progress.remainingCredits);
   const creditsMetaHtml = progress.creditsPaid
     ? `<span class="mono" style="color:var(--accent)">${formatNumber(nextStage.cost)} CR 支払済 ✓</span>`
-    : `必要 <span class="mono">${formatNumber(nextStage.cost)} CR</span>（所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
+    : `支払済 <span class="mono">${formatNumber(progress.creditsPaidAmount)} / ${formatNumber(nextStage.cost)} CR</span>（残り <span class="mono">${formatNumber(progress.remainingCredits)} CR</span> / 所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
   const creditsActionHtml = progress.creditsPaid
     ? '<span class="status-chip is-auto">✓ 支払済</span>'
-    : `<button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits"${!isRunning && state.cr >= nextStage.cost ? '' : ' disabled'}>支払う</button>`;
+    : partialAmount < progress.remainingCredits
+      ? `<div class="gate-req-actions">
+          <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="0"${!isRunning && state.cr >= partialAmount ? '' : ' disabled'}>支払う +${formatNumber(partialAmount)} CR</button>
+          <button type="button" class="btn-warn gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>残額全払</button>
+        </div>`
+      : `<div class="gate-req-actions">
+          <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(progress.remainingCredits)} CR)</button>
+        </div>`;
   const creditsRowHtml = `<div class="gate-req-row${progress.creditsPaid ? ' is-done' : ''}">
     <div class="gate-req-info">
       <div class="gate-req-title">修復費用</div>
@@ -513,7 +525,7 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
     .join('');
 
   const canRepair = !isRunning && progress.ready;
-  const costSuffix = progress.creditsPaid ? '' : `（−${formatNumber(nextStage.cost)} CR）`;
+  const costSuffix = progress.creditsPaid ? '' : `（−${formatNumber(progress.remainingCredits)} CR）`;
   const actionLabel =
     nextStage.stage === 5
       ? `🚀 星間ゲート再起動${costSuffix}`
@@ -534,7 +546,7 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
       ${partRowsHtml}
     </div>
     <div class="rank-reward-main" style="margin-top:6px">解放特典: ${escapeHtml(nextStage.rewardSummary)}</div>
-    <small class="hint" style="display:block;margin-top:4px">※ 費用の支払いとパーツの納品は別々のタイミングで行えます。パーツは1個から先に納品でき、倉庫優先で消費されます。</small>`,
+    <small class="hint" style="display:block;margin-top:4px">※ 費用の分割支払いとパーツの納品は別々のタイミングで行えます。パーツは1個から先に納品でき、倉庫優先で消費されます。</small>`,
     { tag: 'div' }
   )}
   ${isRunning ? '<small class="hint">※ 営業中はゲート修復手続きを行えません</small>' : ''}

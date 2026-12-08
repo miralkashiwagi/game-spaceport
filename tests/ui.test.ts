@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { GATE_STAGES, SHOP_CONFIG, SUPPLY_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
 import { FACILITIES, ITEMS, getItem, getItemIconUrl } from '../src/data/registry.ts';
 import {
-  DEBT_DRONE_EARLY_CLEAR_LINE,
   DEBT_DRONE_MORNING_LINES,
   DEBT_DRONE_OVERDUE_LINES,
   OWNER_SCAVENGE_LINES,
+  getDebtDroneEarlyClearLine,
   getStoryBeat,
 } from '../src/data/stories.ts';
 import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
@@ -55,6 +55,7 @@ import {
   renderBustleHtml,
   renderOverflowDockHtml,
   renderShelfSlotsHtml,
+  renderShopStatusBannerHtml,
   renderWarehouseBodyHtml,
 } from '../src/ui/renderShop.ts';
 import type { UiState } from '../src/types.ts';
@@ -831,10 +832,11 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
   assert.match(headerEl.innerHTML, /返済期日：Day 30 \/ 残り28日/);
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 
-  const onTimeShopHtml = renderShelfSlotsHtml(onTimeState, uiState);
-  assert.match(onTimeShopHtml, /返済期日：Day 30（残り28日）/);
+  const onTimeShopBanner = renderShopStatusBannerHtml(onTimeState);
+  assert.match(onTimeShopBanner, /data-action="open-gate-modal"/);
+  assert.match(onTimeShopBanner, /返済期日：Day 30（残り28日）/);
   assert.ok(
-    onTimeShopHtml.includes(
+    onTimeShopBanner.includes(
       '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 30、自動監視されています。'
     )
   );
@@ -842,10 +844,12 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
     DEBT_DRONE_MORNING_LINES[1],
     '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 30、自動監視されています。'
   );
+  assert.doesNotMatch(renderShelfSlotsHtml(onTimeState, uiState), /debt-drone-banner/);
 
   const onTimeGateHtml = renderGateContentHtml(onTimeState, false);
   assert.match(onTimeGateHtml, /<span>返済期日<\/span><b class="mono">Day 30（残り28日）<\/b>/);
-  assert.match(onTimeGateHtml, /早期完済ボーナス（\+30 TP）/);
+  assert.match(onTimeGateHtml, /早期完済ボーナス（\+50 TP）/);
+  assert.match(onTimeGateHtml, /10日以上前で最大 \+50 TP/);
 
   // 2) 期日超過表示（Day 31: 期日超過中、ミニバー赤色 #ff6b7a、超過セリフ）
   const overdueState = createDefaultState();
@@ -855,12 +859,12 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
   assert.match(headerEl.innerHTML, /期日超過中/);
   assert.match(headerEl.innerHTML, /background:#ff6b7a/);
 
-  const overdueShopHtml = renderShelfSlotsHtml(overdueState, uiState);
+  const overdueShopBanner = renderShopStatusBannerHtml(overdueState);
   assert.match(
-    overdueShopHtml,
+    overdueShopBanner,
     /期日超過中（売上5%自動天引き＋日利1%・上限100CRの延滞利息）/
   );
-  assert.ok(DEBT_DRONE_OVERDUE_LINES.some((line) => overdueShopHtml.includes(line)));
+  assert.ok(DEBT_DRONE_OVERDUE_LINES.some((line) => overdueShopBanner.includes(line)));
 
   const overdueGateHtml = renderGateContentHtml(overdueState, false);
   assert.match(
@@ -882,8 +886,8 @@ test('借金返済期日UI: ヘッダー/店頭バナー/返済モーダル/日�
   assert.equal(clearRes.ok, true);
   assert.ok(clearRes.modal);
   openInfoDialog(dialog as unknown as HTMLDialogElement, clearRes.modal!);
-  assert.ok(dialog.innerHTML.includes(DEBT_DRONE_EARLY_CLEAR_LINE));
-  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：\+30 TP/);
+  assert.ok(dialog.innerHTML.includes(getDebtDroneEarlyClearLine(50)));
+  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：\+50 TP/);
 
   // 4) 延滞自動天引き＋延滞利息が発生した日のリザルトモーダル表示
   const summaryState = createDefaultState();
@@ -1197,7 +1201,18 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   const initialHtml = renderGateContentHtml(state, false);
   assert.match(initialHtml, /class="gate-req-list"/);
   assert.match(initialHtml, /class="gate-req-row"/);
-  assert.match(initialHtml, /data-action="pay-gate-credits" disabled>支払う<\/button>/);
+  assert.match(
+    initialHtml,
+    /支払済 <span class="mono">0 \/ 30,000 CR<\/span>（残り <span class="mono">30,000 CR<\/span> \/ 所持 <span class="mono">10,000 CR<\/span>）/
+  );
+  assert.match(
+    initialHtml,
+    /data-action="pay-gate-credits" data-all="0">支払う \+3,000 CR<\/button>/
+  );
+  assert.match(
+    initialHtml,
+    /data-action="pay-gate-credits" data-all="1" disabled>残額全払<\/button>/
+  );
   assert.match(
     initialHtml,
     /data-action="deliver-gate-part" data-part-index="0">納品 \+2<\/button>/
@@ -1212,14 +1227,27 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
     /data-action="repair-gate" disabled>🔧 外縁ビーコン＆補給処復旧 を修復（−30,000 CR）<\/button>/
   );
 
-  // 部分納品後 + 資金充足後
+  // 分割払い1回 + 部分納品後 + 資金充足後
+  assert.equal(payGateRepairCredits(state, false).ok, true);
   assert.equal(deliverGateRepairPart(state, 0).ok, true);
   state.inv.food_r1_mid = 3;
   state.inv.gad_r1_mid = 5;
   state.cr = 30000;
 
   const partialHtml = renderGateContentHtml(state, false);
-  assert.match(partialHtml, /data-action="pay-gate-credits">支払う<\/button>/);
+  assert.match(
+    partialHtml,
+    /支払済 <span class="mono">3,000 \/ 30,000 CR<\/span>（残り <span class="mono">27,000 CR<\/span>/
+  );
+  assert.match(
+    partialHtml,
+    /data-action="pay-gate-credits" data-all="0">支払う \+3,000 CR<\/button>/
+  );
+  assert.match(
+    partialHtml,
+    /data-action="pay-gate-credits" data-all="1">残額全払<\/button>/
+  );
+  assert.match(partialHtml, /を修復（−27,000 CR）/);
   assert.match(partialHtml, /納品 <span class="mono">2 \/ 5<\/span>（所持 <span class="mono">3<\/span>）/);
   assert.match(
     partialHtml,
@@ -1232,14 +1260,30 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
 
   // 営業中は個別操作ボタン・修復ボタンともに無効
   const runningHtml = renderGateContentHtml(state, true);
-  assert.match(runningHtml, /data-action="pay-gate-credits" disabled>支払う<\/button>/);
+  assert.match(
+    runningHtml,
+    /data-action="pay-gate-credits" data-all="0" disabled>支払う \+3,000 CR<\/button>/
+  );
+  assert.match(
+    runningHtml,
+    /data-action="pay-gate-credits" data-all="1" disabled>残額全払<\/button>/
+  );
   assert.match(
     runningHtml,
     /data-action="deliver-gate-part" data-part-index="0" disabled>納品 \+3<\/button>/
   );
 
+  // 残額が1回分割単位以下のときは1ボタン表示になる
+  state.gateRepair.creditsPaid = 27000;
+  const finalStepHtml = renderGateContentHtml(state, false);
+  assert.match(
+    finalStepHtml,
+    /data-action="pay-gate-credits" data-all="1">支払う \(3,000 CR\)<\/button>/
+  );
+  assert.doesNotMatch(finalStepHtml, /data-all="0"/);
+
   // 支払い完了・全パーツ納品完了後
-  assert.equal(payGateRepairCredits(state).ok, true);
+  assert.equal(payGateRepairCredits(state, true).ok, true);
   assert.equal(deliverGateRepairPart(state, 0).ok, true);
   assert.equal(deliverGateRepairPart(state, 1).ok, true);
 
@@ -1258,11 +1302,11 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
 
   // Stage 5 で支払済みのときは費用表記なしになること
   state.gateStage = 4;
-  state.gateRepair = { creditsPaid: false, partsDelivered: [1, 1, 1, 1] };
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1, 1, 1] };
   const stage5UnpaidHtml = renderGateContentHtml(state, false);
   assert.match(stage5UnpaidHtml, /25,000,000 CR/);
 
-  state.gateRepair = { creditsPaid: true, partsDelivered: [1, 1, 1, 1] };
+  state.gateRepair = { creditsPaid: 25000000, partsDelivered: [1, 1, 1, 1] };
   const stage5PaidHtml = renderGateContentHtml(state, false);
   assert.match(stage5PaidHtml, /data-action="repair-gate">🚀 星間ゲート再起動<\/button>/);
   assert.doesNotMatch(stage5PaidHtml, /−25,000,000 CR/);
@@ -1515,4 +1559,51 @@ test('リビルド必要素材軽減の動的表示: 倉庫カード・メニュ
   // TPモーダルに新説明文が表示される
   openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
   assert.match(dialog.innerHTML, /Lv15・Lv30で必要素材 -1個/);
+});
+
+test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置され、借金返済前後でボタン描画が切り替わる', () => {
+  const container = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  const uiState = createUiState({ prepTab: 'shop' });
+
+  // 1) 借金返済前: #shop-status-banner に返済ボットバナーボタンがあり、#shelf-body 内にはない
+  const debtState = createDefaultState();
+  debtState.day = 2;
+  renderMain(container as unknown as HTMLElement, debtState, runtime, uiState);
+
+  const shelfBodyStart = container.innerHTML.indexOf('<div id="shelf-body">');
+  assert.ok(shelfBodyStart > 0);
+  const beforeShelfHtml = container.innerHTML.slice(0, shelfBodyStart);
+  const fromShelfHtml = container.innerHTML.slice(shelfBodyStart);
+
+  assert.match(
+    beforeShelfHtml,
+    /<div id="shop-status-banner"><button type="button" class="debt-drone-banner shop-status-banner" data-action="open-gate-modal"/
+  );
+  assert.doesNotMatch(fromShelfHtml, /debt-drone-banner/);
+  assert.doesNotMatch(fromShelfHtml, /shop-status-banner/);
+
+  // 2) 完済後: 店主のつぶやきバナーが data-action="open-gate-modal" ボタンで表示され、未払い残額と未納品パーツを反映
+  const gateState = createDefaultState();
+  gateState.debt = 0;
+  gateState.debtCleared = true;
+  gateState.gateStage = 0;
+  gateState.day = 1;
+  gateState.gateRepair = { creditsPaid: 3000, partsDelivered: [2, 0] };
+
+  renderMain(container as unknown as HTMLElement, gateState, runtime, uiState);
+  const gateShelfStart = container.innerHTML.indexOf('<div id="shelf-body">');
+  const gateBeforeShelf = container.innerHTML.slice(0, gateShelfStart);
+  const gateFromShelf = container.innerHTML.slice(gateShelfStart);
+
+  assert.match(
+    gateBeforeShelf,
+    /<div id="shop-status-banner"><button type="button" class="owner-hint-banner shop-status-banner" data-action="open-gate-modal"/
+  );
+  assert.match(gateBeforeShelf, /店主のつぶやき/);
+  assert.match(gateBeforeShelf, /27,000 CR/);
+  assert.match(gateBeforeShelf, /港の焼きクラッカー×3/);
+  assert.match(gateBeforeShelf, /再生パワーパック×5/);
+  assert.doesNotMatch(gateFromShelf, /owner-hint-banner/);
+  assert.doesNotMatch(gateFromShelf, /debt-drone-banner/);
 });

@@ -8,6 +8,7 @@ import {
   BUSTLE_CONFIG,
   DEBT_CONFIG,
   FACILITY_COSTS,
+  GATE_CONFIG,
   GATE_STAGES,
   INITIAL_STATE_CONFIG,
   MARKET_STOCK_CONFIG,
@@ -34,7 +35,7 @@ import {
   getTpUpgrade,
   validateMasterData,
 } from '../src/data/registry.ts';
-import { DEBT_DRONE_EARLY_CLEAR_LINE } from '../src/data/stories.ts';
+import { buildOwnerGateHintLine, getDebtDroneEarlyClearLine } from '../src/data/stories.ts';
 import {
   autoArrangeShelves,
   buyAutoProducer,
@@ -99,8 +100,10 @@ import {
   getCurrentTraderPrice,
   getDailyEnergyMax,
   getDebtDeadlineStatus,
+  getEarlyRepayBonusTp,
   getEffectiveAutoBuyPrice,
   getEffectiveBuyPrice,
+  getGatePartialPayStep,
   getGatePartRequirementStatus,
   getGateRepairProgress,
   getItemAnalysisProgress,
@@ -1801,7 +1804,7 @@ test('借金返済期日: normalizeStateのdebtDueDay/debtRepaidOnDay/debtEarlyB
   assert.equal(nonIntFields.debtRepaidOnDay, null);
 });
 
-test('借金返済期日: Day 30 期日内完済で早期完済ボーナス(+30 TP)と二重付与防止・Day 31 期日超過完済でボーナスなし', () => {
+test('借金返済期日: Day 30 期日内完済で早期完済ボーナス(+20 TP)と二重付与防止・Day 31 期日超過完済でボーナスなし', () => {
   // 期日内（Day 30）手動完済
   const onTimeState = createDefaultState();
   onTimeState.day = 30;
@@ -1816,17 +1819,17 @@ test('借金返済期日: Day 30 期日内完済で早期完済ボーナス(+30 
   assert.equal(onTimeState.debtCleared, true);
   assert.equal(onTimeState.debtRepaidOnDay, 30);
   assert.equal(onTimeState.debtEarlyBonusClaimed, true);
-  assert.equal(onTimeState.tp, 10 + DEBT_CONFIG.earlyRepayBonusTp);
-  assert.ok(onTimeRes.modal?.lines?.[0]?.includes('早期完済ボーナス達成（Day 30 / 期日 Day 30）：+30 TP'));
+  assert.equal(onTimeState.tp, 10 + 20);
+  assert.ok(onTimeRes.modal?.lines?.[0]?.includes('早期完済ボーナス達成（Day 30 / 期日 Day 30）：+20 TP'));
   assert.equal(onTimeRes.modal?.dialogue?.speaker, 'debtDrone');
-  assert.equal(onTimeRes.modal?.dialogue?.text, DEBT_DRONE_EARLY_CLEAR_LINE);
-  assert.ok(onTimeState.log.some((entry) => entry.t.includes('早期完済ボーナス！ Day 30 完済により +30 TP')));
+  assert.equal(onTimeRes.modal?.dialogue?.text, getDebtDroneEarlyClearLine(20));
+  assert.ok(onTimeState.log.some((entry) => entry.t.includes('早期完済ボーナス！ Day 30 完済により +20 TP')));
 
   // 二重付与されないこと
   const secondCall = completeDebtRepayment(onTimeState, 30);
   assert.equal(secondCall.earlyBonusGranted, false);
   assert.equal(secondCall.bonusTp, 0);
-  assert.equal(onTimeState.tp, 10 + DEBT_CONFIG.earlyRepayBonusTp);
+  assert.equal(onTimeState.tp, 10 + 20);
 
   // 期日超過後（Day 31）手動完済
   const overdueState = createDefaultState();
@@ -1847,6 +1850,31 @@ test('借金返済期日: Day 30 期日内完済で早期完済ボーナス(+30 
     overdueRes.modal?.lines?.some((line) => line.includes('早期完済ボーナス')),
     false
   );
+});
+
+test('早期返済ボーナス（案A）: 残日数ティア別のTP計算とDay 20完済での+50 TP付与', () => {
+  assert.equal(getEarlyRepayBonusTp(10, 30), 50);
+  assert.equal(getEarlyRepayBonusTp(20, 30), 50);
+  assert.equal(getEarlyRepayBonusTp(21, 30), 45);
+  assert.equal(getEarlyRepayBonusTp(22, 30), 45);
+  assert.equal(getEarlyRepayBonusTp(23, 30), 40);
+  assert.equal(getEarlyRepayBonusTp(24, 30), 40);
+  assert.equal(getEarlyRepayBonusTp(25, 30), 35);
+  assert.equal(getEarlyRepayBonusTp(26, 30), 35);
+  assert.equal(getEarlyRepayBonusTp(27, 30), 30);
+  assert.equal(getEarlyRepayBonusTp(28, 30), 30);
+  assert.equal(getEarlyRepayBonusTp(29, 30), 25);
+  assert.equal(getEarlyRepayBonusTp(30, 30), 20);
+  assert.equal(getEarlyRepayBonusTp(31, 30), 0);
+
+  const day20State = createDefaultState();
+  day20State.day = 20;
+  day20State.cr = 10000;
+  const res = repayDebt(day20State, true);
+  assert.equal(res.ok, true);
+  assert.equal(day20State.tp, 50);
+  assert.equal(res.modal?.dialogue?.text, getDebtDroneEarlyClearLine(50));
+  assert.ok(res.modal?.lines?.[0]?.includes('+50 TP'));
 });
 
 test('借金返済期日: Day 30営業終了は天引き・利息なし、Day 31以降1の位切り上げ自動天引き・日利1%(上限100CR)・完済時利息なし', () => {
@@ -2085,7 +2113,7 @@ test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉
   state.cr = 10000;
 
   // 営業中ガード
-  assert.equal(payGateRepairCredits(state, true).ok, false);
+  assert.equal(payGateRepairCredits(state, true, true).ok, false);
   assert.equal(deliverGateRepairPart(state, 0, true).ok, false);
 
   // 資金不足・在庫なし
@@ -2136,8 +2164,9 @@ test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉
   const payRes = payGateRepairCredits(state);
   assert.equal(payRes.ok, true);
   assert.equal(state.cr, 5000);
-  assert.equal(state.gateRepair.creditsPaid, true);
+  assert.equal(state.gateRepair.creditsPaid, 30000);
   const progressAfterPay = getGateRepairProgress(state);
+  assert.equal(progressAfterPay.creditsPaidAmount, 30000);
   assert.equal(progressAfterPay.creditsPaid, true);
   assert.equal(progressAfterPay.remainingCredits, 0);
   assert.equal(progressAfterPay.creditsReady, true);
@@ -2156,7 +2185,7 @@ test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉
   assert.equal(state.gateStage, 1);
   assert.equal(state.cr, 5000);
   assert.equal(state.inv.food_r1_mid, 2);
-  assert.deepEqual(state.gateRepair, { creditsPaid: false, partsDelivered: [] });
+  assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 });
 
 test('ゲート修復分割納品＆差分修復: 一部納品済＋未払いの状態で残り手持ちがあるときに差分のみ消費して修復できる', () => {
@@ -2180,48 +2209,130 @@ test('ゲート修復分割納品＆差分修復: 一部納品済＋未払いの
   assert.equal(state.cr, 20000);
   assert.equal(state.inv.food_r1_mid, 1);
   assert.equal(state.inv.gad_r1_mid, 1);
-  assert.deepEqual(state.gateRepair, { creditsPaid: false, partsDelivered: [] });
+  assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
+});
+
+test('ゲート修復費用の分割払い: 一部入金・残額確認・全額払い・ステージ修復実行とリセット', () => {
+  assert.equal(GATE_CONFIG.partialPayRatio, 0.1);
+  assert.equal(getGatePartialPayStep(30000), 3000);
+  assert.equal(getGatePartialPayStep(150000), 15000);
+  assert.equal(getGatePartialPayStep(800000), 80000);
+  assert.equal(getGatePartialPayStep(4500000), 450000);
+  assert.equal(getGatePartialPayStep(25000000), 2500000);
+
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0; // Stage 1: cost 30,000
+  state.cr = 2000;
+
+  // 10%分割単位（3,000 CR）未満で支払い拒否
+  const poorPartial = payGateRepairCredits(state, false);
+  assert.equal(poorPartial.ok, false);
+  assert.match(poorPartial.toast ?? '', /修復資金が不足しています/);
+
+  // 営業中ガード（資金十分でも拒否）
+  state.cr = 50000;
+  assert.equal(payGateRepairCredits(state, false, true).ok, false);
+
+  // 分割払い（3,000 CR）
+  const step1 = payGateRepairCredits(state, false);
+  assert.equal(step1.ok, true);
+  assert.equal(state.cr, 47000);
+  assert.equal(state.gateRepair.creditsPaid, 3000);
+  const progress1 = getGateRepairProgress(state);
+  assert.equal(progress1.creditsPaidAmount, 3000);
+  assert.equal(progress1.remainingCredits, 27000);
+  assert.equal(progress1.creditsPaid, false);
+
+  // 任意額分割払い（7,000 CR）
+  const step2 = payGateRepairCredits(state, 7000);
+  assert.equal(step2.ok, true);
+  assert.equal(state.cr, 40000);
+  assert.equal(state.gateRepair.creditsPaid, 10000);
+  const progress2 = getGateRepairProgress(state);
+  assert.equal(progress2.creditsPaidAmount, 10000);
+  assert.equal(progress2.remainingCredits, 20000);
+  assert.equal(progress2.creditsPaid, false);
+
+  // 残額全払（20,000 CR）
+  const step3 = payGateRepairCredits(state, true);
+  assert.equal(step3.ok, true);
+  assert.equal(state.cr, 20000);
+  assert.equal(state.gateRepair.creditsPaid, 30000);
+  const progress3 = getGateRepairProgress(state);
+  assert.equal(progress3.creditsPaidAmount, 30000);
+  assert.equal(progress3.remainingCredits, 0);
+  assert.equal(progress3.creditsPaid, true);
+
+  // パーツを揃えてステージ修復実行 -> 追加費用消費なし＆gateRepairリセット
+  state.inv.food_r1_mid = 5;
+  state.inv.gad_r1_mid = 5;
+  const repairRes = repairGateStage(state);
+  assert.equal(repairRes.ok, true);
+  assert.equal(state.gateStage, 1);
+  assert.equal(state.cr, 20000);
+  assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
+
+  // Stage 2: 一部支払い後に直接 repairGateStage で残額のみ消費されること
+  state.cr = 150000;
+  assert.equal(payGateRepairCredits(state, false).ok, true); // 15,000支払 -> 所持135,000
+  assert.equal(state.gateRepair.creditsPaid, 15000);
+  state.inv.food_f1_mid = 5;
+  state.inv.arm_f1_mid = 5;
+  assert.equal(repairGateStage(state).ok, true); // 残135,000消費 -> 所持0
+  assert.equal(state.gateStage, 2);
+  assert.equal(state.cr, 0);
+  assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 });
 
 test('ゲート修復分割納品: normalizeStateのgateRepair正規化・クランプ検証', () => {
   const debtState = normalizeState({
     debt: 5000,
     debtCleared: false,
-    gateRepair: { creditsPaid: true, partsDelivered: [3, 2] },
+    gateRepair: { creditsPaid: 15000, partsDelivered: [3, 2] },
   });
-  assert.deepEqual(debtState.gateRepair, { creditsPaid: false, partsDelivered: [] });
+  assert.deepEqual(debtState.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 
   const clearedGateState = normalizeState({
     debt: 0,
     debtCleared: true,
     gateStage: 5,
     end: true,
-    gateRepair: { creditsPaid: true, partsDelivered: [1, 1, 1, 1] },
+    gateRepair: { creditsPaid: 100000, partsDelivered: [1, 1, 1, 1] },
   });
-  assert.deepEqual(clearedGateState.gateRepair, { creditsPaid: false, partsDelivered: [] });
+  assert.deepEqual(clearedGateState.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 
   const clampedState = normalizeState({
     debt: 0,
     debtCleared: true,
     gateStage: 0,
-    gateRepair: { creditsPaid: 1, partsDelivered: [99, -2] },
+    gateRepair: { creditsPaid: 999999, partsDelivered: [99, -2] },
   });
-  assert.deepEqual(clampedState.gateRepair, { creditsPaid: true, partsDelivered: [5, 0] });
+  assert.deepEqual(clampedState.gateRepair, { creditsPaid: 30000, partsDelivered: [5, 0] });
+
+  const partialClampedState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+    gateRepair: { creditsPaid: 4500.8, partsDelivered: [2.8, 'bad', Number.NaN] },
+  });
+  assert.deepEqual(partialClampedState.gateRepair, { creditsPaid: 4500, partsDelivered: [2, 0] });
 
   const malformedState = normalizeState({
     debt: 0,
     debtCleared: true,
     gateStage: 0,
-    gateRepair: { creditsPaid: false, partsDelivered: [2.8, 'bad', Number.NaN] },
+    gateRepair: { creditsPaid: -500, partsDelivered: [1, 0] },
   });
-  assert.deepEqual(malformedState.gateRepair, { creditsPaid: false, partsDelivered: [2, 0] });
+  assert.deepEqual(malformedState.gateRepair, { creditsPaid: 0, partsDelivered: [1, 0] });
 
   const missingState = normalizeState({
     debt: 0,
     debtCleared: true,
     gateStage: 0,
   });
-  assert.deepEqual(missingState.gateRepair, { creditsPaid: false, partsDelivered: [0, 0] });
+  assert.deepEqual(missingState.gateRepair, { creditsPaid: 0, partsDelivered: [0, 0] });
 });
 
 // ===========================================================================
@@ -2839,5 +2950,80 @@ test('ゲート修復Stage4/5新資金 & TP加工技術説明文の検証', () =
   assert.equal(
     craftUpgrade?.description,
     '全リビルド成功率 +2% / Lv（Lv15・Lv30で必要素材 -1個）'
+  );
+});
+
+test('buildOwnerGateHintLine: 5パターン（資金＋パーツ / パーツのみ / 資金のみ / 準備完了 / Stage 5 完了）を検証', () => {
+  // 1) 資金＋パーツ
+  const bothLine = buildOwnerGateHintLine(
+    {
+      gateStage: 0,
+      remainingCr: 27000,
+      remainingParts: [
+        { name: '港の焼きクラッカー', remaining: 3 },
+        { name: '再生パワーパック', remaining: 5 },
+      ],
+    },
+    0
+  );
+  assert.equal(
+    bothLine,
+    '次は外縁ビーコンの修復だ。残りは27,000 CRと、港の焼きクラッカー×3・再生パワーパック×5だな。'
+  );
+
+  // 2) パーツのみ
+  const partsOnlyLine = buildOwnerGateHintLine(
+    {
+      gateStage: 1,
+      remainingCr: 0,
+      remainingParts: [{ name: '復刻コンビーフ缶', remaining: 4 }],
+    },
+    1
+  );
+  assert.equal(
+    partsOnlyLine,
+    '残るパーツは復刻コンビーフ缶×4だ。これを揃えて大型旅客ドックの再生を進めよう。'
+  );
+
+  // 3) 資金のみ
+  const crOnlyLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 500000,
+      remainingParts: [{ name: '艦載用サブリアクター', remaining: 0 }],
+    },
+    0
+  );
+  assert.equal(
+    crOnlyLine,
+    '必要なパーツはもう揃ってるな。主動力コンデンサの置換には、あと500,000 CRだ。'
+  );
+
+  // 4) 準備完了
+  const readyLine = buildOwnerGateHintLine(
+    {
+      gateStage: 3,
+      remainingCr: 0,
+      remainingParts: [],
+    },
+    0
+  );
+  assert.equal(readyLine, '資金もパーツも揃ったな。位相制御リングの再構築、いつでもいけるぞ。');
+
+  // 5) Stage 5 完了
+  const stage5Line0 = buildOwnerGateHintLine({ gateStage: 5 }, 0);
+  const stage5Line1 = buildOwnerGateHintLine({ gateStage: 5 }, 1);
+  const stage5Line2 = buildOwnerGateHintLine({ gateStage: 5 }, 2);
+  assert.equal(
+    stage5Line0,
+    '星間ゲートの修復はもう済んでるな。あとは好きなように店を回して、思う存分やっていこう。'
+  );
+  assert.equal(
+    stage5Line1,
+    'ゲートは再起動したし、やるべき納品はもう残ってねえ。今日も自分のペースで店を開けよう。'
+  );
+  assert.equal(
+    stage5Line2,
+    'ゲートの仕事はやり切ったな。これからは好きなように営業を続けていこう。'
   );
 });
