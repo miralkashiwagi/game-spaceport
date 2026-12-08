@@ -126,30 +126,44 @@ export function renderMain(
   }
 }
 
+const lastTickHtml = new WeakMap<HTMLElement, string>();
+
+function setInnerHtmlIfChanged(el: HTMLElement, html: string): void {
+  if (lastTickHtml.get(el) === html && el.childNodes.length > 0) return;
+  el.innerHTML = html;
+  lastTickHtml.set(el, html);
+}
+
 export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
-    shelfBody.innerHTML = renderShelfSlotsHtml(state, uiState, false, true);
+    setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false, true));
     const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
       const filled = state.shelf.filter((slot) => slot.id !== null).length;
-      shelfSecTitle.textContent = `陳列棚（${filled}/${state.shelf.length}）`;
+      const nextTitle = `陳列棚（${filled}/${state.shelf.length}）`;
+      if (shelfSecTitle.textContent !== nextTitle) {
+        shelfSecTitle.textContent = nextTitle;
+      }
     }
   }
   const bustleBody = document.getElementById('bustle-body');
   if (bustleBody) {
-    bustleBody.innerHTML = renderBustleHtml(state);
+    setInnerHtmlIfChanged(bustleBody, renderBustleHtml(state));
   }
   const overflowDockBody = document.getElementById('overflow-dock-body');
   if (overflowDockBody) {
-    overflowDockBody.innerHTML = renderOverflowDockHtml(state, true);
+    setInnerHtmlIfChanged(overflowDockBody, renderOverflowDockHtml(state, true));
   }
   const warehouseBody = document.getElementById('warehouse-body');
   if (warehouseBody) {
-    warehouseBody.innerHTML = renderWarehouseBodyHtml(state, uiState, true);
+    setInnerHtmlIfChanged(warehouseBody, renderWarehouseBodyHtml(state, uiState, true));
     const invSecTitle = document.querySelector('#sec-inv .sec-title');
     if (invSecTitle) {
-      invSecTitle.textContent = `保有倉庫（${getStorageUsed(state)}/${getStorageCapacity(state)}）`;
+      const nextTitle = `保有倉庫（${getStorageUsed(state)}/${getStorageCapacity(state)}）`;
+      if (invSecTitle.textContent !== nextTitle) {
+        invSecTitle.textContent = nextTitle;
+      }
     }
   }
 }

@@ -6,10 +6,13 @@ import type { MutationKind } from '../types.ts';
 
 const MUTE_STORAGE_KEY = 'starport_rebuilder_muted';
 const SALE_THROTTLE_MS = 65;
+const IDLE_SUSPEND_MS = 4000;
 
 let audioCtx: AudioContext | null = null;
 let cachedMuted: boolean | null = null;
 let lastSalePlayedAt = 0;
+let idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
+let visibilityListenerBound = false;
 
 function readMutedSetting(): boolean {
   try {
@@ -29,6 +32,26 @@ function writeMutedSetting(muted: boolean): void {
   }
 }
 
+function suspendAudioContext(): void {
+  if (idleSuspendTimer !== null) {
+    clearTimeout(idleSuspendTimer);
+    idleSuspendTimer = null;
+  }
+  if (audioCtx && audioCtx.state === 'running') {
+    void audioCtx.suspend().catch(() => {});
+  }
+}
+
+function scheduleIdleSuspend(delayMs: number): void {
+  if (idleSuspendTimer !== null) {
+    clearTimeout(idleSuspendTimer);
+  }
+  idleSuspendTimer = setTimeout(() => {
+    idleSuspendTimer = null;
+    suspendAudioContext();
+  }, delayMs);
+}
+
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctor =
@@ -39,6 +62,14 @@ function getAudioContext(): AudioContext | null {
   try {
     if (!audioCtx) {
       audioCtx = new Ctor();
+    }
+    if (!visibilityListenerBound && typeof document !== 'undefined') {
+      visibilityListenerBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          suspendAudioContext();
+        }
+      });
     }
     if (audioCtx.state === 'suspended') {
       void audioCtx.resume().catch(() => {});
@@ -85,6 +116,9 @@ function playSequence(steps: readonly ToneStep[]): void {
     osc.start(start);
     osc.stop(end + 0.01);
   }
+
+  const maxEndSec = steps.reduce((max, s) => Math.max(max, s.delay + s.duration), 0);
+  scheduleIdleSuspend(Math.ceil(maxEndSec * 1000) + IDLE_SUSPEND_MS);
 }
 
 export function isMuted(): boolean {
@@ -97,6 +131,9 @@ export function isMuted(): boolean {
 function setMuted(muted: boolean): void {
   cachedMuted = Boolean(muted);
   writeMutedSetting(cachedMuted);
+  if (cachedMuted) {
+    suspendAudioContext();
+  }
 }
 
 export function toggleMute(): boolean {

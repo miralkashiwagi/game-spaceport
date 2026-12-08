@@ -204,6 +204,8 @@ let tickTimer: ReturnType<typeof setInterval> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let resetTimer: ReturnType<typeof setTimeout> | null = null;
 let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
+let creditRafId: number | null = null;
+let lastTickHeaderKey = '';
 let pendingImportState: GameState | null = null;
 const infoDialogQueue: InfoModalPayload[] = [];
 
@@ -252,6 +254,7 @@ dom.navDrawer.addEventListener('close', () => {
     uiState.resetArmed = false;
   }
   renderHeaderTop(dom.headerTop, state, uiState);
+  lastTickHeaderKey = getTickHeaderKey();
 });
 
 // Fallback light-dismiss for browsers without <dialog closedby="any"> support (e.g. Safari)
@@ -302,9 +305,14 @@ function scrollToTop(): void {
   document.body.scrollTop = 0;
 }
 
+function getTickHeaderKey(): string {
+  return `${state.cr}|${state.debt}|${state.day}|${state.gateStage}|${uiState.drawerOpen ? 1 : 0}|${uiState.debugMemoryOnly ? 1 : 0}`;
+}
+
 function renderAll(): void {
   syncBodyClasses();
   renderHeaderTop(dom.headerTop, state, uiState);
+  lastTickHeaderKey = getTickHeaderKey();
   renderNewsTicker(dom.newsTicker, state);
   renderPrepTabs(dom.prepTabs, state, uiState, runtime.running);
   renderMain(dom.appMain, state, runtime, uiState);
@@ -312,12 +320,18 @@ function renderAll(): void {
   if (dom.navDrawer.open) {
     renderDrawer(dom.navDrawer, state, uiState);
   }
+  scheduleCreditsAnimation();
 }
 
 function renderTickFrame(): void {
   updateClockDisplay(state, runtime);
-  renderHeaderTop(dom.headerTop, state, uiState);
+  const headerKey = getTickHeaderKey();
+  if (headerKey !== lastTickHeaderKey) {
+    lastTickHeaderKey = headerKey;
+    renderHeaderTop(dom.headerTop, state, uiState);
+  }
   renderMainTickFrame(state, uiState);
+  scheduleCreditsAnimation();
 }
 
 function shouldApplySegmentToggle(btn: HTMLButtonElement, currentEnabled: boolean): boolean {
@@ -753,6 +767,7 @@ document.addEventListener('click', (event) => {
     case 'open-drawer': {
       uiState.drawerOpen = true;
       renderHeaderTop(dom.headerTop, state, uiState);
+      lastTickHeaderKey = getTickHeaderKey();
       renderDrawer(dom.navDrawer, state, uiState);
       if (!dom.navDrawer.open) {
         dom.navDrawer.showModal();
@@ -1754,21 +1769,40 @@ dom.newsTicker.addEventListener('keydown', (event) => {
   toggleNewsTicker();
 });
 
+function scheduleCreditsAnimation(): void {
+  if (creditRafId !== null) return;
+  if (Math.abs(state.cr - uiState.displayCredits) < 1) {
+    uiState.displayCredits = state.cr;
+    const el = document.getElementById('credits-val');
+    if (el) {
+      const nextText = formatNumber(uiState.displayCredits);
+      if (el.textContent !== nextText) {
+        el.textContent = nextText;
+      }
+    }
+    return;
+  }
+  creditRafId = requestAnimationFrame(animateCredits);
+}
+
 // クレジット数値の滑らかなカウントアップアニメーション
 function animateCredits(): void {
+  creditRafId = null;
   const el = document.getElementById('credits-val');
-  if (el) {
-    const diff = state.cr - uiState.displayCredits;
-    if (Math.abs(diff) < 1) {
-      uiState.displayCredits = state.cr;
-    } else {
-      uiState.displayCredits += diff * 0.2;
-    }
-    el.textContent = formatNumber(uiState.displayCredits);
+  if (!el) return;
+
+  const diff = state.cr - uiState.displayCredits;
+  if (Math.abs(diff) < 1) {
+    uiState.displayCredits = state.cr;
+  } else {
+    uiState.displayCredits += diff * 0.2;
+    creditRafId = requestAnimationFrame(animateCredits);
   }
-  requestAnimationFrame(animateCredits);
+  const nextText = formatNumber(uiState.displayCredits);
+  if (el.textContent !== nextText) {
+    el.textContent = nextText;
+  }
 }
 
 renderAll();
 maybeShowOpeningStory();
-requestAnimationFrame(animateCredits);
