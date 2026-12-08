@@ -5,7 +5,6 @@ import { BUSTLE_CONFIG, DEBT_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../data/stories.ts';
 import {
-  getBoomDaysLeft,
   getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
@@ -159,7 +158,6 @@ function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
 export function renderBustleHtml(state: GameState): string {
   const bustle = Math.round(getBustle(state));
   const isBoom = isBustleBoomActive(state);
-  const boomDaysLeft = getBoomDaysLeft(state);
   const hasSynergy = !isBoom && state.daySoldGenres.length >= 2;
   const bustleToneClass = isBoom
     ? 'is-boom'
@@ -170,27 +168,22 @@ export function renderBustleHtml(state: GameState): string {
         : 'is-normal';
 
   const badgeHtml = isBoom
-    ? `<span class="bustle-boom-badge">🔥 ブーム中（あと${boomDaysLeft}日）</span>`
+    ? `<span class="bustle-boom-badge">🔥 ブーム中</span>`
     : hasSynergy
       ? '<span class="bustle-synergy-badge">✨ 複数ジャンル相乗中</span>'
       : '';
 
-  const gaugeText = isBoom
-    ? `🔥 ブーム中 100%（あと${boomDaysLeft}日）`
-    : `賑わい ${bustle}%`;
-
   const hintText = isBoom
     ? `ブーム到来中！期間中は賑わい100%が持続し、来客や購入意欲が最大になります。終了後は${BUSTLE_CONFIG.bustlePostBoomValue}%まで落ち着きます。`
-    : '商品を売るほど賑わいが積み上がり、100%に達すると2〜4日間のブームが到来します。複数ジャンルが売れるとさらに伸びやすくなります。';
+    : '商品を売るほど賑わいが積み上がり、100%に達するとブームが到来します。複数ジャンルが売れるとさらに伸びやすくなります。';
 
-  const bustlePanelHtml = `<div class="bustle-panel${isBoom ? ' is-boom' : ''}">
+  const bustlePanelHtml = `<div class="bustle-panel">
     <div class="bustle-head">
-      <span class="bustle-title">店の賑わい</span>
+      <span class="demand-subhead">店の賑わい</span>
       ${badgeHtml}
     </div>
     <div class="bustle-gauge ${bustleToneClass}">
-      <progress class="bustle-progress" max="${BUSTLE_CONFIG.bustleMax}" value="${bustle}" aria-label="${escapeHtml(isBoom ? `店の賑わい ブーム中 100%（あと${boomDaysLeft}日）` : `店の賑わい ${bustle}%`)}"></progress>
-      <b class="gauge-text">${gaugeText}</b>
+      <progress class="bustle-progress" max="${BUSTLE_CONFIG.bustleMax}" value="${bustle}" aria-label="${escapeHtml(isBoom ? `ブーム中 100%` : `${bustle}%`)}"></progress>
     </div>
     <small class="hint">${escapeHtml(hintText)}</small>
   </div>`;
