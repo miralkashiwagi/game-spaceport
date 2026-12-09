@@ -1138,20 +1138,25 @@ function renderUseMenuButtonsHtml(
       let disabled = isRunning;
       switch (kind) {
         case 'charge_en': {
-          const effect = item.useEffect;
-          let detail = '';
-          if (effect?.kind === 'charge_en') {
-            if (effect.fullEn) {
-              detail = effect.nextDayMaxEnBonus
-                ? `EN全回復 + 翌日上限+${effect.nextDayMaxEnBonus}`
-                : 'EN全回復';
-            } else {
-              detail = effect.nextDayMaxEnBonus
-                ? `+${effect.enAmount ?? 0} EN + 翌日上限+${effect.nextDayMaxEnBonus}`
-                : `+${effect.enAmount ?? 0} EN`;
+          if (state.en >= getDailyEnergyMax(state)) {
+            label = '⚡ リアクター給電（すでにEN MAX）';
+            disabled = true;
+          } else {
+            const effect = item.useEffect;
+            let detail = '';
+            if (effect?.kind === 'charge_en') {
+              if (effect.fullEn) {
+                detail = effect.nextDayMaxEnBonus
+                  ? `EN全回復 + 翌日上限+${effect.nextDayMaxEnBonus}`
+                  : 'EN全回復';
+              } else {
+                detail = effect.nextDayMaxEnBonus
+                  ? `+${effect.enAmount ?? 0} EN + 翌日上限+${effect.nextDayMaxEnBonus}`
+                  : `+${effect.enAmount ?? 0} EN`;
+              }
             }
+            label = detail ? `⚡ リアクター給電に使う (${detail})` : '⚡ リアクター給電に使う';
           }
-          label = detail ? `⚡ リアクター給電に使う (${detail})` : '⚡ リアクター給電に使う';
           break;
         }
         case 'boost_buzz':

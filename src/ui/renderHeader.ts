@@ -17,7 +17,7 @@ import {
 import type { GameState, NewsPhase, PrepTab, SalvageZoneId, UiState } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
-function renderCompactGoal(state: GameState): string {
+function renderCompactGoal(state: GameState, isRunning = false): string {
   const progress = getGateRepairProgress(state);
   const isOverdueDebt = progress.mode === 'debt' && getDebtDeadlineStatus(state).isOverdue;
   const barColor =
@@ -36,15 +36,16 @@ function renderCompactGoal(state: GameState): string {
           : '#4de2c5';
   const badgeText =
     progress.mode === 'debt' ? `借金 ${formatNumber(state.debt)}` : progress.badge;
-  const ariaDetails = [badgeText, progress.summary, progress.callout].filter(Boolean).join(' / ');
+  const visibleCallout = isRunning ? null : progress.callout;
+  const ariaDetails = [badgeText, progress.summary, visibleCallout].filter(Boolean).join(' / ');
   const actionTitle =
     progress.mode === 'debt'
       ? `借金返済・ゲート修復を確認（${ariaDetails}）`
       : `星間ゲート修復を確認（${ariaDetails}）`;
   const calloutClass =
     progress.calloutTone === 'subtle' ? 'rank-callout is-subtle' : 'rank-callout';
-  const calloutHtml = progress.callout
-    ? `<span class="${calloutClass}" aria-label="${escapeHtml(progress.callout)}">${escapeHtml(progress.callout)}</span>`
+  const calloutHtml = visibleCallout
+    ? `<span class="${calloutClass}" aria-label="${escapeHtml(visibleCallout)}">${escapeHtml(visibleCallout)}</span>`
     : '';
   return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-gate-modal" title="${escapeHtml(actionTitle)}" aria-label="${escapeHtml(actionTitle)}">
     <span class="rank-pill-top">
@@ -75,7 +76,12 @@ function getGateHeaderAccentStyle(gateStage: number): string {
   }
 }
 
-export function renderHeaderTop(container: HTMLElement, state: GameState, uiState: UiState): void {
+export function renderHeaderTop(
+  container: HTMLElement,
+  state: GameState,
+  uiState: UiState,
+  isRunning = false
+): void {
   const signName = getShopSignName(state);
   const headerEl = container.parentElement;
   if (headerEl?.setAttribute) {
@@ -112,7 +118,7 @@ export function renderHeaderTop(container: HTMLElement, state: GameState, uiStat
     <div class="header-credits">
       <span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span><span class="inline-unit">CR</span>
     </div>
-    <div class="header-goal">${renderCompactGoal(state)}</div>`;
+    <div class="header-goal">${renderCompactGoal(state, isRunning)}</div>`;
 }
 
 const NEWS_PHASE_PREFIX: Readonly<Record<NewsPhase, string>> = {

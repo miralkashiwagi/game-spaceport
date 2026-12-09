@@ -177,12 +177,25 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、4ステー�
   assert.match(headerEl.innerHTML, /<span class="rank-badge">借金 10,000<\/span>/);
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 
-  // 借金完済可能コールアウト
+  // 借金完済可能コールアウト（準備中は表示、営業中は非表示）
   state.cr = 10000;
   renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
   assert.match(headerEl.innerHTML, /完済可能!/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  assert.doesNotMatch(headerEl.innerHTML, /完済可能!/);
 
-  // ゲート修復: 納品可能パーツ所持時の「納品可能!」コールアウト & 修復可能優先
+  // 期日超過中コールアウト（営業中は非表示）
+  const overdueRunningState = createDefaultState();
+  overdueRunningState.day = 31;
+  overdueRunningState.cr = 2000;
+  renderHeaderTop(headerEl as unknown as HTMLElement, overdueRunningState, uiState);
+  assert.match(headerEl.innerHTML, /<span class="rank-callout" aria-label="期日超過中">期日超過中<\/span>/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, overdueRunningState, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  assert.doesNotMatch(headerEl.innerHTML, /\/ 期日超過中）/);
+
+  // ゲート修復: 納品可能パーツ所持時の「納品可能」コールアウト & 修復可能優先
   state.debt = 0;
   state.debtCleared = true;
   state.gateStage = 0;
@@ -192,13 +205,19 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、4ステー�
 
   state.inv.gad_r1_mid = 1;
   renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
-  assert.match(headerEl.innerHTML, /<span class="rank-callout" aria-label="納品可能!">納品可能!<\/span>/);
+  assert.match(headerEl.innerHTML, /<span class="rank-callout is-subtle" aria-label="納品可能">納品可能<\/span>/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  assert.doesNotMatch(headerEl.innerHTML, /納品可能/);
 
   state.cr = GATE_STAGES[0].cost;
   state.inv.food_r1_mid = 5;
   state.inv.gad_r1_mid = 5;
   renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
   assert.match(headerEl.innerHTML, /<span class="rank-callout" aria-label="修復可能!">修復可能!<\/span>/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  assert.doesNotMatch(headerEl.innerHTML, /\/ 修復可能!）/);
   delete state.inv.food_r1_mid;
   delete state.inv.gad_r1_mid;
 
@@ -273,6 +292,7 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   assert.doesNotMatch(emptyWarehouseHtml, /🍽 振る舞い済/);
 
   const state = createDefaultState();
+  state.en = 50;
   state.tp = 42;
   state.inv = {
     food_r1_base: 2,
@@ -406,6 +426,19 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   assert.match(
     dialog.innerHTML,
     /data-use-kind="tune_success">🧪 工房チューニングに使う \(当日成功率100%\)<\/button>/
+  );
+
+  // EN MAX時は倉庫リスト・アイテムメニューモーダルともに給電ボタンがdisabledになること
+  state.en = 100;
+  const fullEnWarehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(
+    fullEnWarehouseHtml,
+    /data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>⚡ EN MAX<\/button>/
+  );
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-id="gad_d2_base" data-use-kind="charge_en" disabled>⚡ リアクター給電（すでにEN MAX）<\/button>/
   );
 
   const foodDescs = getItemUseEffectDescriptions(getItem('food_r1_final')!);

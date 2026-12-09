@@ -899,6 +899,14 @@ test('「使う」4アクション＆TP恒久強化: 無制限使用・翌日上
   assert.equal(useItem(state, 'gad_p1_base', 'charge_en').ok, true);
   assert.equal(state.en, 100);
 
+  // ENがMAXのときは給電できず在庫も減らないこと
+  state.inv.gad_p1_base = 2;
+  const fullEnRes = useItem(state, 'gad_p1_base', 'charge_en');
+  assert.equal(fullEnRes.ok, false);
+  assert.equal(fullEnRes.toast, 'すでにエネルギーがMAXです');
+  assert.equal(state.inv.gad_p1_base, 2);
+  assert.equal(state.en, 100);
+
   // gad_r2_mut_b の翌日最大EN+50効果
   state.en = 10;
   state.inv.gad_r2_mut_b = 1;
@@ -2781,7 +2789,7 @@ test('リビルド熟練ボーナス: 累計リビルド10回ごとに自動で+
 // ===========================================================================
 // 26. ゲート修復パーツ納品可能コールアウト & 改名アイテム整合
 // ===========================================================================
-test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能!」コールアウトと修復可能優先を検証', () => {
+test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能」コールアウトと修復可能優先を検証', () => {
   const state = createDefaultState();
   state.debt = 0;
   state.debtCleared = true;
@@ -2793,12 +2801,12 @@ test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能!�
   assert.equal(noneProgress.callout, null);
   assert.equal(noneProgress.calloutTone, null);
 
-  // 資金・全パーツ未達だが納品可能パーツを1個所持 -> 「納品可能!」
+  // 資金・全パーツ未達だが納品可能パーツを1個所持 -> 「納品可能」(subtle)
   state.inv.gad_r1_mid = 1;
   const deliverableProgress = getGateRepairProgress(state);
   assert.equal(deliverableProgress.ready, false);
-  assert.equal(deliverableProgress.callout, '納品可能!');
-  assert.equal(deliverableProgress.calloutTone, 'default');
+  assert.equal(deliverableProgress.callout, '納品可能');
+  assert.equal(deliverableProgress.calloutTone, 'subtle');
 
   // 全条件達成時は「修復可能!」が優先される
   state.cr = GATE_STAGES[0].cost;

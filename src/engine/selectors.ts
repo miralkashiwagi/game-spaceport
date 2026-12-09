@@ -896,8 +896,8 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
   const remainingCredits = Math.max(0, requiredCredits - creditsPaidAmount);
   const creditsReady = creditsPaid || state.cr >= remainingCredits;
   const ready = Boolean(nextStage) && creditsReady && partsReady;
-  const callout = ready ? '修復可能!' : hasDeliverableParts ? '納品可能!' : null;
-  const calloutTone = ready || hasDeliverableParts ? 'default' : null;
+  const callout = ready ? '修復可能!' : hasDeliverableParts ? '納品可能' : null;
+  const calloutTone = ready ? 'default' : hasDeliverableParts ? 'subtle' : null;
 
   return {
     mode: 'gate',

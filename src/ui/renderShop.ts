@@ -293,6 +293,9 @@ function getUseActionButtonMeta(
 ): { readonly label: string; readonly disabledReason: string | null } {
   switch (kind) {
     case 'charge_en': {
+      if (state.en >= getDailyEnergyMax(state)) {
+        return { label: '⚡ EN MAX', disabledReason: 'すでにエネルギーがMAXです' };
+      }
       const effect = item.useEffect;
       let detail = '給電';
       if (effect?.kind === 'charge_en') {

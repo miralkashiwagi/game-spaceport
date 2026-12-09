@@ -503,10 +503,13 @@ export function useItem(
     case 'charge_en': {
       const effect = item.useEffect;
       if (!effect || effect.kind !== 'charge_en') return { ok: false };
+      const maxEn = getDailyEnergyMax(state);
+      if (state.en >= maxEn) {
+        return { ok: false, toast: 'すでにエネルギーがMAXです' };
+      }
       if (!consumeItemStock(state, itemId, 1)) {
         return { ok: false, toast: '在庫がありません' };
       }
-      const maxEn = getDailyEnergyMax(state);
       const prevEn = state.en;
       if (effect.fullEn) {
         state.en = Math.max(state.en, maxEn);

@@ -253,7 +253,7 @@ dom.navDrawer.addEventListener('close', () => {
   if (uiState.resetArmed) {
     uiState.resetArmed = false;
   }
-  renderHeaderTop(dom.headerTop, state, uiState);
+  renderHeaderTop(dom.headerTop, state, uiState, runtime.running);
   lastTickHeaderKey = getTickHeaderKey();
 });
 
@@ -306,12 +306,12 @@ function scrollToTop(): void {
 }
 
 function getTickHeaderKey(): string {
-  return `${state.cr}|${state.debt}|${state.day}|${state.gateStage}|${uiState.drawerOpen ? 1 : 0}|${uiState.debugMemoryOnly ? 1 : 0}`;
+  return `${state.cr}|${state.debt}|${state.day}|${state.gateStage}|${runtime.running ? 1 : 0}|${uiState.drawerOpen ? 1 : 0}|${uiState.debugMemoryOnly ? 1 : 0}`;
 }
 
 function renderAll(): void {
   syncBodyClasses();
-  renderHeaderTop(dom.headerTop, state, uiState);
+  renderHeaderTop(dom.headerTop, state, uiState, runtime.running);
   lastTickHeaderKey = getTickHeaderKey();
   renderNewsTicker(dom.newsTicker, state);
   renderPrepTabs(dom.prepTabs, state, uiState, runtime.running);
@@ -328,7 +328,7 @@ function renderTickFrame(): void {
   const headerKey = getTickHeaderKey();
   if (headerKey !== lastTickHeaderKey) {
     lastTickHeaderKey = headerKey;
-    renderHeaderTop(dom.headerTop, state, uiState);
+    renderHeaderTop(dom.headerTop, state, uiState, runtime.running);
   }
   renderMainTickFrame(state, uiState);
   scheduleCreditsAnimation();
@@ -770,7 +770,7 @@ document.addEventListener('click', (event) => {
   switch (action) {
     case 'open-drawer': {
       uiState.drawerOpen = true;
-      renderHeaderTop(dom.headerTop, state, uiState);
+      renderHeaderTop(dom.headerTop, state, uiState, runtime.running);
       lastTickHeaderKey = getTickHeaderKey();
       renderDrawer(dom.navDrawer, state, uiState);
       if (!dom.navDrawer.open) {
