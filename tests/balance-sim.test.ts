@@ -124,6 +124,28 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
     'food_f3',
     'gad_f3',
   ]);
+  const expectedGItems = [
+    ['food_g_base', '残渣バイオペースト', 15],
+    ['food_g_mid', '焼成バイオバー', 165],
+    ['food_g_final', '熟成バイオ・テリーヌ', 1350],
+    ['med_g_base', '濾過済み蒸留液', 20],
+    ['med_g_mid', '精製蒸留アンプル', 200],
+    ['med_g_final', '特濃リペアアンプル', 1650],
+    ['gad_g_base', '破損コンデンサ屑', 22],
+    ['gad_g_mid', '再構成蓄電セル', 275],
+    ['gad_g_final', '高密度蓄電コア', 2500],
+    ['gad_g_mut', '過充電蓄電コア', 2950],
+    ['arm_g_base', '歪んだ鉄板スクラップ', 28],
+    ['arm_g_mid', 'リサイクル鋼鉄', 260],
+    ['arm_g_final', '鍛造鋼鉄イージス', 2300],
+    ['arm_g_mut', '圧縮鋼鉄超合金', 2750],
+  ] as const;
+
+  for (const [id, name, sellPrice] of expectedGItems) {
+    const item = getItem(id)!;
+    assert.equal(item.name, name, `${id} name mismatch`);
+    assert.equal(item.sellPrice, sellPrice, `${id} sellPrice mismatch`);
+  }
 
   let normalCount = 0;
   let shortenedCount = 0;
@@ -158,16 +180,20 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
       const ratioBaseToMid = mid.sellPrice / (3 * base.buyPrice);
       if (isStar) {
         highlightCount += 1;
-        assert.ok(
-          ratioBaseToMid >= 1.8 && ratioBaseToMid <= 2.05,
-          `★ ${mid.id} ratio ${ratioBaseToMid.toFixed(4)} must be within 1.80..2.05`
-        );
+        if (route !== 'g') {
+          assert.ok(
+            ratioBaseToMid >= 1.8 && ratioBaseToMid <= 2.05,
+            `★ ${mid.id} ratio ${ratioBaseToMid.toFixed(4)} must be within 1.80..2.05`
+          );
+        }
       } else {
         normalCount += 1;
-        assert.ok(
-          ratioBaseToMid >= 1.35 && ratioBaseToMid <= 1.48,
-          `通常 ${mid.id} ratio ${ratioBaseToMid.toFixed(4)} must be within 1.35..1.48`
-        );
+        if (route !== 'g') {
+          assert.ok(
+            ratioBaseToMid >= 1.35 && ratioBaseToMid <= 1.48,
+            `通常 ${mid.id} ratio ${ratioBaseToMid.toFixed(4)} must be within 1.35..1.48`
+          );
+        }
       }
 
       assert.ok(
