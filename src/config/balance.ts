@@ -141,12 +141,12 @@ export const TRADER_CONFIG = Object.freeze({
 export const MARKET_STOCK_CONFIG = Object.freeze({
   debtRepayingDailyStock: 15,
   dailyStockByGateStage: Object.freeze<Record<GateStage, number>>({
-    0: 25,
-    1: 40,
-    2: 60,
-    3: 90,
-    4: 120,
-    5: 200,
+    0: 18,
+    1: 24,
+    2: 32,
+    3: 42,
+    4: 56,
+    5: 75,
   }),
 });
 

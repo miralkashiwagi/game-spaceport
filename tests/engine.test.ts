@@ -1181,18 +1181,18 @@ test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビ
 });
 
 test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌朝補充・完済/修復即時加算・自動/卸別枠・正規化0保持', () => {
-  // 1) 進行別テーブル（15 -> 25 -> 40 -> 60 -> 90 -> 120 -> 200）
+  // 1) 進行別テーブル（15 -> 18 -> 24 -> 32 -> 42 -> 56 -> 75）
   const progState = createDefaultState();
   assert.equal(MARKET_STOCK_CONFIG.debtRepayingDailyStock, 15);
   assert.equal(getMarketDailyStock(progState), 15);
   progState.debtCleared = true;
   const expectedByStage: ReadonlyArray<readonly [0 | 1 | 2 | 3 | 4 | 5, number]> = [
-    [0, 25],
-    [1, 40],
-    [2, 60],
-    [3, 90],
-    [4, 120],
-    [5, 200],
+    [0, 18],
+    [1, 24],
+    [2, 32],
+    [3, 42],
+    [4, 56],
+    [5, 75],
   ];
   for (const [stage, expected] of expectedByStage) {
     progState.gateStage = stage;
@@ -1230,19 +1230,19 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   const clearRes = repayDebt(state, true);
   assert.equal(clearRes.ok, true);
   assert.ok(clearRes.modal?.lines?.includes('市場の仕入れ枠が拡大しました。'));
-  assert.equal(getMarketStock(state, 'food_r1_base'), 10); // 0 + (25 - 15)
-  assert.equal(getMarketStock(state, 'med_r1_base'), 20); // 10 + (25 - 15)
-  assert.equal(getMarketStock(state, 'arm_r1_base'), 25); // 15 + (25 - 15)
+  assert.equal(getMarketStock(state, 'food_r1_base'), 3); // 0 + (18 - 15)
+  assert.equal(getMarketStock(state, 'med_r1_base'), 13); // 10 + (18 - 15)
+  assert.equal(getMarketStock(state, 'arm_r1_base'), 18); // 15 + (18 - 15)
 
-  // Stage 1 (25 -> 40, delta +15)
+  // Stage 1 (18 -> 24, delta +6)
   for (const id of ['food_r1_mid', 'gad_r1_mid']) {
     state.inv[id] = 5;
   }
   const stage1Res = repairGateStage(state);
   assert.equal(stage1Res.ok, true);
-  assert.equal(getMarketStock(state, 'food_r1_base'), 25); // 10 + 15
-  assert.equal(getMarketStock(state, 'med_r1_base'), 35); // 20 + 15
-  assert.equal(getMarketStock(state, 'arm_r1_base'), 40); // 25 + 15
+  assert.equal(getMarketStock(state, 'food_r1_base'), 9); // 3 + 6
+  assert.equal(getMarketStock(state, 'med_r1_base'), 19); // 13 + 6
+  assert.equal(getMarketStock(state, 'arm_r1_base'), 24); // 18 + 6
   for (const stageDef of GATE_STAGES) {
     assert.match(stageDef.rewardSummary, /市場の仕入れ枠拡大/);
   }
@@ -1274,7 +1274,7 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   const normalized = normalizeState({
     debt: 0,
     debtCleared: true,
-    gateStage: 2, // dailyStock = 60
+    gateStage: 2, // dailyStock = 32
     unlockedShops: { junk: true, bio: true, defense: false, deepSpace: false },
     marketStock: {
       food_r1_base: 0,
@@ -1288,10 +1288,10 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   });
   assert.equal(normalized.marketStock.food_r1_base, 0);
   assert.equal(normalized.marketStock.med_r1_base, 12);
-  assert.equal(normalized.marketStock.arm_r1_base, 60); // 負数は無効扱いで補完
+  assert.equal(normalized.marketStock.arm_r1_base, 32); // 負数は無効扱いで補完
   assert.equal(normalized.marketStock.gad_r1_base, 999999);
   assert.equal(normalized.marketStock.food_d1_base, 7);
-  assert.equal(normalized.marketStock.med_d1_base, 60); // 欠落キー補完
+  assert.equal(normalized.marketStock.med_d1_base, 32); // 欠落キー補完
   assert.equal('food_d2_base' in normalized.marketStock, false);
   assert.equal('food_f1_base' in normalized.marketStock, false);
 });
