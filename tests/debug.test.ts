@@ -176,15 +176,15 @@ test('全8プリセットのアイテムID実在・正規化整合・棚在庫�
 
 test('各プリセットの進行帯固有要件（借金・店舗・設備・サルベージ・ストーリー）を検証', () => {
   const debtMid = createDebugPresetState('debt_mid');
-  assert.equal(debtMid.day, 5);
+  assert.equal(debtMid.day, 18);
   assert.equal(debtMid.debt, 5000);
   assert.ok(debtMid.debt < DEBT_CONFIG.total);
   assert.equal(debtMid.debtCleared, false);
-  assert.equal(debtMid.cr, 3500);
-  assert.equal(debtMid.lv.shelf, 1);
+  assert.equal(debtMid.cr, 1200);
+  assert.equal(debtMid.lv.shelf, 0);
   assert.equal(debtMid.lv.store, 1);
-  assert.equal(debtMid.autoProducers.hydroponic, 1);
-  assert.equal(debtMid.salvageCounts.f1, 2);
+  assert.equal(debtMid.autoProducers.hydroponic, 2);
+  assert.equal(debtMid.salvageCounts.f1, 17);
   assert.equal(isRebuildUnlocked(debtMid, 'food_r1_base'), true);
   assert.equal(isMorningAutoUnlocked(debtMid, 'gad_r1_base'), true);
   for (const beatId of [
@@ -201,12 +201,13 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok(debtOverdue.day > debtOverdue.debtDueDay);
   assert.equal(debtOverdue.debt, 4000);
   assert.equal(debtOverdue.debtCleared, false);
-  assert.equal(debtOverdue.cr, 2500);
+  assert.equal(debtOverdue.cr, 1500);
   assert.equal(debtOverdue.lv.shelf, 1);
   assert.equal(debtOverdue.lv.store, 2);
-  assert.equal(debtOverdue.autoProducers.hydroponic, 1);
+  assert.equal(debtOverdue.autoProducers.hydroponic, 2);
   assert.equal(debtOverdue.autoProducers.solar, 1);
-  assert.equal(debtOverdue.salvageCounts.f1, 3);
+  assert.equal(debtOverdue.tpLv.techCraft, 1);
+  assert.equal(debtOverdue.salvageCounts.f1, 19);
   let seed = 42;
   const deterministicRng = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -221,45 +222,62 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok((overdueSummary.overdueDebtInterest ?? 0) > 0);
 
   const debtCleared = createDebugPresetState('debt_cleared');
-  assert.equal(debtCleared.day, 11);
+  assert.equal(debtCleared.day, 22);
   assert.equal(debtCleared.debtCleared, true);
-  assert.equal(debtCleared.debtRepaidOnDay, 10);
+  assert.equal(debtCleared.debtRepaidOnDay, 22);
   assert.equal(debtCleared.debt, 0);
   assert.equal(debtCleared.gateStage, 0);
   assert.equal(debtCleared.traderBeacon, true);
-  assert.equal(debtCleared.unlockedShops.bio, true);
+  assert.equal(debtCleared.unlockedShops.bio, false);
   assert.equal(debtCleared.autoProducers.hydroponic, 2);
+  assert.equal(debtCleared.autoProducers.solar, 1);
   assert.equal(isSalvageZoneUnlocked(debtCleared, 'f2'), true);
   assert.ok(debtCleared.seenStories.includes('debt_cleared'));
 
   const gate1 = createDebugPresetState('gate_1');
+  assert.equal(gate1.day, 70);
   assert.equal(gate1.gateStage, 1);
   assert.equal(gate1.unlockedShops.bio, true);
-  assert.equal(gate1.unlockedShops.defense, true);
+  assert.equal(gate1.unlockedShops.defense, false);
+  assert.equal(gate1.autoProducers.hydroponic, 5);
+  assert.equal(gate1.autoProducers.solar, 5);
+  assert.equal(gate1.autoProducers.scrap, 1);
   assert.ok(gate1.seenStories.includes('gate_stage_1'));
 
   const gate2 = createDebugPresetState('gate_2');
+  assert.equal(gate2.day, 138);
   assert.equal(gate2.gateStage, 2);
-  assert.equal(gate2.lv.drone, 2);
+  assert.equal(gate2.unlockedShops.defense, true);
+  assert.equal(gate2.lv.drone, 1);
+  assert.equal(gate2.autoProducers.scrap, 5);
+  assert.equal(gate2.autoProducers.nano, 2);
   assert.ok(gate2.seenStories.includes('gate_stage_2'));
 
   const gate3 = createDebugPresetState('gate_3');
+  assert.equal(gate3.day, 175);
   assert.equal(gate3.gateStage, 3);
   assert.equal(gate3.unlockedShops.deepSpace, true);
+  assert.equal(gate3.tpLv.techCraft, 27);
   assert.equal(isSalvageZoneUnlocked(gate3, 'f3'), true);
   assert.ok(gate3.seenStories.includes('gate_stage_3'));
 
   const gate4 = createDebugPresetState('gate_4');
+  assert.equal(gate4.day, 225);
   assert.equal(gate4.gateStage, 4);
   assert.equal(gate4.lv.shelf, 4);
   assert.equal(gate4.lv.store, 6);
+  for (const producer of AUTO_PRODUCERS) {
+    assert.equal(gate4.autoProducers[producer.id], AUTO_PRODUCER_MAX_COUNT);
+  }
+  assert.equal(gate4.tpLv.techCraft, 50);
   assert.ok(gate4.salvageCounts.f3 > 0);
   assert.ok(gate4.seenStories.includes('gate_stage_4'));
 
   const gate5 = createDebugPresetState('gate_5_clear');
+  assert.equal(gate5.day, 325);
   assert.equal(gate5.gateStage, 5);
   assert.equal(gate5.end, true);
-  assert.equal(gate5.clearDay, 103);
+  assert.equal(gate5.clearDay, 324);
   for (const producer of AUTO_PRODUCERS) {
     assert.equal(gate5.autoProducers[producer.id], AUTO_PRODUCER_MAX_COUNT);
   }

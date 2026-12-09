@@ -1361,12 +1361,12 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   state.gateStage = 4;
   state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1, 1, 1] };
   const stage5UnpaidHtml = renderGateContentHtml(state, false);
-  assert.match(stage5UnpaidHtml, /25,000,000 CR/);
+  assert.match(stage5UnpaidHtml, /8,000,000 CR/);
 
-  state.gateRepair = { creditsPaid: 25000000, partsDelivered: [1, 1, 1, 1] };
+  state.gateRepair = { creditsPaid: 8000000, partsDelivered: [1, 1, 1, 1] };
   const stage5PaidHtml = renderGateContentHtml(state, false);
   assert.match(stage5PaidHtml, /data-action="repair-gate">🚀 星間ゲート再起動<\/button>/);
-  assert.doesNotMatch(stage5PaidHtml, /−25,000,000 CR/);
+  assert.doesNotMatch(stage5PaidHtml, /−8,000,000 CR/);
 });
 
 // ===========================================================================
@@ -1585,20 +1585,20 @@ test('リビルド必要素材軽減の動的表示: 倉庫カード・メニュ
   const uiState = createUiState();
   const dialog = createMockDialog();
 
-  // 難度2 (food_r1_base) at 150 sold -> 次目標は300で消費1個化（あと150個販売）
+  // 難度4 (food_r2_base) at 150 sold -> 次目標は300で消費1個化（あと150個販売）
   const state = createDefaultState();
-  state.inv = { food_r1_base: 5 };
-  state.sold.food_r1_base = 150;
+  state.inv = { food_r2_base: 5 };
+  state.sold.food_r2_base = 150;
 
   const warehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
   assert.match(warehouseHtml, /消費 2個/);
   assert.match(warehouseHtml, /あと150個販売で消費1個化/);
 
-  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false, false);
   assert.match(dialog.innerHTML, /消費 2個/);
   assert.match(dialog.innerHTML, /あと150個販売で消費1個化/);
 
-  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false);
   assert.match(dialog.innerHTML, /<span>消費1個化まで<\/span><b class="mono">あと 150 個販売<\/b>/);
 
   // techCraft=15 で最小1個に到達すると「あと〜販売で消費〜個化」は非表示
@@ -1607,10 +1607,10 @@ test('リビルド必要素材軽減の動的表示: 倉庫カード・メニュ
   assert.match(minWarehouseHtml, /消費 1個/);
   assert.doesNotMatch(minWarehouseHtml, /販売で消費/);
 
-  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false, false);
   assert.doesNotMatch(dialog.innerHTML, /販売で消費/);
 
-  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false);
   assert.doesNotMatch(dialog.innerHTML, /個化まで/);
 
   // TPモーダルに新説明文が表示される
