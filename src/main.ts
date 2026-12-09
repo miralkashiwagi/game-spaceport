@@ -93,7 +93,7 @@ import type {
   TpUpgradeId,
   UiState,
 } from './types.ts';
-import { ITEMS, getFacility, getItem } from './data/registry.ts';
+import { ITEMS, getFacility, getItem, hasFinalMutation } from './data/registry.ts';
 import {
   canReturnShelfSlotToStorage,
   getInventoryCount,
@@ -479,8 +479,12 @@ function handleRebuildAction(
 
   if (mutCount > 0) {
     const kind = getDominantMutationKind(res.mutationKinds);
-    playMutationSound(kind);
-    triggerMutationFlash(kind, itemId, options?.slotIndex);
+    if (hasFinalMutation(itemId)) {
+      playMutationSound(kind);
+      triggerMutationFlash(kind, itemId, options?.slotIndex);
+    } else {
+      playRebuildSound();
+    }
   } else if (normCount === 0 && failCount > 0) {
     playRebuildFailSound();
   } else {

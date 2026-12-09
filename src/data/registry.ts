@@ -29,6 +29,16 @@ import { STORY_BEATS, STORY_SPEAKERS } from './stories.ts';
 
 const genreMap = new Map<GenreId, GenreDef>(GENRES.map((g) => [g.id, g]));
 const itemMap = new Map<string, ItemDef>(ITEMS.map((item) => [item.id, item]));
+const finalMutationSourceIds = new Set<string>();
+const finalMutationItemIds = new Set<string>();
+for (const item of ITEMS) {
+  const mutationIds = item.rebuild?.mutationIds;
+  if (!item.rebuild || !mutationIds?.length || itemMap.get(item.rebuild.to)?.tier !== 'final') continue;
+  finalMutationSourceIds.add(item.id);
+  for (const mutationId of mutationIds) {
+    finalMutationItemIds.add(mutationId);
+  }
+}
 const facilityMap = new Map<FacilityId, FacilityDef>(FACILITIES.map((f) => [f.id, f]));
 const autoProducerMap = new Map<AutoProducerId, AutoProducerDef>(
   AUTO_PRODUCERS.map((p) => [p.id, p])
@@ -42,6 +52,14 @@ export function getGenre(genreId: GenreId): GenreDef | null {
 
 export function getItem(itemId: string): ItemDef | null {
   return itemMap.get(itemId) ?? null;
+}
+
+export function hasFinalMutation(itemId: string): boolean {
+  return finalMutationSourceIds.has(itemId);
+}
+
+export function isFinalMutationItem(itemId: string): boolean {
+  return finalMutationItemIds.has(itemId);
 }
 
 export function getFacility(facilityId: FacilityId): FacilityDef | null {

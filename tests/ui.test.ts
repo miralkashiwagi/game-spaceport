@@ -5,7 +5,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { GATE_STAGES, SHOP_CONFIG, SUPPLY_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
-import { FACILITIES, ITEMS, getItem, getItemIconUrl } from '../src/data/registry.ts';
+import {
+  FACILITIES,
+  ITEMS,
+  getItem,
+  getItemIconUrl,
+  hasFinalMutation,
+  isFinalMutationItem,
+} from '../src/data/registry.ts';
 import {
   DEBT_DRONE_MORNING_LINES,
   DEBT_DRONE_OVERDUE_LINES,
@@ -314,6 +321,22 @@ test('店頭: 一時保管ドック折りたたみバー、倉庫ヘッダー(TP
   assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"/);
   // リビルドボタン
   assert.match(warehouseHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
+
+  const mutationState = createDefaultState();
+  mutationState.inv = { food_r1_mut: 1, med_r1_fast_final: 1 };
+  const mutationHtml = renderWarehouseBodyHtml(mutationState, createUiState(), false);
+  const getMutationCardTag = (itemId: string) => {
+    const itemIndex = mutationHtml.indexOf(`data-id="${itemId}"`);
+    const cardStart = mutationHtml.lastIndexOf('<div class="card-item', itemIndex);
+    const cardEnd = mutationHtml.indexOf('>', cardStart);
+    return mutationHtml.slice(cardStart, cardEnd + 1);
+  };
+  assert.match(getMutationCardTag('food_r1_mut'), /border-color:rgba\(245,197,66,0\.5\)/);
+  assert.doesNotMatch(getMutationCardTag('med_r1_fast_final'), /border-color/);
+  assert.equal(hasFinalMutation('food_r1_mid'), true);
+  assert.equal(hasFinalMutation('med_r1_base'), false);
+  assert.equal(isFinalMutationItem('food_r1_mut'), true);
+  assert.equal(isFinalMutationItem('med_r1_fast_final'), false);
 
   // 給電・振る舞い・調合・解析の効果量表示、1日回数制限の表記が出ないこと
   const dialog = createMockDialog();
@@ -975,12 +998,13 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzzボタン�
   state.bustle = 100;
   state.boomDaysLeft = 3;
 
-  // renderBustleHtml にブーム中バッジ・残り日数が表示されること
+  // renderBustleHtml はブーム状態をゲージに反映し、バッジと残り日数は簡潔に表示すること
   const bustleHtml = renderBustleHtml(state);
-  assert.match(bustleHtml, /class="bustle-panel is-boom"/);
-  assert.match(bustleHtml, /class="bustle-boom-badge">🔥 ブーム中（あと3日）<\/span>/);
+  assert.match(bustleHtml, /class="bustle-panel"/);
+  assert.match(bustleHtml, /class="bustle-boom-badge">🔥 ブーム中<\/span>/);
+  assert.doesNotMatch(bustleHtml, /🔥 ブーム中（あと3日）/);
   assert.match(bustleHtml, /class="bustle-gauge is-boom"/);
-  assert.match(bustleHtml, /🔥 ブーム中 100%（あと3日）/);
+  assert.match(bustleHtml, /aria-label="ブーム中 100%"/);
 
   // 倉庫HTMLで boost_buzz ボタンが disabled かつブーム中表示になること
   const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);

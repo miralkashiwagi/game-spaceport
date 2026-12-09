@@ -2,7 +2,7 @@
  * 店頭タブ（陳列棚・港の市場動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
  */
 import { BUSTLE_CONFIG, DEBT_CONFIG } from '../config/balance.ts';
-import { GENRES, ITEMS, getItem } from '../data/registry.ts';
+import { GENRES, ITEMS, getItem, isFinalMutationItem } from '../data/registry.ts';
 import {
   DEBT_DRONE_MORNING_LINES,
   DEBT_DRONE_OVERDUE_LINES,
@@ -436,7 +436,7 @@ export function renderWarehouseBodyHtml(
     }
 
     const mutCardStyle =
-      item.mutationKind === 'profit'
+      item.mutationKind === 'profit' && isFinalMutationItem(item.id)
         ? ' style="border-color:rgba(245,197,66,0.5)"'
         : item.mutationKind === 'use'
           ? ' style="border-color:rgba(6,182,212,0.5)"'
