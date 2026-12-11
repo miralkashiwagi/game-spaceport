@@ -143,8 +143,8 @@ export const MARKET_STOCK_CONFIG = Object.freeze({
   dailyStockByGateStage: Object.freeze<Record<GateStage, number>>({
     0: 18,
     1: 24,
-    2: 32,
-    3: 42,
+    2: 48,
+    3: 60,
     4: 56,
     5: 75,
   }),
@@ -178,6 +178,9 @@ export const SALVAGE_CONFIG = Object.freeze({
   maxNormalQtyRange: Object.freeze([8, 12] as const),
   maxDeepQtyRange: Object.freeze([5, 8] as const),
   gateStage4DeepBonusChance: 0.15,
+  gateStage1F1NormalQtyBonus: 3,
+  gateStage4F3NormalQtyBonus: 4,
+  gateStage4F3DurationDays: 2,
   zones: Object.freeze<Record<SalvageZoneId, SalvageZoneConfig>>({
     f1: Object.freeze({
       id: 'f1',
@@ -258,7 +261,7 @@ export const MARKET_CONFIG = Object.freeze({
   baseMaxPurchaseQty: INITIAL_STATE_CONFIG.baseMaxPurchaseQty,
   marketingCustomerBonusPerLv: 0.2, // +20%/Lv
   marketingMaxQtyBonusPerLv: 1, // +1/Lv
-  gateStage1CustomerBonus: 0.2, // ゲート修復20%で来客数+20%
+  gateStage1CustomerBonus: 0.3, // ゲート修復20%で来客数+30%
   gateStage2MaxQtyBonus: 1, // ゲート修復40%でまとめ買い上限+1
   minBuyProbability: 0.05,
   maxBuyProbability: 0.95,
@@ -355,6 +358,7 @@ export const ANALYZE_TP_CONFIG = Object.freeze({
 });
 
 export const AUTO_PRODUCER_MAX_COUNT = 5;
+export const SCRAP_PRODUCER_MAX_COUNT = 2;
 
 export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
@@ -380,9 +384,9 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'scrap' as AutoProducerId,
     name: 'スクラップ回収ドローン',
-    description: '毎朝「gルート base（ランダム）」×3〜5を自動回収（定額・最大5台・維持費 0 CR）',
+    description: `毎朝「gルート base（ランダム）」×3〜5を自動回収（定額・最大${SCRAP_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
     baseCost: 12000,
-    maxCount: AUTO_PRODUCER_MAX_COUNT,
+    maxCount: SCRAP_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
     outputQtyRange: Object.freeze([3, 5] as const),
     outputItemIds: Object.freeze(['food_g_base', 'med_g_base', 'gad_g_base', 'arm_g_base']),
@@ -485,8 +489,8 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     name: '主動力コンデンサ置換',
     cost: 100000,
     parts: Object.freeze([
-      Object.freeze({ kind: 'specific', label: '艦載用サブリアクター', itemId: 'gad_d2_final', qty: 10 }),
-      Object.freeze({ kind: 'specific', label: '医療用ナノマシン液', itemId: 'med_d1_final', qty: 10 }),
+      Object.freeze({ kind: 'specific', label: '艦載用サブリアクター', itemId: 'gad_d2_final', qty: 7 }),
+      Object.freeze({ kind: 'specific', label: '医療用ナノマシン液', itemId: 'med_d1_final', qty: 7 }),
     ]),
     rewardSummary: '自動生産「星間ダスト凝縮炉」解禁 ／ 市場の仕入れ枠拡大',
   }),

@@ -17,6 +17,7 @@ import {
   REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
   SCAVENGE_CONFIG,
+  SCRAP_PRODUCER_MAX_COUNT,
   SCHEMA_VERSION,
   SHOP_CONFIG,
   STORAGE_KEY,
@@ -70,6 +71,7 @@ import {
   tryMorningAutoOrderSlot,
   tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
+  tryDroneRestockSlot,
   unlockShop,
   upgradeFacility,
   upgradeTpStat,
@@ -145,6 +147,7 @@ import {
   isSalvageZoneUnlocked,
   isShopUnlocked,
   isWholesaleUnlocked,
+  isProtectedFromAutoShelf,
 } from '../src/engine/selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from '../src/engine/shops.ts';
 import {
@@ -259,7 +262,10 @@ test('マスターデータ整合性: 174アイテム・エラー0・全10ルー
     assert.equal(canBuyFromMarket(producerState, item), false);
   }
   for (const producer of AUTO_PRODUCERS) {
-    assert.equal(producer.maxCount, 5);
+    assert.equal(
+      producer.maxCount,
+      producer.id === 'scrap' ? SCRAP_PRODUCER_MAX_COUNT : AUTO_PRODUCER_MAX_COUNT
+    );
     for (const outputId of producer.outputItemIds) {
       const outItem = getItem(outputId);
       assert.ok(outItem);
@@ -1180,7 +1186,7 @@ test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビ
 });
 
 test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌朝補充・完済/修復即時加算・自動/卸別枠・正規化0保持', () => {
-  // 1) 進行別テーブル（15 -> 18 -> 24 -> 32 -> 42 -> 56 -> 75）
+  // 1) 進行別テーブル（15 -> 18 -> 24 -> 46 -> 58 -> 56 -> 75）
   const progState = createDefaultState();
   assert.equal(MARKET_STOCK_CONFIG.debtRepayingDailyStock, 15);
   assert.equal(getMarketDailyStock(progState), 15);
@@ -1188,8 +1194,8 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   const expectedByStage: ReadonlyArray<readonly [0 | 1 | 2 | 3 | 4 | 5, number]> = [
     [0, 18],
     [1, 24],
-    [2, 32],
-    [3, 42],
+    [2, 48],
+    [3, 60],
     [4, 56],
     [5, 75],
   ];
@@ -1273,7 +1279,7 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   const normalized = normalizeState({
     debt: 0,
     debtCleared: true,
-    gateStage: 2, // dailyStock = 32
+    gateStage: 2, // dailyStock = 48
     unlockedShops: { junk: true, bio: true, defense: false, deepSpace: false },
     marketStock: {
       food_r1_base: 0,
@@ -1287,10 +1293,10 @@ test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌
   });
   assert.equal(normalized.marketStock.food_r1_base, 0);
   assert.equal(normalized.marketStock.med_r1_base, 12);
-  assert.equal(normalized.marketStock.arm_r1_base, 32); // 負数は無効扱いで補完
+  assert.equal(normalized.marketStock.arm_r1_base, 48); // 負数は無効扱いで補完
   assert.equal(normalized.marketStock.gad_r1_base, 999999);
   assert.equal(normalized.marketStock.food_d1_base, 7);
-  assert.equal(normalized.marketStock.med_d1_base, 32); // 欠落キー補完
+  assert.equal(normalized.marketStock.med_d1_base, 48); // 欠落キー補完
   assert.equal('food_d2_base' in normalized.marketStock, false);
   assert.equal('food_f1_base' in normalized.marketStock, false);
 });
@@ -1416,17 +1422,22 @@ test('サルベージ: 探索Lv(Lv1→2=5EXP/Lv3でf2・Lv6でf3解放/Lv20＆�
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [7, 11]);
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [4, 7]);
 
-  // Lv20 (EXP=420): 全宙域上限到達、f3はgateStage>=4で通常回収+1維持
+  // Lv20 (EXP=420): 全宙域上限到達、f3はgateStage>=4で通常回収+4
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[19];
   assert.equal(getSalvageLevel(state), 20);
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [8, 12]);
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [5, 8]);
   state.gateStage = 4;
-  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [9, 13]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [12, 16]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [5, 8]);
   state.gateStage = 0;
 
   // 3) normal と deep の抽選動作 + 狙い撃ち探索
   state.salvageExp = 0; // Lv1 に戻して基本抽選検証
+  state.gateStage = 1;
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [6, 8]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'deep'), [2, 3]);
+  state.gateStage = 0;
   const normalRoll = rollSalvageRewardWithQty(state, 'f1', 'normal', createSequenceRng([0.0, 0.0]));
   assert.equal(normalRoll?.itemId, 'food_f1_base');
   assert.equal(normalRoll?.qty, SALVAGE_CONFIG.zones.f1.normalQtyRange[0]);
@@ -1481,6 +1492,40 @@ test('サルベージ: 探索Lv(Lv1→2=5EXP/Lv3でf2・Lv6でf3解放/Lv20＆�
   resolveArrivingSalvage(targetState, createSequenceRng([0.0, 0.0]));
   assert.ok((targetState.inv.med_f1_base || 0) >= 3);
   assert.equal(targetState.salvageExp, SALVAGE_CONFIG.zones.f1.expReward);
+});
+
+test('ゲート報酬: 来客+30%、f1/f3通常回収の段階ボーナスとf3所要日数', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  const baseCustomers = getBaseCustomerCount(state);
+  state.gateStage = 1;
+  assert.equal(getBaseCustomerCount(state), baseCustomers * 1.3);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [6, 8]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f1', 'deep'), [2, 3]);
+
+  state.gateStage = 3;
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [5, 8]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [3, 5]);
+  state.gateStage = 4;
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [9, 12]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [3, 5]);
+
+  const preGate4 = createDefaultState();
+  preGate4.cr = 10000;
+  preGate4.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  preGate4.gateStage = 3;
+  preGate4.day = 10;
+  assert.equal(dispatchSalvage(preGate4, 'f3', 'deep').ok, true);
+  assert.equal(preGate4.salvageMissions[0].arrivalDay, 13);
+
+  const gate4 = createDefaultState();
+  gate4.cr = 10000;
+  gate4.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  gate4.gateStage = 4;
+  gate4.day = 10;
+  assert.equal(dispatchSalvage(gate4, 'f3', 'normal').ok, true);
+  assert.equal(gate4.salvageMissions[0].arrivalDay, 12);
 });
 
 test('サルベージ収支: Lv1・最低売値/個数で価格調整後の回収率を確認する', () => {
@@ -1538,6 +1583,12 @@ test('自動生産ユニット: 定額＆最大5台上限・個別抽選レン�
   assert.equal(solar.baseCost, 2000);
   assert.deepEqual(solar.outputQtyRange, [3, 5]);
 
+  const scrap = getAutoProducer('scrap')!;
+  assert.equal(scrap.baseCost, 12000);
+  assert.equal(scrap.maxCount, SCRAP_PRODUCER_MAX_COUNT);
+  assert.equal(scrap.description.includes('最大2台'), true);
+  assert.deepEqual(scrap.outputQtyRange, [3, 5]);
+
   // 最大5台上限・6台目拒否
   for (let i = 0; i < 5; i += 1) {
     assert.equal(buyAutoProducer(state, 'hydroponic').ok, true);
@@ -1548,10 +1599,17 @@ test('自動生産ユニット: 定額＆最大5台上限・個別抽選レン�
     toast: '設置上限に達しています',
   });
 
+  for (let i = 0; i < SCRAP_PRODUCER_MAX_COUNT; i += 1) {
+    assert.equal(buyAutoProducer(state, 'scrap').ok, true);
+  }
+  assert.equal(state.autoProducers.scrap, SCRAP_PRODUCER_MAX_COUNT);
+  assert.equal(buyAutoProducer(state, 'scrap').ok, false);
+
   // normalizeState の上限クランプ
-  const clamped = normalizeState({ autoProducers: { hydroponic: 99, solar: -2 } });
+  const clamped = normalizeState({ autoProducers: { hydroponic: 99, solar: -2, scrap: 99 } });
   assert.equal(clamped.autoProducers.hydroponic, 5);
   assert.equal(clamped.autoProducers.solar, 0);
+  assert.equal(clamped.autoProducers.scrap, SCRAP_PRODUCER_MAX_COUNT);
 
   // debris（星間ダスト凝縮炉）は gateStage >= 3 (60%) で解禁
   assert.equal(isAutoProducerUnlocked(state, 'debris'), false);
@@ -2833,6 +2891,102 @@ test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能」
   assert.equal(getItem('arm_r2_mid')?.name, '位相シフトバリア膜');
   assert.equal(getItem('med_f3_base')?.name, '位相安定の星屑結晶');
   assert.equal(getItem('arm_f3_base')?.name, '遺跡のイージス合金片');
+});
+
+test('自動陳列保護: 未納品ゲート素材・f3鍵素材を保護し、納品後と変異確保後に解除する', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.inv.food_r1_mid = 5;
+
+  assert.equal(isProtectedFromAutoShelf(state, 'food_r1_mid'), true);
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  assert.equal(isProtectedFromAutoShelf(state, 'food_r1_mid'), false);
+
+  assert.equal(isProtectedFromAutoShelf(state, 'food_f3_mut'), true);
+  state.sold.food_f3_mid = SUPPLY_CONFIG.rebuildUnlockSold;
+  assert.equal(isProtectedFromAutoShelf(state, 'food_f3_mid'), true);
+  state.inv.food_f3_mut = 1;
+  assert.equal(isProtectedFromAutoShelf(state, 'food_f3_mid'), false);
+
+  assert.equal(setShelfSlot(state, 0, 'food_f3_mut').ok, true);
+  assert.equal(state.shelf[0].id, 'food_f3_mut');
+  assert.equal(isProtectedFromAutoShelf(state, 'food_f3_mut'), true);
+
+  const deliveredMutationState = createDefaultState();
+  deliveredMutationState.debt = 0;
+  deliveredMutationState.debtCleared = true;
+  deliveredMutationState.gateStage = 4;
+  deliveredMutationState.sold.food_f3_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  deliveredMutationState.inv.food_f3_mut = 1;
+  assert.equal(isProtectedFromAutoShelf(deliveredMutationState, 'food_f3_base'), false);
+  assert.equal(deliverGateRepairPart(deliveredMutationState, 0).ok, true);
+  assert.equal(isProtectedFromAutoShelf(deliveredMutationState, 'food_f3_base'), false);
+});
+
+test('自動陳列保護: ドローン補充と利益優先編成は保護品を選ばず、倉庫不足時は変更しない', () => {
+  const restockState = createDefaultState();
+  restockState.debt = 0;
+  restockState.debtCleared = true;
+  restockState.lv.drone = 1;
+  restockState.shelf[0] = { id: 'food_g_base', q: 0 };
+  restockState.inv.food_r1_mid = 5;
+  assert.equal(tryDroneRestockSlot(restockState, restockState.shelf[0]), false);
+  assert.equal(restockState.shelf[0].id, 'food_g_base');
+  restockState.inv.gad_g_base = 1;
+  assert.equal(tryDroneRestockSlot(restockState, restockState.shelf[0]), true);
+  assert.equal(restockState.shelf[0].id, 'gad_g_base');
+
+  const arrangeState = createDefaultState();
+  arrangeState.debt = 0;
+  arrangeState.debtCleared = true;
+  arrangeState.lv.drone = 2;
+  for (const slot of arrangeState.shelf) {
+    slot.id = null;
+    slot.q = 0;
+  }
+  arrangeState.inv.food_r1_mid = 5;
+  arrangeState.inv.food_g_base = 2;
+  assert.equal(autoArrangeShelves(arrangeState).ok, true);
+  assert.equal(arrangeState.shelf.some((slot) => slot.id === 'food_r1_mid'), false);
+  assert.equal(arrangeState.inv.food_r1_mid, 5);
+  assert.ok(arrangeState.shelf.some((slot) => slot.id === 'food_g_base'));
+
+  const protectedOnlyState = createDefaultState();
+  protectedOnlyState.debt = 0;
+  protectedOnlyState.debtCleared = true;
+  protectedOnlyState.lv.drone = 2;
+  for (const slot of protectedOnlyState.shelf) {
+    slot.id = null;
+    slot.q = 0;
+  }
+  protectedOnlyState.inv.food_r1_mid = 5;
+  assert.equal(autoArrangeShelves(protectedOnlyState).ok, true);
+  assert.ok(protectedOnlyState.shelf.every((slot) => slot.id === null));
+  assert.equal(protectedOnlyState.inv.food_r1_mid, 5);
+
+  const fullStorageState = createDefaultState();
+  fullStorageState.debt = 0;
+  fullStorageState.debtCleared = true;
+  fullStorageState.lv.drone = 2;
+  for (const slot of fullStorageState.shelf) {
+    slot.id = null;
+    slot.q = 0;
+  }
+  for (const genre of ['food', 'med', 'gad', 'arm'] as const) {
+    for (const tier of ['base', 'mid'] as const) {
+      const itemId = `${genre}_f3_${tier}`;
+      fullStorageState.sold[itemId] = SUPPLY_CONFIG.rebuildUnlockSold;
+      fullStorageState.inv[itemId] = 1;
+    }
+  }
+  fullStorageState.shelf[0] = { id: 'food_r1_mid', q: 5 };
+  const shelfBeforeArrange = structuredClone(fullStorageState.shelf);
+  const inventoryBeforeArrange = structuredClone(fullStorageState.inv);
+  const arrangeResult = autoArrangeShelves(fullStorageState);
+  assert.equal(arrangeResult.ok, false);
+  assert.deepEqual(fullStorageState.shelf, shelfBeforeArrange);
+  assert.deepEqual(fullStorageState.inv, inventoryBeforeArrange);
 });
 
 // ===========================================================================

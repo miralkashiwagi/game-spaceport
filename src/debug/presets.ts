@@ -1,7 +1,12 @@
 /**
  * デバッグ用フェーズプリセット・進行ショートカット・リソース操作（DOM非依存・v2）。
  */
-import { AUTO_PRODUCER_MAX_COUNT, BUSTLE_CONFIG, GATE_STAGES } from '../config/balance.ts';
+import {
+  AUTO_PRODUCER_MAX_COUNT,
+  BUSTLE_CONFIG,
+  GATE_STAGES,
+  SCRAP_PRODUCER_MAX_COUNT,
+} from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { STORY_BEATS } from '../data/stories.ts';
 import {
@@ -57,27 +62,27 @@ export const DEBUG_PRESETS: readonly DebugPresetMeta[] = Object.freeze([
   Object.freeze({
     id: 'gate_1',
     label: 'ゲート20%（Stage 1）',
-    summary: 'Day 70 / bio契約・水耕5＆ソーラー5・スクラップ1',
+    summary: 'Day 97 / bio契約・水耕5＆ソーラー5・スクラップ1',
   }),
   Object.freeze({
     id: 'gate_2',
     label: 'ゲート40%（Stage 2）',
-    summary: 'Day 138 / defense契約・スクラップ5＆菌糸2・Lv14探索',
+    summary: 'Day 202 / defense契約・スクラップ2＆菌糸2・Lv14探索',
   }),
   Object.freeze({
     id: 'gate_3',
     label: 'ゲート60%（Stage 3）',
-    summary: 'Day 175 / 全常設店契約・加工Lv27・探索Lv17',
+    summary: 'Day 273 / 全常設店契約・加工Lv27・探索Lv17',
   }),
   Object.freeze({
     id: 'gate_4',
     label: 'ゲート80%（Stage 4）',
-    summary: 'Day 225 / 自動生産全MAX・TP強化MAX・r2/f3主力',
+    summary: 'Day 341 / 自動生産全MAX・TP強化MAX・r2/f3主力',
   }),
   Object.freeze({
     id: 'gate_5_clear',
     label: 'クリア後（100%）',
-    summary: 'Day 325 / 全設備・自動生産・TP強化MAX / [鍵]変異4種',
+    summary: 'Day 453 / 全設備・自動生産・TP強化MAX / [鍵]変異4種',
   }),
 ]);
 
@@ -133,7 +138,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2 },
     tp: 5,
     tpLv: {},
-    salvageExp: 16,
+    salvageExp: 17,
     salvageCounts: { f1: 17, f2: 0, f3: 0 },
     salvageDiscovered: ['food_f1_base', 'med_f1_base', 'gad_f1_base', 'arm_f1_base'],
     shelf: [
@@ -183,7 +188,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2, solar: 1 },
     tp: 15,
     tpLv: { techCraft: 1 },
-    salvageExp: 18,
+    salvageExp: 19,
     salvageCounts: { f1: 19, f2: 0, f3: 0 },
     salvageDiscovered: ['food_f1_base', 'med_f1_base', 'gad_f1_base', 'arm_f1_base'],
     shelf: [
@@ -234,7 +239,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 2, solar: 1 },
     tp: 10,
     tpLv: { techCraft: 3 },
-    salvageExp: 20,
+    salvageExp: 21,
     salvageCounts: { f1: 21, f2: 0, f3: 0 },
     salvageDiscovered: ['food_f1_base', 'med_f1_base', 'gad_f1_base', 'arm_f1_base'],
     shelf: [
@@ -277,11 +282,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_1: {
-    day: 70,
+    day: 97,
     cr: 12000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 22,
+    debtRepaidOnDay: 23,
     debtEarlyBonusClaimed: true,
     gateStage: 1,
     total: 175000,
@@ -294,7 +299,7 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: { hydroponic: 5, solar: 5, scrap: 1 },
     tp: 20,
     tpLv: { techCraft: 4, techEnergy: 2, techReputation: 1 },
-    salvageExp: 85,
+    salvageExp: 91,
     salvageCounts: { f1: 33, f2: 17, f3: 8 },
     salvageDiscovered: [
       'food_f1_base',
@@ -359,11 +364,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_2: {
-    day: 138,
+    day: 202,
     cr: 45000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 22,
+    debtRepaidOnDay: 23,
     debtEarlyBonusClaimed: true,
     gateStage: 2,
     total: 1120000,
@@ -373,10 +378,10 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true },
     lv: { shelf: 2, store: 5, reactor: 3, scan: 1, mkt: 2, drone: 1, probe: 1 },
-    autoProducers: { hydroponic: 5, solar: 5, scrap: 5, nano: 2 },
+    autoProducers: { hydroponic: 5, solar: 5, scrap: SCRAP_PRODUCER_MAX_COUNT, nano: 2 },
     tp: 35,
     tpLv: { techCraft: 11, techEnergy: 4, techReputation: 2, techMutation: 1 },
-    salvageExp: 218,
+    salvageExp: 221,
     salvageCounts: { f1: 47, f2: 42, f3: 30 },
     salvageDiscovered: [
       'food_f1_base',
@@ -454,11 +459,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_3: {
-    day: 175,
+    day: 273,
     cr: 150000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 22,
+    debtRepaidOnDay: 23,
     debtEarlyBonusClaimed: true,
     gateStage: 3,
     total: 3000000,
@@ -468,10 +473,10 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     traderBeacon: true,
     unlockedShops: { junk: true, bio: true, defense: true, deepSpace: true },
     lv: { shelf: 3, store: 6, reactor: 3, scan: 1, mkt: 3, drone: 2, probe: 2 },
-    autoProducers: { hydroponic: 5, solar: 5, scrap: 5, nano: 2 },
+    autoProducers: { hydroponic: 5, solar: 5, scrap: SCRAP_PRODUCER_MAX_COUNT, nano: 2 },
     tp: 40,
     tpLv: { techCraft: 27, techEnergy: 8, techReputation: 6, techMutation: 4 },
-    salvageExp: 337,
+    salvageExp: 336,
     salvageCounts: { f1: 87, f2: 60, f3: 43 },
     salvageDiscovered: [
       'food_f1_base',
@@ -548,11 +553,11 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_4: {
-    day: 225,
+    day: 341,
     cr: 1200000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 22,
+    debtRepaidOnDay: 23,
     debtEarlyBonusClaimed: true,
     gateStage: 4,
     total: 14200000,
@@ -565,13 +570,13 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: {
       hydroponic: AUTO_PRODUCER_MAX_COUNT,
       solar: AUTO_PRODUCER_MAX_COUNT,
-      scrap: AUTO_PRODUCER_MAX_COUNT,
+      scrap: SCRAP_PRODUCER_MAX_COUNT,
       nano: AUTO_PRODUCER_MAX_COUNT,
       debris: AUTO_PRODUCER_MAX_COUNT,
     },
     tp: 15000,
     tpLv: { techCraft: 50, techEnergy: 20, techReputation: 15, techMutation: 10 },
-    salvageExp: 478,
+    salvageExp: 485,
     salvageCounts: { f1: 138, f2: 85, f3: 59 },
     salvageDiscovered: [
       'food_f1_base',
@@ -671,15 +676,15 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
   },
 
   gate_5_clear: {
-    day: 325,
+    day: 453,
     cr: 35000000,
     debt: 0,
     debtCleared: true,
-    debtRepaidOnDay: 22,
+    debtRepaidOnDay: 23,
     debtEarlyBonusClaimed: true,
     gateStage: 5,
     end: true,
-    clearDay: 324,
+    clearDay: 452,
     total: 140000000,
     totalRebuilds: 250000,
     bestDayRev: 2700000,
@@ -691,13 +696,13 @@ const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
     autoProducers: {
       hydroponic: AUTO_PRODUCER_MAX_COUNT,
       solar: AUTO_PRODUCER_MAX_COUNT,
-      scrap: AUTO_PRODUCER_MAX_COUNT,
+      scrap: SCRAP_PRODUCER_MAX_COUNT,
       nano: AUTO_PRODUCER_MAX_COUNT,
       debris: AUTO_PRODUCER_MAX_COUNT,
     },
     tp: 120000,
     tpLv: { techCraft: 50, techEnergy: 20, techReputation: 15, techMutation: 10 },
-    salvageExp: 770,
+    salvageExp: 766,
     salvageCounts: { f1: 230, f2: 130, f3: 92 },
     salvageDiscovered: [
       'food_f1_base',

@@ -210,6 +210,39 @@ export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
   return Boolean(item?.rebuild) && getSoldCount(state, itemId) >= SUPPLY_CONFIG.rebuildUnlockSold;
 }
 
+export function isProtectedFromAutoShelf(state: GameState, itemId: string): boolean {
+  const item = getItem(itemId);
+  if (!item) return true;
+
+  const progress = getGateRepairProgress(state);
+  if (
+    progress.mode === 'gate' &&
+    progress.parts.some(
+      (part) => !part.deliveredComplete && part.matchingItemIds.includes(itemId)
+    )
+  ) {
+    return true;
+  }
+
+  if (state.end || state.gateStage >= 5 || item.route !== 'f3') return false;
+  if (item.tier === 'mut') return true;
+
+  if (
+    (item.tier === 'base' || item.tier === 'mid') &&
+    isRebuildUnlocked(state, itemId)
+  ) {
+    const mutationId = `${item.genre}_f3_mut`;
+    const mutationDelivered =
+      progress.mode === 'gate' &&
+      progress.parts.some(
+        (part) => part.deliveredComplete && part.matchingItemIds.includes(mutationId)
+      );
+    return getTotalOwnedCount(state, mutationId) <= 0 && !mutationDelivered;
+  }
+
+  return false;
+}
+
 export function isRebuildEfficient(state: GameState, itemId: string): boolean {
   return (
     Boolean(getItem(itemId)) &&
@@ -636,10 +669,15 @@ export function getSalvageQtyRange(
   }
   const [baseMin, baseMax] = zone.normalQtyRange;
   const [capMin, capMax] = SALVAGE_CONFIG.maxNormalQtyRange;
-  const gate4Bonus = zoneId === 'f3' && state.gateStage >= 4 ? 1 : 0;
+  const gateBonus =
+    zoneId === 'f1' && state.gateStage >= 1
+      ? SALVAGE_CONFIG.gateStage1F1NormalQtyBonus
+      : zoneId === 'f3' && state.gateStage >= 4
+        ? SALVAGE_CONFIG.gateStage4F3NormalQtyBonus
+        : 0;
   return [
-    Math.max(1, Math.round(baseMin + (capMin - baseMin) * progress)) + gate4Bonus,
-    Math.max(1, Math.round(baseMax + (capMax - baseMax) * progress)) + gate4Bonus,
+    Math.max(1, Math.round(baseMin + (capMin - baseMin) * progress)) + gateBonus,
+    Math.max(1, Math.round(baseMax + (capMax - baseMax) * progress)) + gateBonus,
   ];
 }
 

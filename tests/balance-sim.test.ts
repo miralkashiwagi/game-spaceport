@@ -18,7 +18,9 @@ import {
   buyTraderItem,
   buyWholesaleItem,
   claimAllOverflowDock,
+  changeSalvageTarget,
   dispatchSalvage,
+  discardShelfSlot,
   installTraderBeacon,
   rebuildItem,
   removeShelfSlot,
@@ -37,6 +39,7 @@ import {
   canRepairGateStage,
   getAutoProducerPrice,
   getEffectiveBuyPrice,
+  getGatePartRequirementStatus,
   getGateRepairProgress,
   getItemUseActions,
   getMarketStock,
@@ -51,6 +54,7 @@ import {
   getTpUpgradeCost,
   getTraderStock,
   hasOverflowDockItems,
+  isProtectedFromAutoShelf,
   isAutoProducerUnlocked,
   isFacilityLevelUnlocked,
   isOnShelf,
@@ -68,7 +72,6 @@ import { createDefaultState } from '../src/engine/state.ts';
 import type {
   FacilityId,
   GameState,
-  GateStage,
   ItemRoute,
   RngFn,
   SalvageZoneId,
@@ -141,18 +144,18 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
   const expectedGItems = [
     ['food_g_base', '残渣バイオペースト', 15],
     ['food_g_mid', '焼成バイオバー', 150],
-    ['food_g_final', '熟成バイオ・テリーヌ', 1100],
+    ['food_g_final', '熟成バイオ・テリーヌ', 880],
     ['med_g_base', '濾過済み蒸留液', 20],
     ['med_g_mid', '精製蒸留アンプル', 180],
-    ['med_g_final', '特濃リペアアンプル', 1350],
+    ['med_g_final', '特濃リペアアンプル', 1080],
     ['gad_g_base', '破損コンデンサ屑', 22],
     ['gad_g_mid', '再構成蓄電セル', 240],
-    ['gad_g_final', '高密度蓄電コア', 2000],
-    ['gad_g_mut', '過充電蓄電コア', 2400],
+    ['gad_g_final', '高密度蓄電コア', 1600],
+    ['gad_g_mut', '過充電蓄電コア', 1920],
     ['arm_g_base', '歪んだ鉄板スクラップ', 28],
     ['arm_g_mid', 'リサイクル鋼鉄', 220],
-    ['arm_g_final', '鍛造鋼鉄イージス', 1850],
-    ['arm_g_mut', '圧縮鋼鉄超合金', 2200],
+    ['arm_g_final', '鍛造鋼鉄イージス', 1480],
+    ['arm_g_mut', '圧縮鋼鉄超合金', 1760],
   ] as const;
   const expectedRebalancedPrices: Readonly<Record<string, number>> = {
     food_e1_base: 85,
@@ -350,6 +353,27 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
   assert.equal(maxPrice, 9000, `maxPrice ${maxPrice} must match the v2.1 ceiling`);
 });
 
+test('自動生産フル設置: 期待生産額と投資回収日数の序列を維持する', () => {
+  const estimate = (id: 'scrap' | 'nano' | 'debris') => {
+    const producer = AUTO_PRODUCERS.find((entry) => entry.id === id)!;
+    const [minQty, maxQty] = producer.outputQtyRange;
+    const meanItemPrice =
+      producer.outputItemIds.reduce((sum, itemId) => sum + getItem(itemId)!.sellPrice, 0) /
+      producer.outputItemIds.length;
+    const expectedDailyGross = producer.maxCount * ((minQty + maxQty) / 2) * meanItemPrice;
+    const fullInstallCost = producer.maxCount * producer.baseCost;
+    return { expectedDailyGross, roiDays: fullInstallCost / expectedDailyGross };
+  };
+
+  const scrap = estimate('scrap');
+  const nano = estimate('nano');
+  const debris = estimate('debris');
+  assert.ok(scrap.expectedDailyGross < nano.expectedDailyGross);
+  assert.ok(nano.expectedDailyGross < debris.expectedDailyGross);
+  assert.ok(scrap.roiDays < nano.roiDays);
+  assert.ok(nano.roiDays < debris.roiDays);
+});
+
 // ===========================================================================
 // 2. 序盤・中盤・終盤の決定論的日商レンジ検証
 // ===========================================================================
@@ -417,8 +441,8 @@ test('固定構成で序盤・中盤・終盤の日商レンジが破綻なく�
     303
   );
   assert.ok(
-    lateAvg >= 1200000 && lateAvg <= 1400000,
-    `終盤固定loadout平均日商 ${lateAvg.toFixed(1)} CR が想定レンジ (1,200,000..1,400,000) 外`
+    lateAvg >= 1500000 && lateAvg <= 1700000,
+    `終盤固定loadout平均日商 ${lateAvg.toFixed(1)} CR が想定レンジ (1,500,000..1,700,000) 外`
   );
   assert.ok(earlyAvg < midAvg && midAvg < lateAvg);
 });
@@ -441,12 +465,18 @@ function isSoftlocked(state: GameState): boolean {
 function getTargetItemsForNextGateStage(state: GameState): Set<string> {
   const progress = getGateRepairProgress(state);
   const targets = new Set<string>();
-  if (progress.mode === 'gate') {
-    for (const part of progress.parts) {
-      if (!part.fulfilled) {
-        for (const id of part.matchingItemIds) {
-          targets.add(id);
-        }
+  const parts = [
+    ...(progress.mode === 'gate'
+      ? progress.parts
+      : state.debt > 0
+        ? getGatePartRequirementStatus(state, 1)
+        : []),
+    ...(state.gateStage === 3 ? getGatePartRequirementStatus(state, 5) : []),
+  ];
+  for (const part of parts) {
+    if (!part.fulfilled) {
+      for (const id of part.matchingItemIds) {
+        targets.add(id);
       }
     }
   }
@@ -470,6 +500,38 @@ function getNeededInputMaterialsForTargets(targets: ReadonlySet<string>): Set<st
     }
   }
   return needed;
+}
+
+function getSalvageTargetForZone(
+  state: GameState,
+  zoneId: SalvageZoneId,
+  gateChainItems: ReadonlySet<string>
+): string | null {
+  const candidates = [...gateChainItems]
+    .flatMap((itemId) => {
+      const item = getItem(itemId);
+      return item &&
+        item.route === zoneId &&
+        item.tier === 'base' &&
+        state.salvageDiscovered?.[item.id]
+        ? [item]
+        : [];
+    });
+  candidates.sort((a, b) => {
+    const aNextStep = !isRebuildUnlocked(state, a.id)
+      ? 0
+      : getOwnedStockForRebuild(state, a.id) < getRebuildCost(state, a.id)
+        ? 1
+        : 2;
+    const bNextStep = !isRebuildUnlocked(state, b.id)
+      ? 0
+      : getOwnedStockForRebuild(state, b.id) < getRebuildCost(state, b.id)
+        ? 1
+        : 2;
+    if (aNextStep !== bNextStep) return aNextStep - bNextStep;
+    return getSoldCount(state, a.id) - getSoldCount(state, b.id);
+  });
+  return candidates[0]?.id ?? null;
 }
 
 function deliverAvailableGateParts(state: GameState): void {
@@ -519,7 +581,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     installTraderBeacon(state);
   }
   for (const shop of SHOP_CONFIG) {
-    if (!savingForGate && state.debtCleared && !isShopUnlocked(state, shop.id) && state.cr >= shop.unlockCost * 1.4) {
+    if (!savingForGate && state.debtCleared && !isShopUnlocked(state, shop.id) && state.cr >= shop.unlockCost + 5000) {
       unlockShop(state, shop.id);
     }
   }
@@ -530,7 +592,8 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     if (savingForGate || !state.debtCleared) continue;
     if (!isAutoProducerUnlocked(state, prod.id)) continue;
     const count = state.autoProducers[prod.id] || 0;
-    if (count >= (state.gateStage >= 2 ? 5 : 2)) continue;
+    const targetCount = Math.min(prod.maxCount, state.gateStage >= 2 ? 5 : 2);
+    if (count >= targetCount) continue;
     const cost = getAutoProducerPrice(prod.id, count);
     if (state.cr >= cost + 300) {
       buyAutoProducer(state, prod.id);
@@ -580,12 +643,16 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   for (const z of zonesOrder) {
     if (savingForGate || !state.debtCleared) continue;
     if (!isSalvageZoneUnlocked(state, z)) continue;
-    if (z === 'f1' && (state.autoProducers.hydroponic || 0) === 0) continue;
+    if (z === 'f1' && state.gateStage < 1) continue;
     if (z === 'f2' && state.cr < 15000) continue;
     if (z === 'f3' && state.cr < 5000) continue;
     if (z !== 'f3' && state.salvageMissions.some((m) => m.zoneId === z)) continue;
     if (state.cr >= SALVAGE_CONFIG.zones[z].dispatchCost + reserve) {
-      dispatchSalvage(state, z, z === 'f3' ? 'deep' : 'normal');
+      const target = getSalvageTargetForZone(state, z, gateChainItems);
+      if (z === 'f1' || z === 'f3') {
+        changeSalvageTarget(state, z, target);
+      }
+      dispatchSalvage(state, z, z === 'f3' && state.gateStage < 4 ? 'deep' : 'normal');
     }
   }
 
@@ -606,9 +673,12 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     repayDebt(state, true);
   }
   if (!hasOverflowDockItems(state)) {
-    const shopItems = ITEMS.filter((item) => canBuyFromMarket(state, item)).sort(
-      (a, b) => b.sellPrice * b.demand - a.sellPrice * a.demand
-    );
+    const shopItems = ITEMS.filter((item) => canBuyFromMarket(state, item)).sort((a, b) => {
+      const aGatePriority = gateChainItems.has(a.id) ? 1 : 0;
+      const bGatePriority = gateChainItems.has(b.id) ? 1 : 0;
+      if (aGatePriority !== bGatePriority) return bGatePriority - aGatePriority;
+      return b.sellPrice * b.demand - a.sellPrice * a.demand;
+    });
     for (const item of shopItems) {
       const isGateNeeded = gateChainItems.has(item.id);
       const owned =
@@ -700,7 +770,10 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     return item.rebuild && !isRebuildUnlocked(state, id) ? baseScore * 2.5 : baseScore;
   };
   const candidates = Object.entries(state.inv)
-    .filter(([id, q]) => q > 0 && !isOnShelf(state, id) && !gateTargets.has(id))
+    .filter(
+      ([id, q]) =>
+        q > 0 && !isOnShelf(state, id) && !gateTargets.has(id) && !isProtectedFromAutoShelf(state, id)
+    )
     .sort((a, b) => scoreShelf(b[0]) - scoreShelf(a[0]))
     .map(([id]) => id);
 
@@ -711,8 +784,12 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       const currId = state.shelf[i].id!;
       const bestId = candidates[0];
       if (scoreShelf(bestId) > scoreShelf(currId) * 1.4 || (isGateUnopened(bestId) && !isGateUnopened(currId))) {
-        if (setShelfSlot(state, i, bestId, true).ok) {
+        const replaceResult = setShelfSlot(state, i, bestId, true);
+        if (replaceResult.ok) {
           candidates.shift();
+        } else if (!gateChainItems.has(currId)) {
+          discardShelfSlot(state, i, true);
+          if (setShelfSlot(state, i, bestId, true).ok) candidates.shift();
         }
       }
     }
@@ -729,85 +806,121 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   }
 }
 
-test('スモークシミュレーション: Day 1 から借金完済・店舗開拓・サルベージ・自動生産・Stage 3到達とStage 1..5修復までソフトロックなし', () => {
+interface BalanceCampaignResult {
+  readonly state: GameState;
+  readonly debtClearDay: number | null;
+  readonly stageDays: readonly (number | null)[];
+  readonly softlockDays: readonly number[];
+  readonly reachedBeacon: boolean;
+  readonly reachedF2: boolean;
+  readonly reachedProducer: boolean;
+}
+
+function runBalanceCampaign(seed: number, maxDays = 600): BalanceCampaignResult {
   const state = createDefaultState();
-  const rng = createMulberry32(777);
-  let softlockCount = 0;
-  let reachedDebtCleared = false;
+  const rng = createMulberry32(seed);
+  const stageDays: (number | null)[] = Array(6).fill(null);
+  const softlockDays = new Set<number>();
+  let debtClearDay: number | null = null;
+  let recordedStage = 0;
   let reachedBeacon = false;
-  let reachedSalvageF2 = false;
-  let reachedAutoProducer = false;
-  let maxGateStage: GateStage = 0;
+  let reachedF2 = false;
+  let reachedProducer = false;
 
-  // Phase A: Day 1 〜 自力成長フェーズ (最大 300日)
-  for (let day = 1; day <= 300; day += 1) {
+  for (let day = 1; day <= maxDays && !state.end; day += 1) {
     runPrepStep(state, rng);
-    if (isSoftlocked(state)) softlockCount += 1;
-    if (state.debtCleared) reachedDebtCleared = true;
-    if (state.traderBeacon) reachedBeacon = true;
-    if (isSalvageZoneUnlocked(state, 'f2')) reachedSalvageF2 = true;
-    if (Object.values(state.autoProducers).some((c) => c > 0)) reachedAutoProducer = true;
-    if (state.gateStage > maxGateStage) maxGateStage = state.gateStage;
+    if (state.debtCleared && debtClearDay === null) debtClearDay = state.day;
+    while (recordedStage < state.gateStage) {
+      recordedStage += 1;
+      stageDays[recordedStage] = state.day;
+    }
+    if (isSoftlocked(state)) softlockDays.add(state.day);
+    reachedBeacon ||= state.traderBeacon;
+    reachedF2 ||= isSalvageZoneUnlocked(state, 'f2');
+    reachedProducer ||= Object.values(state.autoProducers).some((count) => count > 0);
 
+    if (state.end) break;
     const runtime = createRuntimeState();
     startBusinessDay(state, runtime, rng);
     skipBusinessDay(state, runtime, rng);
 
-    assert.equal(getOverflowDockCount(state) >= 0, true);
-    assert.equal(getStorageUsed(state) <= getStorageCapacity(state), true);
+    if (isSoftlocked(state)) softlockDays.add(state.day);
+    assert.ok(getOverflowDockCount(state) >= 0);
+    assert.ok(getStorageUsed(state) <= getStorageCapacity(state));
   }
 
-  assert.equal(softlockCount, 0, 'ソフトロックが発生しないこと');
-  assert.equal(reachedDebtCleared, true, `借金完済に到達すること (cr=${state.cr}, debt=${state.debt}, total=${state.total})`);
-  assert.equal(
+  return {
+    state,
+    debtClearDay,
+    stageDays,
+    softlockDays: [...softlockDays],
     reachedBeacon,
-    true,
-    `定期行商ビーコンを設置すること (day=${state.day}, cr=${state.cr}, total=${state.total}, inv=${JSON.stringify(state.inv)}, shelf=${JSON.stringify(state.shelf)}, lv=${JSON.stringify(state.lv)}, auto=${JSON.stringify(state.autoProducers)})`
+    reachedF2,
+    reachedProducer,
+  };
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+test('5シード全キャンペーン: Gate 1〜5の区間中央値30日以内・各シード上限内・ソフトロックなし', () => {
+  const seeds = [777, 2026, 31415, 8675309, 0xc0ffee] as const;
+  const campaigns = seeds.map((seed) => runBalanceCampaign(seed));
+
+  for (let seedIndex = 0; seedIndex < campaigns.length; seedIndex += 1) {
+    const campaign = campaigns[seedIndex];
+    const gateProgress = getGateRepairProgress(campaign.state);
+    const progress = `seed=${seeds[seedIndex]}, day=${campaign.state.day}, gate=${campaign.state.gateStage}, debtClearDay=${campaign.debtClearDay}, cr=${campaign.state.cr}, total=${campaign.state.total}, stageDays=${JSON.stringify(campaign.stageDays)}, gateParts=${JSON.stringify(gateProgress.parts)}, salvageExp=${campaign.state.salvageExp}, missions=${JSON.stringify(campaign.state.salvageMissions)}, inv=${JSON.stringify(campaign.state.inv)}, shelf=${JSON.stringify(campaign.state.shelf)}, auto=${JSON.stringify(campaign.state.autoProducers)}`;
+    const seedMilestones = campaigns.map((entry, index) => ({
+      seed: seeds[index],
+      debtClearDay: entry.debtClearDay,
+      stageDays: entry.stageDays,
+    }));
+    assert.equal(
+      campaign.state.end,
+      true,
+      `campaign must clear Gate 5: ${progress}; fiveSeedMilestones=${JSON.stringify(seedMilestones)}`
+    );
+    assert.equal(campaign.state.gateStage, 5, `campaign must reach Gate 5: ${progress}`);
+    assert.equal(campaign.softlockDays.length, 0, `campaign must not softlock: ${progress}`);
+    assert.ok(campaign.debtClearDay !== null, `campaign must repay debt: ${progress}`);
+    assert.equal(campaign.reachedBeacon, true, `campaign must install trader beacon: ${progress}`);
+    assert.equal(campaign.reachedF2, true, `campaign must unlock f2 salvage: ${progress}`);
+    assert.equal(campaign.reachedProducer, true, `campaign must buy an auto producer: ${progress}`);
+  }
+
+  const intervalsByGate = Array.from({ length: 5 }, (_, gateIndex) =>
+    campaigns.map((campaign) => {
+      const endDay = campaign.stageDays[gateIndex + 1]!;
+      const startDay = gateIndex === 0 ? campaign.debtClearDay! : campaign.stageDays[gateIndex]!;
+      return endDay - startDay;
+    })
   );
-  assert.equal(reachedAutoProducer, true, '自動生産ユニットを導入すること');
-  assert.equal(reachedSalvageF2, true, '探索Lv3到達で中宙域f2を解放すること');
-  assert.ok(state.total > 50000, '売上が順調に成長していること');
-  assert.ok(getSoldCount(state, 'food_r1_base') >= 0);
-  assert.equal(state.gateStage, 3, 'Phase A (300日以内) で自力Stage 3到達すること');
 
-  // Phase B: Stage 1..5 ゲート段階修復スモーク検証（残段階を順次達成）
-  state.cr = 100000000;
-  if (state.gateStage < 1) {
-    for (const id of ['food_r1_mid', 'gad_r1_mid']) {
-      state.inv[id] = 5;
+  const intervalFailures: string[] = [];
+  for (let seedIndex = 0; seedIndex < campaigns.length; seedIndex += 1) {
+    const campaign = campaigns[seedIndex];
+    const progress = `seed=${seeds[seedIndex]}, day=${campaign.state.day}, gate=${campaign.state.gateStage}, stageDays=${JSON.stringify(campaign.stageDays)}`;
+    for (let gateIndex = 0; gateIndex < 5; gateIndex += 1) {
+      const maxInterval = gateIndex === 4 ? 40 : 35;
+      const interval = intervalsByGate[gateIndex][seedIndex];
+      if (interval > maxInterval) {
+        intervalFailures.push(
+          `Gate ${gateIndex + 1} interval ${interval} exceeds ${maxInterval} days (${progress})`
+        );
+      }
     }
-    assert.equal(repairGateStage(state).ok, true);
-    assert.equal(state.gateStage, 1);
-  }
-  if (state.gateStage < 2) {
-    for (const id of ['food_f1_mid', 'arm_f1_mid']) {
-      state.inv[id] = 5;
-    }
-    assert.equal(repairGateStage(state).ok, true);
-    assert.equal(state.gateStage, 2);
-  }
-  if (state.gateStage < 3) {
-    for (const id of ['gad_d2_final', 'med_d1_final']) {
-      state.inv[id] = 10;
-    }
-    assert.equal(repairGateStage(state).ok, true);
-    assert.equal(state.gateStage, 3);
-  }
-  if (state.gateStage < 4) {
-    for (const id of ['med_r2_final', 'arm_r2_final']) {
-      state.inv[id] = 10;
-    }
-    assert.equal(repairGateStage(state).ok, true);
-    assert.equal(state.gateStage, 4);
-  }
-  if (state.gateStage < 5) {
-    for (const g of ['food', 'med', 'gad', 'arm'] as const) {
-      state.inv[`${g}_f3_mut`] = 1;
-    }
-    assert.equal(repairGateStage(state).ok, true);
-    assert.equal(state.gateStage, 5);
   }
 
-  assert.equal(state.end, true);
-  assert.ok(state.clearDay !== null && state.clearDay >= 1);
+  for (let gateIndex = 0; gateIndex < 5; gateIndex += 1) {
+    const gateIntervals = intervalsByGate[gateIndex];
+    if (median(gateIntervals) > 30) {
+      intervalFailures.push(
+        `Gate ${gateIndex + 1} median interval ${median(gateIntervals)} exceeds 30 days: ${gateIntervals.join(', ')}`
+      );
+    }
+  }
+  assert.deepEqual(intervalFailures, [], intervalFailures.join('\n'));
 });

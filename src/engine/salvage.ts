@@ -129,6 +129,10 @@ export function dispatchSalvageMission(
     policy === 'deep' || policy === 'normal'
       ? policy
       : (state.salvagePolicies[zoneId] ?? 'normal');
+  const durationDays =
+    zoneId === 'f3' && state.gateStage >= 4
+      ? SALVAGE_CONFIG.gateStage4F3DurationDays
+      : zone.durationDays;
 
   const rawTarget = resolvedPolicy === 'normal' ? state.salvageTargets?.[zoneId] : null;
   const targetItemId =
@@ -149,7 +153,7 @@ export function dispatchSalvageMission(
     policy: resolvedPolicy,
     targetItemId,
     launchedDay: state.day,
-    arrivalDay: state.day + zone.durationDays,
+    arrivalDay: state.day + durationDays,
     rewardResolved: false,
     rewardItemId: null,
     rewardQty: 1,

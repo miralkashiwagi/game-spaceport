@@ -89,6 +89,7 @@ import {
   isMarketPurchaseBlockedByDock,
   isMorningAutoUnlocked,
   isOnShelf,
+  isProtectedFromAutoShelf,
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
   isShopUnlocked,
@@ -1458,7 +1459,8 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
     (item) =>
       item.id !== currentItem.id &&
       (state.inv[item.id] || 0) > 0 &&
-      !isOnShelf(state, item.id)
+      !isOnShelf(state, item.id) &&
+      !isProtectedFromAutoShelf(state, item.id)
   );
   if (inWarehouse.length === 0) return false;
 
@@ -1508,15 +1510,26 @@ export function autoArrangeShelves(state: GameState, isRunning = false): ActionR
     }
   }
 
-  const sortedIds = Object.keys(ownedPool).sort((a, b) => {
-    const scoreDiff =
-      getExpectedShelfScore(state, b, true) - getExpectedShelfScore(state, a, true);
-    if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
-    return (getItem(b)?.sellPrice ?? 0) - (getItem(a)?.sellPrice ?? 0);
-  });
+  const protectedIds = Object.keys(ownedPool).filter((itemId) =>
+    isProtectedFromAutoShelf(state, itemId)
+  );
+  const sortedIds = Object.keys(ownedPool)
+    .filter((itemId) => !isProtectedFromAutoShelf(state, itemId))
+    .sort((a, b) => {
+      const scoreDiff =
+        getExpectedShelfScore(state, b, true) - getExpectedShelfScore(state, a, true);
+      if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
+      return (getItem(b)?.sellPrice ?? 0) - (getItem(a)?.sellPrice ?? 0);
+    });
 
-  if (sortedIds.length === 0) {
+  if (Object.keys(ownedPool).length === 0) {
     return { ok: false, toast: '陳列できる在庫がありません' };
+  }
+
+  const shelfIds = sortedIds.slice(0, state.shelf.length);
+  const storageIds = [...protectedIds, ...sortedIds.slice(state.shelf.length)];
+  if (storageIds.length > getStorageCapacity(state)) {
+    return { ok: false, toast: '倉庫の枠が足りないため自動編成できません' };
   }
 
   for (const slot of state.shelf) {
@@ -1527,15 +1540,13 @@ export function autoArrangeShelves(state: GameState, isRunning = false): ActionR
     delete state.inv[itemId];
   }
 
-  for (let i = 0; i < sortedIds.length; i += 1) {
-    const id = sortedIds[i];
-    const qty = ownedPool[id];
-    if (i < state.shelf.length) {
-      state.shelf[i].id = id;
-      state.shelf[i].q = qty;
-    } else {
-      state.inv[id] = qty;
-    }
+  for (const itemId of storageIds) {
+    state.inv[itemId] = ownedPool[itemId];
+  }
+  for (let i = 0; i < shelfIds.length; i += 1) {
+    const itemId = shelfIds[i];
+    state.shelf[i].id = itemId;
+    state.shelf[i].q = ownedPool[itemId];
   }
 
   for (const itemId of zeroAutoStorageIds) {

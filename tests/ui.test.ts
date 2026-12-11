@@ -646,6 +646,9 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   ]) {
     assert.match(facHtml, new RegExp(name));
   }
+  const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
+  assert.match(droneDescription, /未納品ゲート素材と重要素材を自動保護/);
+  assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
 
   const prodHtml = renderAutoProducerListHtml(state);
   for (const name of [
@@ -658,16 +661,20 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
     assert.match(prodHtml, new RegExp(name));
   }
   assert.match(prodHtml, /0\/5台/);
+  assert.match(prodHtml, /0\/2台/);
   assert.match(prodHtml, /ゲート60%で解放/);
   assert.match(leftHtml, /自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）/);
 
   // 5台MAX表示
   const maxProdState = createDefaultState();
   maxProdState.autoProducers.hydroponic = 5;
+  maxProdState.autoProducers.scrap = 2;
   const maxProdHtml = renderAutoProducerListHtml(maxProdState);
   assert.match(maxProdHtml, /5\/5台/);
+  assert.match(maxProdHtml, /2\/2台/);
   assert.match(maxProdHtml, /<span class="mono qty-accent">MAX<\/span>/);
   assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="hydroponic"/);
+  assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="scrap"/);
 
   // 右ペインの描画
   const container = createMockClassListTarget();
