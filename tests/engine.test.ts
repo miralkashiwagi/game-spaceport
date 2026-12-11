@@ -2803,9 +2803,9 @@ test('初期分岐ルートの基礎変異率: 分岐ルートは30%/20%、通�
 });
 
 // ===========================================================================
-// 25. 累計リビルド10回ごとに自動で +1 TP 獲得
+// 25. 累計リビルド5回ごとに自動で +1 TP 獲得
 // ===========================================================================
-test('リビルド熟練ボーナス: 累計リビルド10回ごとに自動で+1 TP獲得（失敗・変異含む＆まとめ買い対応）', () => {
+test('リビルド熟練ボーナス: 累計リビルド5回ごとに自動で+1 TP獲得（失敗・変異含む＆まとめ買い対応）', () => {
   const state = createDefaultState();
   state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
   state.en = 500;
@@ -2813,10 +2813,10 @@ test('リビルド熟練ボーナス: 累計リビルド10回ごとに自動で+
   state.totalRebuilds = 8;
   state.inv.food_r1_base = 100;
 
-  assert.equal(REBUILD_CONFIG.tpRewardEveryRebuilds, 10);
+  assert.equal(REBUILD_CONFIG.tpRewardEveryRebuilds, 5);
   assert.equal(REBUILD_CONFIG.tpRewardAmount, 1);
 
-  // 8 -> 9回: まだ10の倍数未達
+  // 8 -> 9回: まだ5の倍数未達
   const r9 = rebuildItem(state, 'food_r1_base', 1, false, createSequenceRng([0.0]));
   assert.equal(r9.ok, true);
   assert.equal(state.totalRebuilds, 9);
@@ -2834,18 +2834,18 @@ test('リビルド熟練ボーナス: 累計リビルド10回ごとに自動で+
     state.log.some((entry) => entry.t.includes('リビルド熟練ボーナス: TP +1（累計リビルド 10回'))
   );
 
-  // まとめて15回（10 -> 25回）で20を1回跨ぐので+1、25 -> 41で30と40を2回跨ぐので+2
+  // まとめて15回（10 -> 25回）で15,20,25を3回跨ぐので+3、25 -> 41で30,35,40を3回跨ぐので+3
   const rBatch1 = rebuildItem(state, 'food_r1_base', 15, false, () => 0.0);
   assert.equal(rBatch1.ok, true);
   assert.equal(state.totalRebuilds, 25);
-  assert.equal(state.tp, 7);
-  assert.match(rBatch1.toast ?? '', /TP \+1/);
+  assert.equal(state.tp, 9);
+  assert.match(rBatch1.toast ?? '', /TP \+3/);
 
   const rBatch2 = rebuildItem(state, 'food_r1_base', 16, false, () => 0.0);
   assert.equal(rBatch2.ok, true);
   assert.equal(state.totalRebuilds, 41);
-  assert.equal(state.tp, 9);
-  assert.match(rBatch2.toast ?? '', /TP \+2/);
+  assert.equal(state.tp, 12);
+  assert.match(rBatch2.toast ?? '', /TP \+3/);
 });
 
 // ===========================================================================

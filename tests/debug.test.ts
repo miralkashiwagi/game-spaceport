@@ -176,7 +176,7 @@ test('全8プリセットのアイテムID実在・正規化整合・棚在庫�
 
 test('各プリセットの進行帯固有要件（借金・店舗・設備・サルベージ・ストーリー）を検証', () => {
   const debtMid = createDebugPresetState('debt_mid');
-  assert.equal(debtMid.day, 18);
+  assert.equal(debtMid.day, 19);
   assert.equal(debtMid.debt, 5000);
   assert.ok(debtMid.debt < DEBT_CONFIG.total);
   assert.equal(debtMid.debtCleared, false);
@@ -184,7 +184,7 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.equal(debtMid.lv.shelf, 0);
   assert.equal(debtMid.lv.store, 1);
   assert.equal(debtMid.autoProducers.hydroponic, 2);
-  assert.equal(debtMid.salvageCounts.f1, 17);
+  assert.equal(debtMid.salvageCounts.f1, 15);
   assert.equal(isRebuildUnlocked(debtMid, 'food_r1_base'), true);
   assert.equal(isMorningAutoUnlocked(debtMid, 'gad_r1_base'), true);
   for (const beatId of [
@@ -222,9 +222,9 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok((overdueSummary.overdueDebtInterest ?? 0) > 0);
 
   const debtCleared = createDebugPresetState('debt_cleared');
-  assert.equal(debtCleared.day, 22);
+  assert.equal(debtCleared.day, 24);
   assert.equal(debtCleared.debtCleared, true);
-  assert.equal(debtCleared.debtRepaidOnDay, 22);
+  assert.equal(debtCleared.debtRepaidOnDay, 24);
   assert.equal(debtCleared.debt, 0);
   assert.equal(debtCleared.gateStage, 0);
   assert.equal(debtCleared.traderBeacon, true);
@@ -235,7 +235,7 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok(debtCleared.seenStories.includes('debt_cleared'));
 
   const gate1 = createDebugPresetState('gate_1');
-  assert.equal(gate1.day, 97);
+  assert.equal(gate1.day, 79);
   assert.equal(gate1.gateStage, 1);
   assert.equal(gate1.unlockedShops.bio, true);
   assert.equal(gate1.unlockedShops.defense, false);
@@ -245,7 +245,7 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok(gate1.seenStories.includes('gate_stage_1'));
 
   const gate2 = createDebugPresetState('gate_2');
-  assert.equal(gate2.day, 202);
+  assert.equal(gate2.day, 126);
   assert.equal(gate2.gateStage, 2);
   assert.equal(gate2.unlockedShops.defense, true);
   assert.equal(gate2.lv.drone, 1);
@@ -254,31 +254,31 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok(gate2.seenStories.includes('gate_stage_2'));
 
   const gate3 = createDebugPresetState('gate_3');
-  assert.equal(gate3.day, 273);
+  assert.equal(gate3.day, 157);
   assert.equal(gate3.gateStage, 3);
   assert.equal(gate3.unlockedShops.deepSpace, true);
-  assert.equal(gate3.tpLv.techCraft, 27);
+  assert.equal(gate3.tpLv.techCraft, 12);
   assert.equal(gate3.autoProducers.scrap, SCRAP_PRODUCER_MAX_COUNT);
   assert.equal(isSalvageZoneUnlocked(gate3, 'f3'), true);
   assert.ok(gate3.seenStories.includes('gate_stage_3'));
 
   const gate4 = createDebugPresetState('gate_4');
-  assert.equal(gate4.day, 341);
+  assert.equal(gate4.day, 202);
   assert.equal(gate4.gateStage, 4);
-  assert.equal(gate4.lv.shelf, 4);
-  assert.equal(gate4.lv.store, 6);
+  assert.equal(gate4.lv.shelf, 3);
+  assert.equal(gate4.lv.store, 5);
   for (const producer of AUTO_PRODUCERS) {
     assert.equal(gate4.autoProducers[producer.id], producer.maxCount);
   }
-  assert.equal(gate4.tpLv.techCraft, 50);
+  assert.equal(gate4.tpLv.techCraft, 14);
   assert.ok(gate4.salvageCounts.f3 > 0);
   assert.ok(gate4.seenStories.includes('gate_stage_4'));
 
   const gate5 = createDebugPresetState('gate_5_clear');
-  assert.equal(gate5.day, 453);
+  assert.equal(gate5.day, 305);
   assert.equal(gate5.gateStage, 5);
   assert.equal(gate5.end, true);
-  assert.equal(gate5.clearDay, 452);
+  assert.equal(gate5.clearDay, 304);
   for (const producer of AUTO_PRODUCERS) {
     assert.equal(gate5.autoProducers[producer.id], producer.maxCount);
   }

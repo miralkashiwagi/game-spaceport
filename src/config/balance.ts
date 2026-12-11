@@ -294,7 +294,7 @@ export const REBUILD_CONFIG = Object.freeze({
   shortBranchMutationBaseRate: 0.20, // 1段階短縮分岐 med_r1_base 用の基礎変異率 20%
   scannerBonusPerLevel: 0.05, // +5%/Lv
   failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
-  tpRewardEveryRebuilds: 10,
+  tpRewardEveryRebuilds: 5,
   tpRewardAmount: 1,
 });
 
@@ -352,7 +352,7 @@ export const USE_EFFECT_DEFAULTS = Object.freeze({
 });
 
 export const ANALYZE_TP_CONFIG = Object.freeze({
-  sellPriceDivisor: 65,
+  sellPriceDivisor: 40,
   minTp: 1,
   mutationMultiplier: 1.5,
 });
@@ -394,21 +394,21 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'nano' as AutoProducerId,
     name: '無重力菌糸ラボ',
-    description: '毎朝「発光マイセリウム」×1〜3を自動培養（定額・最大5台・維持費 0 CR）',
-    baseCost: 35000,
+    description: '毎朝「発光マイセリウム」×2〜4を自動培養（定額・最大5台・維持費 0 CR）',
+    baseCost: 20000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
-    outputQtyRange: Object.freeze([1, 3] as const),
+    outputQtyRange: Object.freeze([2, 4] as const),
     outputItemIds: Object.freeze(['med_p1_base']),
   }),
   Object.freeze({
     id: 'debris' as AutoProducerId,
     name: '星間ダスト凝縮炉',
-    description: '毎朝「星間ダスト結晶塊」×1〜3を自動凝縮（ゲート修復60%で解禁・定額・最大5台）',
-    baseCost: 150000,
+    description: '毎朝「星間ダスト結晶塊」×2〜4を自動凝縮（ゲート修復60%で解禁・定額・最大5台）',
+    baseCost: 80000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 3,
-    outputQtyRange: Object.freeze([1, 3] as const),
+    outputQtyRange: Object.freeze([2, 4] as const),
     outputItemIds: Object.freeze(['arm_p2_base']),
   }),
 ]);
