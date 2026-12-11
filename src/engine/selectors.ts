@@ -738,6 +738,15 @@ export function getAutoProducerPrice(id: AutoProducerId, _count = 0): number {
   return producer.baseCost;
 }
 
+export function getAutoProducerMaxCount(state: GameState, id: AutoProducerId): number {
+  const producer = getAutoProducer(id);
+  if (!producer) return 0;
+  if (!state.debtCleared && producer.maxCountWhileInDebt !== undefined) {
+    return producer.maxCountWhileInDebt;
+  }
+  return producer.maxCount;
+}
+
 export function isAutoProducerUnlocked(state: GameState, id: AutoProducerId): boolean {
   const producer = getAutoProducer(id);
   if (!producer) return false;

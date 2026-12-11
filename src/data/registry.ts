@@ -228,6 +228,16 @@ export function validateMasterData(): string[] {
     if (!Number.isInteger(producer.maxCount) || producer.maxCount < 1) {
       errors.push(`AutoProducer "${producer.id}" has invalid maxCount "${producer.maxCount}"`);
     }
+    if (
+      producer.maxCountWhileInDebt !== undefined &&
+      (!Number.isInteger(producer.maxCountWhileInDebt) ||
+        producer.maxCountWhileInDebt < 1 ||
+        producer.maxCountWhileInDebt > producer.maxCount)
+    ) {
+      errors.push(
+        `AutoProducer "${producer.id}" has invalid maxCountWhileInDebt "${producer.maxCountWhileInDebt}"`
+      );
+    }
     const [minQty, maxQty] = producer.outputQtyRange;
     if (
       !Number.isInteger(minQty) ||

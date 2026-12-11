@@ -52,6 +52,7 @@ import {
   canBuyFromMarket,
   canBuyFromTrader,
   canStoreItem,
+  getAutoProducerMaxCount,
   getAutoProducerPrice,
   getBustle,
   getCurrentPrice,
@@ -939,7 +940,14 @@ export function buyAutoProducer(
   }
 
   const currentCount = state.autoProducers[id] || 0;
-  if (currentCount >= producer.maxCount) {
+  const maxCount = getAutoProducerMaxCount(state, id);
+  if (currentCount >= maxCount) {
+    if (!state.debtCleared && maxCount < producer.maxCount) {
+      return {
+        ok: false,
+        toast: `借金返済中は最大${maxCount}台までです（完済後に最大${producer.maxCount}台）`,
+      };
+    }
     return { ok: false, toast: '設置上限に達しています' };
   }
   const cost = getAutoProducerPrice(id, currentCount);

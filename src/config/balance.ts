@@ -358,15 +358,17 @@ export const ANALYZE_TP_CONFIG = Object.freeze({
 });
 
 export const AUTO_PRODUCER_MAX_COUNT = 5;
+export const AUTO_PRODUCER_DEBT_MAX_COUNT = 2;
 export const SCRAP_PRODUCER_MAX_COUNT = 2;
 
 export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'hydroponic' as AutoProducerId,
     name: '水耕バイオ培養槽',
-    description: '毎朝「軌道スピルリナ株」×4〜6を自動生産（定額・最大5台・維持費 0 CR）',
+    description: `毎朝「軌道スピルリナ株」×4〜6を自動生産（定額・借金中最大${AUTO_PRODUCER_DEBT_MAX_COUNT}台／完済後最大${AUTO_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
     baseCost: 1000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
+    maxCountWhileInDebt: AUTO_PRODUCER_DEBT_MAX_COUNT,
     requiredGateStage: 0,
     outputQtyRange: Object.freeze([4, 6] as const),
     outputItemIds: Object.freeze(['food_p1_base']),
@@ -374,9 +376,10 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'solar' as AutoProducerId,
     name: 'ソーラー蓄電ラック',
-    description: '毎朝「太陽光蓄電セル」×3〜5を自動生産（定額・最大5台・維持費 0 CR）',
+    description: `毎朝「太陽光蓄電セル」×3〜5を自動生産（定額・借金中最大${AUTO_PRODUCER_DEBT_MAX_COUNT}台／完済後最大${AUTO_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
     baseCost: 2000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
+    maxCountWhileInDebt: AUTO_PRODUCER_DEBT_MAX_COUNT,
     requiredGateStage: 0,
     outputQtyRange: Object.freeze([3, 5] as const),
     outputItemIds: Object.freeze(['gad_p1_base']),
@@ -476,7 +479,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 2,
     repairPercent: 40,
     name: '大型旅客ドック再生',
-    cost: 50000,
+    cost: 35000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '復刻コンビーフ缶', itemId: 'food_f1_mid', qty: 5 }),
       Object.freeze({ kind: 'specific', label: '改造プラズマカッター', itemId: 'arm_f1_mid', qty: 5 }),
@@ -487,7 +490,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 3,
     repairPercent: 60,
     name: '主動力コンデンサ置換',
-    cost: 100000,
+    cost: 120000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '艦載用サブリアクター', itemId: 'gad_d2_final', qty: 7 }),
       Object.freeze({ kind: 'specific', label: '医療用ナノマシン液', itemId: 'med_d1_final', qty: 7 }),

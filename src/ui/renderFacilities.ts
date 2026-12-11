@@ -3,6 +3,7 @@
  */
 import { AUTO_PRODUCERS, FACILITIES } from '../data/registry.ts';
 import {
+  getAutoProducerMaxCount,
   getAutoProducerPrice,
   isAutoProducerUnlocked,
   isFacilityLevelUnlocked,
@@ -62,10 +63,12 @@ export function renderFacilityListHtml(state: GameState): string {
 export function renderAutoProducerListHtml(state: GameState): string {
   return AUTO_PRODUCERS.map((producer) => {
     const count = state.autoProducers[producer.id] || 0;
-    const isMax = count >= producer.maxCount;
+    const maxCount = getAutoProducerMaxCount(state, producer.id);
+    const isHardMax = count >= producer.maxCount;
+    const isDebtCapped = !isHardMax && count >= maxCount;
     const unlocked = isAutoProducerUnlocked(state, producer.id);
     const price = getAutoProducerPrice(producer.id, count);
-    const affordable = !isMax && unlocked && state.cr >= price;
+    const affordable = !isHardMax && !isDebtCapped && unlocked && state.cr >= price;
 
     const toggleHtml =
       count > 0
@@ -79,22 +82,26 @@ export function renderAutoProducerListHtml(state: GameState): string {
           })
         : '';
 
-    const actionHtml = isMax
+    const actionHtml = isHardMax
       ? '<span class="mono qty-accent">MAX</span>'
-      : !unlocked
+      : isDebtCapped
         ? `<span class="lock-run">
-            <button type="button" disabled>ゲート${producer.requiredGateStage * 20}%で解放</button>
+            <button type="button" disabled>完済で最大${producer.maxCount}台</button>
           </span>`
-        : `<span class="lock-run">
-            <button type="button" class="btn-pri" data-action="buy-auto-producer" data-id="${escapeHtml(producer.id)}"${affordable ? '' : ' disabled'}>
-              ${count === 0 ? '導入' : '増設'} ${formatNumber(price)} CR
-            </button>
-          </span>`;
+        : !unlocked
+          ? `<span class="lock-run">
+              <button type="button" disabled>ゲート${producer.requiredGateStage * 20}%で解放</button>
+            </span>`
+          : `<span class="lock-run">
+              <button type="button" class="btn-pri" data-action="buy-auto-producer" data-id="${escapeHtml(producer.id)}"${affordable ? '' : ' disabled'}>
+                ${count === 0 ? '導入' : '増設'} ${formatNumber(price)} CR
+              </button>
+            </span>`;
 
     return `<div class="row${affordable ? ' is-affordable' : ''}${!unlocked ? ' is-locked-teaser' : ''}">
       <div class="row-main">
         <b>${escapeHtml(producer.name)}</b>
-        <span class="mono ${count > 0 ? 'qty-accent' : ''}">${count}/${producer.maxCount}台</span>
+        <span class="mono ${count > 0 ? 'qty-accent' : ''}">${count}/${maxCount}台</span>
         <small style="display:block">${escapeHtml(producer.description)}</small>
         ${toggleHtml}
       </div>

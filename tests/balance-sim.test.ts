@@ -284,7 +284,7 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
   assert.equal(ANALYZE_TP_CONFIG.sellPriceDivisor, 40);
   assert.deepEqual(SALVAGE_CONFIG.zones.f3.normalQtyRange, [5, 8]);
   assert.deepEqual(SALVAGE_CONFIG.zones.f3.deepQtyRange, [3, 5]);
-  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 50000, 100000, 200000, 1000000]);
+  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 35000, 120000, 200000, 1000000]);
 
   let normalCount = 0;
   let shortenedCount = 0;
@@ -898,8 +898,8 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     })
   );
 
-  const maxIntervalsByGate = [80, 160, 55, 105, 120] as const;
-  const maxMediansByGate = [70, 140, 45, 80, 110] as const;
+  const maxIntervalsByGate = [80, 140, 80, 105, 120] as const;
+  const maxMediansByGate = [70, 120, 65, 80, 110] as const;
   const maxTotalClearDays = 450;
 
   const intervalFailures: string[] = [];

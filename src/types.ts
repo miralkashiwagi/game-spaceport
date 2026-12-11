@@ -163,6 +163,7 @@ export interface AutoProducerDef {
   readonly description: string;
   readonly baseCost: number;
   readonly maxCount: number;
+  readonly maxCountWhileInDebt?: number;
   readonly requiredGateStage: GateStage;
   readonly outputQtyRange: readonly [number, number];
   readonly outputItemIds: readonly string[];

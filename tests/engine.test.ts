@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ANALYZE_TP_CONFIG,
   AUTO_PRODUCERS,
+  AUTO_PRODUCER_DEBT_MAX_COUNT,
   AUTO_PRODUCER_MAX_COUNT,
   BUSTLE_CONFIG,
   DEBT_CONFIG,
@@ -93,6 +94,7 @@ import {
   canBuyFromMarket,
   canBuyFromTrader,
   canRepairGateStage,
+  getAutoProducerMaxCount,
   getAutoProducerPrice,
   getBaseCustomerCount,
   getBoomDaysLeft,
@@ -1589,8 +1591,29 @@ test('自動生産ユニット: 定額＆最大5台上限・個別抽選レン�
   assert.equal(scrap.description.includes('最大2台'), true);
   assert.deepEqual(scrap.outputQtyRange, [3, 5]);
 
-  // 最大5台上限・6台目拒否
-  for (let i = 0; i < 5; i += 1) {
+  // 借金返済中は hydroponic / solar が最大2台上限・3台目拒否
+  assert.equal(getAutoProducerMaxCount(state, 'hydroponic'), AUTO_PRODUCER_DEBT_MAX_COUNT);
+  assert.equal(getAutoProducerMaxCount(state, 'solar'), AUTO_PRODUCER_DEBT_MAX_COUNT);
+  for (let i = 0; i < AUTO_PRODUCER_DEBT_MAX_COUNT; i += 1) {
+    assert.equal(buyAutoProducer(state, 'hydroponic').ok, true);
+    assert.equal(buyAutoProducer(state, 'solar').ok, true);
+  }
+  assert.equal(state.autoProducers.hydroponic, AUTO_PRODUCER_DEBT_MAX_COUNT);
+  assert.deepEqual(buyAutoProducer(state, 'hydroponic'), {
+    ok: false,
+    toast: '借金返済中は最大2台までです（完済後に最大5台）',
+  });
+  assert.deepEqual(buyAutoProducer(state, 'solar'), {
+    ok: false,
+    toast: '借金返済中は最大2台までです（完済後に最大5台）',
+  });
+
+  // 借金完済後は最大5台まで解放・6台目拒否
+  state.debt = 0;
+  state.debtCleared = true;
+  assert.equal(getAutoProducerMaxCount(state, 'hydroponic'), 5);
+  assert.equal(getAutoProducerMaxCount(state, 'solar'), 5);
+  for (let i = AUTO_PRODUCER_DEBT_MAX_COUNT; i < 5; i += 1) {
     assert.equal(buyAutoProducer(state, 'hydroponic').ok, true);
   }
   assert.equal(state.autoProducers.hydroponic, 5);
@@ -3106,7 +3129,7 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
 });
 
 test('ゲート修復Stage1..5の費用 & TP加工技術説明文の検証', () => {
-  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 50000, 100000, 200000, 1000000]);
+  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 35000, 120000, 200000, 1000000]);
 
   const craftUpgrade = getTpUpgrade('techCraft');
   assert.equal(

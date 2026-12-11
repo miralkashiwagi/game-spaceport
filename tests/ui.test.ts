@@ -665,8 +665,18 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   assert.match(prodHtml, /ゲート60%で解放/);
   assert.match(leftHtml, /自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）/);
 
-  // 5台MAX表示
+  // 借金返済中の2台上限表示
+  const debtCapState = createDefaultState();
+  debtCapState.autoProducers.hydroponic = 2;
+  const debtCapHtml = renderAutoProducerListHtml(debtCapState);
+  assert.match(debtCapHtml, /2\/2台/);
+  assert.match(debtCapHtml, /完済で最大5台/);
+  assert.doesNotMatch(debtCapHtml, /data-action="buy-auto-producer" data-id="hydroponic"/);
+
+  // 完済後の5台MAX表示
   const maxProdState = createDefaultState();
+  maxProdState.debt = 0;
+  maxProdState.debtCleared = true;
   maxProdState.autoProducers.hydroponic = 5;
   maxProdState.autoProducers.scrap = 2;
   const maxProdHtml = renderAutoProducerListHtml(maxProdState);
