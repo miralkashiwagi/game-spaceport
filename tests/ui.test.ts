@@ -869,7 +869,7 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   for (const html of fragments) {
     assert.doesNotMatch(html, forbidden);
   }
-  assert.equal(SUPPLY_CONFIG.autoMorningUnlockSold, 30);
+  assert.equal(SUPPLY_CONFIG.autoMorningUnlockSold, 25);
   assert.equal(formatNumber(1000), '1,000');
 });
 
@@ -1260,11 +1260,11 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   assert.match(initialHtml, /class="gate-req-row"/);
   assert.match(
     initialHtml,
-    /支払済 <span class="mono">0 \/ 30,000 CR<\/span>（残り <span class="mono">30,000 CR<\/span> \/ 所持 <span class="mono">10,000 CR<\/span>）/
+    /支払済 <span class="mono">0 \/ 20,000 CR<\/span>（残り <span class="mono">20,000 CR<\/span> \/ 所持 <span class="mono">10,000 CR<\/span>）/
   );
   assert.match(
     initialHtml,
-    /data-action="pay-gate-credits" data-all="0">支払う \+3,000 CR<\/button>/
+    /data-action="pay-gate-credits" data-all="0">支払う \+2,000 CR<\/button>/
   );
   assert.match(
     initialHtml,
@@ -1281,7 +1281,7 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   );
   assert.match(
     initialHtml,
-    /data-action="repair-gate" disabled>🔧 外縁ビーコン＆補給処復旧 を修復（−30,000 CR）<\/button>/
+    /data-action="repair-gate" disabled>🔧 外縁ビーコン＆補給処復旧 を修復（−20,000 CR）<\/button>/
   );
 
   // 分割払い1回 + 部分納品後 + 資金充足後
@@ -1294,17 +1294,17 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   const partialHtml = renderGateContentHtml(state, false);
   assert.match(
     partialHtml,
-    /支払済 <span class="mono">3,000 \/ 30,000 CR<\/span>（残り <span class="mono">27,000 CR<\/span>/
+    /支払済 <span class="mono">2,000 \/ 20,000 CR<\/span>（残り <span class="mono">18,000 CR<\/span>/
   );
   assert.match(
     partialHtml,
-    /data-action="pay-gate-credits" data-all="0">支払う \+3,000 CR<\/button>/
+    /data-action="pay-gate-credits" data-all="0">支払う \+2,000 CR<\/button>/
   );
   assert.match(
     partialHtml,
     /data-action="pay-gate-credits" data-all="1">残額全払<\/button>/
   );
-  assert.match(partialHtml, /を修復（−27,000 CR）/);
+  assert.match(partialHtml, /を修復（−18,000 CR）/);
   assert.match(partialHtml, /納品 <span class="mono">2 \/ 5<\/span>（所持 <span class="mono">3<\/span>）/);
   assert.match(
     partialHtml,
@@ -1319,7 +1319,7 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   const runningHtml = renderGateContentHtml(state, true);
   assert.match(
     runningHtml,
-    /data-action="pay-gate-credits" data-all="0" disabled>支払う \+3,000 CR<\/button>/
+    /data-action="pay-gate-credits" data-all="0" disabled>支払う \+2,000 CR<\/button>/
   );
   assert.match(
     runningHtml,
@@ -1331,11 +1331,11 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   );
 
   // 残額が1回分割単位以下のときは1ボタン表示になる
-  state.gateRepair.creditsPaid = 27000;
+  state.gateRepair.creditsPaid = 18000;
   const finalStepHtml = renderGateContentHtml(state, false);
   assert.match(
     finalStepHtml,
-    /data-action="pay-gate-credits" data-all="1">支払う \(3,000 CR\)<\/button>/
+    /data-action="pay-gate-credits" data-all="1">支払う \(2,000 CR\)<\/button>/
   );
   assert.doesNotMatch(finalStepHtml, /data-all="0"/);
 
@@ -1345,7 +1345,7 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
   assert.equal(deliverGateRepairPart(state, 1).ok, true);
 
   const paidAndDeliveredHtml = renderGateContentHtml(state, false);
-  assert.match(paidAndDeliveredHtml, /30,000 CR 支払済 ✓/);
+  assert.match(paidAndDeliveredHtml, /20,000 CR 支払済 ✓/);
   assert.match(paidAndDeliveredHtml, /<span class="status-chip is-auto">✓ 支払済<\/span>/);
   assert.match(paidAndDeliveredHtml, /納品済 5 \/ 5 ✓/);
   assert.match(paidAndDeliveredHtml, /<span class="status-chip is-auto">✓ 納品済<\/span>/);
@@ -1355,13 +1355,13 @@ test('ゲート修復UI: 支払いボタン・パーツ納品ボタン・部分�
     paidAndDeliveredHtml,
     /data-action="repair-gate">🔧 外縁ビーコン＆補給処復旧 を修復<\/button>/
   );
-  assert.doesNotMatch(paidAndDeliveredHtml, /−30,000 CR/);
+  assert.doesNotMatch(paidAndDeliveredHtml, /−20,000 CR/);
 
   // Stage 5 で支払済みのときは費用表記なしになること
   state.gateStage = 4;
   state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1, 1, 1] };
   const stage5UnpaidHtml = renderGateContentHtml(state, false);
-  assert.match(stage5UnpaidHtml, /8,000,000 CR/);
+  assert.match(stage5UnpaidHtml, /1,000,000 CR/);
 
   state.gateRepair = { creditsPaid: 8000000, partsDelivered: [1, 1, 1, 1] };
   const stage5PaidHtml = renderGateContentHtml(state, false);
@@ -1585,21 +1585,21 @@ test('リビルド必要素材軽減の動的表示: 倉庫カード・メニュ
   const uiState = createUiState();
   const dialog = createMockDialog();
 
-  // 難度4 (food_r2_base) at 150 sold -> 次目標は300で消費1個化（あと150個販売）
+  // 難度4 (food_r2_base) at 100 sold -> 次目標は300で消費1個化（あと200個販売）
   const state = createDefaultState();
   state.inv = { food_r2_base: 5 };
-  state.sold.food_r2_base = 150;
+  state.sold.food_r2_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
 
   const warehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
   assert.match(warehouseHtml, /消費 2個/);
-  assert.match(warehouseHtml, /あと150個販売で消費1個化/);
+  assert.match(warehouseHtml, /あと200個販売で消費1個化/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false, false);
   assert.match(dialog.innerHTML, /消費 2個/);
-  assert.match(dialog.innerHTML, /あと150個販売で消費1個化/);
+  assert.match(dialog.innerHTML, /あと200個販売で消費1個化/);
 
   openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false);
-  assert.match(dialog.innerHTML, /<span>消費1個化まで<\/span><b class="mono">あと 150 個販売<\/b>/);
+  assert.match(dialog.innerHTML, /<span>消費1個化まで<\/span><b class="mono">あと 200 個販売<\/b>/);
 
   // techCraft=15 で最小1個に到達すると「あと〜販売で消費〜個化」は非表示
   state.tpLv.techCraft = 15;
@@ -1658,7 +1658,7 @@ test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置
     /<div id="shop-status-banner"><button type="button" class="owner-hint-banner shop-status-banner" data-action="open-gate-modal"/
   );
   assert.match(gateBeforeShelf, /店主のつぶやき/);
-  assert.match(gateBeforeShelf, /27,000 CR/);
+  assert.match(gateBeforeShelf, /17,000 CR/);
   assert.match(gateBeforeShelf, /港の焼きクラッカー×3/);
   assert.match(gateBeforeShelf, /再生パワーパック×5/);
   assert.doesNotMatch(gateFromShelf, /owner-hint-banner/);

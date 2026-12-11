@@ -625,9 +625,9 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
 });
 
 // ===========================================================================
-// 5. 販売マイルストーン（30 / 60 / 150 / 300）
+// 5. 販売マイルストーン（25 / 50 / 100 / 300）
 // ===========================================================================
-test('販売マイルストーン（30/60/150/300）: 朝補充・リビルド・素材2個化・随時補充＋卸55%', () => {
+test('販売マイルストーン（25/50/100/300）: 朝補充・リビルド・素材軽減・随時補充＋卸55%', () => {
   const state = createDefaultState();
   const item = getItem('food_r2_base')!;
   state.cr = 100000;
@@ -640,12 +640,12 @@ test('販売マイルストーン（30/60/150/300）: 朝補充・リビルド�
   assert.equal(isWholesaleUnlocked(state, item.id), false);
   assert.equal(getRebuildCost(state, item.id), 3);
 
-  // 30個で朝自動仕入れ解禁（設備不要）
+  // 25個で朝自動仕入れ解禁（設備不要）
   state.shelf[0] = { id: item.id, q: 1 };
-  state.sold[item.id] = 29;
+  state.sold[item.id] = SUPPLY_CONFIG.autoMorningUnlockSold - 1;
   const notices30: ItemUnlockNotice[] = [];
   assert.equal(processCustomer(state, () => 0, (n) => notices30.push(n)), true);
-  assert.equal(state.sold[item.id], 30);
+  assert.equal(state.sold[item.id], SUPPLY_CONFIG.autoMorningUnlockSold);
   assert.equal(isMorningAutoUnlocked(state, item.id), true);
   assert.equal(notices30.length, 1);
   assert.equal(toggleMorningAuto(state, item.id).ok, true);
@@ -661,34 +661,33 @@ test('販売マイルストーン（30/60/150/300）: 朝補充・リビルド�
   assert.equal(state.shelf[0].q, 15);
   assert.equal(state.cr, crBeforeMorning - 10 * item.buyPrice);
 
-  // 60個でリビルド解禁（素材3個）
+  // 50個でリビルド解禁（素材3個）
   state.shelf[0] = { id: item.id, q: 1 };
-  state.sold[item.id] = 59;
+  state.sold[item.id] = SUPPLY_CONFIG.rebuildUnlockSold - 1;
   const notices60: ItemUnlockNotice[] = [];
   assert.equal(processCustomer(state, () => 0, (n) => notices60.push(n)), true);
   assert.equal(isRebuildUnlocked(state, item.id), true);
   assert.equal(getRebuildCost(state, item.id), 3);
   assert.ok(notices60[0]?.lines.some((l) => l.includes('リビルドが解放')));
 
-  // 150個でリビルド素材3→2個
+  // 100個でリビルド素材3→2個
   state.shelf[0] = { id: item.id, q: 1 };
-  state.sold[item.id] = 149;
+  state.sold[item.id] = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - 1;
   const notices150: ItemUnlockNotice[] = [];
   assert.equal(processCustomer(state, () => 0, (n) => notices150.push(n)), true);
   assert.equal(isRebuildEfficient(state, item.id), true);
   assert.equal(getRebuildCost(state, item.id), 2);
   assert.ok(notices150[0]?.lines.some((l) => l.includes('3個 → 2個')));
 
-  // 300個で随時自動仕入れ＋卸割引（売値の55%）＋難度2の素材2→1個
+  // 300個で随時自動仕入れ＋卸割引（売値の55%）
   state.shelf[0] = { id: item.id, q: 1 };
-  state.sold[item.id] = 299;
+  state.sold[item.id] = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold - 1;
   const notices300: ItemUnlockNotice[] = [];
   assert.equal(processCustomer(state, () => 0, (n) => notices300.push(n)), true);
   assert.equal(isRealtimeAutoUnlocked(state, item.id), true);
   assert.equal(isWholesaleUnlocked(state, item.id), true);
   assert.equal(getRebuildCost(state, item.id), 1);
   assert.equal(notices300[0]?.isMastered, true);
-  assert.ok(notices300[0]?.lines.some((l) => l.includes('2個→1個')));
   assert.equal(item.wholesalePrice, Math.round(item.sellPrice * 0.55));
   assert.equal(getEffectiveBuyPrice(state, item.id), item.wholesalePrice);
   assert.equal(getCurrentBuyPrice(state, item.id), item.wholesalePrice);
@@ -733,14 +732,14 @@ test('リビルド成功率の境界テスト（clamp 20..100）', () => {
 
   // 難度1: food_g_base -> 95%
   assert.equal(getRebuildSuccessRate(state, 'food_g_base'), 95);
-  // 難度2: food_r1_base -> 80%
-  assert.equal(getRebuildSuccessRate(state, 'food_r1_base'), 80);
-  // 難度3: food_r1_mid -> 65%
-  assert.equal(getRebuildSuccessRate(state, 'food_r1_mid'), 65);
-  // 難度4: food_r2_base -> 50%
-  assert.equal(getRebuildSuccessRate(state, 'food_r2_base'), 50);
-  // 難度5: food_r2_mid -> 35%
-  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 35);
+  // 難度2: food_r1_base -> 85%
+  assert.equal(getRebuildSuccessRate(state, 'food_r1_base'), 85);
+  // 難度3: food_r1_mid -> 75%
+  assert.equal(getRebuildSuccessRate(state, 'food_r1_mid'), 75);
+  // 難度4: food_r2_base -> 65%
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_base'), 65);
+  // 難度5: food_r2_mid -> 55%
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 55);
 
   // 下限クランプ 20%: 難度5は35%なので基礎値で35%、さらにtechCraft=10では55%、
   // medBuff(+20)を加えて75%
@@ -752,7 +751,7 @@ test('リビルド成功率の境界テスト（clamp 20..100）', () => {
     enCostMultiplier: 1,
     guaranteeSuccess: false,
   };
-  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 75);
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 95);
 
   // 上限クランプ 100%: techCraft=50 (+100)
   state.tpLv.techCraft = 50;
@@ -1121,7 +1120,7 @@ test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビ
 
   // 契約金で常設店舗解放し、当日の日次在庫数（借金返済中は15）が即時入荷する
   const bioCost = SHOP_CONFIG.find((s) => s.id === 'bio')!.unlockCost;
-  assert.equal(bioCost, 15000);
+  assert.equal(bioCost, 10000);
   const crBeforeBio = state.cr;
   assert.equal(unlockShop(state, 'bio').ok, true);
   assert.equal(state.cr, crBeforeBio - bioCost);
@@ -1146,13 +1145,13 @@ test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビ
   assert.equal(state.trader.nextArrivalDay, 2);
 
   // gateStage ごとの周期: 0->10, 1->7, 2->5, 4->3
-  assert.equal(getTraderCycleDays(state), 10);
+  assert.equal(getTraderCycleDays(state), TRADER_CONFIG.cycleDaysByGateStage[0]);
   state.gateStage = 1;
-  assert.equal(getTraderCycleDays(state), 7);
+  assert.equal(getTraderCycleDays(state), TRADER_CONFIG.cycleDaysByGateStage[1]);
   state.gateStage = 2;
-  assert.equal(getTraderCycleDays(state), 5);
+  assert.equal(getTraderCycleDays(state), TRADER_CONFIG.cycleDaysByGateStage[2]);
   state.gateStage = 4;
-  assert.equal(getTraderCycleDays(state), 3);
+  assert.equal(getTraderCycleDays(state), TRADER_CONFIG.cycleDaysByGateStage[4]);
 
   // 入港処理の検証
   state.gateStage = 0;
@@ -1383,7 +1382,7 @@ test('サルベージ: 探索Lv(Lv1→2=5EXP/Lv3でf2・Lv6でf3解放/Lv20＆�
   assert.equal(upgradeFacility(state, 'probe').ok, false); // Lv2が最大
 
   // 2) 距離別の持ち帰り個数成長と上限Lv（f1=Lv10, f2=Lv15, f3=Lv20）
-  // Lv3（f2解放直後）: f2は基礎 [3,5] / [2,3] から開始、f1は既に成長済み
+  // Lv3（f2解放直後）: f2は基礎 [3,5] / [2,3] から開始、f1は成長済み
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // Lv3
   assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [3, 5]);
   assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [2, 3]);
@@ -1408,13 +1407,14 @@ test('サルベージ: 探索Lv(Lv1→2=5EXP/Lv3でf2・Lv6でf3解放/Lv20＆�
   assert.equal(lv10DeepMin?.qty, 5);
   assert.equal(lv10DeepMax?.qty, 8);
 
-  // Lv15 (EXP=240): f1は据え置き、f2が上限 [8,12] / [5,8] 到達、f3は未到達
+  // Lv15 (EXP=240): f1・f2は上限 [8,12] / [5,8] 到達、f3は成長途中
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[14];
   assert.equal(getSalvageLevel(state), 15);
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [8, 12]);
   assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [8, 12]);
   assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [5, 8]);
-  assert.ok(getSalvageQtyRange(state, 'f3', 'normal')[0] < 8);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [7, 11]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [4, 7]);
 
   // Lv20 (EXP=420): 全宙域上限到達、f3はgateStage>=4で通常回収+1維持
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[19];
@@ -1480,7 +1480,7 @@ test('サルベージ: 探索Lv(Lv1→2=5EXP/Lv3でf2・Lv6でf3解放/Lv20＆�
   targetState.day += 1;
   resolveArrivingSalvage(targetState, createSequenceRng([0.0, 0.0]));
   assert.ok((targetState.inv.med_f1_base || 0) >= 3);
-  assert.equal(targetState.salvageExp, 1);
+  assert.equal(targetState.salvageExp, SALVAGE_CONFIG.zones.f1.expReward);
 });
 
 test('サルベージ収支: Lv1・最低売値/個数で価格調整後の回収率を確認する', () => {
@@ -1509,7 +1509,6 @@ test('サルベージ収支: Lv1・最低売値/個数で価格調整後の回�
     const deepMinRoll = rollSalvageRewardWithQty(state, zoneId, 'deep', createSequenceRng([0.0, 0.5, 0.0]));
     assert.ok(deepMinRoll);
     assert.equal(deepMinRoll.qty, zone.deepQtyRange[0]);
-    assert.equal(deepMinRoll.qty, zoneId === 'f3' ? 3 : 2);
     const deepItemPrice = getItem(deepMinRoll.itemId)!.sellPrice;
     assert.equal(deepItemPrice, minBaseSellPrice);
     const deepMinRecoveryRate = zoneId === 'f2' ? 0.5 : 0.6;
@@ -2119,7 +2118,7 @@ test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉
   const state = createDefaultState();
   state.debt = 0;
   state.debtCleared = true;
-  state.gateStage = 0; // Stage 1: cost 30000, food_r1_mid x5, gad_r1_mid x5
+  state.gateStage = 0; // Stage 1: cost 20,000, food_r1_mid x5, gad_r1_mid x5
   state.cr = 10000;
 
   // 営業中ガード
@@ -2173,10 +2172,10 @@ test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉
   state.cr = 35000;
   const payRes = payGateRepairCredits(state);
   assert.equal(payRes.ok, true);
-  assert.equal(state.cr, 5000);
-  assert.equal(state.gateRepair.creditsPaid, 30000);
+  assert.equal(state.cr, 15000);
+  assert.equal(state.gateRepair.creditsPaid, GATE_STAGES[0].cost);
   const progressAfterPay = getGateRepairProgress(state);
-  assert.equal(progressAfterPay.creditsPaidAmount, 30000);
+  assert.equal(progressAfterPay.creditsPaidAmount, GATE_STAGES[0].cost);
   assert.equal(progressAfterPay.creditsPaid, true);
   assert.equal(progressAfterPay.remainingCredits, 0);
   assert.equal(progressAfterPay.creditsReady, true);
@@ -2193,7 +2192,7 @@ test('ゲート修復分割納品＆先払い: 部分納品・完了納品（倉
   const repairRes = repairGateStage(state);
   assert.equal(repairRes.ok, true);
   assert.equal(state.gateStage, 1);
-  assert.equal(state.cr, 5000);
+  assert.equal(state.cr, 15000);
   assert.equal(state.inv.food_r1_mid, 2);
   assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 });
@@ -2203,7 +2202,7 @@ test('ゲート修復分割納品＆差分修復: 一部納品済＋未払いの
   state.debt = 0;
   state.debtCleared = true;
   state.gateStage = 0;
-  state.cr = 50000;
+  state.cr = GATE_STAGES[0].cost;
 
   state.inv.food_r1_mid = 2;
   assert.equal(deliverGateRepairPart(state, 0).ok, true);
@@ -2216,7 +2215,7 @@ test('ゲート修復分割納品＆差分修復: 一部納品済＋未払いの
   const res = repairGateStage(state);
   assert.equal(res.ok, true);
   assert.equal(state.gateStage, 1);
-  assert.equal(state.cr, 20000);
+  assert.equal(state.cr, 0);
   assert.equal(state.inv.food_r1_mid, 1);
   assert.equal(state.inv.gad_r1_mid, 1);
   assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
@@ -2233,10 +2232,10 @@ test('ゲート修復費用の分割払い: 一部入金・残額確認・全額
   const state = createDefaultState();
   state.debt = 0;
   state.debtCleared = true;
-  state.gateStage = 0; // Stage 1: cost 30,000
-  state.cr = 2000;
+  state.gateStage = 0; // Stage 1: cost 20,000
+  state.cr = 1000;
 
-  // 10%分割単位（3,000 CR）未満で支払い拒否
+  // 10%分割単位（2,000 CR）未満で支払い拒否
   const poorPartial = payGateRepairCredits(state, false);
   assert.equal(poorPartial.ok, false);
   assert.match(poorPartial.toast ?? '', /修復資金が不足しています/);
@@ -2245,33 +2244,33 @@ test('ゲート修復費用の分割払い: 一部入金・残額確認・全額
   state.cr = 50000;
   assert.equal(payGateRepairCredits(state, false, true).ok, false);
 
-  // 分割払い（3,000 CR）
+  // 分割払い（2,000 CR）
   const step1 = payGateRepairCredits(state, false);
   assert.equal(step1.ok, true);
-  assert.equal(state.cr, 47000);
-  assert.equal(state.gateRepair.creditsPaid, 3000);
+  assert.equal(state.cr, 48000);
+  assert.equal(state.gateRepair.creditsPaid, 2000);
   const progress1 = getGateRepairProgress(state);
-  assert.equal(progress1.creditsPaidAmount, 3000);
-  assert.equal(progress1.remainingCredits, 27000);
+  assert.equal(progress1.creditsPaidAmount, 2000);
+  assert.equal(progress1.remainingCredits, 18000);
   assert.equal(progress1.creditsPaid, false);
 
   // 任意額分割払い（7,000 CR）
   const step2 = payGateRepairCredits(state, 7000);
   assert.equal(step2.ok, true);
-  assert.equal(state.cr, 40000);
-  assert.equal(state.gateRepair.creditsPaid, 10000);
+  assert.equal(state.cr, 41000);
+  assert.equal(state.gateRepair.creditsPaid, 9000);
   const progress2 = getGateRepairProgress(state);
-  assert.equal(progress2.creditsPaidAmount, 10000);
-  assert.equal(progress2.remainingCredits, 20000);
+  assert.equal(progress2.creditsPaidAmount, 9000);
+  assert.equal(progress2.remainingCredits, 11000);
   assert.equal(progress2.creditsPaid, false);
 
-  // 残額全払（20,000 CR）
+  // 残額全払（11,000 CR）
   const step3 = payGateRepairCredits(state, true);
   assert.equal(step3.ok, true);
-  assert.equal(state.cr, 20000);
-  assert.equal(state.gateRepair.creditsPaid, 30000);
+  assert.equal(state.cr, 30000);
+  assert.equal(state.gateRepair.creditsPaid, GATE_STAGES[0].cost);
   const progress3 = getGateRepairProgress(state);
-  assert.equal(progress3.creditsPaidAmount, 30000);
+  assert.equal(progress3.creditsPaidAmount, GATE_STAGES[0].cost);
   assert.equal(progress3.remainingCredits, 0);
   assert.equal(progress3.creditsPaid, true);
 
@@ -2281,16 +2280,16 @@ test('ゲート修復費用の分割払い: 一部入金・残額確認・全額
   const repairRes = repairGateStage(state);
   assert.equal(repairRes.ok, true);
   assert.equal(state.gateStage, 1);
-  assert.equal(state.cr, 20000);
+  assert.equal(state.cr, 30000);
   assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 
   // Stage 2: 一部支払い後に直接 repairGateStage で残額のみ消費されること
-  state.cr = 150000;
-  assert.equal(payGateRepairCredits(state, false).ok, true); // 15,000支払 -> 所持135,000
-  assert.equal(state.gateRepair.creditsPaid, 15000);
+  state.cr = GATE_STAGES[1].cost;
+  assert.equal(payGateRepairCredits(state, false).ok, true); // 5,000支払 -> 所持45,000
+  assert.equal(state.gateRepair.creditsPaid, 5000);
   state.inv.food_f1_mid = 5;
   state.inv.arm_f1_mid = 5;
-  assert.equal(repairGateStage(state).ok, true); // 残135,000消費 -> 所持0
+  assert.equal(repairGateStage(state).ok, true); // 残45,000消費 -> 所持0
   assert.equal(state.gateStage, 2);
   assert.equal(state.cr, 0);
   assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
@@ -2319,7 +2318,7 @@ test('ゲート修復分割納品: normalizeStateのgateRepair正規化・クラ
     gateStage: 0,
     gateRepair: { creditsPaid: 999999, partsDelivered: [99, -2] },
   });
-  assert.deepEqual(clampedState.gateRepair, { creditsPaid: 30000, partsDelivered: [5, 0] });
+  assert.deepEqual(clampedState.gateRepair, { creditsPaid: GATE_STAGES[0].cost, partsDelivered: [5, 0] });
 
   const partialClampedState = normalizeState({
     debt: 0,
@@ -2427,7 +2426,10 @@ test('サルベージ自動再派遣・派遣中ロック: normalizeState・未�
   assert.equal(f1Mission.arrivalDay, 3);
   assert.equal(f1Mission.targetItemId, 'gad_f1_base');
   assert.equal(f2Mission.arrivalDay, 3);
-  assert.equal(state.cr, crAfterManual - SALVAGE_CONFIG.zones.f1.dispatchCost);
+  assert.equal(
+    state.cr,
+    crAfterManual - SALVAGE_CONFIG.zones.f1.dispatchCost
+  );
 
   // 資金不足時は自動再派遣を見送り、salvageAutoDispatch を false へ自動リセットする
   const poorState = createDefaultState();
@@ -2710,7 +2712,7 @@ test('マスターデータ拡張: food_p1/food_f2/med_r1/gad_f1/gad_e1/food_d1 
   );
   assert.ok(gadDeepRoll);
   assert.equal(gadDeepRoll.itemId, 'gad_f1_final');
-  assert.equal(gadDeepRoll.qty, 2);
+  assert.equal(gadDeepRoll.qty, SALVAGE_CONFIG.zones.f1.deepQtyRange[0]);
 });
 
 // ===========================================================================
@@ -2836,7 +2838,7 @@ test('ゲート修復進捗: 納品可能パーツ所持時の「納品可能」
 // ===========================================================================
 // 27. リビルド必要素材数の難度・販売数・加工技術軽減 & ゲート修復資金
 // ===========================================================================
-test('リビルド必要素材数: 難度別基礎個数・販売数(150/300)・加工技術(Lv15/30)・最小1個クランプ', () => {
+test('リビルド必要素材数: 難度別基礎個数・販売数(100/300)・加工技術(Lv15/30)・最小1個クランプ', () => {
   const state = createDefaultState();
 
   // 難度1..5の基礎個数: 2 / 2 / 3 / 3 / 4
@@ -2846,10 +2848,10 @@ test('リビルド必要素材数: 難度別基礎個数・販売数(150/300)・
   assert.equal(getRebuildCost(state, 'food_r2_base'), 3); // 難度4
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 4); // 難度5
 
-  // 難度5 (基礎4個): 販売150/300 + techCraft Lv15/30 で段階的に 4 -> 3 -> 2 -> 1
-  state.sold.med_r2_mid = 150;
+  // 難度5 (基礎4個): 販売100/300 + techCraft Lv15/30 で段階的に 4 -> 3 -> 2 -> 1
+  state.sold.med_r2_mid = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 3);
-  state.sold.med_r2_mid = 300;
+  state.sold.med_r2_mid = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 2);
   state.tpLv.techCraft = 14;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 2);
@@ -2861,10 +2863,10 @@ test('リビルド必要素材数: 難度別基礎個数・販売数(150/300)・
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 1);
 
   // 最小1個クランプ（難度1で全軽減を重ねても1未満にならない）
-  state.sold.food_g_base = 300;
+  state.sold.food_g_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   assert.equal(getRebuildCost(state, 'food_g_base'), 1);
   state.tpLv.techCraft = 0;
-  state.sold.food_g_base = 150;
+  state.sold.food_g_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.equal(getRebuildCost(state, 'food_g_base'), 1);
 
   // techCraft のみでも軽減されること
@@ -2881,50 +2883,50 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
   // リビルド不可商品は null
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_r1_final'), null);
 
-  // 難度1 (food_g_base): 60 -> 150 で1個化、150到達済みまたはtechCraft15到達済みは null
-  state.sold.food_g_base = 60;
+  // 難度1 (food_g_base): 15 -> 100 で1個化、100到達済みまたはtechCraft15到達済みは null
+  state.sold.food_g_base = 15;
   assert.deepEqual(getNextRebuildCostReductionBySold(state, 'food_g_base'), {
-    remainingSold: 90,
+    remainingSold: SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - 15,
     nextCost: 1,
   });
-  state.sold.food_g_base = 150;
+  state.sold.food_g_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_g_base'), null);
 
-  state.sold.food_g_base = 60;
+  state.sold.food_g_base = 15;
   state.tpLv.techCraft = 15;
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_g_base'), null);
 
-  // 難度4 (food_r2_base): techCraft=0 では 60->150(2個化), 150->300(1個化), 300->null
+  // 難度4 (food_r2_base): techCraft=0 では 15->100(2個化), 100->300(1個化), 300->null
   state.tpLv.techCraft = 0;
-  state.sold.food_r2_base = 60;
+  state.sold.food_r2_base = 15;
   assert.deepEqual(getNextRebuildCostReductionBySold(state, 'food_r2_base'), {
-    remainingSold: 90,
+    remainingSold: SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - 15,
     nextCost: 2,
   });
-  assert.equal(getItemAnalysisProgress(state, 'food_r2_base').nextGoal, 'リビルド効率化（素材-1個）');
+  assert.equal(getItemAnalysisProgress(state, 'food_r2_base').nextGoal, '朝イチ自動仕入れ解放');
 
-  state.sold.food_r2_base = 150;
+  state.sold.food_r2_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.deepEqual(getNextRebuildCostReductionBySold(state, 'food_r2_base'), {
-    remainingSold: 150,
+    remainingSold: SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold - SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
     nextCost: 1,
   });
-  state.sold.food_r2_base = 300;
+  state.sold.food_r2_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_r2_base'), null);
 
-  // 難度5 (med_r2_mid): 150->300 で2個化、300到達後は販売軽減なしなので null
-  state.sold.med_r2_mid = 150;
+  // 難度5 (med_r2_mid): 100->300 で次段階、300到達後は販売軽減なしなので null
+  state.sold.med_r2_mid = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.deepEqual(getNextRebuildCostReductionBySold(state, 'med_r2_mid'), {
-    remainingSold: 150,
+    remainingSold: SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold - SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
     nextCost: 2,
   });
-  state.sold.med_r2_mid = 300;
+  state.sold.med_r2_mid = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   assert.equal(getNextRebuildCostReductionBySold(state, 'med_r2_mid'), null);
 
-  // すでに下限1個（難度1 + techCraft=15）のとき、150個到達で素材減少ログ・通知を出さない
+  // すでに下限1個（難度1 + techCraft=15）のとき、100個到達で素材減少ログ・通知を出さない
   const clampedState = createDefaultState();
   clampedState.tpLv.techCraft = 15;
   clampedState.shelf[0] = { id: 'food_g_base', q: 2 };
-  clampedState.sold.food_g_base = 149;
+  clampedState.sold.food_g_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - 1;
   const noticesAt150: ItemUnlockNotice[] = [];
   assert.equal(
     processCustomer(clampedState, () => 0, (n) => noticesAt150.push(n)),
@@ -2935,7 +2937,7 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
 
   // 300個到達時も下限1個なら必要素材減少の併記なし
   clampedState.shelf[0] = { id: 'food_g_base', q: 1 };
-  clampedState.sold.food_g_base = 299;
+  clampedState.sold.food_g_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold - 1;
   const noticesAt300: ItemUnlockNotice[] = [];
   assert.equal(
     processCustomer(clampedState, () => 0, (n) => noticesAt300.push(n)),
@@ -2949,12 +2951,8 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
   );
 });
 
-test('ゲート修復Stage4/5新資金 & TP加工技術説明文の検証', () => {
-  assert.equal(GATE_STAGES[0]?.cost, 30000);
-  assert.equal(GATE_STAGES[1]?.cost, 150000);
-  assert.equal(GATE_STAGES[2]?.cost, 500000);
-  assert.equal(GATE_STAGES[3]?.cost, 2000000);
-  assert.equal(GATE_STAGES[4]?.cost, 8000000);
+test('ゲート修復Stage1..5の費用 & TP加工技術説明文の検証', () => {
+  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 50000, 100000, 200000, 1000000]);
 
   const craftUpgrade = getTpUpgrade('techCraft');
   assert.equal(

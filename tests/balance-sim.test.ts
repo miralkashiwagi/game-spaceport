@@ -22,6 +22,7 @@ import {
   installTraderBeacon,
   rebuildItem,
   removeShelfSlot,
+  deliverGateRepairPart,
   repairGateStage,
   repayDebt,
   setShelfSlot,
@@ -273,14 +274,14 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
     assert.equal(getItem(id)?.sellPrice, sellPrice, `${id} sellPrice mismatch`);
   }
 
-  assert.equal(REBUILD_CONFIG.successRatePenaltyPerDifficulty, 15);
+  assert.equal(REBUILD_CONFIG.successRatePenaltyPerDifficulty, 10);
   assert.equal(REBUILD_CONFIG.minSuccessRate, 20);
   assert.deepEqual(Object.values(SUPPLY_CONFIG.rebuildMaterialCountByDifficulty), [2, 2, 3, 3, 4]);
   assert.equal(SUPPLY_CONFIG.rebuildMaterialCountMin, 1);
   assert.equal(ANALYZE_TP_CONFIG.sellPriceDivisor, 65);
   assert.deepEqual(SALVAGE_CONFIG.zones.f3.normalQtyRange, [5, 8]);
   assert.deepEqual(SALVAGE_CONFIG.zones.f3.deepQtyRange, [3, 5]);
-  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [30000, 150000, 500000, 2000000, 8000000]);
+  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 50000, 100000, 200000, 1000000]);
 
   let normalCount = 0;
   let shortenedCount = 0;
@@ -471,6 +472,16 @@ function getNeededInputMaterialsForTargets(targets: ReadonlySet<string>): Set<st
   return needed;
 }
 
+function deliverAvailableGateParts(state: GameState): void {
+  const progress = getGateRepairProgress(state);
+  if (progress.mode !== 'gate') return;
+  for (const part of progress.parts) {
+    if (!part.deliveredComplete && part.deliverable > 0) {
+      deliverGateRepairPart(state, part.index);
+    }
+  }
+}
+
 function runPrepStep(state: GameState, rng: RngFn): void {
   // 0. 一時保管ドックの回収（満杯なら倉庫拡張または不要品処分）
   if (hasOverflowDockItems(state)) {
@@ -487,7 +498,8 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     }
   }
 
-  // 1. ゲート修復（可能なら即修復）
+  // 1. ゲートパーツ納品＆修復（可能なら即納品・即修復）
+  deliverAvailableGateParts(state);
   if (canRepairGateStage(state)) {
     repairGateStage(state);
     if (state.end) return;
@@ -496,13 +508,18 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   // 3. 必要ゲートパーツ・リビルド素材集合
   const gateTargets = getTargetItemsForNextGateStage(state);
   const gateChainItems = getNeededInputMaterialsForTargets(gateTargets);
+  const gateProgress = getGateRepairProgress(state);
+  const savingForGate =
+    gateProgress.mode === 'gate' &&
+    gateProgress.parts.every((p) => p.fulfilled) &&
+    (state.gateStage === 0 || state.cr >= gateProgress.remainingCredits * 0.7);
 
   // 4. 店舗契約・行商ビーコン設置
-  if (!state.traderBeacon && state.debtCleared && state.cr >= 2200) {
+  if (!savingForGate && !state.traderBeacon && state.debtCleared && state.cr >= 2200) {
     installTraderBeacon(state);
   }
   for (const shop of SHOP_CONFIG) {
-    if (state.debtCleared && !isShopUnlocked(state, shop.id) && state.cr >= shop.unlockCost * 1.4) {
+    if (!savingForGate && state.debtCleared && !isShopUnlocked(state, shop.id) && state.cr >= shop.unlockCost * 1.4) {
       unlockShop(state, shop.id);
     }
   }
@@ -510,10 +527,10 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   // 5. 自動生産ユニット・設備投資・TP強化（借金完済までは最低限に抑えて返済優先）
   const reserve = state.debtCleared ? 600 : 1200;
   for (const prod of AUTO_PRODUCERS) {
-    if (!state.debtCleared) continue;
+    if (savingForGate || !state.debtCleared) continue;
     if (!isAutoProducerUnlocked(state, prod.id)) continue;
     const count = state.autoProducers[prod.id] || 0;
-    if (count >= 2) continue;
+    if (count >= (state.gateStage >= 2 ? 5 : 2)) continue;
     const cost = getAutoProducerPrice(prod.id, count);
     if (state.cr >= cost + 300) {
       buyAutoProducer(state, prod.id);
@@ -531,7 +548,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
         { id: 'drone', maxLv: 2 },
       ]
     : [];
-  for (const step of facPlan) {
+  for (const step of savingForGate ? [] : facPlan) {
     const fac = FACILITIES.find((f) => f.id === step.id)!;
     const lv = state.lv[step.id] || 0;
     if (lv >= step.maxLv || lv >= fac.costs.length) continue;
@@ -561,12 +578,12 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   // 6. サルベージ派遣（完済後・資金帯に応じて f1 -> f2 -> f3）
   const zonesOrder: readonly SalvageZoneId[] = ['f3', 'f2', 'f1'];
   for (const z of zonesOrder) {
-    if (!state.debtCleared) continue;
+    if (savingForGate || !state.debtCleared) continue;
     if (!isSalvageZoneUnlocked(state, z)) continue;
     if (z === 'f1' && (state.autoProducers.hydroponic || 0) === 0) continue;
     if (z === 'f2' && state.cr < 15000) continue;
-    if (z === 'f3' && (state.gateStage < 3 || state.cr < 80000)) continue;
-    if (state.salvageMissions.some((m) => m.zoneId === z)) continue;
+    if (z === 'f3' && state.cr < 5000) continue;
+    if (z !== 'f3' && state.salvageMissions.some((m) => m.zoneId === z)) continue;
     if (state.cr >= SALVAGE_CONFIG.zones[z].dispatchCost + reserve) {
       dispatchSalvage(state, z, z === 'f3' ? 'deep' : 'normal');
     }
@@ -577,7 +594,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     for (const item of ITEMS) {
       if (!canBuyFromTrader(state, item)) continue;
       const stock = getTraderStock(state, item);
-      const want = Math.min(stock, 6);
+      const want = Math.min(stock, state.cr >= 20000 ? stock : 6);
       if (want > 0 && state.cr >= 2000) {
         buyTraderItem(state, item.id, want);
       }
@@ -597,13 +614,16 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       const owned =
         (state.inv[item.id] || 0) +
         state.shelf.reduce((sum, s) => (s.id === item.id ? sum + s.q : sum), 0);
-      if (owned >= (isGateNeeded ? 20 : 10)) continue;
+      const baseCap = state.gateStage >= 3 ? 50 : state.gateStage >= 2 ? 25 : 10;
+      const gateCap = state.gateStage >= 2 ? 40 : 20;
+      if (owned >= (isGateNeeded ? gateCap : baseCap)) continue;
       const price = getEffectiveBuyPrice(state, item.id);
       const maxBudget = Math.max(0, state.cr - (state.debtCleared ? 300 : 200));
       const isWholesale = isWholesaleUnlocked(state, item.id);
       const marketLimit = isWholesale ? Infinity : getMarketStock(state, item);
+      const targetStock = isGateNeeded ? gateCap : baseCap;
       const want = Math.min(
-        10 - owned,
+        targetStock - owned,
         marketLimit,
         Math.floor((maxBudget * 0.4) / Math.max(1, price))
       );
@@ -629,7 +649,12 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       return false;
     }
     return true;
-  }).sort((a, b) => b.sellPrice - a.sellPrice);
+  }).sort((a, b) => {
+    const aGate = gateChainItems.has(a.id) || gateChainItems.has(a.rebuild!.to) ? 1 : 0;
+    const bGate = gateChainItems.has(b.id) || gateChainItems.has(b.rebuild!.to) ? 1 : 0;
+    if (aGate !== bGate) return bGate - aGate;
+    return b.sellPrice - a.sellPrice;
+  });
 
   for (const item of rebuildable) {
     const enCost = getRebuildEnergyCost(state, item.id);
@@ -642,6 +667,12 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     if (state.en >= enCost && getOwnedStockForRebuild(state, item.id) >= getRebuildCost(state, item.id)) {
       rebuildItem(state, item.id, 'all', false, rng);
     }
+  }
+
+  deliverAvailableGateParts(state);
+  if (canRepairGateStage(state)) {
+    repairGateStage(state);
+    if (state.end) return;
   }
 
   // 店頭振る舞いで賑わいブースト（final の余剰食品を活用）
@@ -658,9 +689,14 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       removeShelfSlot(state, i, true);
     }
   }
+  const isGateUnopened = (id: string): boolean => {
+    const item = getItem(id);
+    return Boolean(item?.rebuild && gateChainItems.has(id) && !isRebuildUnlocked(state, id));
+  };
   const scoreShelf = (id: string): number => {
     const item = getItem(id)!;
     const baseScore = item.sellPrice * item.demand;
+    if (isGateUnopened(id)) return 1e9 + baseScore;
     return item.rebuild && !isRebuildUnlocked(state, id) ? baseScore * 2.5 : baseScore;
   };
   const candidates = Object.entries(state.inv)
@@ -674,7 +710,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     } else if (state.shelf[i].id && candidates.length > 0) {
       const currId = state.shelf[i].id!;
       const bestId = candidates[0];
-      if (scoreShelf(bestId) > scoreShelf(currId) * 1.4) {
+      if (scoreShelf(bestId) > scoreShelf(currId) * 1.4 || (isGateUnopened(bestId) && !isGateUnopened(currId))) {
         if (setShelfSlot(state, i, bestId, true).ok) {
           candidates.shift();
         }
@@ -693,7 +729,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   }
 }
 
-test('スモークシミュレーション: Day 1 から借金完済・店舗開拓・サルベージ・自動生産・ゲートStage 1..5修復までソフトロックなし', () => {
+test('スモークシミュレーション: Day 1 から借金完済・店舗開拓・サルベージ・自動生産・Stage 3到達とStage 1..5修復までソフトロックなし', () => {
   const state = createDefaultState();
   const rng = createMulberry32(777);
   let softlockCount = 0;
@@ -732,6 +768,7 @@ test('スモークシミュレーション: Day 1 から借金完済・店舗開
   assert.equal(reachedSalvageF2, true, '探索Lv3到達で中宙域f2を解放すること');
   assert.ok(state.total > 50000, '売上が順調に成長していること');
   assert.ok(getSoldCount(state, 'food_r1_base') >= 0);
+  assert.equal(state.gateStage, 3, 'Phase A (300日以内) で自力Stage 3到達すること');
 
   // Phase B: Stage 1..5 ゲート段階修復スモーク検証（残段階を順次達成）
   state.cr = 100000000;

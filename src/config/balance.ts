@@ -96,21 +96,21 @@ export const SHOP_CONFIG: readonly ShopConfig[] = Object.freeze([
     id: 'bio',
     route: 'd1',
     name: 'バイオ・メディカル商会',
-    unlockCost: 15000,
+    unlockCost: 10000,
     description: '食品・薬品（チューニング主力）の専門卸',
   }),
   Object.freeze({
     id: 'defense',
     route: 'd2',
     name: '軌道軍需払い下げデポ',
-    unlockCost: 40000,
+    unlockCost: 20000,
     description: '機器（高容量セル）・武具（高TP）の専門卸',
   }),
   Object.freeze({
     id: 'deepSpace',
     route: 'r2',
     name: '深宇宙ブローカー',
-    unlockCost: 200000,
+    unlockCost: 60000,
     description: '常設店舗の最上位仕入れ先',
   }),
 ]);
@@ -277,13 +277,13 @@ export const NEWS_CONFIG = Object.freeze({
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({
   baseMaxEn: INITIAL_STATE_CONFIG.baseMaxEn,
-  reactorBonusPerLevel: 40,
+  reactorBonusPerLevel: 60,
   enCostPerDifficulty: 6, // 難度1=6EN 〜 難度5=30EN
 });
 
 export const REBUILD_CONFIG = Object.freeze({
   baseSuccessRateAtDifficulty1: 95,
-  successRatePenaltyPerDifficulty: 15, // 難度1:95% / 2:80% / 3:65% / 4:50% / 5:35%
+  successRatePenaltyPerDifficulty: 10, // 難度1:95% / 2:80% / 3:65% / 4:50% / 5:35%
   minSuccessRate: 20,
   maxSuccessRate: 100,
   baseMutationRate: 0.05, // 5%
@@ -301,8 +301,8 @@ export const SCAVENGE_CONFIG = Object.freeze({
 });
 
 export const SUPPLY_CONFIG = Object.freeze({
-  autoMorningUnlockSold: 30,
-  rebuildUnlockSold: 60,
+  autoMorningUnlockSold: 25,
+  rebuildUnlockSold: 50,
   rebuildMaterialCountBase: 3,
   rebuildMaterialCountByDifficulty: Object.freeze<Record<1 | 2 | 3 | 4 | 5, number>>({
     1: 2,
@@ -313,7 +313,7 @@ export const SUPPLY_CONFIG = Object.freeze({
   }),
   rebuildMaterialCountMin: 1,
   rebuildCraftReductionLevels: Object.freeze([15, 30] as const),
-  rebuildEfficiencyUnlockSold: 150,
+  rebuildEfficiencyUnlockSold: 100,
   rebuildMaterialCountEfficient: 2,
   autoRealtimeAndWholesaleUnlockSold: 300,
   normalBuyPriceRate: 0.7, // 売値の70%
@@ -461,7 +461,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 1,
     repairPercent: 20,
     name: '外縁ビーコン＆補給処復旧',
-    cost: 30000,
+    cost: 20000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '港の焼きクラッカー', itemId: 'food_r1_mid', qty: 5 }),
       Object.freeze({ kind: 'specific', label: '再生パワーパック', itemId: 'gad_r1_mid', qty: 5 }),
@@ -472,7 +472,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 2,
     repairPercent: 40,
     name: '大型旅客ドック再生',
-    cost: 150000,
+    cost: 50000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '復刻コンビーフ缶', itemId: 'food_f1_mid', qty: 5 }),
       Object.freeze({ kind: 'specific', label: '改造プラズマカッター', itemId: 'arm_f1_mid', qty: 5 }),
@@ -483,7 +483,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 3,
     repairPercent: 60,
     name: '主動力コンデンサ置換',
-    cost: 500000,
+    cost: 100000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '艦載用サブリアクター', itemId: 'gad_d2_final', qty: 10 }),
       Object.freeze({ kind: 'specific', label: '医療用ナノマシン液', itemId: 'med_d1_final', qty: 10 }),
@@ -494,7 +494,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 4,
     repairPercent: 80,
     name: '位相制御リング再構築',
-    cost: 2000000,
+    cost: 200000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '限界突破チューン剤', itemId: 'med_r2_final', qty: 10 }),
       Object.freeze({ kind: 'specific', label: '空間歪曲バリア発生機', itemId: 'arm_r2_final', qty: 10 }),
@@ -505,7 +505,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     stage: 5,
     repairPercent: 100,
     name: '星間ゲート再起動',
-    cost: 8000000,
+    cost: 1000000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '永遠の実りの生命樹果実', itemId: 'food_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '星間位相安定フィールド液', itemId: 'med_f3_mut', qty: 1 }),
