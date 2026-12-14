@@ -63,7 +63,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '自動陳列ドローン',
     costs: FACILITY_COSTS.drone,
     description:
-      '在庫切れ棚の自動補充・利益優先の自動編成（ON/OFF可・借金完済で解放）。未納品ゲート素材・重要素材・ロック品は保護',
+      '在庫切れ棚の自動補充（ON/OFF可・借金完済で解放）。未納品ゲート素材・重要素材・ロック品は保護',
     requiresDebtCleared: true,
     toggle: Object.freeze({
       stateKey: 'droneOff',

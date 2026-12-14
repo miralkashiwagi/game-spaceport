@@ -570,19 +570,17 @@ function openItemMenuDialog(
 
   const autoPrefix = isShelf ? 'shelf-auto' : 'warehouse-auto';
   const autoHtml = renderAutoSupplySectionHtml(state, item, autoPrefix, '自動補充設定');
-  const shelfLockHtml = !isShelf
-    ? `<div class="warehouse-shelf-lock-box">
+  const shelfLockHtml = `<div class="warehouse-shelf-lock-box">
         ${renderSegmentToggle({
           labelHtml:
-            '自動棚出ししない<small class="hint">ONでドローンの自動編成・補充から除外</small>',
+            '自動棚出ししない<small class="hint">ONでドローンの自動補充から除外</small>',
           ariaLabel: '自動棚出ししない',
           action: 'toggle-auto-shelf-lock',
           enabled: Boolean(state.autoShelfLock?.[item.id]),
           attrs: { 'data-id': item.id },
           className: 'warehouse-shelf-lock-toggle',
         })}
-      </div>`
-    : '';
+      </div>`;
 
   const placementBtnHtml = isShelf
     ? `<button type="button" class="btn-full" data-action="shelf-menu-pick" data-slot="${slotIndex ?? 0}"${canEditShelf ? '' : ' disabled'}>商品を変更</button>`

@@ -37,7 +37,7 @@ function renderShopView(
   const shelfSection = renderSection(
     'shelf',
     `陳列棚（${filledSlots}/${state.shelf.length}）`,
-    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf, isRunning)}</div>`,
+    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf)}</div>`,
     uiState.closedSections
   );
   const bustleSection = renderSection(
@@ -143,7 +143,7 @@ export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   }
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
-    setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false, true));
+    setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false));
     const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
       const filled = state.shelf.filter((slot) => slot.id !== null).length;

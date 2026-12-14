@@ -11,7 +11,6 @@ import {
   getStorageUsed,
   getWarehouseItemIds,
   hasStorageSlot,
-  isAnyAutoEnabled,
   isGenreNewsDebuffed,
   isOnShelf,
   isProtectedFromAutoShelf,
@@ -211,78 +210,4 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   delete state.inv[next.id];
   appendLog(state, `ドローン入替: ${currentItem.name} → ${next.name}`, 'sys');
   return true;
-}
-
-export function autoArrangeShelves(state: GameState, isRunning = false): ActionResult {
-  if (isRunning) return { ok: false };
-  if ((state.lv.drone || 0) < 1) {
-    return { ok: false, toast: '利益優先の自動編成は自動陳列ドローンで解放されます' };
-  }
-
-  const ownedPool: Record<string, number> = {};
-  const zeroAutoStorageIds: string[] = [];
-  for (const slot of state.shelf) {
-    if (slot.id && slot.q > 0) {
-      ownedPool[slot.id] = (ownedPool[slot.id] || 0) + slot.q;
-    }
-  }
-  for (const [itemId, qty] of Object.entries(state.inv)) {
-    if (qty > 0) {
-      ownedPool[itemId] = (ownedPool[itemId] || 0) + qty;
-    } else if (isAnyAutoEnabled(state, itemId)) {
-      zeroAutoStorageIds.push(itemId);
-    }
-  }
-
-  const protectedIds = Object.keys(ownedPool).filter((itemId) =>
-    isProtectedFromAutoShelf(state, itemId)
-  );
-  const sortedIds = Object.keys(ownedPool)
-    .filter((itemId) => !isProtectedFromAutoShelf(state, itemId))
-    .sort((a, b) => {
-      const scoreDiff =
-        getExpectedShelfScore(state, b, true) - getExpectedShelfScore(state, a, true);
-      if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
-      return (getItem(b)?.sellPrice ?? 0) - (getItem(a)?.sellPrice ?? 0);
-    });
-
-  if (Object.keys(ownedPool).length === 0) {
-    return { ok: false, toast: '陳列できる在庫がありません' };
-  }
-
-  const shelfIds = sortedIds.slice(0, state.shelf.length);
-  const storageIds = [...protectedIds, ...sortedIds.slice(state.shelf.length)];
-  if (storageIds.length > getStorageCapacity(state)) {
-    return { ok: false, toast: '倉庫の枠が足りないため自動編成できません' };
-  }
-
-  for (const slot of state.shelf) {
-    slot.id = null;
-    slot.q = 0;
-  }
-  for (const itemId of Object.keys(state.inv)) {
-    delete state.inv[itemId];
-  }
-
-  for (const itemId of storageIds) {
-    state.inv[itemId] = ownedPool[itemId];
-  }
-  for (let i = 0; i < shelfIds.length; i += 1) {
-    const itemId = shelfIds[i];
-    state.shelf[i].id = itemId;
-    state.shelf[i].q = ownedPool[itemId];
-  }
-
-  for (const itemId of zeroAutoStorageIds) {
-    if (
-      !isOnShelf(state, itemId) &&
-      !hasStorageSlot(state, itemId) &&
-      getStorageUsed(state) < getStorageCapacity(state)
-    ) {
-      state.inv[itemId] = 0;
-    }
-  }
-
-  appendLog(state, '自動陳列ドローン: 期待値順に陳列棚を自動編成しました', 'sys');
-  return { ok: true, toast: '期待値（利益×需要）順に陳列棚を自動編成しました' };
 }

@@ -24,7 +24,6 @@ import {
   validateMasterData,
 } from '../src/data/registry.ts';
 import {
-  autoArrangeShelves,
   buyItem,
   buyTraderItem,
   buyWholesaleItem,
@@ -227,7 +226,7 @@ test('在庫0自動消滅: 消費・撤去・棚入替・正規化でstate.inv�
   assert.equal(Object.keys(normalized.inv).length, 0);
 });
 
-test('自動補充ONの倉庫枠維持: 0保持・負数消去・deferZeroCleanup・満杯リビルド補充・自動編成整合', () => {
+test('自動補充ONの倉庫枠維持: 0保持・負数消去・deferZeroCleanup・満杯リビルド補充', () => {
   const state = createDefaultState();
   state.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
   state.sold.med_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
@@ -352,26 +351,6 @@ test('自動補充ONの倉庫枠維持: 0保持・負数消去・deferZeroCleanu
   toggleState.inv.food_r1_base = 0;
   assert.equal(discardInventoryItem(toggleState, 'food_r1_base').ok, true);
   assert.equal(hasStorageSlot(toggleState, 'food_r1_base'), false);
-
-  // 4) autoArrangeShelves: 在庫0かつ自動補充ONの枠を保持し、在庫なし失敗時は破壊しない
-  const arrangeState = createDefaultState();
-  arrangeState.lv.drone = 1;
-  arrangeState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
-  arrangeState.autoMorning.med_r1_base = true;
-  arrangeState.inv = { med_r1_base: 0 };
-  assert.equal(autoArrangeShelves(arrangeState).ok, false);
-  assert.equal(hasStorageSlot(arrangeState, 'med_r1_base'), true);
-  assert.equal(arrangeState.inv.med_r1_base, 0);
-
-  arrangeState.inv = {
-    med_r1_base: 0,
-    food_r1_base: 3,
-    food_r1_mid: 3,
-    arm_r1_base: 3,
-  };
-  assert.equal(autoArrangeShelves(arrangeState).ok, true);
-  assert.equal(hasStorageSlot(arrangeState, 'med_r1_base'), true);
-  assert.equal(arrangeState.inv.med_r1_base, 0);
 });
 
 // ===========================================================================
@@ -569,7 +548,7 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   assert.equal(setShelfSlot(gateProtState, 0, 'food_f3_mut').ok, true);
   assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_f3_mut'), true);
 
-  // toggleAutoShelfLock とドローン補充・自動編成の保護挙動（すべて lv.drone = 1）
+  // toggleAutoShelfLock とドローン補充の保護挙動（すべて lv.drone = 1）
   const droneState = createDefaultState();
   droneState.debt = 0;
   droneState.debtCleared = true;
@@ -594,55 +573,4 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   droneState.shelf[0] = { id: 'med_g_base', q: 0 };
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), false);
   assert.equal(droneState.shelf[0].id, 'med_g_base');
-
-  // autoArrangeShelves: 保護品を倉庫に残し、ロック解除後は棚に上がる
-  droneState.inv = {
-    food_r1_mid: 5,
-    food_r2_final: 5,
-    food_g_base: 2,
-  };
-  assert.equal(autoArrangeShelves(droneState).ok, true);
-  assert.equal(droneState.shelf.some((s) => s.id === 'food_r1_mid'), false);
-  assert.equal(droneState.shelf.some((s) => s.id === 'food_r2_final'), false);
-  assert.ok(droneState.shelf.some((s) => s.id === 'food_g_base'));
-
-  assert.equal(toggleAutoShelfLock(droneState, 'food_r2_final').ok, true);
-  assert.equal('food_r2_final' in droneState.autoShelfLock, false);
-  assert.equal(autoArrangeShelves(droneState).ok, true);
-  assert.equal(droneState.shelf.some((s) => s.id === 'food_r2_final'), true);
-
-  // 保護品のみの場合は全棚空で正常終了
-  const protectedOnlyState = createDefaultState();
-  protectedOnlyState.debt = 0;
-  protectedOnlyState.debtCleared = true;
-  protectedOnlyState.lv.drone = 1;
-  protectedOnlyState.inv.food_r1_mid = 5;
-  assert.equal(autoArrangeShelves(protectedOnlyState).ok, true);
-  assert.ok(protectedOnlyState.shelf.every((slot) => slot.id === null));
-  assert.equal(protectedOnlyState.inv.food_r1_mid, 5);
-
-  // 倉庫満杯で退避できない場合は状態を変更せず失敗
-  const fullStorageState = createDefaultState();
-  fullStorageState.debt = 0;
-  fullStorageState.debtCleared = true;
-  fullStorageState.lv.drone = 1;
-  for (const genre of ['food', 'med', 'gad', 'arm'] as const) {
-    for (const tier of ['base', 'mid'] as const) {
-      const itemId = `${genre}_f3_${tier}`;
-      fullStorageState.sold[itemId] = SUPPLY_CONFIG.rebuildUnlockSold;
-      fullStorageState.inv[itemId] = 1;
-    }
-  }
-  fullStorageState.shelf[0] = { id: 'food_r1_mid', q: 5 };
-  const shelfBefore = structuredClone(fullStorageState.shelf);
-  const invBefore = structuredClone(fullStorageState.inv);
-  assert.equal(autoArrangeShelves(fullStorageState).ok, false);
-  assert.deepEqual(fullStorageState.shelf, shelfBefore);
-  assert.deepEqual(fullStorageState.inv, invBefore);
-
-  // Lv0 では autoArrangeShelves 不可
-  droneState.lv.drone = 0;
-  const blockedArrange = autoArrangeShelves(droneState);
-  assert.equal(blockedArrange.ok, false);
-  assert.equal(blockedArrange.toast, '利益優先の自動編成は自動陳列ドローンで解放されます');
 });

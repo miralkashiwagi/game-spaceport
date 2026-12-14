@@ -96,13 +96,13 @@ test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置
   assert.doesNotMatch(renderShopStatusBannerHtml(gateState), /辺境ジャンク屋/);
 });
 
-test('陳列棚: 自動陳列ドローンLv1で自動編成ボタンを表示する', () => {
+test('陳列棚: 自動陳列ドローンLv1でも自動編成ボタンを表示しない', () => {
   const state = createDefaultState();
   const uiState = createUiState();
-  assert.doesNotMatch(renderShelfSlotsHtml(state, uiState, true, false), /data-action="auto-arrange-shelves"/);
+  assert.doesNotMatch(renderShelfSlotsHtml(state, uiState, true), /data-action="auto-arrange-shelves"/);
 
   state.lv.drone = 1;
-  assert.match(renderShelfSlotsHtml(state, uiState, true, false), /data-action="auto-arrange-shelves"/);
+  assert.doesNotMatch(renderShelfSlotsHtml(state, uiState, true), /data-action="auto-arrange-shelves"/);
 });
 
 // ===========================================================================
@@ -365,7 +365,15 @@ test('ON/OFFトグルの単一ボタン化と倉庫ロック表示＆トグル�
 
   state.shelf[0] = { id: 'med_r1_base', q: 1 };
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.doesNotMatch(dialog.innerHTML, /toggle-auto-shelf-lock/);
+  assert.match(dialog.innerHTML, /role="switch"/);
+  assert.match(dialog.innerHTML, /aria-label="自動棚出ししない"/);
+  assert.match(dialog.innerHTML, /aria-checked="false"/);
+  assert.match(dialog.innerHTML, /data-action="toggle-auto-shelf-lock"/);
+  assert.match(dialog.innerHTML, /data-id="med_r1_base"/);
+
+  assert.equal(toggleAutoShelfLock(state, 'med_r1_base').ok, true);
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.match(dialog.innerHTML, /aria-checked="true"/);
 });
 
 // ===========================================================================

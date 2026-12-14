@@ -116,18 +116,11 @@ function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
 export function renderShelfSlotsHtml(
   state: GameState,
   uiState: UiState,
-  canEditShelf = true,
-  isRunning = false
+  canEditShelf = true
 ): string {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  const hasAutoArrange = (state.lv.drone || 0) >= 1;
-  const toolbarHtml = hasAutoArrange
-    ? `<div class="shelf-toolbar">
-        <button type="button" class="btn-sm btn-pri lock-run" data-action="auto-arrange-shelves"${isRunning ? ' disabled' : ''}>✨ 自動編成</button>
-      </div>`
-    : '';
 
-  const slotsHtml = state.shelf
+  return state.shelf
     .map((slot, index) => {
       const item = slot.id ? getItem(slot.id) : null;
       const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
@@ -173,8 +166,6 @@ export function renderShelfSlotsHtml(
       </div>`;
     })
     .join('');
-
-  return `${toolbarHtml}${slotsHtml}`;
 }
 
 function getTurnoverStatus(pct: number): { label: string; toneClass: string } {

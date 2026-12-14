@@ -4,7 +4,6 @@
 import { getFacility, getItem, hasFinalMutation } from '../data/registry.ts';
 import type { DebugPresetId } from '../debug/presets.ts';
 import {
-  autoArrangeShelves,
   bulkSetAutoSupply,
   buyAutoProducer,
   buyItem,
@@ -730,10 +729,6 @@ function handleShopAndInventoryAction(
       }
       return true;
     }
-
-    case 'auto-arrange-shelves':
-      ctx.handleActionResult(autoArrangeShelves(ctx.state, ctx.runtime.running));
-      return true;
 
     case 'sort-warehouse':
       ctx.handleActionResult(sortWarehouseInventory(ctx.state));
