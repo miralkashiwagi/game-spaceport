@@ -1,5 +1,6 @@
 @layer components {
-  .warehouse-scanner-toggle {
+  .warehouse-scanner-toggle,
+  .warehouse-drone-protect-toggle {
     margin: 6px 0;
     padding: 5px 8px;
     border: 1px solid var(--line);

@@ -31,6 +31,7 @@ import {
   sortWarehouseInventory,
   toggleAutoProducer,
   toggleAutoShelfLock,
+  toggleDroneAutoProtect,
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
@@ -898,6 +899,14 @@ function handleFacilityAndGateAction(
       if (!shouldApplySegmentToggle(btn, currentEnabled)) return true;
       ctx.handleActionResult(toggleFacilitySwitch(ctx.state, id));
       if (id === 'scan') {
+        void modals.syncOpenInfoDialog();
+      }
+      return true;
+    }
+
+    case 'toggle-drone-auto-protect': {
+      if (shouldApplySegmentToggle(btn, !ctx.state.droneAutoProtectOff)) {
+        ctx.handleActionResult(toggleDroneAutoProtect(ctx.state));
         void modals.syncOpenInfoDialog();
       }
       return true;

@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { SUPPLY_CONFIG } from '../src/config/balance.ts';
 import { getItem, hasFinalMutation, isFinalMutationItem } from '../src/data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../src/data/stories.ts';
-import { sortWarehouseInventory, toggleAutoShelfLock } from '../src/engine/actions.ts';
+import {
+  sortWarehouseInventory,
+  toggleAutoShelfLock,
+  toggleDroneAutoProtect,
+} from '../src/engine/actions.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import { renderSegmentToggle } from '../src/ui/components.ts';
@@ -374,6 +378,64 @@ test('ON/OFFトグルの単一ボタン化と倉庫ロック表示＆トグル�
   assert.equal(toggleAutoShelfLock(state, 'med_r1_base').ok, true);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
   assert.match(dialog.innerHTML, /aria-checked="true"/);
+});
+
+test('ドローン自動保護: 倉庫トグル・倉庫カード🛡バッジ・アイテムメニュー対象注記の表示切替を検証', () => {
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.inv = {
+    food_r1_mid: 3, // 未納品ゲート素材（自動保護対象）
+    med_r1_base: 2, // 通常素材
+  };
+  state.shelf[0] = { id: 'gad_r1_mid', q: 1 }; // 未納品ゲート素材（棚上）
+
+  // ドローンLv0: トグル・🛡自動保護・メニュー注記は出ない
+  const lv0WarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.doesNotMatch(lv0WarehouseHtml, /data-action="toggle-drone-auto-protect"/);
+  assert.doesNotMatch(lv0WarehouseHtml, /🛡 自動保護/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+
+  // ドローンLv1・自動保護ON: 倉庫上部トグル表示(aria-checked="true")、🛡自動保護表示、手動ロック併用時両方表示
+  state.lv.drone = 1;
+  state.autoShelfLock = { food_r1_mid: true };
+  const lv1OnWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(
+    lv1OnWarehouseHtml,
+    /aria-label="ドローン自動棚出しから重要素材を保護"[^>]*aria-checked="true"[^>]*data-action="toggle-drone-auto-protect"/
+  );
+  assert.match(lv1OnWarehouseHtml, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
+  assert.match(lv1OnWarehouseHtml, /is-auto-protect[^>]*>🛡 自動保護/);
+  assert.equal((lv1OnWarehouseHtml.match(/🛡 自動保護/g) ?? []).length, 1);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
+  assert.match(dialog.innerHTML, /ONでドローンの自動補充から除外（※現在 自動保護の対象です）/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.match(dialog.innerHTML, /ONでドローンの自動補充から除外（※現在 自動保護の対象です）/);
+
+  // 自動保護OFF: トグルaria-checked="false"、🛡自動保護消滅、手動ロックのみ維持、メニュー注記消滅
+  assert.equal(toggleDroneAutoProtect(state).ok, true);
+  const lv1OffWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(
+    lv1OffWarehouseHtml,
+    /aria-label="ドローン自動棚出しから重要素材を保護"[^>]*aria-checked="false"[^>]*data-action="toggle-drone-auto-protect"/
+  );
+  assert.match(lv1OffWarehouseHtml, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
+  assert.doesNotMatch(lv1OffWarehouseHtml, /🛡 自動保護/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
 });
 
 // ===========================================================================

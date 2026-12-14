@@ -23,6 +23,7 @@ import {
   getTotalOwnedCount,
   getWarehouseItemIds,
   hasStorageSlot,
+  isAutoProtectedFromAutoShelf,
   isBustleBoomActive,
   isMarketPurchaseBlockedByDock,
   isOnShelf,
@@ -570,10 +571,14 @@ function openItemMenuDialog(
 
   const autoPrefix = isShelf ? 'shelf-auto' : 'warehouse-auto';
   const autoHtml = renderAutoSupplySectionHtml(state, item, autoPrefix, '自動補充設定');
+  const isAutoProtected =
+    (state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id);
+  const shelfLockHint = isAutoProtected
+    ? 'ONでドローンの自動補充から除外（※現在 自動保護の対象です）'
+    : 'ONでドローンの自動補充から除外';
   const shelfLockHtml = `<div class="warehouse-shelf-lock-box">
         ${renderSegmentToggle({
-          labelHtml:
-            '自動棚出ししない<small class="hint">ONでドローンの自動補充から除外</small>',
+          labelHtml: `自動棚出ししない<small class="hint">${shelfLockHint}</small>`,
           ariaLabel: '自動棚出ししない',
           action: 'toggle-auto-shelf-lock',
           enabled: Boolean(state.autoShelfLock?.[item.id]),

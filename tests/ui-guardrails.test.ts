@@ -229,7 +229,7 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
 
   // 自動陳列ドローン説明文: 保護方針のみ示し f3 アイテムIDを出さない
   const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
-  assert.match(droneDescription, /未納品ゲート素材・重要素材・ロック品は保護/);
+  assert.match(droneDescription, /未納品ゲート素材・重要素材は自動保護（ON\/OFF可）・手動ロック品も保護/);
   assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
 
   // 店主ヒントバナー: 未発見基礎素材の入手店舗のみ示し、未登録アイテム名は先出ししない

@@ -328,6 +328,18 @@ export function renderScannerSegmentToggle(state: GameState, className?: string)
   });
 }
 
+/** 自動陳列ドローン導入時のみ、重要素材自動保護のセグメントトグルを描画する。 */
+export function renderDroneAutoProtectToggle(state: GameState, className?: string): string {
+  if ((state.lv.drone || 0) <= 0) return '';
+  return renderSegmentToggle({
+    labelHtml: 'ドローン自動棚出しから重要素材を保護',
+    ariaLabel: 'ドローン自動棚出しから重要素材を保護',
+    action: 'toggle-drone-auto-protect',
+    enabled: !state.droneAutoProtectOff,
+    className,
+  });
+}
+
 /** 変異枠のネタバレ防止フォーマット（なし: 「変異なし」、未発見: 「？？？ / ？？？」等）。 */
 export function formatMutationTargetsText(
   state: GameState,

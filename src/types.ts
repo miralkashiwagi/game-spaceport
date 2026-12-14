@@ -326,6 +326,7 @@ export interface GameState {
   autoShelfLock: Record<string, boolean>;
   mutOff: boolean;
   droneOff: boolean;
+  droneAutoProtectOff: boolean;
   dayExp: number;
   dayRev: number;
   bestDayRev: number;

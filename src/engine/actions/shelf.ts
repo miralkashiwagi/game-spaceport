@@ -164,6 +164,17 @@ export function toggleAutoShelfLock(state: GameState, itemId: string): ActionRes
   return { ok: true };
 }
 
+export function toggleDroneAutoProtect(state: GameState): ActionResult {
+  if ((state.lv.drone || 0) <= 0) return { ok: false };
+  state.droneAutoProtectOff = !state.droneAutoProtectOff;
+  return {
+    ok: true,
+    toast: state.droneAutoProtectOff
+      ? '重要素材の自動保護をOFFにしました'
+      : '重要素材の自動保護をONにしました',
+  };
+}
+
 function getExpectedShelfScore(state: GameState, itemId: string, useNewsBonus: boolean): number {
   const item = getItem(itemId);
   if (!item) return 0;

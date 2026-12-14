@@ -29,12 +29,14 @@ import {
   hasOverflowDockItems,
   hasStorageSlot,
   isBustleBoomActive,
+  isAutoProtectedFromAutoShelf,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   shouldShowTpUpgradeCallout,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
 import {
+  renderDroneAutoProtectToggle,
   renderEmptyHint,
   renderGauge,
   renderGenreBadge,
@@ -302,6 +304,10 @@ export function renderWarehouseBodyHtml(
   const showTpCallout = shouldShowTpUpgradeCallout(state) && !isRunning;
 
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
+  const droneProtectToggleHtml = renderDroneAutoProtectToggle(
+    state,
+    'warehouse-drone-protect-toggle'
+  );
 
   const statusBarHtml = `<div class="warehouse-status-bar">
     <div class="warehouse-status-chips">
@@ -318,6 +324,7 @@ export function renderWarehouseBodyHtml(
     statusBarHtml +
     renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
     scannerToggleHtml +
+    droneProtectToggleHtml +
     `<div class="warehouse-toolbar">
       <small class="hint">1枠1種類・在庫0で自動消滅（自動補充ONは枠を維持）。棚に出した商品は倉庫枠を使いません。</small>
       <button type="button" class="btn-sm warehouse-sort-btn" data-action="sort-warehouse"${warehouseIds.length < 2 ? ' disabled' : ''}>整頓</button>
@@ -341,6 +348,9 @@ export function renderWarehouseBodyHtml(
     const warehouseChips = getAutoSupplyChips(state, item.id);
     if (state.autoShelfLock?.[item.id]) {
       warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動棚出し除外</span>');
+    }
+    if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id)) {
+      warehouseChips.push('<span class="status-chip is-auto-protect">🛡 自動保護</span>');
     }
     const autoChipsHtml =
       warehouseChips.length > 0 ? `<div class="slot-auto-chips">${warehouseChips.join('')}</div>` : '';

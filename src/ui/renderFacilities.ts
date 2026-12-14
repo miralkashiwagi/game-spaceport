@@ -9,7 +9,12 @@ import {
   isFacilityLevelUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState } from '../types.ts';
-import { renderDetailSection, renderSegmentToggle, renderUpgradeRow } from './components.ts';
+import {
+  renderDetailSection,
+  renderDroneAutoProtectToggle,
+  renderSegmentToggle,
+  renderUpgradeRow,
+} from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderFacilityListHtml(state: GameState): string {
@@ -33,6 +38,9 @@ export function renderFacilityListHtml(state: GameState): string {
         attrs: { 'data-id': facility.id },
         className: 'facility-toggle',
       });
+    }
+    if (facility.id === 'drone' && lv > 0) {
+      toggleHtml += renderDroneAutoProtectToggle(state, 'facility-toggle');
     }
 
     const lockLabel =

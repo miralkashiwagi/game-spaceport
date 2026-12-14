@@ -39,6 +39,7 @@ import {
   setShelfSlot,
   sortWarehouseInventory,
   toggleAutoShelfLock,
+  toggleDroneAutoProtect,
   toggleMorningAuto,
   toggleRealtimeAuto,
   tryDroneRestockSlot,
@@ -64,6 +65,7 @@ import {
   hasExistingItemSlot,
   hasOverflowDockItems,
   hasStorageSlot,
+  isAutoProtectedFromAutoShelf,
   isFacilityLevelUnlocked,
   isMarketPurchaseBlockedByDock,
   isProtectedFromAutoShelf,
@@ -520,15 +522,18 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   assert.equal(state.lv.drone, 1);
   assert.equal(upgradeFacility(state, 'drone').ok, false);
 
-  // normalizeState: 旧 lv.drone=2 は 1 へクランプ、autoShelfLock も正規化
+  // normalizeState: 旧 lv.drone=2 は 1 へクランプ、autoShelfLock・droneAutoProtectOff も正規化
   const normalized = normalizeState({
     debt: 0,
     debtCleared: true,
     lv: { drone: 2 },
     autoShelfLock: { food_r1_base: true, med_r1_base: false, invalid_id: true },
+    droneAutoProtectOff: true,
   });
   assert.equal(normalized.lv.drone, 1);
   assert.deepEqual(normalized.autoShelfLock, { food_r1_base: true });
+  assert.equal(normalized.droneAutoProtectOff, true);
+  assert.equal(normalizeState({}).droneAutoProtectOff, false);
 
   // 未納品ゲート素材・f3鍵素材保護と納品後・変異確保後の解除
   const gateProtState = createDefaultState();
@@ -548,7 +553,10 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   assert.equal(setShelfSlot(gateProtState, 0, 'food_f3_mut').ok, true);
   assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_f3_mut'), true);
 
-  // toggleAutoShelfLock とドローン補充の保護挙動（すべて lv.drone = 1）
+  // toggleAutoShelfLock と toggleDroneAutoProtect の保護挙動（すべて lv.drone = 1）
+  const droneLv0State = createDefaultState();
+  assert.equal(toggleDroneAutoProtect(droneLv0State).ok, false);
+
   const droneState = createDefaultState();
   droneState.debt = 0;
   droneState.debtCleared = true;
@@ -557,20 +565,47 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
     food_r1_mid: 5, // 未納品ゲート素材で保護
     food_r2_final: 5, // ロック対象
     food_g_base: 5,
+    food_f3_mut: 2, // f3鍵変異で保護
   };
   assert.equal(toggleAutoShelfLock(droneState, 'unknown_id').ok, false);
   assert.equal(toggleAutoShelfLock(droneState, 'food_r2_final').ok, true);
   assert.equal(droneState.autoShelfLock.food_r2_final, true);
   assert.equal(isProtectedFromAutoShelf(droneState, 'food_r2_final'), true);
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r1_mid'), true);
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_f3_mut'), true);
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r2_final'), false);
 
-  // tryDroneRestockSlot: 保護品（ゲート素材・ロック品）を選ばず非保護品を選ぶ
+  // tryDroneRestockSlot: 保護品（ゲート素材・f3重要素材・ロック品）を選ばず非保護品を選ぶ
   droneState.shelf[0] = { id: 'med_g_base', q: 0 };
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
   assert.equal(droneState.shelf[0].id, 'food_g_base');
 
   // 倉庫に保護品しか残らない場合は棚を変更しない
-  droneState.inv = { food_r1_mid: 5 };
+  droneState.inv = { food_r1_mid: 5, food_f3_mut: 2, food_r2_final: 5 };
   droneState.shelf[0] = { id: 'med_g_base', q: 0 };
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), false);
   assert.equal(droneState.shelf[0].id, 'med_g_base');
+
+  // toggleDroneAutoProtect で自動保護をOFFにすると自動保護対象は補充対象になり、手動ロック品は引き続き保護される
+  const offRes = toggleDroneAutoProtect(droneState);
+  assert.equal(offRes.ok, true);
+  assert.equal(offRes.toast, '重要素材の自動保護をOFFにしました');
+  assert.equal(droneState.droneAutoProtectOff, true);
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r1_mid'), false);
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_f3_mut'), false);
+  assert.equal(isProtectedFromAutoShelf(droneState, 'food_r1_mid'), false);
+  assert.equal(isProtectedFromAutoShelf(droneState, 'food_f3_mut'), false);
+  assert.equal(isProtectedFromAutoShelf(droneState, 'food_r2_final'), true);
+
+  // 自動保護OFFの状態で自動保護対象がドローン補充対象になる（手動ロック品は依然除外）
+  droneState.inv = { food_r1_mid: 5, food_r2_final: 5 };
+  droneState.shelf[0] = { id: 'med_g_base', q: 0 };
+  assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
+  assert.equal(droneState.shelf[0].id, 'food_r1_mid');
+
+  const onRes = toggleDroneAutoProtect(droneState);
+  assert.equal(onRes.ok, true);
+  assert.equal(onRes.toast, '重要素材の自動保護をONにしました');
+  assert.equal(droneState.droneAutoProtectOff, false);
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_f3_mut'), true);
 });

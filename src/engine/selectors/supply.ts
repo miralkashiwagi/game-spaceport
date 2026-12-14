@@ -20,10 +20,10 @@ export function isMorningAutoUnlocked(state: GameState, itemId: string): boolean
   return Boolean(getItem(itemId)) && getSoldCount(state, itemId) >= SUPPLY_CONFIG.autoMorningUnlockSold;
 }
 
-export function isProtectedFromAutoShelf(state: GameState, itemId: string): boolean {
+export function isAutoProtectedFromAutoShelf(state: GameState, itemId: string): boolean {
+  if (state.droneAutoProtectOff) return false;
   const item = getItem(itemId);
-  if (!item) return true;
-  if (Boolean(state.autoShelfLock?.[itemId])) return true;
+  if (!item) return false;
 
   const progress = getGateRepairProgress(state);
   if (
@@ -52,6 +52,12 @@ export function isProtectedFromAutoShelf(state: GameState, itemId: string): bool
   }
 
   return false;
+}
+
+export function isProtectedFromAutoShelf(state: GameState, itemId: string): boolean {
+  if (!getItem(itemId)) return true;
+  if (Boolean(state.autoShelfLock?.[itemId])) return true;
+  return isAutoProtectedFromAutoShelf(state, itemId);
 }
 
 export function isRealtimeAutoUnlocked(state: GameState, itemId: string): boolean {

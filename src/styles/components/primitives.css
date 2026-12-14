@@ -643,6 +643,13 @@
     white-space: nowrap;
   }
 
+  .status-chip.is-auto-protect {
+    color: #7dd3fc;
+    border-color: rgba(56, 189, 248, 0.48);
+    background: rgba(56, 189, 248, 0.12);
+    white-space: nowrap;
+  }
+
   .status-chip.is-danger,
   .status-chip.is-sold-out {
     color: var(--err-text);
