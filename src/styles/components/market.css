@@ -1,0 +1,329 @@
+@layer components {
+  .market-row.is-soldout {
+    opacity: 0.65;
+  }
+
+  .market-title-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    width: 100%;
+  }
+
+  .market-title-line .item-label {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .market-title-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .market-bargain-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+    color: var(--warn-text);
+    border: 1px solid var(--warn-border-strong);
+    background: var(--warn-soft);
+  }
+
+  .market-row.is-bargain {
+    border-left: 3px solid var(--warn);
+    padding-left: 8px;
+    background: rgba(245, 197, 66, 0.04);
+  }
+
+  .market-trader-note {
+    display: block;
+    margin: 0 0 6px;
+    color: var(--warn-text);
+  }
+
+  .market-meta-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-top: 2px;
+  }
+
+  .market-price-wrap {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .market-price-label {
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+  }
+
+  .market-price-line {
+    display: inline;
+    margin-top: 0;
+    color: var(--text);
+  }
+
+  .market-sell-line {
+    display: inline;
+    margin-top: 0;
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .market-sell-line .mono {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .market-price-line.is-news-down {
+    color: #5ce6a0;
+    font-weight: 700;
+  }
+
+  .market-price-line.is-news-up {
+    color: var(--warn);
+    font-weight: 700;
+  }
+
+  .stock-meter {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 4px;
+  }
+
+  .stock-label {
+    font-size: var(--text-2xs);
+    color: var(--text-dim);
+    white-space: nowrap;
+    min-width: 56px;
+  }
+
+  .owned-label {
+    font-size: var(--text-2xs);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .owned-label.qty-accent {
+    color: var(--accent);
+  }
+
+  .stock-label.is-empty {
+    color: var(--err);
+    font-weight: 700;
+  }
+
+  .supplier-chips {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    margin-bottom: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .supplier-chips > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .supplier-chips > button:disabled {
+    opacity: 0.55;
+  }
+
+  .supplier-chips > button.is-active {
+    border-color: var(--accent);
+    background: var(--accent-bg-active);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  @media (max-width: 440px) {
+    .market-row .row-actions {
+      gap: 4px;
+    }
+    .market-row .row-actions button {
+      padding: 4px 7px;
+      font-size: 11.5px;
+    }
+  }
+
+  .venue-grid {
+    display: grid;
+    gap: 8px;
+  }
+
+  .venue-card {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px;
+    background: rgba(10, 17, 28, 0.82);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .venue-card:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: rgba(18, 32, 54, 0.9);
+  }
+
+  .venue-card.is-active {
+    border-color: var(--accent);
+    border-left-color: var(--accent);
+    background: var(--accent-bg-soft);
+    box-shadow: var(--glow-accent);
+  }
+
+  @media (min-width: 1001px) {
+    .venue-card.is-desktop-active {
+      border-color: var(--accent);
+      border-left-color: var(--accent);
+      background: var(--accent-bg-soft);
+      box-shadow: var(--glow-accent);
+    }
+  }
+
+  .venue-card.is-highlight:not(.is-locked) {
+    border-left-color: var(--warn);
+  }
+
+  .venue-card.is-locked {
+    opacity: 0.92;
+  }
+
+  .venue-unlock-action {
+    margin-top: 6px;
+  }
+
+  .market-unlock-desc {
+    margin: 0 0 8px;
+    font-size: var(--text-base);
+  }
+
+  .market-unlock-hint {
+    margin-bottom: 8px;
+  }
+
+  .venue-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .venue-name {
+    font-size: var(--text-base);
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .venue-flavor {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+
+  .venue-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--line-strong);
+    color: var(--text-dim);
+    background: rgba(16, 28, 46, 0.8);
+    white-space: nowrap;
+  }
+
+  .venue-badge.is-available {
+    color: var(--accent);
+    border-color: var(--accent-border-strong);
+    background: rgba(77, 226, 197, 0.1);
+  }
+
+  .venue-badge.is-highlight {
+    color: var(--warn);
+    border-color: var(--warn);
+    background: var(--warn-soft);
+  }
+
+  .venue-nav-bar {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .venue-nav-bar > button {
+    white-space: nowrap;
+  }
+
+  .venue-nav-bar .supplier-chips {
+    margin-bottom: 0;
+    flex: 1;
+    min-width: 0;
+  }
+
+  @media (min-width: 1001px) {
+    .venue-back-btn {
+      display: none;
+    }
+  }
+
+  .venue-header {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .venue-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .market-top-banners {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .market-top-banners > .card-item,
+  .market-top-banners > .info-banner {
+    margin-bottom: 0;
+  }
+
+  .venue-card.is-locked button {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.3;
+    padding: 5px 10px;
+  }
+}

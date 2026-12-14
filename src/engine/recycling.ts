@@ -8,8 +8,14 @@ import { type GrantOrDockDestination, grantItemOrDock } from './inventory.ts';
 import { canBuyFromMarket, getEffectiveBuyPrice, hasOverflowDockItems } from './selectors.ts';
 import { appendLog } from './state.ts';
 
-export type MorningScavengeNotice = MorningAutoScavengeNotice;
 export type { MorningAutoScavengeNotice };
+
+export type FailureByproductTier = 'base' | 'mid';
+
+/** リビルド失敗副産物のティア（base / mid）を難度から判定する。 */
+export function getFailureByproductTier(difficulty: number): FailureByproductTier {
+  return difficulty <= REBUILD_CONFIG.failByproductLowDifficultyMax ? 'base' : 'mid';
+}
 
 /**
  * リビルド失敗時の G 系再生副産物を生成し、棚・倉庫または一時保管ドックへ格納する。
@@ -20,7 +26,7 @@ export function generateFailureByproduct(
   genre: GenreId,
   difficulty: number
 ): { itemId: string; destination: GrantOrDockDestination } | null {
-  const tier = difficulty <= REBUILD_CONFIG.failByproductLowDifficultyMax ? 'base' : 'mid';
+  const tier = getFailureByproductTier(difficulty);
   const itemId = `${genre}_g_${tier}`;
   const item = getItem(itemId);
   if (!item) return null;
@@ -66,7 +72,7 @@ function getMinimumUnlockedShopBuyPrice(state: GameState): number {
 export function tryMorningAutoScavenge(
   state: GameState,
   rng: RngFn = Math.random
-): MorningScavengeNotice | null {
+): MorningAutoScavengeNotice | null {
   if (hasAnyOwnedStock(state)) return null;
 
   const minShopPrice = getMinimumUnlockedShopBuyPrice(state);

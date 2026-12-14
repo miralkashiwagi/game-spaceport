@@ -1,10 +1,97 @@
 /**
  * 再利用可能なUIパーツ生成関数群（v2）。
  */
-import { REBUILD_CONFIG, SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
-import { getGenre, getItem, getItemIconUrl, getTpUpgrade } from '../data/registry.ts';
-import type { GameState, GenreId, ItemDef, MutationKind } from '../types.ts';
+import { SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
+import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
+import { getScannerMutationSummary } from '../engine/selectors.ts';
+import type { GameState, GenreId, ItemDef, MutationKind, NewsPhase } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+
+export const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
+  calm: '【通常】',
+  rumor: '【うわさ】',
+  active: '【特需】',
+  surprise: '【突発】',
+};
+
+export function renderEmptyHint(text: string, className?: string): string {
+  const cls = className ? `hint ${className}` : 'hint';
+  return `<small class="${escapeHtml(cls)}">${escapeHtml(text)}</small>`;
+}
+
+export type InfoBannerTone = 'accent' | 'warn' | 'danger';
+
+export interface InfoBannerOptions {
+  readonly tone?: InfoBannerTone;
+  readonly titleHtml: string;
+  readonly bodyHtml?: string;
+  readonly portraitHtml?: string;
+  readonly actionHtml?: string;
+  readonly className?: string;
+}
+
+/** 情報・警告バナー（.info-banner）を描画する。 */
+export function renderInfoBanner(options: InfoBannerOptions): string {
+  const cls = [
+    'card-item',
+    'info-banner',
+    options.tone ? `is-${options.tone}` : '',
+    options.className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const leadHtml = options.portraitHtml
+    ? `<div class="info-banner-lead">
+        <span class="info-banner-portrait">${options.portraitHtml}</span>
+        <div class="info-banner-body">
+          <div class="info-banner-title">${options.titleHtml}</div>
+          ${options.bodyHtml ?? ''}
+        </div>
+      </div>`
+    : `<div class="info-banner-body">
+        <div class="info-banner-title">${options.titleHtml}</div>
+        ${options.bodyHtml ?? ''}
+      </div>`;
+
+  return `<div class="${escapeHtml(cls)}">
+    <div class="info-banner-main">
+      ${leadHtml}
+      ${options.actionHtml ?? ''}
+    </div>
+  </div>`;
+}
+
+export interface UpgradeRowOptions {
+  readonly title: string;
+  readonly levelText: string;
+  readonly levelAccent?: boolean;
+  readonly description: string;
+  readonly affordable?: boolean;
+  readonly locked?: boolean;
+  readonly extraHtml?: string;
+  readonly actionHtml: string;
+}
+
+/** 設備・自動生産・TP強化の共通行を描画する。 */
+export function renderUpgradeRow(options: UpgradeRowOptions): string {
+  const rowCls = [
+    'row',
+    options.affordable ? 'is-affordable' : '',
+    options.locked ? 'is-locked-teaser' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const levelCls = options.levelAccent === false ? 'mono' : 'mono qty-accent';
+  return `<div class="${rowCls}">
+    <div class="row-main">
+      <b>${escapeHtml(options.title)}</b>
+      <span class="${levelCls}">${escapeHtml(options.levelText)}</span>
+      <small class="upgrade-row-desc">${escapeHtml(options.description)}</small>
+      ${options.extraHtml ?? ''}
+    </div>
+    ${options.actionHtml}
+  </div>`;
+}
 
 export function renderSoldProgress(sold: number, itemId?: string): string {
   const count = Math.max(0, Math.floor(sold));
@@ -30,11 +117,11 @@ export function renderMutationKindBadge(kind: MutationKind | null | undefined): 
   if (!kind) return '';
   switch (kind) {
     case 'profit':
-      return '<span class="status-chip is-wholesale" title="利益型変異">[利]</span>';
+      return '<span class="status-chip is-mutation-profit" title="利益型変異">[利]</span>';
     case 'use':
-      return '<span class="status-chip is-auto" title="使う型変異">[使]</span>';
+      return '<span class="status-chip is-mutation-use" title="使う型変異">[使]</span>';
     case 'key':
-      return '<span class="status-chip" style="color:#f472ff;border-color:rgba(244,114,255,0.6);background:rgba(244,114,255,0.12)" title="星間ゲート最終パーツ">[鍵]</span>';
+      return '<span class="status-chip is-mutation-key" title="星間ゲート最終パーツ">[鍵]</span>';
   }
 }
 
@@ -158,6 +245,8 @@ export interface FilterBarItem {
   readonly active: boolean;
   readonly attrs: Readonly<Record<string, string | number>>;
   readonly ariaPressed?: boolean;
+  readonly disabled?: boolean;
+  readonly className?: string;
 }
 
 export interface FilterBarOptions {
@@ -179,7 +268,11 @@ export function renderFilterBar(options: FilterBarOptions): string {
         .join('');
       const pressedAttr =
         item.ariaPressed !== undefined ? ` aria-pressed="${item.ariaPressed}"` : '';
-      return `<button type="button" class="btn-sm${item.active ? ' is-active' : ''}"${attrsHtml}${pressedAttr}>${escapeHtml(item.label)}</button>`;
+      const disabledAttr = item.disabled ? ' disabled' : '';
+      const btnCls = ['btn-sm', item.className ?? '', item.active ? 'is-active' : '']
+        .filter(Boolean)
+        .join(' ');
+      return `<button type="button" class="${escapeHtml(btnCls)}"${attrsHtml}${pressedAttr}${disabledAttr}>${escapeHtml(item.label)}</button>`;
     })
     .join('');
   return `<div class="${escapeHtml(cls)}"${roleAttr}${ariaLabelAttr}>${itemsHtml}</div>`;
@@ -220,20 +313,16 @@ export function renderSegmentToggle(options: SegmentToggleOptions): string {
 
 /** 高精度スキャナ導入時のみ、現在の効果目安付きセグメントトグルを描画する。 */
 export function renderScannerSegmentToggle(state: GameState, className?: string): string {
-  const scanLv = Math.max(0, Math.floor(state.lv.scan || 0));
-  if (scanLv <= 0) return '';
-  const enabled = !state.mutOff;
-  const tpStep = getTpUpgrade('techMutation')?.effectPerLevel ?? 0.01;
-  const tpBonus = (state.tpLv.techMutation || 0) * tpStep;
-  const basePct = Math.round((REBUILD_CONFIG.baseMutationRate + (enabled ? tpBonus : 0)) * 100);
-  const scanBonusPct = Math.round(scanLv * REBUILD_CONFIG.scannerBonusPerLevel * 100);
-  const totalPct = basePct + scanBonusPct;
-  const label = enabled ? `スキャナ（基礎変異率${totalPct}%）` : `スキャナ（基本${Math.round(REBUILD_CONFIG.baseMutationRate * 100)}%）`;
+  const summary = getScannerMutationSummary(state);
+  if (summary.scanLv <= 0) return '';
+  const label = summary.enabled
+    ? `スキャナ（基礎変異率${summary.totalPct}%）`
+    : `スキャナ（基本${summary.basePct}%）`;
   return renderSegmentToggle({
     labelHtml: escapeHtml(label),
     ariaLabel: '高精度スキャナ',
     action: 'toggle-facility',
-    enabled,
+    enabled: summary.enabled,
     attrs: { 'data-id': 'scan' },
     className,
   });

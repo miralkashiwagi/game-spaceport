@@ -44,14 +44,14 @@
     --gate-glow-top: rgba(77, 226, 197, 0.045);
     --gate-glow-bottom: rgba(16, 28, 48, 0);
     --gate-grid-line: rgba(28, 43, 66, 0.20);
-    --gate-header-bg: rgba(9, 14, 23, 0.95);
+    --gate-header-bg: #090e17;
   }
 
   body[data-gate-stage="1"] {
     --gate-glow-top: rgba(77, 226, 197, 0.09);
     --gate-glow-bottom: rgba(77, 226, 197, 0.03);
     --gate-grid-line: rgba(42, 82, 108, 0.24);
-    --gate-header-bg: rgba(10, 18, 30, 0.94);
+    --gate-header-bg: #0a121e;
     --gate-header-glow: 0 4px 18px rgba(77, 226, 197, 0.08), 0 4px 16px rgba(0, 0, 0, 0.45);
   }
 
@@ -59,7 +59,8 @@
     --gate-glow-top: rgba(92, 230, 160, 0.13);
     --gate-glow-bottom: rgba(77, 226, 197, 0.05);
     --gate-grid-line: rgba(56, 114, 126, 0.25);
-    --gate-header-bg: rgba(11, 21, 34, 0.94);
+    --gate-header-bg: #0b1522;
+    --gate-header-border: rgba(77, 226, 197, 0.55);
     --gate-header-glow: 0 4px 20px rgba(92, 230, 160, 0.12), 0 4px 16px rgba(0, 0, 0, 0.45);
   }
 
@@ -67,7 +68,8 @@
     --gate-glow-top: rgba(56, 189, 248, 0.16);
     --gate-glow-bottom: rgba(77, 226, 197, 0.08);
     --gate-grid-line: rgba(56, 145, 190, 0.27);
-    --gate-header-bg: rgba(12, 23, 39, 0.93);
+    --gate-header-bg: #0c1727;
+    --gate-header-border: rgba(77, 226, 197, 0.55);
     --gate-header-glow: 0 4px 22px rgba(56, 189, 248, 0.16), 0 4px 16px rgba(0, 0, 0, 0.45);
   }
 
@@ -75,7 +77,8 @@
     --gate-glow-top: rgba(245, 197, 66, 0.15);
     --gate-glow-bottom: rgba(77, 226, 197, 0.10);
     --gate-grid-line: rgba(132, 128, 76, 0.26);
-    --gate-header-bg: rgba(15, 24, 38, 0.93);
+    --gate-header-bg: #0f1826;
+    --gate-header-border: rgba(245, 197, 66, 0.6);
     --gate-header-glow: 0 4px 24px rgba(245, 197, 66, 0.18), 0 4px 16px rgba(0, 0, 0, 0.45);
     --gate-pane-corner: #f5c542;
   }
@@ -88,10 +91,11 @@
     --gate-grid-line: rgba(126, 102, 180, 0.28);
     --gate-header-bg: linear-gradient(
       90deg,
-      rgba(15, 24, 42, 0.94),
-      rgba(26, 20, 48, 0.94),
-      rgba(14, 26, 42, 0.94)
+      #0f182a,
+      #1a1430,
+      #0e1a2a
     );
+    --gate-header-border: rgba(244, 114, 255, 0.7);
     --gate-header-glow: 0 4px 26px rgba(244, 114, 255, 0.22), 0 2px 14px rgba(77, 226, 197, 0.16);
     --gate-pane-corner: #f472ff;
   }

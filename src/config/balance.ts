@@ -387,7 +387,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'scrap' as AutoProducerId,
     name: 'スクラップ回収ドローン',
-    description: `毎朝「gルート base（ランダム）」×3〜5を自動回収（定額・最大${SCRAP_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
+    description: `毎朝「ジャンク系基礎素材（ランダム）」×3〜5を自動回収（定額・最大${SCRAP_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
     baseCost: 12000,
     maxCount: SCRAP_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,

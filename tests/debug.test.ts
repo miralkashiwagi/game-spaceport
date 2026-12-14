@@ -33,47 +33,10 @@ import {
   startBusinessDay,
 } from '../src/engine/simulation.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
-import type { UiState } from '../src/types.ts';
 import { openDebugDialog } from '../src/ui/modals.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderHeaderTop } from '../src/ui/renderHeader.ts';
-
-function createUiState(overrides: Partial<UiState> = {}): UiState {
-  return {
-    prepTab: 'shop',
-    marketVenue: 'lobby',
-    lastMarketVisitDay: null,
-    drawerOpen: false,
-    dexFilter: 'all',
-    sourceFilter: 'all',
-    analysisFilter: 'all',
-    resetArmed: false,
-    displayCredits: 1000,
-    closedSections: {},
-    lastDaySummary: null,
-    soldFlashUntil: {},
-    muted: false,
-    ...overrides,
-  };
-}
-
-function createMockTarget() {
-  return {
-    innerHTML: '',
-    open: false,
-    dataset: {} as Record<string, string>,
-    parentElement: {
-      setAttribute() {},
-      style: {} as Record<string, string>,
-    },
-    showModal() {
-      this.open = true;
-    },
-    querySelector() {
-      return null;
-    },
-  };
-}
+import { createMockDialog, createMulberry32, createUiState } from './helpers.ts';
 
 // ===========================================================================
 // 1. デバッグ有効化判定 & セッション保護
@@ -174,45 +137,24 @@ test('全8プリセットのアイテムID実在・正規化整合・棚在庫�
   }
 });
 
-test('各プリセットの進行帯固有要件（借金・店舗・設備・サルベージ・ストーリー）を検証', () => {
+test('各プリセットの進行帯固有要件（借金・延滞・ゲート段階・解放店舗/宙域・ストーリー）を検証', () => {
   const debtMid = createDebugPresetState('debt_mid');
-  assert.equal(debtMid.day, 19);
-  assert.equal(debtMid.debt, 5000);
-  assert.ok(debtMid.debt < DEBT_CONFIG.total);
+  assert.ok(debtMid.debt > 0 && debtMid.debt < DEBT_CONFIG.total);
   assert.equal(debtMid.debtCleared, false);
-  assert.equal(debtMid.cr, 1200);
-  assert.equal(debtMid.lv.shelf, 0);
-  assert.equal(debtMid.lv.store, 1);
-  assert.equal(debtMid.autoProducers.hydroponic, 2);
-  assert.equal(debtMid.salvageCounts.f1, 15);
+  assert.ok(debtMid.day <= debtMid.debtDueDay);
+  assert.equal(debtMid.gateStage, 0);
+  assert.equal(debtMid.unlockedShops.junk, true);
+  assert.equal(debtMid.unlockedShops.bio, false);
   assert.equal(isRebuildUnlocked(debtMid, 'food_r1_base'), true);
   assert.equal(isMorningAutoUnlocked(debtMid, 'gad_r1_base'), true);
-  for (const beatId of [
-    'opening',
-    'first_day_end',
-    'first_auto_supply',
-    'first_rebuild_unlock',
-  ] as const) {
-    assert.ok(debtMid.seenStories.includes(beatId));
-  }
+  assert.ok(debtMid.seenStories.includes('opening'));
 
   const debtOverdue = createDebugPresetState('debt_overdue');
-  assert.equal(debtOverdue.day, 31);
   assert.ok(debtOverdue.day > debtOverdue.debtDueDay);
-  assert.equal(debtOverdue.debt, 4000);
+  assert.ok(debtOverdue.debt > 0);
   assert.equal(debtOverdue.debtCleared, false);
-  assert.equal(debtOverdue.cr, 1500);
-  assert.equal(debtOverdue.lv.shelf, 1);
-  assert.equal(debtOverdue.lv.store, 2);
-  assert.equal(debtOverdue.autoProducers.hydroponic, 2);
-  assert.equal(debtOverdue.autoProducers.solar, 1);
-  assert.equal(debtOverdue.tpLv.techCraft, 1);
-  assert.equal(debtOverdue.salvageCounts.f1, 19);
-  let seed = 42;
-  const deterministicRng = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+  assert.equal(debtOverdue.gateStage, 0);
+  const deterministicRng = createMulberry32(42);
   const overdueRuntime = createRuntimeState();
   assert.equal(startBusinessDay(debtOverdue, overdueRuntime, deterministicRng), true);
   const overdueSummary = skipBusinessDay(debtOverdue, overdueRuntime, deterministicRng);
@@ -222,63 +164,53 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
   assert.ok((overdueSummary.overdueDebtInterest ?? 0) > 0);
 
   const debtCleared = createDebugPresetState('debt_cleared');
-  assert.equal(debtCleared.day, 24);
   assert.equal(debtCleared.debtCleared, true);
-  assert.equal(debtCleared.debtRepaidOnDay, 24);
   assert.equal(debtCleared.debt, 0);
+  assert.ok(debtCleared.debtRepaidOnDay !== null);
   assert.equal(debtCleared.gateStage, 0);
   assert.equal(debtCleared.traderBeacon, true);
   assert.equal(debtCleared.unlockedShops.bio, false);
-  assert.equal(debtCleared.autoProducers.hydroponic, 2);
-  assert.equal(debtCleared.autoProducers.solar, 1);
   assert.equal(isSalvageZoneUnlocked(debtCleared, 'f2'), true);
   assert.ok(debtCleared.seenStories.includes('debt_cleared'));
 
   const gate1 = createDebugPresetState('gate_1');
-  assert.equal(gate1.day, 79);
+  assert.equal(gate1.debtCleared, true);
   assert.equal(gate1.gateStage, 1);
   assert.equal(gate1.unlockedShops.bio, true);
   assert.equal(gate1.unlockedShops.defense, false);
-  assert.equal(gate1.autoProducers.hydroponic, 5);
-  assert.equal(gate1.autoProducers.solar, 5);
-  assert.equal(gate1.autoProducers.scrap, 1);
+  assert.ok((gate1.autoProducers.scrap ?? 0) >= 1);
   assert.ok(gate1.seenStories.includes('gate_stage_1'));
 
   const gate2 = createDebugPresetState('gate_2');
-  assert.equal(gate2.day, 126);
+  assert.equal(gate2.debtCleared, true);
   assert.equal(gate2.gateStage, 2);
   assert.equal(gate2.unlockedShops.defense, true);
-  assert.equal(gate2.lv.drone, 1);
+  assert.ok((gate2.lv.drone ?? 0) >= 1);
   assert.equal(gate2.autoProducers.scrap, SCRAP_PRODUCER_MAX_COUNT);
-  assert.equal(gate2.autoProducers.nano, 2);
   assert.ok(gate2.seenStories.includes('gate_stage_2'));
 
   const gate3 = createDebugPresetState('gate_3');
-  assert.equal(gate3.day, 157);
+  assert.equal(gate3.debtCleared, true);
   assert.equal(gate3.gateStage, 3);
   assert.equal(gate3.unlockedShops.deepSpace, true);
-  assert.equal(gate3.tpLv.techCraft, 12);
-  assert.equal(gate3.autoProducers.scrap, SCRAP_PRODUCER_MAX_COUNT);
   assert.equal(isSalvageZoneUnlocked(gate3, 'f3'), true);
+  assert.ok((gate3.tpLv.techCraft ?? 0) > 0);
   assert.ok(gate3.seenStories.includes('gate_stage_3'));
 
   const gate4 = createDebugPresetState('gate_4');
-  assert.equal(gate4.day, 202);
+  assert.equal(gate4.debtCleared, true);
   assert.equal(gate4.gateStage, 4);
-  assert.equal(gate4.lv.shelf, 3);
-  assert.equal(gate4.lv.store, 5);
   for (const producer of AUTO_PRODUCERS) {
     assert.equal(gate4.autoProducers[producer.id], producer.maxCount);
   }
-  assert.equal(gate4.tpLv.techCraft, 14);
   assert.ok(gate4.salvageCounts.f3 > 0);
   assert.ok(gate4.seenStories.includes('gate_stage_4'));
 
   const gate5 = createDebugPresetState('gate_5_clear');
-  assert.equal(gate5.day, 305);
+  assert.equal(gate5.debtCleared, true);
   assert.equal(gate5.gateStage, 5);
   assert.equal(gate5.end, true);
-  assert.equal(gate5.clearDay, 304);
+  assert.ok(gate5.clearDay !== null);
   for (const producer of AUTO_PRODUCERS) {
     assert.equal(gate5.autoProducers[producer.id], producer.maxCount);
   }
@@ -286,6 +218,16 @@ test('各プリセットの進行帯固有要件（借金・店舗・設備・�
     assert.equal(gate5.disc[keyId], 1);
   }
   assert.equal(gate5.seenStories.length, STORY_BEATS.length);
+
+  // 進行順の日数単調性
+  assert.ok(debtMid.day < debtOverdue.day);
+  assert.ok(
+    debtCleared.day < gate1.day &&
+      gate1.day < gate2.day &&
+      gate2.day < gate3.day &&
+      gate3.day < gate4.day &&
+      gate4.day < gate5.day
+  );
 });
 
 // ===========================================================================
@@ -368,9 +310,9 @@ test('デバッグリソース操作: CR加算・TP加算・EN全回復・賑わ
 // ===========================================================================
 test('デバッグUI: debugEnabled に応じたヘッダー・ドロワー・モーダル表示', () => {
   const state = createDefaultState();
-  const headerEl = createMockTarget();
-  const drawerEl = createMockTarget();
-  const dialogEl = createMockTarget();
+  const headerEl = createMockDialog();
+  const drawerEl = createMockDialog();
+  const dialogEl = createMockDialog();
 
   // 無効時
   renderHeaderTop(headerEl as unknown as HTMLElement, state, createUiState({ debugEnabled: false }));

@@ -1,0 +1,636 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { SUPPLY_CONFIG } from '../src/config/balance.ts';
+import { getItem, hasFinalMutation, isFinalMutationItem } from '../src/data/registry.ts';
+import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../src/data/stories.ts';
+import { sortWarehouseInventory, toggleAutoShelfLock } from '../src/engine/actions.ts';
+import { createRuntimeState } from '../src/engine/simulation.ts';
+import { createDefaultState } from '../src/engine/state.ts';
+import { renderSegmentToggle } from '../src/ui/components.ts';
+import {
+  openDexDetailDialog,
+  openDiscardInventoryConfirmDialog,
+  openDiscardShelfConfirmDialog,
+  openPickDialog,
+  openRebuildDialog,
+  openShelfMenuDialog,
+  openWarehouseMenuDialog,
+} from '../src/ui/modals.ts';
+import { getItemUseEffectDescriptions, renderDexViewHtml } from '../src/ui/renderDex.ts';
+import { renderDrawer } from '../src/ui/renderDrawer.ts';
+import { renderMain } from '../src/ui/renderMain.ts';
+import { renderOpsBox } from '../src/ui/renderOps.ts';
+import {
+  renderBustleHtml,
+  renderOverflowDockHtml,
+  renderShelfSlotsHtml,
+  renderShopStatusBannerHtml,
+  renderWarehouseBodyHtml,
+} from '../src/ui/renderShop.ts';
+import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
+
+// ===========================================================================
+// 1. 店頭ステータスバナー & 陳列棚
+// ===========================================================================
+test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置され、借金返済前後・店主ヒント表示が切り替わる', () => {
+  const container = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  const uiState = createUiState({ prepTab: 'shop' });
+
+  // 1) 借金返済前: #shop-status-banner に返済ドローンバナーがあり、#shelf-body 内にはない
+  const debtState = createDefaultState();
+  debtState.day = 2;
+  renderMain(container as unknown as HTMLElement, debtState, runtime, uiState);
+
+  const shelfBodyStart = container.innerHTML.indexOf('id="shelf-body"');
+  assert.ok(shelfBodyStart > 0);
+  const beforeShelfHtml = container.innerHTML.slice(0, shelfBodyStart);
+  const fromShelfHtml = container.innerHTML.slice(shelfBodyStart);
+
+  assert.match(beforeShelfHtml, /id="shop-status-banner"/);
+  assert.match(beforeShelfHtml, /debt-drone-banner/);
+  assert.match(beforeShelfHtml, /data-action="open-gate-modal"/);
+  assert.match(beforeShelfHtml, /返済期日：Day 30（残り28日）/);
+  assert.ok(DEBT_DRONE_MORNING_LINES.some((line) => beforeShelfHtml.includes(line)));
+  assert.doesNotMatch(fromShelfHtml, /debt-drone-banner/);
+  assert.doesNotMatch(fromShelfHtml, /shop-status-banner/);
+
+  // 延滞時バナー
+  const overdueState = createDefaultState();
+  overdueState.day = 31;
+  const overdueBanner = renderShopStatusBannerHtml(overdueState);
+  assert.match(
+    overdueBanner,
+    /期日超過中（売上5%自動天引き＋日利1%・上限100CRの延滞利息）/
+  );
+  assert.ok(DEBT_DRONE_OVERDUE_LINES.some((line) => overdueBanner.includes(line)));
+
+  // 2) 完済後: 店主のつぶやきバナーが #shop-status-banner に表示され、未払い残額・パーツ・未登録素材ヒントを反映
+  const gateState = createDefaultState();
+  gateState.debt = 0;
+  gateState.debtCleared = true;
+  gateState.gateStage = 0;
+  gateState.day = 1;
+  gateState.gateRepair = { creditsPaid: 3000, partsDelivered: [2, 0] };
+
+  renderMain(container as unknown as HTMLElement, gateState, runtime, uiState);
+  const gateShelfStart = container.innerHTML.indexOf('id="shelf-body"');
+  const gateBeforeShelf = container.innerHTML.slice(0, gateShelfStart);
+  const gateFromShelf = container.innerHTML.slice(gateShelfStart);
+
+  assert.match(gateBeforeShelf, /id="shop-status-banner"/);
+  assert.match(gateBeforeShelf, /owner-hint-banner/);
+  assert.match(gateBeforeShelf, /data-action="open-gate-modal"/);
+  assert.match(gateBeforeShelf, /店主のつぶやき/);
+  assert.match(gateBeforeShelf, /17,000 CR/);
+  assert.match(gateBeforeShelf, /港の焼きクラッカー×3/);
+  assert.match(gateBeforeShelf, /再生パワーパック×5/);
+  assert.match(gateBeforeShelf, /辺境ジャンク屋/);
+  assert.doesNotMatch(gateFromShelf, /owner-hint-banner/);
+  assert.doesNotMatch(gateFromShelf, /debt-drone-banner/);
+
+  // 前提素材がすべて図鑑登録済みになると入手ルートヒントは出ない
+  gateState.disc.food_r1_base = 1;
+  gateState.disc.gad_r1_base = 1;
+  assert.doesNotMatch(renderShopStatusBannerHtml(gateState), /辺境ジャンク屋/);
+});
+
+test('陳列棚: 自動陳列ドローンLv1で自動編成ボタンを表示する', () => {
+  const state = createDefaultState();
+  const uiState = createUiState();
+  assert.doesNotMatch(renderShelfSlotsHtml(state, uiState, true, false), /data-action="auto-arrange-shelves"/);
+
+  state.lv.drone = 1;
+  assert.match(renderShelfSlotsHtml(state, uiState, true, false), /data-action="auto-arrange-shelves"/);
+});
+
+// ===========================================================================
+// 2. 店の賑わい・ブームUI・港の市場動向
+// ===========================================================================
+test('店頭: 港の市場動向で売値UPバッジがニュース状態に応じて表示されること', () => {
+  const calmState = createDefaultState();
+  const calmHtml = renderBustleHtml(calmState);
+  assert.match(calmHtml, /港の市場動向/);
+  assert.match(calmHtml, /銀河ニュースによってジャンルごとの需要や売値が変動します。/);
+  assert.doesNotMatch(calmHtml, /売値UP/);
+
+  const rumorState = createDefaultState();
+  rumorState.news = 'pirate_fleet';
+  rumorState.newsPhase = 'rumor';
+  rumorState.newsDaysLeft = 2;
+  assert.doesNotMatch(renderBustleHtml(rumorState), /売値UP/);
+
+  // 特需発動中（interstellar_virus）: 薬品列のみ売値UPが表示される
+  const virusState = createDefaultState();
+  virusState.news = 'interstellar_virus';
+  virusState.newsPhase = 'active';
+  virusState.newsDaysLeft = 3;
+  const virusHtml = renderBustleHtml(virusState);
+  assert.equal((virusHtml.match(/売値UP/g) ?? []).length, 1);
+  const virusCols = virusHtml.split('class="turnover-col').slice(1);
+  assert.equal(virusCols.length, 4);
+  const medCol = virusCols.find((col) => col.includes('薬品')) ?? '';
+  assert.match(medCol, /売値UP/);
+  for (const genreName of ['食品', '武具', '機器']) {
+    const col = virusCols.find((c) => c.includes(genreName)) ?? '';
+    assert.ok(col.length > 0);
+    assert.doesNotMatch(col, /売値UP/);
+  }
+
+  // 全ジャンル売値UP突発（rich_cruiser_visit）
+  const surpriseState = createDefaultState();
+  surpriseState.news = 'rich_cruiser_visit';
+  surpriseState.newsPhase = 'surprise';
+  surpriseState.newsDaysLeft = 1;
+  assert.equal((renderBustleHtml(surpriseState).match(/売値UP/g) ?? []).length, 4);
+});
+
+test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzz無効・操作ドックを検証', () => {
+  const state = createDefaultState();
+  state.inv.food_r1_final = 2;
+  state.bustle = 100;
+  state.boomDaysLeft = 3;
+
+  const bustleHtml = renderBustleHtml(state);
+  assert.match(bustleHtml, /bustle-panel/);
+  assert.match(bustleHtml, /bustle-boom-badge/);
+  assert.match(bustleHtml, /🔥 ブーム中/);
+  assert.match(bustleHtml, /bustle-gauge[\s\S]*?is-boom/);
+  assert.match(bustleHtml, /aria-label="ブーム中 100%"/);
+
+  // 倉庫・メニューモーダルともにブーム中は boost_buzz が disabled
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(warehouseHtml, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[\s\S]*?disabled/);
+  assert.match(warehouseHtml, /🔥 ブーム中/);
+
+  const dialog = createMockDialog();
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
+  assert.match(dialog.innerHTML, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[\s\S]*?disabled/);
+  assert.match(dialog.innerHTML, /すでにブーム中/);
+
+  // 操作ドック（準備中・営業中）のブーム表示
+  const opsEl = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  renderOpsBox(opsEl as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'shop' }));
+  assert.match(opsEl.innerHTML, /ops-bustle-inline[\s\S]*?is-boom/);
+  assert.match(opsEl.innerHTML, /🔥 ブーム中 100%（残3日）/);
+
+  runtime.running = true;
+  renderOpsBox(opsEl as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'shop' }));
+  assert.match(opsEl.innerHTML, /live-bustle[\s\S]*?is-boom/);
+  assert.match(opsEl.innerHTML, /🔥 ブーム中 残3日/);
+});
+
+// ===========================================================================
+// 3. 一時保管ドック・倉庫本体・使うボタン・TP強化コールアウト・EN軽減・ロック
+// ===========================================================================
+test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表示、TP強化コールアウト、EN軽減表示を検証', () => {
+  const state = createDefaultState();
+  state.en = 50;
+  state.tp = 42;
+  state.inv = {
+    food_r1_base: 2,
+    food_r1_mid: 2,
+    food_r1_final: 2,
+    med_r1_final: 2,
+    gad_r1_base: 2,
+    gad_d2_base: 2,
+    arm_r1_base: 2,
+    arm_r1_final: 2,
+  };
+  state.sold.food_r1_base = 60;
+  state.overflowDock = { food_g_base: 3 };
+
+  const dockHtml = renderOverflowDockHtml(state, false);
+  assert.match(dockHtml, /overflow-dock-bar/);
+  assert.match(dockHtml, /一時保管ドック（1種 \/ 3個）/);
+  assert.match(dockHtml, /data-action="claim-all-dock"/);
+  assert.match(dockHtml, /data-action="discard-all-dock"/);
+  assert.match(dockHtml, /data-action="claim-dock-item"/);
+  assert.match(dockHtml, /data-action="discard-dock-item"/);
+
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(warehouseHtml, /枠 8\/8/);
+  assert.match(warehouseHtml, /data-action="open-tp-modal"/);
+  assert.match(warehouseHtml, /TP[\s\S]*?42/);
+  assert.doesNotMatch(warehouseHtml, /tp-upgrade-callout/);
+
+  // 「使う」ボタンは対象品にのみ出力される
+  assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_base"/);
+  assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_mid"/);
+  assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="gad_r1_base"/);
+  assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="arm_r1_base"/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success"/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"[^>]*>⚡ 給電\(\+35EN\)<\/button>/);
+  assert.doesNotMatch(warehouseHtml, /残\d|本日上限/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"/);
+  assert.match(warehouseHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
+
+  // 変異カードと非変異カードの判別（インラインCSS直書きには依存しない）
+  const mutationState = createDefaultState();
+  mutationState.inv = { food_r1_mut: 1, med_r1_fast_final: 1 };
+  const mutationHtml = renderWarehouseBodyHtml(mutationState, createUiState(), false);
+  assert.match(mutationHtml, /data-id="food_r1_mut"/);
+  assert.match(mutationHtml, /data-id="med_r1_fast_final"/);
+  assert.equal(hasFinalMutation('food_r1_mid'), true);
+  assert.equal(hasFinalMutation('med_r1_base'), false);
+  assert.equal(isFinalMutationItem('food_r1_mut'), true);
+  assert.equal(isFinalMutationItem('med_r1_fast_final'), false);
+
+  // 倉庫メニューでの「使う」効果量＆現在EN/賑わい表示
+  const dialog = createMockDialog();
+  state.en = 45;
+  state.bustle = 37;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
+  assert.match(dialog.innerHTML, /data-use-kind="charge_en"[^>]*>⚡ リアクター給電に使う \(\+35 EN\)<\/button>/);
+  assert.match(dialog.innerHTML, /現在EN/);
+  assert.match(dialog.innerHTML, /45 \/ 100/);
+  assert.doesNotMatch(dialog.innerHTML, /残\d|本日上限/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r1_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="use-item"/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
+  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 店頭振る舞いに使う \(賑わい \+50%\)<\/button>/);
+  assert.match(dialog.innerHTML, /現在の賑わい/);
+  assert.match(dialog.innerHTML, /37%/);
+  assert.doesNotMatch(dialog.innerHTML, /本日済/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_final', false, false);
+  assert.match(dialog.innerHTML, /data-use-kind="tune_success"[^>]*>🧪 工房チューニングに使う \(成功率 \+30%\)<\/button>/);
+  assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false, false);
+  assert.match(dialog.innerHTML, /data-use-kind="analyze_tp"[^>]*>🔬 技術解析する \(\+\d+ TP\)<\/button>/);
+
+  // 特殊効果バリアント
+  state.inv.gad_r2_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r2_mut_b', false, false);
+  assert.match(dialog.innerHTML, /EN全回復 \+ 翌日上限\+50/);
+  state.inv.gad_f2_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_f2_mut_b', false, false);
+  assert.match(dialog.innerHTML, /EN全回復/);
+  state.inv.food_e2_mut = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_e2_mut', false, false);
+  assert.match(dialog.innerHTML, /賑わいMAX/);
+  state.inv.med_e1_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e1_mut_b', false, false);
+  assert.match(dialog.innerHTML, /消費EN 50%/);
+  state.inv.med_e2_mut_b = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e2_mut_b', false, false);
+  assert.match(dialog.innerHTML, /当日成功率100%/);
+
+  state.boomDaysLeft = 2;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
+  assert.match(dialog.innerHTML, /100%（ブーム中）/);
+  state.boomDaysLeft = 0;
+
+  // EN MAX時は給電ボタンがdisabledになる
+  state.en = 100;
+  const fullEnWarehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(fullEnWarehouseHtml, /data-id="gad_d2_base"[\s\S]*?data-use-kind="charge_en"[\s\S]*?disabled[^>]*>⚡ EN MAX/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
+  assert.match(dialog.innerHTML, /data-id="gad_d2_base"[\s\S]*?data-use-kind="charge_en"[\s\S]*?disabled[^>]*>⚡ リアクター給電（すでにEN MAX）/);
+
+  const foodDescs = getItemUseEffectDescriptions(getItem('food_r1_final')!);
+  assert.ok(foodDescs.some((d) => d.includes('店頭振る舞い') && !d.includes('1日1回')));
+  assert.deepEqual(getItemUseEffectDescriptions(getItem('gad_r1_base')!), []);
+  assert.deepEqual(getItemUseEffectDescriptions(getItem('arm_r1_base')!), []);
+  assert.deepEqual(getItemUseEffectDescriptions(getItem('food_r1_mut')!), []);
+  assert.equal(getItemUseEffectDescriptions(getItem('gad_d2_mut_b')!).length, 1);
+
+  // TP「強化可能」ツールチップ（条件充足＆準備中のみ表示）
+  state.tp = 150;
+  const readyTpHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(readyTpHtml, /data-action="open-tp-modal"/);
+  assert.match(readyTpHtml, /tp-upgrade-callout/);
+  assert.match(readyTpHtml, /aria-label="強化可能"/);
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, createUiState(), true), /tp-upgrade-callout/);
+
+  // リビルド消費EN軽減ハイライト（power_grid_surplus の rumor では付かず active で付く）
+  const enNewsState = createDefaultState();
+  enNewsState.inv.med_r1_base = 5;
+  enNewsState.sold.med_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  enNewsState.news = 'power_grid_surplus';
+  enNewsState.newsPhase = 'rumor';
+
+  assert.doesNotMatch(renderWarehouseBodyHtml(enNewsState, createUiState(), false), /is-news-down/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /is-news-down/);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false);
+  assert.doesNotMatch(dialog.innerHTML, /is-news-down/);
+
+  enNewsState.newsPhase = 'active';
+  assert.match(renderWarehouseBodyHtml(enNewsState, createUiState(), false), /class="mono is-news-down">9EN<\/span>/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false, false);
+  assert.match(dialog.innerHTML, /class="mono is-news-down">9EN<\/span>/);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false);
+  assert.match(dialog.innerHTML, /is-news-down">9 EN/);
+});
+
+test('ON/OFFトグルの単一ボタン化と倉庫ロック表示＆トグルを検証', () => {
+  const toggleOnHtml = renderSegmentToggle({
+    labelHtml: '自動棚出ししない',
+    ariaLabel: '自動棚出ししない',
+    action: 'toggle-auto-shelf-lock',
+    enabled: true,
+    attrs: { 'data-id': 'food_r1_base' },
+  });
+  assert.match(toggleOnHtml, /<button[^>]*role="switch"/);
+  assert.match(toggleOnHtml, /aria-label="自動棚出ししない"/);
+  assert.match(toggleOnHtml, /aria-checked="true"/);
+  assert.match(toggleOnHtml, /data-action="toggle-auto-shelf-lock"/);
+  assert.match(toggleOnHtml, /data-id="food_r1_base"/);
+  assert.match(toggleOnHtml, /is-off[^>]*>OFF/);
+  assert.match(toggleOnHtml, /is-on is-active[^>]*>ON/);
+
+  const state = createDefaultState();
+  state.inv = { food_r1_base: 2 };
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.match(dialog.innerHTML, /role="switch"/);
+  assert.match(dialog.innerHTML, /aria-label="自動棚出ししない"/);
+  assert.match(dialog.innerHTML, /aria-checked="false"/);
+  assert.match(dialog.innerHTML, /data-action="toggle-auto-shelf-lock"/);
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock/);
+
+  assert.equal(toggleAutoShelfLock(state, 'food_r1_base').ok, true);
+  assert.match(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.match(dialog.innerHTML, /aria-checked="true"/);
+
+  state.shelf[0] = { id: 'med_r1_base', q: 1 };
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.doesNotMatch(dialog.innerHTML, /toggle-auto-shelf-lock/);
+});
+
+// ===========================================================================
+// 4. 朝補充チップ・リビルド素材軽減動的表示・倉庫並び順＆整頓
+// ===========================================================================
+test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解禁済みONは図鑑で朝ON・棚と倉庫で目標数付き表示', () => {
+  const uiState = createUiState();
+
+  const lockedState = createDefaultState();
+  lockedState.disc = { food_r1_base: 1 };
+  lockedState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold - 1 };
+  lockedState.shelf[0] = { id: 'food_r1_base', q: 3 };
+  lockedState.inv = { food_r1_base: 2 };
+
+  for (const html of [
+    renderDexViewHtml(lockedState, uiState),
+    renderShelfSlotsHtml(lockedState, uiState),
+    renderWarehouseBodyHtml(lockedState, uiState, false),
+  ]) {
+    assert.doesNotMatch(html, /朝OFF/);
+    assert.doesNotMatch(html, /朝ON/);
+    assert.doesNotMatch(html, /status-chip is-auto/);
+  }
+
+  const offState = createDefaultState();
+  offState.disc = { food_r1_base: 1 };
+  offState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold };
+  offState.autoMorning = { food_r1_base: false };
+  offState.shelf[0] = { id: 'food_r1_base', q: 3 };
+  offState.inv = { food_r1_base: 2 };
+
+  for (const html of [
+    renderDexViewHtml(offState, uiState),
+    renderShelfSlotsHtml(offState, uiState),
+    renderWarehouseBodyHtml(offState, uiState, false),
+  ]) {
+    assert.match(html, /is-auto-off[^>]*>朝OFF/);
+    assert.doesNotMatch(html, /class="status-chip is-auto(?:\s+mono)?">朝/);
+  }
+
+  const onState = createDefaultState();
+  onState.disc = { food_r1_base: 1 };
+  onState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold };
+  onState.autoMorning = { food_r1_base: true };
+  onState.autoMorningQty = { food_r1_base: 12 };
+  onState.shelf[0] = { id: 'food_r1_base', q: 3 };
+  onState.inv = { food_r1_base: 2 };
+
+  const onDexHtml = renderDexViewHtml(onState, uiState);
+  const onShelfHtml = renderShelfSlotsHtml(onState, uiState);
+  const onWarehouseHtml = renderWarehouseBodyHtml(onState, uiState, false);
+
+  assert.match(onDexHtml, /is-auto[^>]*>朝ON/);
+  assert.doesNotMatch(onDexHtml, /朝OFF/);
+  assert.match(onShelfHtml, /is-auto[^>]*>朝12/);
+  assert.doesNotMatch(onShelfHtml, /朝OFF/);
+  assert.match(onWarehouseHtml, /is-auto[^>]*>朝12/);
+  assert.doesNotMatch(onWarehouseHtml, /朝OFF/);
+});
+
+test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓ボタン・openPickDialog候補順', () => {
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+
+  const state = createDefaultState();
+  state.inv = { food_r2_base: 5 };
+  state.sold.food_r2_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
+
+  const warehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(warehouseHtml, /消費 2個/);
+  assert.match(warehouseHtml, /あと200個販売で消費1個化/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false, false);
+  assert.match(dialog.innerHTML, /消費 2個/);
+  assert.match(dialog.innerHTML, /あと200個販売で消費1個化/);
+
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false);
+  assert.match(dialog.innerHTML, /消費1個化まで/);
+  assert.match(dialog.innerHTML, /あと 200 個販売/);
+
+  state.tpLv.techCraft = 15;
+  const minWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(minWarehouseHtml, /消費 1個/);
+  assert.doesNotMatch(minWarehouseHtml, /販売で消費/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /販売で消費/);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r2_base', false);
+  assert.doesNotMatch(dialog.innerHTML, /個化まで/);
+
+  // 倉庫並び順＆整頓ボタン＆openPickDialog候補順
+  const sortState = createDefaultState();
+  assert.match(renderWarehouseBodyHtml(sortState, uiState, false), /data-action="sort-warehouse"\s*disabled/);
+  sortState.inv = { arm_r1_base: 2 };
+  assert.match(renderWarehouseBodyHtml(sortState, uiState, false), /data-action="sort-warehouse"\s*disabled/);
+
+  sortState.inv = { arm_r1_base: 2, food_r1_base: 3 };
+  const unsortedHtml = renderWarehouseBodyHtml(sortState, uiState, false);
+  assert.match(unsortedHtml, /data-action="sort-warehouse">整頓/);
+  assert.ok(unsortedHtml.indexOf('data-id="arm_r1_base"') < unsortedHtml.indexOf('data-id="food_r1_base"'));
+
+  openPickDialog(dialog as unknown as HTMLDialogElement, sortState, 0);
+  assert.ok(dialog.innerHTML.indexOf('data-id="arm_r1_base"') < dialog.innerHTML.indexOf('data-id="food_r1_base"'));
+
+  assert.equal(sortWarehouseInventory(sortState).ok, true);
+  const sortedHtml = renderWarehouseBodyHtml(sortState, uiState, false);
+  assert.ok(sortedHtml.indexOf('data-id="food_r1_base"') < sortedHtml.indexOf('data-id="arm_r1_base"'));
+
+  openPickDialog(dialog as unknown as HTMLDialogElement, sortState, 0);
+  assert.ok(dialog.innerHTML.indexOf('data-id="food_r1_base"') < dialog.innerHTML.indexOf('data-id="arm_r1_base"'));
+});
+
+// ===========================================================================
+// 5. 棚・倉庫メニュー統一＆戻り導線・モーダル再描画スクロール維持・ドロワー
+// ===========================================================================
+test('棚・倉庫メニューモーダル統一構造・二次モーダル戻り導線・在庫0表示・カード表示', () => {
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.disc.med_r1_base = 1;
+  state.sold.food_r1_base = 300;
+  state.sold.med_r1_base = 60;
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  state.inv = { med_r1_base: 4 };
+  state.autoRealtime.food_r1_base = true;
+  state.autoRealtimeQty.food_r1_base = 8;
+  state.news = 'interstellar_virus';
+  state.newsPhase = 'active';
+  state.newsDaysLeft = 2;
+
+  const dialog = createMockDialog();
+
+  // 1) 棚メニュー
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.match(dialog.innerHTML, /#1/);
+  assert.match(dialog.innerHTML, /売値/);
+  assert.match(dialog.innerHTML, /棚在庫/);
+  assert.match(dialog.innerHTML, /累計販売数/);
+  assert.match(dialog.innerHTML, /次の販売解放目安/);
+  assert.match(dialog.innerHTML, /リビルド/);
+  assert.match(dialog.innerHTML, /data-action="shelf-rebuild"[^>]*data-id="food_r1_base"[^>]*data-slot="0"/);
+  assert.match(dialog.innerHTML, /data-action="open-rebuild"[^>]*data-id="food_r1_base"[^>]*data-return-menu="shelf:0"[^>]*>リビルド詳細（成果物・確率）/);
+  assert.match(dialog.innerHTML, /自動補充設定/);
+  assert.match(dialog.innerHTML, /shelf-auto-morning/);
+  assert.match(dialog.innerHTML, /data-action="open-dex-detail"[^>]*data-id="food_r1_base"[^>]*data-return-menu="shelf:0"/);
+  assert.match(dialog.innerHTML, /data-action="shelf-menu-pick"[^>]*data-slot="0"[^>]*>商品を変更/);
+  assert.match(dialog.innerHTML, /data-action="remove-slot"[^>]*data-slot="0"[^>]*data-return-menu="shelf:0"/);
+
+  // 2) 倉庫メニュー（売値矢印付き・空き棚あり -> 棚に陳列）
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.match(dialog.innerHTML, /売値/);
+  assert.match(dialog.innerHTML, /CR[\s\S]*?price-up[^>]*>▲/);
+  assert.match(dialog.innerHTML, /倉庫在庫/);
+  assert.match(dialog.innerHTML, /累計販売数/);
+  assert.match(dialog.innerHTML, /次の販売解放目安/);
+  assert.match(dialog.innerHTML, /リビルド/);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-rebuild"[^>]*data-id="med_r1_base"/);
+  assert.match(dialog.innerHTML, /data-action="open-rebuild"[^>]*data-id="med_r1_base"[^>]*data-return-menu="warehouse:med_r1_base"[^>]*>リビルド詳細（成果物・確率）/);
+  assert.match(dialog.innerHTML, /自動補充設定/);
+  assert.match(dialog.innerHTML, /warehouse-auto-morning/);
+  assert.match(dialog.innerHTML, /data-action="open-dex-detail"[^>]*data-id="med_r1_base"[^>]*data-return-menu="warehouse:med_r1_base"/);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock"[^>]*data-id="med_r1_base"[^>]*>棚に陳列/);
+  assert.match(dialog.innerHTML, /data-action="confirm-discard-dialog"[^>]*data-id="med_r1_base"[^>]*data-return-menu="warehouse:med_r1_base"/);
+
+  // 一時停止中は配置可・営業中は無効
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', true, true);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock"[^>]*data-id="med_r1_base"[^>]*>棚に陳列/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', true, false);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock"[^>]*data-id="med_r1_base"[^>]*disabled/);
+
+  // 満棚時は「棚と入れ替え」
+  for (let i = 0; i < state.shelf.length; i += 1) {
+    state.shelf[i] = { id: 'food_r1_base', q: 1 };
+  }
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
+  assert.match(dialog.innerHTML, /data-action="warehouse-menu-stock"[^>]*data-id="med_r1_base"[^>]*>棚と入れ替え/);
+
+  // 3) 二次モーダル戻り導線（指定あり/なし）
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, 'warehouse:med_r1_base');
+  assert.equal(dialog.dataset.returnMenu, 'warehouse:med_r1_base');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu"[^>]*data-return-menu="warehouse:med_r1_base"[^>]*>← メニューに戻る/);
+  assert.match(dialog.innerHTML, /autofocus[^>]*>閉じる/);
+
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false);
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, 'shelf:0');
+  assert.equal(dialog.dataset.returnMenu, 'shelf:0');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu"[^>]*data-return-menu="shelf:0"[^>]*>← メニューに戻る/);
+
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+
+  openDiscardInventoryConfirmDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', 'warehouse:med_r1_base');
+  assert.equal(dialog.dataset.returnMenu, 'warehouse:med_r1_base');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu"[^>]*data-return-menu="warehouse:med_r1_base"[^>]*autofocus[^>]*>キャンセル/);
+
+  openDiscardInventoryConfirmDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base');
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+  assert.match(dialog.innerHTML, /method="dialog"/);
+  assert.match(dialog.innerHTML, /autofocus[^>]*>キャンセル/);
+
+  openDiscardShelfConfirmDialog(dialog as unknown as HTMLDialogElement, state, 0, 'shelf:0');
+  assert.equal(dialog.dataset.returnMenu, 'shelf:0');
+  assert.match(dialog.innerHTML, /data-action="return-to-menu"[^>]*data-return-menu="shelf:0"[^>]*autofocus[^>]*>キャンセル/);
+
+  openDiscardShelfConfirmDialog(dialog as unknown as HTMLDialogElement, state, 0);
+  assert.equal(dialog.dataset.returnMenu, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="return-to-menu"/);
+
+  // 4) 倉庫カード表面: 売値（変動矢印付き）と随時補充チップ表示
+  state.inv.food_r1_base = 3;
+  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(warehouseHtml, /card-meta-line[\s\S]*?CR[\s\S]*?price-up[^>]*>▲/);
+  assert.match(warehouseHtml, /slot-auto-chips[\s\S]*?随時8/);
+
+  // 5) 在庫0の倉庫枠（自動補充ON）が is-zero-stock と ×0 付きで描画され、メニューに撤去ボタンがある
+  const zeroState = createDefaultState();
+  zeroState.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  zeroState.autoMorning.food_r1_base = true;
+  zeroState.inv = { food_r1_base: 0 };
+
+  const zeroWarehouseHtml = renderWarehouseBodyHtml(zeroState, createUiState(), false);
+  assert.match(zeroWarehouseHtml, /枠 1\/8/);
+  assert.match(zeroWarehouseHtml, /is-zero-stock/);
+  assert.match(zeroWarehouseHtml, /qty-zero[^>]*>×0/);
+  assert.doesNotMatch(zeroWarehouseHtml, /倉庫は空です/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 'food_r1_base', false, false);
+  assert.match(dialog.innerHTML, /倉庫在庫[\s\S]*?0 個/);
+  assert.match(dialog.innerHTML, /data-action="confirm-discard-dialog"[^>]*data-id="food_r1_base"[^>]*>撤去/);
+});
+
+test('モーダル再描画時のdialog-innerスクロール維持とドロワーautofocus/scrollTop制御', () => {
+  // 1) モーダル再描画時の .dialog-inner スクロール維持（別モーダル遷移でリセット）
+  const dialogState = createMockDialog({ withInnerScroll: true });
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.inv = { food_r1_base: 2 };
+
+  openWarehouseMenuDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.equal(dialogState.open, true);
+  dialogState.innerMock!.scrollTop = 185;
+
+  openWarehouseMenuDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.equal(dialogState.innerMock!.scrollTop, 185);
+
+  openDexDetailDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, 'warehouse:food_r1_base');
+  assert.equal(dialogState.innerMock!.scrollTop, 0);
+
+  // 2) ドロワー: 初回描画時のみ閉じるボタンに autofocus、オープン中再描画で scrollTop 保持
+  const drawer = createMockDialog();
+  const uiState = createUiState();
+
+  renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
+  assert.match(drawer.innerHTML, /aria-label="メニューを閉じる"[^>]*autofocus/);
+  assert.equal(drawer.scrollTop, 0);
+
+  drawer.open = true;
+  drawer.scrollTop = 240;
+  renderDrawer(drawer as unknown as HTMLDialogElement, state, createUiState({ resetArmed: true }));
+  assert.equal(drawer.scrollTop, 240);
+  assert.doesNotMatch(drawer.innerHTML, /aria-label="メニューを閉じる"[^>]*autofocus/);
+  assert.match(drawer.innerHTML, /aria-label="メニューを閉じる"/);
+  assert.match(drawer.innerHTML, /is-armed[^>]*data-action="reset"/);
+});

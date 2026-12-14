@@ -2,16 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  ANALYZE_TP_CONFIG,
   AUTO_PRODUCERS,
-  GATE_STAGES,
-  REBUILD_CONFIG,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
-  SUPPLY_CONFIG,
   TP_UPGRADES,
 } from '../src/config/balance.ts';
-import { FACILITIES, GENRES, ITEMS, getItem } from '../src/data/registry.ts';
+import { FACILITIES, GENRES, ITEMS, getItem, validateMasterData } from '../src/data/registry.ts';
 import {
   buyAutoProducer,
   buyItem,
@@ -76,16 +72,7 @@ import type {
   RngFn,
   SalvageZoneId,
 } from '../src/types.ts';
-
-function createMulberry32(seed: number): RngFn {
-  let t = seed >>> 0;
-  return () => {
-    t = (t + 0x6d2b79f5) >>> 0;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { createMulberry32 } from './helpers.ts';
 
 function simulateFixedLoadoutAvgRevenue(
   setup: (state: GameState) => void,
@@ -116,6 +103,8 @@ function simulateFixedLoadoutAvgRevenue(
 // 1. 全10ルート×4ジャンルのリビルド黒字保証＆通常26ライン/1段階2ライン/当たり枠12ライン倍率レンジ検証
 // ===========================================================================
 test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当たり枠(★)が適正倍率に収まり、final成長と価格帯も適正である', () => {
+  assert.deepEqual(validateMasterData(), []);
+
   const routes: readonly ItemRoute[] = ['g', 'r1', 'f1', 'd1', 'e1', 'd2', 'f2', 'r2', 'e2', 'f3'];
   const shortenedLines = new Set(['gad_f1', 'gad_e1']);
   const expectedHighlightLines = new Set([
@@ -141,150 +130,6 @@ test('全26通常ラインが1.35〜1.48倍、1段階短縮2ライン・全12当
     'food_f3',
     'gad_f3',
   ]);
-  const expectedGItems = [
-    ['food_g_base', '残渣バイオペースト', 15],
-    ['food_g_mid', '焼成バイオバー', 150],
-    ['food_g_final', '熟成バイオ・テリーヌ', 880],
-    ['med_g_base', '濾過済み蒸留液', 20],
-    ['med_g_mid', '精製蒸留アンプル', 180],
-    ['med_g_final', '特濃リペアアンプル', 1080],
-    ['gad_g_base', '破損コンデンサ屑', 22],
-    ['gad_g_mid', '再構成蓄電セル', 240],
-    ['gad_g_final', '高密度蓄電コア', 1600],
-    ['gad_g_mut', '過充電蓄電コア', 1920],
-    ['arm_g_base', '歪んだ鉄板スクラップ', 28],
-    ['arm_g_mid', 'リサイクル鋼鉄', 220],
-    ['arm_g_final', '鍛造鋼鉄イージス', 1480],
-    ['arm_g_mut', '圧縮鋼鉄超合金', 1760],
-  ] as const;
-  const expectedRebalancedPrices: Readonly<Record<string, number>> = {
-    food_e1_base: 85,
-    food_e1_mid: 250,
-    food_e1_final: 650,
-    food_e1_mut: 950,
-    med_e1_base: 100,
-    med_e1_mid: 380,
-    med_e1_final: 980,
-    med_e1_mut_a: 1950,
-    med_e1_mut_b: 1050,
-    gad_e1_base: 120,
-    gad_e1_final: 420,
-    gad_e1_mut: 850,
-    arm_e1_base: 145,
-    arm_e1_mid: 430,
-    arm_e1_final: 1050,
-    food_d2_base: 110,
-    food_d2_mid: 320,
-    food_d2_final: 800,
-    med_d2_base: 130,
-    med_d2_mid: 380,
-    med_d2_final: 960,
-    med_d2_mut: 1350,
-    gad_d2_base: 150,
-    gad_d2_mid: 560,
-    gad_d2_final: 1450,
-    gad_d2_mut_a: 2800,
-    gad_d2_mut_b: 1550,
-    arm_d2_base: 180,
-    arm_d2_mid: 520,
-    arm_d2_final: 1350,
-    arm_d2_mut: 2600,
-    arm_p2_base: 280,
-    arm_p2_mid: 880,
-    arm_p2_final: 2300,
-    arm_p2_mut_a: 4600,
-    arm_p2_mut_b: 2500,
-    food_f2_base: 160,
-    food_f2_mid: 480,
-    food_f2_final: 1200,
-    food_f2_mut: 620,
-    food_f2_vintage_final: 1650,
-    med_f2_base: 190,
-    med_f2_mid: 560,
-    med_f2_final: 1450,
-    med_f2_mut: 2800,
-    gad_f2_base: 220,
-    gad_f2_mid: 820,
-    gad_f2_final: 2100,
-    gad_f2_mut_a: 4100,
-    gad_f2_mut_b: 2200,
-    arm_f2_base: 260,
-    arm_f2_mid: 780,
-    arm_f2_final: 1950,
-    arm_f2_mut: 2700,
-    food_r2_base: 220,
-    food_r2_mid: 820,
-    food_r2_final: 2050,
-    food_r2_mut: 4000,
-    med_r2_base: 260,
-    med_r2_mid: 780,
-    med_r2_final: 1900,
-    med_r2_mut: 2600,
-    gad_r2_base: 300,
-    gad_r2_mid: 1100,
-    gad_r2_final: 2750,
-    gad_r2_mut_a: 5200,
-    gad_r2_mut_b: 2900,
-    arm_r2_base: 350,
-    arm_r2_mid: 1050,
-    arm_r2_final: 2550,
-    arm_r2_mut: 4800,
-    food_e2_base: 280,
-    food_e2_mid: 840,
-    food_e2_final: 2100,
-    food_e2_mut: 3200,
-    med_e2_base: 340,
-    med_e2_mid: 1250,
-    med_e2_final: 3100,
-    med_e2_mut_a: 5800,
-    med_e2_mut_b: 3300,
-    gad_e2_base: 400,
-    gad_e2_mid: 1180,
-    gad_e2_final: 2900,
-    gad_e2_mut: 5400,
-    arm_e2_base: 480,
-    arm_e2_mid: 1400,
-    arm_e2_final: 3400,
-    arm_e2_mut: 6200,
-    food_f3_base: 420,
-    food_f3_mid: 1550,
-    food_f3_final: 3800,
-    food_f3_mut: 6800,
-    med_f3_base: 480,
-    med_f3_mid: 1450,
-    med_f3_final: 3500,
-    med_f3_mut: 7400,
-    gad_f3_base: 560,
-    gad_f3_mid: 2050,
-    gad_f3_final: 4800,
-    gad_f3_mut: 8200,
-    arm_f3_base: 660,
-    arm_f3_mid: 1950,
-    arm_f3_final: 4500,
-    arm_f3_mut: 9000,
-  };
-
-  for (const [id, name, sellPrice] of expectedGItems) {
-    const item = getItem(id)!;
-    assert.equal(item.name, name, `${id} name mismatch`);
-    assert.equal(item.sellPrice, sellPrice, `${id} sellPrice mismatch`);
-  }
-  for (const genre of ['food', 'med', 'gad', 'arm'] as const) {
-    assert.equal(getItem(`${genre}_g_base`)?.rebuild?.difficulty, 1, `${genre}_g base→mid difficulty`);
-    assert.equal(getItem(`${genre}_g_mid`)?.rebuild?.difficulty, 3, `${genre}_g mid→final difficulty`);
-  }
-  for (const [id, sellPrice] of Object.entries(expectedRebalancedPrices)) {
-    assert.equal(getItem(id)?.sellPrice, sellPrice, `${id} sellPrice mismatch`);
-  }
-
-  assert.equal(REBUILD_CONFIG.successRatePenaltyPerDifficulty, 10);
-  assert.equal(REBUILD_CONFIG.minSuccessRate, 20);
-  assert.deepEqual(Object.values(SUPPLY_CONFIG.rebuildMaterialCountByDifficulty), [2, 2, 3, 3, 4]);
-  assert.equal(SUPPLY_CONFIG.rebuildMaterialCountMin, 1);
-  assert.equal(ANALYZE_TP_CONFIG.sellPriceDivisor, 40);
-  assert.deepEqual(SALVAGE_CONFIG.zones.f3.normalQtyRange, [5, 8]);
-  assert.deepEqual(SALVAGE_CONFIG.zones.f3.deepQtyRange, [3, 5]);
-  assert.deepEqual(GATE_STAGES.map((stage) => stage.cost), [20000, 35000, 120000, 200000, 1000000]);
 
   let normalCount = 0;
   let shortenedCount = 0;

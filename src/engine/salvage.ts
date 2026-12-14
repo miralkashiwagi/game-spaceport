@@ -228,16 +228,6 @@ export function rollSalvageRewardWithQty(
   return { itemId, qty: Math.max(1, qty) };
 }
 
-export function rollSalvageReward(
-  state: GameState,
-  zoneId: SalvageZoneId,
-  policy: SalvagePolicy = 'normal',
-  rng: RngFn = Math.random,
-  targetItemId?: string | null
-): string | null {
-  return rollSalvageRewardWithQty(state, zoneId, policy, rng, targetItemId)?.itemId ?? null;
-}
-
 export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): number {
   let arrivedCount = 0;
   const remaining: SalvageMission[] = [];

@@ -1,0 +1,659 @@
+/**
+ * デバッグ用8フェーズプリセットの静的定義と差分継承ヘルパー（DOM非依存・v2）。
+ */
+import { AUTO_PRODUCER_MAX_COUNT, SCRAP_PRODUCER_MAX_COUNT } from '../config/balance.ts';
+import { ITEMS } from '../data/registry.ts';
+import { STORY_BEATS } from '../data/stories.ts';
+import type {
+  AutoProducerId,
+  FacilityId,
+  GateStage,
+  ShelfSlot,
+  ShopId,
+  StoryBeatId,
+  TpUpgradeId,
+} from '../types.ts';
+
+export type DebugPresetId =
+  | 'debt_mid'
+  | 'debt_overdue'
+  | 'debt_cleared'
+  | 'gate_1'
+  | 'gate_2'
+  | 'gate_3'
+  | 'gate_4'
+  | 'gate_5_clear';
+
+export interface DebugPresetMeta {
+  readonly id: DebugPresetId;
+  readonly label: string;
+  readonly summary: string;
+}
+
+export interface PresetSpec {
+  readonly day: number;
+  readonly cr: number;
+  readonly debt: number;
+  readonly debtCleared: boolean;
+  readonly debtRepaidOnDay: number | null;
+  readonly debtEarlyBonusClaimed: boolean;
+  readonly gateStage: GateStage;
+  readonly end?: boolean;
+  readonly clearDay?: number | null;
+  readonly total: number;
+  readonly totalRebuilds: number;
+  readonly bestDayRev: number;
+  readonly bustle: number;
+  readonly boomDaysLeft?: number;
+  readonly traderBeacon: boolean;
+  readonly unlockedShops: Partial<Record<ShopId, boolean>>;
+  readonly lv: Partial<Record<FacilityId, number>>;
+  readonly autoProducers: Partial<Record<AutoProducerId, number>>;
+  readonly tp: number;
+  readonly tpLv: Partial<Record<TpUpgradeId, number>>;
+  readonly salvageExp: number;
+  readonly salvageCounts: { f1: number; f2: number; f3: number };
+  readonly salvageDiscovered?: readonly string[];
+  readonly shelf: readonly ShelfSlot[];
+  readonly inv: Readonly<Record<string, number>>;
+  readonly sold: Readonly<Record<string, number>>;
+  readonly extraDisc?: readonly string[];
+  readonly autoMorning?: Readonly<Record<string, boolean>>;
+  readonly autoRealtime?: Readonly<Record<string, boolean>>;
+  readonly seenStories: readonly StoryBeatId[];
+}
+
+interface PresetPatch extends Partial<PresetSpec> {
+  readonly appendStories?: readonly StoryBeatId[];
+}
+
+function extendPreset(base: PresetSpec, patch: PresetPatch): PresetSpec {
+  const { appendStories, ...rest } = patch;
+  return {
+    ...base,
+    ...rest,
+    unlockedShops: patch.unlockedShops
+      ? { ...base.unlockedShops, ...patch.unlockedShops }
+      : base.unlockedShops,
+    lv: patch.lv ? { ...base.lv, ...patch.lv } : base.lv,
+    autoProducers: patch.autoProducers
+      ? { ...base.autoProducers, ...patch.autoProducers }
+      : base.autoProducers,
+    tpLv: patch.tpLv ? { ...base.tpLv, ...patch.tpLv } : base.tpLv,
+    seenStories: patch.seenStories
+      ? patch.seenStories
+      : appendStories
+        ? [...base.seenStories, ...appendStories]
+        : base.seenStories,
+  };
+}
+
+const F1_SALVAGE_DISCOVERED: readonly string[] = [
+  'food_f1_base',
+  'med_f1_base',
+  'gad_f1_base',
+  'arm_f1_base',
+];
+
+const ALL_SALVAGE_BASE_DISCOVERED: readonly string[] = [
+  ...F1_SALVAGE_DISCOVERED,
+  'food_f2_base',
+  'med_f2_base',
+  'gad_f2_base',
+  'arm_f2_base',
+  'food_f3_base',
+  'med_f3_base',
+  'gad_f3_base',
+  'arm_f3_base',
+];
+
+export const DEBUG_PRESETS: readonly DebugPresetMeta[] = Object.freeze([
+  Object.freeze({
+    id: 'debt_mid',
+    label: '借金返済中盤',
+    summary: 'Day 19 / 借金残5,000 / 水耕2基・r1/f1主力',
+  }),
+  Object.freeze({
+    id: 'debt_overdue',
+    label: '借金延滞中',
+    summary: 'Day 31 / 期日超過・残4,000 / 延滞利息確認用',
+  }),
+  Object.freeze({
+    id: 'debt_cleared',
+    label: '借金完済直後（0%）',
+    summary: 'Day 24 / 借金完済・ビーコン設置 / 水耕2・ソーラー1',
+  }),
+  Object.freeze({
+    id: 'gate_1',
+    label: 'ゲート20%（Stage 1）',
+    summary: 'Day 79 / bio契約・水耕5＆ソーラー5・スクラップ1',
+  }),
+  Object.freeze({
+    id: 'gate_2',
+    label: 'ゲート40%（Stage 2）',
+    summary: 'Day 126 / defense契約・スクラップ2・探索Exp161',
+  }),
+  Object.freeze({
+    id: 'gate_3',
+    label: 'ゲート60%（Stage 3）',
+    summary: 'Day 157 / 全常設店契約・加工Lv12・探索Exp219',
+  }),
+  Object.freeze({
+    id: 'gate_4',
+    label: 'ゲート80%（Stage 4）',
+    summary: 'Day 202 / 棚Lv3・マーケLv2・加工Lv14・r2/d2主力',
+  }),
+  Object.freeze({
+    id: 'gate_5_clear',
+    label: 'クリア後（100%）',
+    summary: 'Day 305 / 全設備・自動生産・TP強化MAX / [鍵]変異4種',
+  }),
+]);
+
+const debtMid: PresetSpec = {
+  day: 19,
+  cr: 1200,
+  debt: 5000,
+  debtCleared: false,
+  debtRepaidOnDay: null,
+  debtEarlyBonusClaimed: false,
+  gateStage: 0,
+  total: 16300,
+  totalRebuilds: 101,
+  bestDayRev: 2100,
+  bustle: 81,
+  traderBeacon: false,
+  unlockedShops: { junk: true },
+  lv: { store: 1 },
+  autoProducers: { hydroponic: 2 },
+  tp: 10,
+  tpLv: { techCraft: 1 },
+  salvageExp: 14,
+  salvageCounts: { f1: 15, f2: 0, f3: 0 },
+  salvageDiscovered: F1_SALVAGE_DISCOVERED,
+  shelf: [
+    { id: 'food_p1_mid', q: 12 },
+    { id: 'food_r1_mid', q: 12 },
+  ],
+  inv: {
+    food_r1_base: 12,
+    gad_r1_base: 10,
+    med_r1_base: 8,
+    arm_r1_base: 6,
+    food_f1_base: 8,
+    food_p1_base: 10,
+    food_g_base: 4,
+  },
+  sold: {
+    food_r1_base: 70,
+    gad_r1_base: 45,
+    food_r1_mid: 18,
+    med_r1_base: 24,
+    food_p1_base: 65,
+    food_p1_mid: 15,
+    food_f1_base: 18,
+  },
+  autoMorning: {
+    food_r1_base: true,
+    gad_r1_base: true,
+  },
+  seenStories: ['opening', 'first_day_end', 'first_auto_supply', 'first_rebuild_unlock'],
+};
+
+const debtOverdue = extendPreset(debtMid, {
+  day: 31,
+  cr: 1500,
+  debt: 4000,
+  total: 18000,
+  totalRebuilds: 55,
+  bestDayRev: 1600,
+  bustle: 45,
+  lv: { shelf: 1, store: 2 },
+  autoProducers: { solar: 1 },
+  tp: 15,
+  salvageExp: 19,
+  salvageCounts: { f1: 19, f2: 0, f3: 0 },
+  shelf: [
+    { id: 'food_r1_mid', q: 12 },
+    { id: 'food_p1_mid', q: 12 },
+    { id: 'gad_r1_mid', q: 10 },
+  ],
+  inv: {
+    food_r1_base: 12,
+    gad_r1_base: 10,
+    med_r1_base: 8,
+    arm_r1_base: 6,
+    food_f1_base: 10,
+    food_p1_base: 10,
+    gad_p1_base: 8,
+  },
+  sold: {
+    food_r1_base: 95,
+    gad_r1_base: 75,
+    food_r1_mid: 28,
+    gad_r1_mid: 18,
+    med_r1_base: 34,
+    food_p1_base: 80,
+    food_f1_base: 24,
+  },
+});
+
+const debtCleared = extendPreset(debtOverdue, {
+  day: 24,
+  cr: 2500,
+  debt: 0,
+  debtCleared: true,
+  debtRepaidOnDay: 24,
+  debtEarlyBonusClaimed: true,
+  total: 22800,
+  totalRebuilds: 149,
+  bestDayRev: 2100,
+  bustle: 70,
+  traderBeacon: true,
+  lv: { reactor: 1 },
+  tp: 40,
+  tpLv: { techCraft: 2 },
+  salvageExp: 20,
+  salvageCounts: { f1: 21, f2: 0, f3: 0 },
+  shelf: [
+    { id: 'food_p1_mid', q: 14 },
+    { id: 'food_r1_mid', q: 12 },
+    { id: 'gad_r1_mid', q: 10 },
+  ],
+  inv: {
+    food_r1_base: 15,
+    med_r1_base: 12,
+    gad_r1_base: 12,
+    arm_r1_base: 8,
+    food_f1_base: 10,
+    med_f1_base: 8,
+    food_p1_base: 12,
+    gad_p1_base: 8,
+  },
+  sold: {
+    food_r1_base: 110,
+    food_r1_mid: 35,
+    gad_r1_base: 75,
+    gad_r1_mid: 20,
+    med_r1_base: 50,
+    food_p1_base: 90,
+    food_p1_mid: 24,
+    food_f1_base: 36,
+  },
+  autoMorning: {
+    food_r1_base: true,
+    med_r1_base: true,
+    gad_r1_base: true,
+  },
+  appendStories: ['debt_cleared'],
+});
+
+const gate1 = extendPreset(debtCleared, {
+  day: 79,
+  cr: 12000,
+  gateStage: 1,
+  total: 108000,
+  totalRebuilds: 896,
+  bestDayRev: 7300,
+  bustle: 68,
+  unlockedShops: { bio: true },
+  lv: { mkt: 1, probe: 1 },
+  autoProducers: { hydroponic: 5, solar: 5, scrap: 1 },
+  tp: 35,
+  tpLv: { techCraft: 7 },
+  salvageExp: 74,
+  salvageCounts: { f1: 52, f2: 0, f3: 7 },
+  salvageDiscovered: ALL_SALVAGE_BASE_DISCOVERED,
+  shelf: [
+    { id: 'food_r1_final', q: 20 },
+    { id: 'med_d1_mid', q: 18 },
+    { id: 'gad_g_mid', q: 16 },
+  ],
+  inv: {
+    food_r1_base: 16,
+    med_d1_base: 16,
+    food_d1_base: 14,
+    gad_r1_base: 12,
+    food_f1_base: 12,
+    arm_f1_base: 10,
+    food_f2_base: 8,
+    gad_f2_base: 8,
+    food_p1_base: 18,
+    gad_p1_base: 14,
+    food_g_base: 8,
+    gad_g_base: 8,
+    arm_g_base: 6,
+  },
+  sold: {
+    food_r1_base: 260,
+    food_r1_mid: 180,
+    food_r1_final: 85,
+    gad_r1_base: 180,
+    gad_r1_mid: 95,
+    med_d1_base: 120,
+    med_d1_mid: 45,
+    food_f1_base: 110,
+    food_f1_mid: 65,
+    food_p1_base: 240,
+    gad_g_base: 70,
+  },
+  autoMorning: {
+    food_r1_base: true,
+    med_d1_base: true,
+    gad_r1_base: true,
+  },
+  appendStories: ['gate_stage_1'],
+});
+
+const gate2 = extendPreset(gate1, {
+  day: 126,
+  cr: 45000,
+  gateStage: 2,
+  total: 409000,
+  totalRebuilds: 2046,
+  bestDayRev: 19250,
+  bustle: 77,
+  unlockedShops: { defense: true },
+  lv: { shelf: 2, store: 4, reactor: 2, scan: 1, drone: 1 },
+  autoProducers: { scrap: SCRAP_PRODUCER_MAX_COUNT, nano: 2 },
+  tp: 44,
+  tpLv: { techCraft: 11, techReputation: 1 },
+  salvageExp: 161,
+  salvageCounts: { f1: 62, f2: 15, f3: 22 },
+  shelf: [
+    { id: 'gad_g_final', q: 18 },
+    { id: 'med_d1_final', q: 18 },
+    { id: 'gad_d2_final', q: 16 },
+    { id: 'food_p1_final', q: 24 },
+  ],
+  inv: {
+    food_r1_base: 18,
+    med_d1_base: 18,
+    gad_d2_base: 20,
+    arm_d2_base: 16,
+    food_d2_base: 14,
+    med_d2_base: 14,
+    food_f2_base: 12,
+    gad_f2_base: 12,
+    food_f3_base: 10,
+    med_e1_base: 10,
+    food_p1_base: 20,
+    gad_p1_base: 16,
+    med_p1_base: 12,
+    food_g_base: 12,
+    gad_g_base: 12,
+    arm_g_base: 10,
+    gad_g_mut: 3,
+  },
+  sold: {
+    food_r1_base: 380,
+    med_d1_base: 320,
+    med_d1_mid: 210,
+    med_d1_final: 95,
+    gad_d2_base: 240,
+    gad_d2_mid: 130,
+    arm_d2_base: 150,
+    food_g_base: 160,
+    gad_g_base: 160,
+    arm_g_base: 140,
+    food_f2_base: 130,
+    food_f3_base: 45,
+    food_p1_base: 310,
+  },
+  extraDisc: ['food_e1_base', 'gad_e1_base', 'arm_e1_base', 'med_d1_mut_a', 'arm_g_mut'],
+  autoMorning: {
+    food_r1_base: true,
+    med_d1_base: true,
+    gad_d2_base: true,
+  },
+  autoRealtime: {
+    food_r1_base: true,
+    med_d1_base: true,
+  },
+  appendStories: ['gate_stage_2'],
+});
+
+const gate3 = extendPreset(gate2, {
+  day: 157,
+  cr: 120000,
+  gateStage: 3,
+  total: 860000,
+  totalRebuilds: 3293,
+  bestDayRev: 32560,
+  bustle: 85,
+  unlockedShops: { deepSpace: true },
+  lv: { reactor: 3, scan: 2, mkt: 2 },
+  tp: 48,
+  tpLv: { techCraft: 12, techEnergy: 2, techReputation: 4 },
+  salvageExp: 219,
+  salvageCounts: { f1: 64, f2: 32, f3: 32 },
+  shelf: [
+    { id: 'gad_d2_final', q: 28 },
+    { id: 'arm_d2_final', q: 24 },
+    { id: 'med_d1_final', q: 28 },
+    { id: 'gad_g_final', q: 24 },
+    { id: 'food_r2_mid', q: 24 },
+  ],
+  inv: {
+    med_d1_base: 20,
+    gad_d2_base: 24,
+    arm_d2_base: 20,
+    food_r2_base: 28,
+    med_r2_base: 24,
+    gad_r2_base: 24,
+    arm_r2_base: 20,
+    food_f3_base: 14,
+    med_f3_base: 12,
+    gad_f3_base: 12,
+    arm_f3_base: 10,
+    med_e2_base: 10,
+    gad_f2_mut_a: 4,
+    arm_g_final: 8,
+    arm_p2_base: 6,
+  },
+  sold: {
+    med_d1_base: 420,
+    gad_d2_base: 380,
+    gad_d2_mid: 210,
+    arm_d2_base: 320,
+    food_r2_base: 180,
+    food_r2_mid: 75,
+    gad_r2_base: 160,
+    gad_g_final: 120,
+    food_f3_base: 75,
+    med_f3_base: 70,
+    gad_f3_base: 70,
+    arm_f3_base: 65,
+  },
+  extraDisc: ['food_e2_base', 'gad_e2_base', 'arm_e2_base', 'med_e2_final', 'gad_d2_mut_a'],
+  autoMorning: {
+    food_r2_base: true,
+    gad_r2_base: true,
+    gad_d2_base: true,
+  },
+  autoRealtime: {
+    med_d1_base: true,
+    gad_d2_base: true,
+  },
+  appendStories: ['gate_stage_3'],
+});
+
+const gate4 = extendPreset(gate3, {
+  day: 202,
+  cr: 250000,
+  gateStage: 4,
+  total: 2112000,
+  totalRebuilds: 5303,
+  bestDayRev: 47050,
+  bustle: 95,
+  lv: { shelf: 3, store: 5, probe: 2 },
+  autoProducers: {
+    hydroponic: AUTO_PRODUCER_MAX_COUNT,
+    solar: AUTO_PRODUCER_MAX_COUNT,
+    nano: AUTO_PRODUCER_MAX_COUNT,
+    debris: AUTO_PRODUCER_MAX_COUNT,
+  },
+  tp: 250,
+  tpLv: { techCraft: 14, techEnergy: 6, techMutation: 3 },
+  salvageExp: 352,
+  salvageCounts: { f1: 99, f2: 57, f3: 47 },
+  shelf: [
+    { id: 'gad_r2_final', q: 80 },
+    { id: 'food_r2_final', q: 80 },
+    { id: 'med_r2_mut', q: 40 },
+    { id: 'gad_r2_mut_a', q: 35 },
+    { id: 'food_r2_mut', q: 30 },
+    { id: 'food_f3_final', q: 30 },
+  ],
+  inv: {
+    food_f3_base: 18,
+    med_f3_base: 16,
+    gad_f3_base: 16,
+    arm_f3_base: 14,
+    food_f3_mid: 12,
+    med_f3_mid: 10,
+    gad_f3_mid: 10,
+    arm_f3_mid: 10,
+    food_r2_base: 40,
+    med_r2_base: 35,
+    gad_r2_base: 35,
+    arm_r2_base: 30,
+    gad_d2_base: 40,
+    med_e2_base: 14,
+    arm_p2_final: 12,
+    gad_r2_mut_b: 12,
+  },
+  sold: {
+    food_r2_base: 480,
+    food_r2_mid: 380,
+    food_r2_final: 220,
+    med_r2_base: 360,
+    med_r2_mid: 240,
+    med_r2_final: 140,
+    gad_r2_base: 440,
+    gad_r2_mid: 310,
+    gad_r2_final: 180,
+    arm_r2_base: 320,
+    arm_r2_mid: 200,
+    arm_r2_final: 110,
+    food_f3_base: 125,
+    med_f3_base: 115,
+    gad_f3_base: 120,
+    arm_f3_base: 110,
+    food_f3_mid: 48,
+    med_f3_mid: 42,
+    gad_f3_mid: 45,
+    arm_f3_mid: 38,
+  },
+  extraDisc: [
+    'food_r1_mut',
+    'gad_r1_mut',
+    'food_f1_mut',
+    'med_f1_mut',
+    'med_d1_mut_a',
+    'med_d1_mut_b',
+    'gad_r2_mut_a',
+    'arm_p2_mut_a',
+  ],
+  autoMorning: {
+    food_r2_base: true,
+    med_r2_base: true,
+    gad_r2_base: true,
+    arm_r2_base: true,
+  },
+  autoRealtime: {
+    food_r2_base: true,
+    med_r2_base: true,
+    gad_r2_base: true,
+    arm_r2_base: true,
+  },
+  appendStories: ['gate_stage_4'],
+});
+
+const gate5Clear = extendPreset(gate4, {
+  day: 305,
+  cr: 5000000,
+  gateStage: 5,
+  end: true,
+  clearDay: 304,
+  total: 6955000,
+  totalRebuilds: 11079,
+  bestDayRev: 128150,
+  bustle: 100,
+  boomDaysLeft: 2,
+  lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 2, mkt: 5 },
+  tp: 12000,
+  tpLv: { techCraft: 50, techEnergy: 20, techReputation: 15, techMutation: 10 },
+  salvageExp: 686,
+  salvageCounts: { f1: 200, f2: 110, f3: 80 },
+  shelf: [
+    { id: 'gad_r2_mut_a', q: 60 },
+    { id: 'med_e2_mut_a', q: 45 },
+    { id: 'food_r2_mut', q: 60 },
+    { id: 'gad_f3_final', q: 50 },
+    { id: 'food_f3_mut', q: 8 },
+    { id: 'gad_f3_mut', q: 8 },
+  ],
+  inv: {
+    med_f3_mut: 4,
+    arm_f3_mut: 4,
+    food_f3_final: 24,
+    med_f3_final: 20,
+    arm_f3_final: 16,
+    food_r2_final: 60,
+    gad_r2_final: 60,
+    med_r2_mut: 40,
+    arm_e2_mut: 16,
+    arm_p2_mut_a: 12,
+    food_r2_base: 50,
+    med_r2_base: 45,
+    gad_r2_base: 45,
+    arm_r2_base: 40,
+    gad_r2_mut_b: 18,
+    med_e2_mut_b: 12,
+  },
+  sold: {
+    food_r2_base: 880,
+    food_r2_mid: 680,
+    food_r2_final: 520,
+    med_r2_base: 640,
+    med_r2_mid: 510,
+    med_r2_final: 390,
+    gad_r2_base: 790,
+    gad_r2_mid: 610,
+    gad_r2_final: 480,
+    arm_r2_base: 560,
+    arm_r2_mid: 420,
+    med_e2_base: 340,
+    food_f3_base: 220,
+    med_f3_base: 195,
+    gad_f3_base: 210,
+    arm_f3_base: 185,
+    food_f3_mid: 95,
+    med_f3_mid: 80,
+    gad_f3_mid: 88,
+    arm_f3_mid: 74,
+    gad_r2_mut_a: 140,
+    med_e2_mut_a: 110,
+  },
+  extraDisc: ITEMS.filter(
+    (item) =>
+      item.tier !== 'mut_b' ||
+      item.route === 'd1' ||
+      item.route === 'd2' ||
+      item.route === 'r2' ||
+      item.route === 'e2'
+  ).map((item) => item.id),
+  seenStories: STORY_BEATS.map((beat) => beat.id),
+});
+
+export const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
+  debt_mid: debtMid,
+  debt_overdue: debtOverdue,
+  debt_cleared: debtCleared,
+  gate_1: gate1,
+  gate_2: gate2,
+  gate_3: gate3,
+  gate_4: gate4,
+  gate_5_clear: gate5Clear,
+};

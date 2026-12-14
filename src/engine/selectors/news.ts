@@ -1,0 +1,164 @@
+/**
+ * 銀河ニュース・店の賑わい・営業シミュレーション・看板名称の派生値計算（DOM非依存）。
+ */
+import { BUSTLE_CONFIG, MARKET_CONFIG } from '../../config/balance.ts';
+import { GENRES, NEWS_EVENTS, getItem, getNews, getTpUpgrade } from '../../data/registry.ts';
+import type { GameState, GenreId, NewsEventDef } from '../../types.ts';
+
+export function getCurrentNews(state: GameState): NewsEventDef {
+  return getNews(state.news);
+}
+
+export function isNewsEffectActive(state: GameState): boolean {
+  return state.newsPhase === 'active' || state.newsPhase === 'surprise';
+}
+
+export function isNewsEligibleForState(
+  news: NewsEventDef,
+  state: GameState,
+  targetPhase?: 'active' | 'surprise'
+): boolean {
+  if (news.phase === 'calm') return false;
+  if (targetPhase !== undefined && news.phase !== targetPhase) return false;
+  return state.gateStage >= (news.minGateStage ?? 0);
+}
+
+export function getEligibleNewsEvents(
+  state: GameState,
+  targetPhase?: 'active' | 'surprise'
+): readonly NewsEventDef[] {
+  return NEWS_EVENTS.filter((news) => isNewsEligibleForState(news, state, targetPhase));
+}
+
+export function getNewsCustomerMultiplier(state: GameState): number {
+  if (!isNewsEffectActive(state)) return 1;
+  return getCurrentNews(state).customerMultiplier ?? 1;
+}
+
+export function getNewsPriceMultiplier(state: GameState, genreId: GenreId): number {
+  if (!isNewsEffectActive(state)) return 1;
+  return getCurrentNews(state).priceMultipliers[genreId] ?? 1;
+}
+
+export function getCurrentPrice(state: GameState, itemId: string): number {
+  const item = getItem(itemId);
+  if (!item) return 0;
+  return Math.round(item.sellPrice * getNewsPriceMultiplier(state, item.genre));
+}
+
+export function getNewsDemandMultiplier(state: GameState, genreId: GenreId): number {
+  if (!isNewsEffectActive(state)) return 1;
+  return getCurrentNews(state).demandMultipliers[genreId] ?? 1;
+}
+
+export function getTurnover(state: GameState, genreId: GenreId): number {
+  return getNewsDemandMultiplier(state, genreId);
+}
+
+export function isGenreNewsDebuffed(state: GameState, genreId: GenreId): boolean {
+  if (!isNewsEffectActive(state)) return false;
+  const news = getCurrentNews(state);
+  return (news.priceMultipliers[genreId] ?? 1) < 1 || (news.demandMultipliers[genreId] ?? 1) < 1;
+}
+
+export function getDaysUntilNewsUpdate(state: GameState): number {
+  return Math.max(1, Math.floor(state.newsDaysLeft || 1));
+}
+
+export function isBustleBoomActive(state: GameState): boolean {
+  return (state.boomDaysLeft || 0) > 0;
+}
+
+export function getBoomDaysLeft(state: GameState): number {
+  return Math.max(0, Math.floor(state.boomDaysLeft || 0));
+}
+
+export function getBustle(state: GameState): number {
+  if (isBustleBoomActive(state)) {
+    return BUSTLE_CONFIG.bustleMax;
+  }
+  return Math.max(
+    BUSTLE_CONFIG.bustleMin,
+    Math.min(BUSTLE_CONFIG.bustleMax, state.bustle || 0)
+  );
+}
+
+export function getBustleCustomerMultiplier(state: GameState): number {
+  return 1 + (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxCustomerBonus;
+}
+
+export function getBustleBuyProbBonus(state: GameState): number {
+  return (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxBuyProbBonus;
+}
+
+export function getBaseCustomerCount(state: GameState): number {
+  const repBonus =
+    (state.tpLv.techReputation || 0) * (getTpUpgrade('techReputation')?.effectPerLevel ?? 1);
+  const base = MARKET_CONFIG.baseCustomers + repBonus;
+  const mktMult = 1 + (state.lv.mkt || 0) * MARKET_CONFIG.marketingCustomerBonusPerLv;
+  const gateMult = state.gateStage >= 1 ? 1 + MARKET_CONFIG.gateStage1CustomerBonus : 1;
+  return (
+    base *
+    mktMult *
+    gateMult *
+    getBustleCustomerMultiplier(state) *
+    getNewsCustomerMultiplier(state)
+  );
+}
+
+export function getMaxPurchaseQty(state: GameState): number {
+  return (
+    MARKET_CONFIG.baseMaxPurchaseQty +
+    (state.lv.mkt || 0) * MARKET_CONFIG.marketingMaxQtyBonusPerLv +
+    (state.gateStage >= 2 ? MARKET_CONFIG.gateStage2MaxQtyBonus : 0)
+  );
+}
+
+const GENRE_SIGN_NAMES: Readonly<Record<GenreId, string>> = Object.freeze({
+  food: '辺境ダイナー',
+  med: '軌道ファーマシー',
+  arm: '軌道アーモリー',
+  gad: 'テックガレージ',
+});
+
+export function getShopSignName(state: GameState): string {
+  const counts: Record<GenreId, number> = { food: 0, med: 0, arm: 0, gad: 0 };
+  let occupied = 0;
+
+  for (const slot of state.shelf) {
+    if (!slot.id) continue;
+    const item = getItem(slot.id);
+    if (!item) continue;
+    counts[item.genre] += 1;
+    occupied += 1;
+  }
+
+  let baseName = '総合リビルドショップ';
+  if (occupied > 0) {
+    let topGenre: GenreId | null = null;
+    let topCount = 0;
+    let tied = false;
+
+    for (const genre of GENRES) {
+      const c = counts[genre.id];
+      if (c > topCount) {
+        topGenre = genre.id;
+        topCount = c;
+        tied = false;
+      } else if (c === topCount && c > 0) {
+        tied = true;
+      }
+    }
+
+    if (
+      topGenre !== null &&
+      !tied &&
+      (topCount > occupied / 2 || (topCount >= 2 && topCount * 2 >= occupied))
+    ) {
+      baseName = GENRE_SIGN_NAMES[topGenre];
+    }
+  }
+
+  const prefix = state.end || state.gateStage >= 5 ? '星間玄関口・' : '';
+  return `${prefix}${baseName}`;
+}

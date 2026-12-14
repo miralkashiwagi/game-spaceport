@@ -1,0 +1,690 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  DEBT_CONFIG,
+  GATE_CONFIG,
+  GATE_STAGES,
+  SCAVENGE_CONFIG,
+} from '../src/config/balance.ts';
+import { FACILITIES, ITEMS } from '../src/data/registry.ts';
+import { buildOwnerGateHintLine, getDebtDroneEarlyClearLine } from '../src/data/stories.ts';
+import {
+  completeDebtRepayment,
+  deliverGateRepairPart,
+  payGateRepairCredits,
+  repairGateStage,
+  repayDebt,
+  upgradeFacility,
+} from '../src/engine/actions.ts';
+import { grantItemToInventory } from '../src/engine/inventory.ts';
+import { tryMorningAutoScavenge } from '../src/engine/recycling.ts';
+import {
+  canBuyFromMarket,
+  canRepairGateStage,
+  getBaseCustomerCount,
+  getDailyEnergyMax,
+  getDebtDeadlineStatus,
+  getEarlyRepayBonusTp,
+  getEffectiveBuyPrice,
+  getGatePartialPayStep,
+  getGatePartRequirementStatus,
+  getGateRepairProgress,
+  getMaxPurchaseQty,
+  getReactorEnergyBonus,
+  getRootBaseItemForGatePart,
+  getTraderCycleDays,
+  getUndiscoveredGatePartSourceHints,
+  isAutoProducerUnlocked,
+} from '../src/engine/selectors.ts';
+import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
+import { createDefaultState, normalizeState } from '../src/engine/state.ts';
+import { hasSeenStory } from '../src/engine/stories.ts';
+
+// ===========================================================================
+// 1. 借金返済＆期日/延滞/早期完済ボーナス
+// ===========================================================================
+test('借金返済期日: normalizeStateのdebt関連フィールド正規化', () => {
+  const validCleared = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    debtDueDay: 30,
+    debtRepaidOnDay: 18,
+    debtEarlyBonusClaimed: true,
+  });
+  assert.equal(validCleared.debtDueDay, 30);
+  assert.equal(validCleared.debtRepaidOnDay, 18);
+  assert.equal(validCleared.debtEarlyBonusClaimed, true);
+
+  const invalidFields = normalizeState({
+    debt: 5000,
+    debtCleared: false,
+    debtDueDay: -3,
+    debtRepaidOnDay: 12,
+    debtEarlyBonusClaimed: 0,
+  });
+  assert.equal(invalidFields.debtDueDay, DEBT_CONFIG.dueDay);
+  assert.equal(invalidFields.debtRepaidOnDay, null);
+  assert.equal(invalidFields.debtEarlyBonusClaimed, false);
+
+  const nonIntFields = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    debtDueDay: 25.5,
+    debtRepaidOnDay: 0,
+  });
+  assert.equal(nonIntFields.debtDueDay, DEBT_CONFIG.dueDay);
+  assert.equal(nonIntFields.debtRepaidOnDay, null);
+});
+
+test('借金返済: 分割返済・早期完済ボーナス(残日数ティア別/二重付与防止)・期日超過完済', () => {
+  const splitState = createDefaultState();
+  splitState.cr = 100000;
+  assert.equal(repayDebt(splitState, false).ok, true);
+  assert.equal(splitState.debt, DEBT_CONFIG.total - 1000);
+  assert.equal(splitState.debtCleared, false);
+
+  const clearRes = repayDebt(splitState, true);
+  assert.equal(clearRes.ok, true);
+  assert.equal(splitState.debt, 0);
+  assert.equal(splitState.debtCleared, true);
+  assert.equal(hasSeenStory(splitState, 'debt_cleared'), true);
+  assert.equal(clearRes.modal?.story?.id, 'debt_cleared');
+
+  // 残日数ティア別ボーナスTP
+  assert.equal(getEarlyRepayBonusTp(10, 30), 50);
+  assert.equal(getEarlyRepayBonusTp(20, 30), 50);
+  assert.equal(getEarlyRepayBonusTp(21, 30), 45);
+  assert.equal(getEarlyRepayBonusTp(22, 30), 45);
+  assert.equal(getEarlyRepayBonusTp(23, 30), 40);
+  assert.equal(getEarlyRepayBonusTp(24, 30), 40);
+  assert.equal(getEarlyRepayBonusTp(25, 30), 35);
+  assert.equal(getEarlyRepayBonusTp(26, 30), 35);
+  assert.equal(getEarlyRepayBonusTp(27, 30), 30);
+  assert.equal(getEarlyRepayBonusTp(28, 30), 30);
+  assert.equal(getEarlyRepayBonusTp(29, 30), 25);
+  assert.equal(getEarlyRepayBonusTp(30, 30), 20);
+  assert.equal(getEarlyRepayBonusTp(31, 30), 0);
+
+  const day20State = createDefaultState();
+  day20State.day = 20;
+  day20State.cr = 10000;
+  const day20Res = repayDebt(day20State, true);
+  assert.equal(day20Res.ok, true);
+  assert.equal(day20State.tp, 50);
+  assert.equal(day20Res.modal?.dialogue?.text, getDebtDroneEarlyClearLine(50));
+  assert.ok(day20Res.modal?.lines?.[0]?.includes('+50 TP'));
+
+  // Day 30 期日当日完済 & 二重付与防止
+  const onTimeState = createDefaultState();
+  onTimeState.day = 30;
+  onTimeState.cr = 30000;
+  onTimeState.tp = 10;
+  assert.equal(getDebtDeadlineStatus(onTimeState).isOverdue, false);
+  assert.equal(getDebtDeadlineStatus(onTimeState).daysRemaining, 0);
+
+  const onTimeRes = repayDebt(onTimeState, true);
+  assert.equal(onTimeRes.ok, true);
+  assert.equal(onTimeState.debtRepaidOnDay, 30);
+  assert.equal(onTimeState.debtEarlyBonusClaimed, true);
+  assert.equal(onTimeState.tp, 30);
+  assert.equal(onTimeRes.modal?.dialogue?.speaker, 'debtDrone');
+  assert.equal(onTimeRes.modal?.dialogue?.text, getDebtDroneEarlyClearLine(20));
+
+  const secondCall = completeDebtRepayment(onTimeState, 30);
+  assert.equal(secondCall.earlyBonusGranted, false);
+  assert.equal(secondCall.bonusTp, 0);
+  assert.equal(onTimeState.tp, 30);
+
+  // Day 31 期日超過後完済（ボーナスなし）
+  const overdueState = createDefaultState();
+  overdueState.day = 31;
+  overdueState.cr = 30000;
+  overdueState.tp = 10;
+  assert.equal(getDebtDeadlineStatus(overdueState).isOverdue, true);
+
+  const overdueRes = repayDebt(overdueState, true);
+  assert.equal(overdueRes.ok, true);
+  assert.equal(overdueState.debtRepaidOnDay, 31);
+  assert.equal(overdueState.debtEarlyBonusClaimed, false);
+  assert.equal(overdueState.tp, 10);
+  assert.equal(overdueRes.modal?.dialogue, undefined);
+  assert.equal(
+    overdueRes.modal?.lines?.some((line) => line.includes('早期完済ボーナス')),
+    false
+  );
+});
+
+test('借金延滞ペナルティ: Day 30は発生せず、Day 31以降は5%切り上げ自動天引き＋日利1%(上限100CR)', () => {
+  const day30State = createDefaultState();
+  day30State.day = 30;
+  day30State.cr = 5000;
+  day30State.dayRev = 2000;
+  const day30Summary = finishBusinessDay(day30State, createRuntimeState(), () => 0.5);
+  assert.equal(day30Summary.overdueDebtDeducted, undefined);
+  assert.equal(day30Summary.overdueDebtInterest, undefined);
+  assert.equal(day30State.debt, 10000);
+
+  // 売上 250 CR -> 5%=12.5 -> 20 CR 天引き、残債 4980 の1%=49.8 -> 50 CR 利息
+  const roundUpState = createDefaultState();
+  roundUpState.day = 31;
+  roundUpState.cr = 3000;
+  roundUpState.debt = 5000;
+  roundUpState.dayRev = 250;
+  const roundUpSummary = finishBusinessDay(roundUpState, createRuntimeState(), () => 0.5);
+  assert.equal(roundUpSummary.overdueDebtDeducted, 20);
+  assert.equal(roundUpSummary.overdueDebtInterest, 50);
+  assert.equal(roundUpSummary.overdueDebtRemaining, 5030);
+  assert.equal(roundUpState.cr, 2980);
+  assert.equal(roundUpState.debt, 5030);
+
+  // 10の倍数 200 CR -> 10 CR 天引き
+  const exactUnitState = createDefaultState();
+  exactUnitState.day = 31;
+  exactUnitState.cr = 3000;
+  exactUnitState.debt = 5000;
+  exactUnitState.dayRev = 200;
+  const exactSummary = finishBusinessDay(exactUnitState, createRuntimeState(), () => 0.5);
+  assert.equal(exactSummary.overdueDebtDeducted, 10);
+  assert.equal(exactSummary.overdueDebtInterest, 50);
+  assert.equal(exactUnitState.cr, 2990);
+  assert.equal(exactUnitState.debt, 5040);
+
+  // cr 不足でもマイナスにならず残債へ利息加算
+  const lowCrState = createDefaultState();
+  lowCrState.day = 31;
+  lowCrState.cr = 40;
+  lowCrState.debt = 5000;
+  lowCrState.dayRev = 2000;
+  const lowCrSummary = finishBusinessDay(lowCrState, createRuntimeState(), () => 0.5);
+  assert.equal(lowCrSummary.overdueDebtDeducted, 40);
+  assert.equal(lowCrSummary.overdueDebtInterest, 50);
+  assert.equal(lowCrState.cr, 0);
+  assert.equal(lowCrState.debt, 5010);
+
+  // 売上 0 CR でも利息加算＆日次上限 100 CR クランプ
+  const zeroRevState = createDefaultState();
+  zeroRevState.day = 31;
+  zeroRevState.cr = 500;
+  zeroRevState.debt = 15000;
+  zeroRevState.dayRev = 0;
+  const zeroRevSummary = finishBusinessDay(zeroRevState, createRuntimeState(), () => 0.5);
+  assert.equal(zeroRevSummary.overdueDebtDeducted, undefined);
+  assert.equal(zeroRevSummary.overdueDebtInterest, 100);
+  assert.equal(zeroRevState.debt, 15100);
+
+  // 自動天引きで完済した場合（利息・早期ボーナスなし）
+  const clearByOverdue = createDefaultState();
+  clearByOverdue.day = 32;
+  clearByOverdue.cr = 5000;
+  clearByOverdue.debt = 80;
+  clearByOverdue.tp = 15;
+  clearByOverdue.dayRev = 2000;
+  const clearSummary = finishBusinessDay(clearByOverdue, createRuntimeState(), () => 0.5);
+  assert.equal(clearSummary.overdueDebtDeducted, 80);
+  assert.equal(clearSummary.overdueDebtInterest, undefined);
+  assert.equal(clearSummary.overdueDebtCleared, true);
+  assert.equal(clearByOverdue.debt, 0);
+  assert.equal(clearByOverdue.debtCleared, true);
+  assert.equal(clearByOverdue.debtEarlyBonusClaimed, false);
+  assert.equal(clearByOverdue.tp, 15);
+  assert.equal(hasSeenStory(clearByOverdue, 'debt_cleared'), true);
+});
+
+// ===========================================================================
+// 2. ゲート5段階修復＆分割納品/先払い/差分修復/コールアウト/正規化
+// ===========================================================================
+test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・Stage5クリア記録', () => {
+  const state = createDefaultState();
+  state.cr = 100000000;
+  repayDebt(state, true);
+
+  // Stage 1
+  assert.equal(canRepairGateStage(state), false);
+  for (const id of ['food_r1_mid', 'gad_r1_mid']) {
+    grantItemToInventory(state, id, 5);
+  }
+  assert.equal(canRepairGateStage(state), true);
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 1);
+  assert.equal('food_r1_mid' in state.inv, false);
+  assert.equal('gad_r1_mid' in state.inv, false);
+  assert.equal(hasSeenStory(state, 'gate_stage_1'), true);
+  assert.ok(getBaseCustomerCount(state) > 12);
+
+  // Stage 2（倉庫と棚両方から消費）
+  state.inv.food_f1_mid = 3;
+  state.shelf[0] = { id: 'food_f1_mid', q: 2 };
+  state.inv.arm_f1_mid = 5;
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 2);
+  assert.equal('food_f1_mid' in state.inv, false);
+  assert.equal('arm_f1_mid' in state.inv, false);
+  assert.equal(state.shelf[0].q, 0);
+  assert.equal(getMaxPurchaseQty(state), 3);
+  state.lv.mkt = 5;
+  assert.equal(getMaxPurchaseQty(state), 8);
+  state.lv.mkt = 0;
+
+  // Stage 3
+  for (const id of ['gad_d2_final', 'med_d1_final']) {
+    state.inv[id] = 10;
+  }
+  assert.equal(getGatePartRequirementStatus(state, 3).every((p) => p.fulfilled), true);
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 3);
+  assert.equal(isAutoProducerUnlocked(state, 'debris'), true);
+
+  // Stage 4
+  for (const id of ['med_r2_final', 'arm_r2_final']) {
+    state.inv[id] = 10;
+  }
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 4);
+  assert.equal(getTraderCycleDays(state), 5);
+
+  // Stage 5
+  state.day = 42;
+  for (const g of ['food', 'med', 'gad', 'arm'] as const) {
+    state.inv[`${g}_f3_mut`] = 1;
+  }
+  const s5Res = repairGateStage(state);
+  assert.equal(s5Res.ok, true);
+  assert.equal(state.gateStage, 5);
+  assert.equal(state.end, true);
+  assert.equal(state.clearDay, 42);
+  assert.equal(getGateRepairProgress(state).mode, 'complete');
+  assert.ok(s5Res.modal?.title.includes('星間ゲート再起動'));
+});
+
+test('ゲート修復分割納品＆分割先払い＆差分修復＆コールアウト判定', () => {
+  assert.equal(GATE_CONFIG.partialPayRatio, 0.1);
+  assert.equal(getGatePartialPayStep(30000), 3000);
+  assert.equal(getGatePartialPayStep(150000), 15000);
+
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.cr = 0;
+
+  // コールアウト: 何もなければ null -> 納品可能パーツ1個で「納品可能」(subtle) -> 全達成で「修復可能!」(default)
+  const noneProgress = getGateRepairProgress(state);
+  assert.equal(noneProgress.callout, null);
+  assert.equal(noneProgress.calloutTone, null);
+
+  state.inv.gad_r1_mid = 1;
+  const deliverableProgress = getGateRepairProgress(state);
+  assert.equal(deliverableProgress.ready, false);
+  assert.equal(deliverableProgress.callout, '納品可能');
+  assert.equal(deliverableProgress.calloutTone, 'subtle');
+  delete state.inv.gad_r1_mid;
+
+  // 営業中ガード・資金不足・在庫なし
+  assert.equal(payGateRepairCredits(state, true, true).ok, false);
+  assert.equal(deliverGateRepairPart(state, 0, true).ok, false);
+  state.cr = 1000;
+  assert.equal(payGateRepairCredits(state, false).ok, false);
+  assert.equal(deliverGateRepairPart(state, 0).ok, false);
+
+  // 部分納品（倉庫優先消費）＆完了納品後の余剰保持＆重複/不正index拒否
+  state.inv.food_r1_mid = 2;
+  state.shelf[0] = { id: 'food_r1_mid', q: 1 };
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  assert.equal(state.gateRepair.partsDelivered[0], 3);
+  assert.equal('food_r1_mid' in state.inv, false);
+  assert.equal(state.shelf[0].q, 0);
+
+  const partialStatus = getGatePartRequirementStatus(state, 1)[0];
+  assert.equal(partialStatus.delivered, 3);
+  assert.equal(partialStatus.remaining, 2);
+  assert.equal(partialStatus.fulfilled, false);
+
+  state.inv.food_r1_mid = 4;
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  assert.equal(state.gateRepair.partsDelivered[0], 5);
+  assert.equal(state.inv.food_r1_mid, 2);
+  assert.equal(getGatePartRequirementStatus(state, 1)[0].deliveredComplete, true);
+
+  assert.equal(deliverGateRepairPart(state, 0).ok, false);
+  assert.equal(deliverGateRepairPart(state, -1).ok, false);
+  assert.equal(deliverGateRepairPart(state, 99).ok, false);
+
+  // 費用の分割先払い（10%単位・任意額・残額全払・二重払い防止）
+  state.cr = 50000;
+  assert.equal(payGateRepairCredits(state, false).ok, true); // 2,000 CR
+  assert.equal(state.cr, 48000);
+  assert.equal(state.gateRepair.creditsPaid, 2000);
+
+  assert.equal(payGateRepairCredits(state, 7000).ok, true);
+  assert.equal(state.cr, 41000);
+  assert.equal(state.gateRepair.creditsPaid, 9000);
+
+  assert.equal(payGateRepairCredits(state, true).ok, true);
+  assert.equal(state.cr, 30000);
+  assert.equal(state.gateRepair.creditsPaid, GATE_STAGES[0].cost);
+  assert.equal(getGateRepairProgress(state).creditsPaid, true);
+  assert.equal(payGateRepairCredits(state).ok, false);
+
+  // 全条件達成時「修復可能!」コールアウト＆追加消費なしで修復完了＋リセット
+  state.inv.gad_r1_mid = 5;
+  assert.equal(deliverGateRepairPart(state, 1).ok, true);
+  const readyProgress = getGateRepairProgress(state);
+  assert.equal(readyProgress.ready, true);
+  assert.equal(readyProgress.callout, '修復可能!');
+  assert.equal(readyProgress.calloutTone, 'default');
+
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 1);
+  assert.equal(state.cr, 30000);
+  assert.equal(state.inv.food_r1_mid, 2);
+  assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
+
+  // 差分修復: 一部納品済＋一部支払済で残り手持ちから差分のみ消費して修復できる
+  state.cr = GATE_STAGES[1].cost;
+  assert.equal(payGateRepairCredits(state, false).ok, true); // 3,500支払 -> 残31,500
+  state.inv.food_f1_mid = 2;
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  state.inv.food_f1_mid = 4; // 残3必要 -> 1残る
+  state.inv.arm_f1_mid = 6; // 残5必要 -> 1残る
+  assert.equal(canRepairGateStage(state), true);
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 2);
+  assert.equal(state.cr, 0);
+  assert.equal(state.inv.food_f1_mid, 1);
+  assert.equal(state.inv.arm_f1_mid, 1);
+  assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
+});
+
+test('ゲート修復分割納品: normalizeStateのgateRepair正規化・クランプ検証', () => {
+  const debtState = normalizeState({
+    debt: 5000,
+    debtCleared: false,
+    gateRepair: { creditsPaid: 15000, partsDelivered: [3, 2] },
+  });
+  assert.deepEqual(debtState.gateRepair, { creditsPaid: 0, partsDelivered: [] });
+
+  const clearedGateState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 5,
+    end: true,
+    gateRepair: { creditsPaid: 100000, partsDelivered: [1, 1, 1, 1] },
+  });
+  assert.deepEqual(clearedGateState.gateRepair, { creditsPaid: 0, partsDelivered: [] });
+
+  const clampedState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+    gateRepair: { creditsPaid: 999999, partsDelivered: [99, -2] },
+  });
+  assert.deepEqual(clampedState.gateRepair, {
+    creditsPaid: GATE_STAGES[0].cost,
+    partsDelivered: [5, 0],
+  });
+
+  const partialClampedState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+    gateRepair: { creditsPaid: 4500.8, partsDelivered: [2.8, 'bad', Number.NaN] },
+  });
+  assert.deepEqual(partialClampedState.gateRepair, { creditsPaid: 4500, partsDelivered: [2, 0] });
+
+  const malformedState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+    gateRepair: { creditsPaid: -500, partsDelivered: [1, 0] },
+  });
+  assert.deepEqual(malformedState.gateRepair, { creditsPaid: 0, partsDelivered: [1, 0] });
+
+  const missingState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 0,
+  });
+  assert.deepEqual(missingState.gateRepair, { creditsPaid: 0, partsDelivered: [0, 0] });
+});
+
+// ===========================================================================
+// 3. ゴミ回収救済
+// ===========================================================================
+test('ゴミ回収救済: 在庫ゼロかつ所持金が最安仕入れ値×3未満で3個付与され、条件外では発動しない', () => {
+  const getMinShopPrice = (state: ReturnType<typeof createDefaultState>): number => {
+    let minPrice = Infinity;
+    for (const item of ITEMS) {
+      if (!canBuyFromMarket(state, item)) continue;
+      const price = getEffectiveBuyPrice(state, item.id);
+      if (price > 0 && price < minPrice) {
+        minPrice = price;
+      }
+    }
+    return minPrice;
+  };
+
+  const lowCrState = createDefaultState();
+  const minPrice = getMinShopPrice(lowCrState);
+  assert.ok(minPrice > 0);
+  const threshold = minPrice * SCAVENGE_CONFIG.minShopPriceMultiplier;
+  lowCrState.cr = threshold - 1;
+  lowCrState.inv = {};
+  lowCrState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  lowCrState.overflowDock = {};
+
+  const directNotice = tryMorningAutoScavenge(lowCrState, () => 0);
+  assert.ok(directNotice);
+  assert.equal(directNotice.itemId, 'food_g_base');
+  assert.equal(directNotice.qty, SCAVENGE_CONFIG.grantQty);
+  assert.equal(directNotice.destination, 'storage');
+  assert.equal(lowCrState.inv.food_g_base, 3);
+
+  const simState = createDefaultState();
+  simState.newsDaysLeft = 5;
+  simState.cr = threshold - 1;
+  simState.inv = {};
+  simState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  simState.overflowDock = {};
+
+  const summary = finishBusinessDay(simState, createRuntimeState(), () => 0);
+  assert.ok(summary.morningAutoScavenge);
+  assert.equal(summary.morningAutoScavenge.itemId, 'food_g_base');
+  assert.equal(summary.morningAutoScavenge.qty, 3);
+  assert.equal(simState.inv.food_g_base, 3);
+
+  // 閾値以上では発動しない
+  const exactState = createDefaultState();
+  exactState.newsDaysLeft = 5;
+  exactState.cr = threshold;
+  exactState.inv = {};
+  exactState.shelf.forEach((slot) => {
+    slot.id = null;
+    slot.q = 0;
+  });
+  exactState.overflowDock = {};
+
+  assert.equal(tryMorningAutoScavenge(exactState, () => 0), null);
+  const exactSummary = finishBusinessDay(exactState, createRuntimeState(), () => 0);
+  assert.equal(exactSummary.morningAutoScavenge, undefined);
+  assert.equal(Object.keys(exactState.inv).length, 0);
+
+  // 在庫が1個でも残っている場合は発動しない（倉庫・棚・ドック）
+  const invStockState = createDefaultState();
+  invStockState.cr = 0;
+  invStockState.inv = { food_r1_base: 1 };
+  assert.equal(tryMorningAutoScavenge(invStockState, () => 0), null);
+
+  const shelfStockState = createDefaultState();
+  shelfStockState.cr = 0;
+  shelfStockState.inv = {};
+  shelfStockState.shelf[0] = { id: 'food_r1_base', q: 1 };
+  assert.equal(tryMorningAutoScavenge(shelfStockState, () => 0), null);
+
+  const dockStockState = createDefaultState();
+  dockStockState.cr = 0;
+  dockStockState.inv = {};
+  dockStockState.overflowDock = { food_r1_base: 1 };
+  assert.equal(tryMorningAutoScavenge(dockStockState, () => 0), null);
+});
+
+// ===========================================================================
+// 4. 店主ヒント＆未登録素材ルートヒント（ネタバレ防止維持）
+// ===========================================================================
+test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆未登録素材ルートヒント非露出', () => {
+  // 1) 資金＋パーツ
+  const bothLine = buildOwnerGateHintLine(
+    {
+      gateStage: 0,
+      remainingCr: 27000,
+      remainingParts: [
+        { name: '港の焼きクラッカー', remaining: 3 },
+        { name: '再生パワーパック', remaining: 5 },
+      ],
+    },
+    0
+  );
+  assert.match(bothLine, /27,000 CR/);
+  assert.match(bothLine, /港の焼きクラッカー×3/);
+  assert.match(bothLine, /再生パワーパック×5/);
+
+  // 2) パーツのみ
+  const partsOnlyLine = buildOwnerGateHintLine(
+    {
+      gateStage: 1,
+      remainingCr: 0,
+      remainingParts: [{ name: '復刻コンビーフ缶', remaining: 4 }],
+    },
+    1
+  );
+  assert.match(partsOnlyLine, /復刻コンビーフ缶×4/);
+  assert.doesNotMatch(partsOnlyLine, /CR/);
+
+  // 3) 資金のみ
+  const crOnlyLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 500000,
+      remainingParts: [{ name: '艦載用サブリアクター', remaining: 0 }],
+    },
+    0
+  );
+  assert.match(crOnlyLine, /500,000 CR/);
+  assert.doesNotMatch(crOnlyLine, /艦載用サブリアクター×0/);
+
+  // 4) 準備完了
+  const readyLine = buildOwnerGateHintLine(
+    {
+      gateStage: 3,
+      remainingCr: 0,
+      remainingParts: [],
+    },
+    0
+  );
+  assert.ok(readyLine.length > 0);
+  assert.doesNotMatch(readyLine, /CR/);
+
+  // 5) Stage 5 完了（複数パターン）
+  const stage5Lines = [0, 1, 2].map((seed) => buildOwnerGateHintLine({ gateStage: 5 }, seed));
+  for (const line of stage5Lines) {
+    assert.ok(line.length > 0);
+    assert.doesNotMatch(line, /CR/);
+  }
+  assert.equal(new Set(stage5Lines).size, 3);
+
+  // 未登録基礎素材の入手ルート辿り・重複排除・未登録アイテム名非露出
+  assert.equal(getRootBaseItemForGatePart('food_r1_mid')?.id, 'food_r1_base');
+  assert.equal(getRootBaseItemForGatePart('gad_d2_final')?.id, 'gad_d2_base');
+  assert.equal(getRootBaseItemForGatePart('food_f3_mut')?.id, 'food_f3_base');
+  assert.equal(getRootBaseItemForGatePart('food_r1_base')?.id, 'food_r1_base');
+  assert.equal(getRootBaseItemForGatePart('unknown_item_id'), null);
+
+  const state = createDefaultState();
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
+
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
+  state.disc.food_r1_base = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
+  state.disc.gad_r1_base = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
+
+  state.gateStage = 2;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), [
+    '軌道軍需払い下げデポ',
+    'バイオ・メディカル商会',
+  ]);
+  const multiHintLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 120000,
+      remainingParts: [
+        { name: '艦載用サブリアクター', remaining: 7 },
+        { name: '医療用ナノマシン液', remaining: 7 },
+      ],
+      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+    },
+    0
+  );
+  assert.match(multiHintLine, /120,000 CR/);
+  assert.match(multiHintLine, /軌道軍需払い下げデポ/);
+  assert.match(multiHintLine, /バイオ・メディカル商会/);
+  // 未登録アイテム名（ネタバレ）が出ないこと
+  assert.doesNotMatch(multiHintLine, /試作ナノ培養液|簡易/);
+
+  state.gateRepair.partsDelivered = [7, 0];
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['バイオ・メディカル商会']);
+  const singleHintLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 120000,
+      remainingParts: [{ name: '医療用ナノマシン液', remaining: 7 }],
+      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+    },
+    0
+  );
+  assert.match(singleHintLine, /バイオ・メディカル商会/);
+  assert.doesNotMatch(singleHintLine, /軌道軍需払い下げデポ/);
+  assert.doesNotMatch(singleHintLine, /試作ナノ培養液|簡易/);
+
+  state.gateStage = 4;
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [] };
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['サルベージ（深宙域）']);
+});
+
+// ===========================================================================
+// 5. 工房リアクター段階EN
+// ===========================================================================
+test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100, 最大500）', () => {
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5].map((lv) => getReactorEnergyBonus(lv)),
+    [0, 60, 130, 210, 300, 400]
+  );
+
+  const state = createDefaultState();
+  state.cr = 5000000;
+  const expectedMaxByLv = [160, 230, 310, 400, 500];
+  const expectedGains = [60, 70, 80, 90, 100];
+
+  for (let i = 0; i < expectedGains.length; i += 1) {
+    const prevEn = state.en;
+    assert.equal(upgradeFacility(state, 'reactor').ok, true);
+    assert.equal(state.lv.reactor, i + 1);
+    assert.equal(getDailyEnergyMax(state), expectedMaxByLv[i]);
+    assert.equal(state.en, prevEn + expectedGains[i]);
+  }
+  assert.equal(upgradeFacility(state, 'reactor').ok, false);
+
+  const reactorDesc = FACILITIES.find((f) => f.id === 'reactor')?.description ?? '';
+  assert.match(reactorDesc, /EN/);
+  assert.match(reactorDesc, /100/);
+  assert.match(reactorDesc, /500/);
+});

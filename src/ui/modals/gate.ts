@@ -1,0 +1,264 @@
+/**
+ * 借金返済・星間ゲート修復・TP恒久強化モーダル。
+ */
+import { GATE_STAGES, TP_UPGRADES } from '../../config/balance.ts';
+import { ITEMS, getItem } from '../../data/registry.ts';
+import { getStoryBeat } from '../../data/stories.ts';
+import {
+  getDebtRepaySummary,
+  getDiscoveredCount,
+  getGatePartialPayStep,
+  getGateRepairProgress,
+  getTpUpgradeCost,
+} from '../../engine/selectors.ts';
+import type { GameState } from '../../types.ts';
+import {
+  renderDetailSection,
+  renderGauge,
+  renderStatList,
+  renderUpgradeRow,
+  type StatRow,
+} from '../components.ts';
+import { escapeHtml, formatNumber } from '../format.ts';
+import { openModal } from './base.ts';
+import { renderDialogueCardHtml } from './story.ts';
+
+function getTopSoldItemSummary(state: GameState): string {
+  let bestName = 'なし';
+  let bestQty = 0;
+  for (const [itemId, qty] of Object.entries(state.sold)) {
+    if (qty > bestQty) {
+      bestQty = qty;
+      bestName = getItem(itemId)?.name ?? itemId;
+    }
+  }
+  return bestQty > 0 ? `${bestName}（${formatNumber(bestQty)}個）` : 'なし';
+}
+
+export function renderGateContentHtml(state: GameState, isRunning: boolean): string {
+  const progress = getGateRepairProgress(state);
+  const disc = getDiscoveredCount(state);
+
+  if (progress.mode === 'debt') {
+    const debt = getDebtRepaySummary(state);
+    const interestCap = formatNumber(debt.overdueInterestCap);
+    const canPartial = !isRunning && debt.canPartial;
+    const canAll = !isRunning && debt.canFull;
+    const deadlineRow: StatRow = debt.isOverdue
+      ? {
+          label: '返済期日',
+          value: `期日超過中（売上${debt.overdueDeductionPct}%自動天引き＋日利${debt.overdueInterestPct}%・上限${interestCap}CRの延滞利息）`,
+          color: 'var(--err)',
+          wrap: true,
+        }
+      : {
+          label: '返済期日',
+          value: `Day ${debt.dueDay}（残り${debt.daysRemaining}日）`,
+          mono: true,
+        };
+    const hintText = debt.isOverdue
+      ? `期日超過中：日次売上の${debt.overdueDeductionPct}%（1の位切り上げ）を自動天引きし、残債に毎日${debt.overdueInterestPct}%（上限${interestCap} CR）の延滞利息が加算されます。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
+      : `返済期日：Day ${debt.dueDay}（残り${debt.daysRemaining}日）。本日完済すると早期完済ボーナス（+${debt.todayEarlyBonusTp} TP）を獲得できます（早く完済するほどボーナスが増えます／10日以上前で最大 +${debt.maxEarlyBonusTp} TP）。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
+
+    return `${renderDetailSection(
+      '借金返済 ― 正規ショップ認可',
+      `${renderGauge(debt.paid, debt.total, '#4de2c5', `返済済 ${formatNumber(debt.paid)} / ${formatNumber(debt.total)} CR`)}
+      ${renderStatList([
+        { label: '残り借金', value: `${formatNumber(debt.debt)} CR`, mono: true },
+        { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
+        deadlineRow,
+      ])}
+      <small class="hint">${escapeHtml(hintText)}</small>`,
+      { tag: 'div' }
+    )}
+    ${isRunning ? '<small class="hint">※ 営業中は返済手続きを行えません</small>' : ''}
+    <div class="dialog-actions">
+      <button type="button" class="btn-pri" data-action="repay-debt" data-all="0"${canPartial ? '' : ' disabled'}>返済 +${formatNumber(debt.partialStep)} CR</button>
+      <button type="button" class="btn-warn" data-action="repay-debt" data-all="1"${canAll ? '' : ' disabled'}>全額返済 (${formatNumber(debt.debt)} CR)</button>
+    </div>`;
+  }
+
+  if (progress.mode === 'complete') {
+    const stage5Beat = getStoryBeat('gate_stage_5');
+    const dialogueHtml = (stage5Beat.dialogueLines ?? [])
+      .map((line) => renderDialogueCardHtml(line))
+      .join('');
+
+    return `${renderDetailSection(
+      '星間ゲート再起動（100%）― 達成記念カード',
+      `${renderGauge(100, 100, '#f472ff', 'GATE 100% — 星間航路開通！')}
+      ${renderStatList([
+        { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日`, mono: true },
+        { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+        { label: '一番売った看板商品', value: getTopSoldItemSummary(state), wrap: true },
+        { label: '総売上', value: `${formatNumber(state.total)} CR`, mono: true },
+        { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種`, mono: true },
+      ])}`,
+      { tag: 'div' }
+    )}
+    ${renderDetailSection('祝賀の掛け合い', dialogueHtml, { tag: 'div' })}
+    ${renderDetailSection(
+      'エンドレス目標: 図鑑コンプリート',
+      renderGauge(disc, ITEMS.length, '#f5c542', `図鑑達成 ${disc} / ${ITEMS.length} 種`),
+      { tag: 'div' }
+    )}`;
+  }
+
+  const nextStage = progress.nextStage!;
+  const stagesTimelineHtml = GATE_STAGES.map((stage) => {
+    const done = state.gateStage >= stage.stage;
+    const isCurrent = nextStage.stage === stage.stage;
+    const badge = done ? '✓ 完了' : isCurrent ? '修復目標' : '未着手';
+    const cls = done
+      ? 'status-chip is-accent'
+      : isCurrent
+        ? 'status-chip is-warn'
+        : 'status-chip';
+    return `<div class="gate-stage-row${done || isCurrent ? '' : ' is-pending'}">
+      <span><b>${stage.repairPercent}%</b> ${escapeHtml(stage.name)}</span>
+      <span class="${cls}">${badge}</span>
+    </div>`;
+  }).join('');
+
+  const partialAmount = Math.min(getGatePartialPayStep(nextStage.cost), progress.remainingCredits);
+  const creditsMetaHtml = progress.creditsPaid
+    ? `<span class="mono gate-req-done">${formatNumber(nextStage.cost)} CR 支払済 ✓</span>`
+    : `支払済 <span class="mono">${formatNumber(progress.creditsPaidAmount)} / ${formatNumber(nextStage.cost)} CR</span>（残り <span class="mono">${formatNumber(progress.remainingCredits)} CR</span> / 所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
+  const creditsActionHtml = progress.creditsPaid
+    ? '<span class="status-chip is-accent">✓ 支払済</span>'
+    : partialAmount < progress.remainingCredits
+      ? `<div class="gate-req-actions">
+          <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="0"${!isRunning && state.cr >= partialAmount ? '' : ' disabled'}>支払う +${formatNumber(partialAmount)} CR</button>
+          <button type="button" class="btn-warn gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>残額全払</button>
+        </div>`
+      : `<div class="gate-req-actions">
+          <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(progress.remainingCredits)} CR)</button>
+        </div>`;
+  const creditsRowHtml = `<div class="gate-req-row${progress.creditsPaid ? ' is-done' : ''}">
+    <div class="gate-req-info">
+      <div class="gate-req-title">修復費用</div>
+      <div class="gate-req-meta">${creditsMetaHtml}</div>
+    </div>
+    ${creditsActionHtml}
+  </div>`;
+
+  const partRowsHtml = progress.parts
+    .map((part) => {
+      const partMetaHtml = part.deliveredComplete
+        ? `<span class="mono gate-req-done">納品済 ${formatNumber(part.delivered)} / ${formatNumber(part.required)} ✓</span>`
+        : `納品 <span class="mono">${formatNumber(part.delivered)} / ${formatNumber(part.required)}</span>${part.owned > 0 ? `（所持 <span class="mono">${formatNumber(part.owned)}</span>）` : ''}`;
+      const partActionHtml = part.deliveredComplete
+        ? '<span class="status-chip is-accent">✓ 納品済</span>'
+        : `<button type="button" class="btn-pri gate-req-btn" data-action="deliver-gate-part" data-part-index="${part.index}"${!isRunning && part.deliverable > 0 ? '' : ' disabled'}>${part.deliverable > 0 ? `納品 +${formatNumber(part.deliverable)}` : '納品'}</button>`;
+      return `<div class="gate-req-row${part.deliveredComplete ? ' is-done' : ''}">
+        <div class="gate-req-info">
+          <div class="gate-req-title">${escapeHtml(part.label)}</div>
+          <div class="gate-req-meta">${partMetaHtml}</div>
+        </div>
+        ${partActionHtml}
+      </div>`;
+    })
+    .join('');
+
+  const canRepair = !isRunning && progress.ready;
+  const costSuffix = progress.creditsPaid ? '' : `（−${formatNumber(progress.remainingCredits)} CR）`;
+  const actionLabel =
+    nextStage.stage === 5
+      ? `🚀 星間ゲート再起動${costSuffix}`
+      : `🔧 ${nextStage.name} を修復${costSuffix}`;
+
+  return `${renderDetailSection(
+    `ゲート修復進捗: ${progress.pct}% → ${nextStage.repairPercent}%`,
+    `${renderGauge(progress.pct, 100, '#4de2c5', `GATE ${progress.pct}%`)}
+    <div class="gate-stages-box">
+      ${stagesTimelineHtml}
+    </div>`,
+    { tag: 'div' }
+  )}
+  ${renderDetailSection(
+    `次の修復: ${nextStage.name}（${nextStage.repairPercent}%）`,
+    `<div class="gate-req-list">
+      ${creditsRowHtml}
+      ${partRowsHtml}
+    </div>
+    <div class="rank-reward-main">解放特典: ${escapeHtml(nextStage.rewardSummary)}</div>
+    <small class="hint gate-repair-note">※ 費用の分割支払いとパーツの納品は別々のタイミングで行えます。パーツは1個から先に納品でき、倉庫優先で消費されます。</small>`,
+    { tag: 'div' }
+  )}
+  ${isRunning ? '<small class="hint">※ 営業中はゲート修復手続きを行えません</small>' : ''}
+  <div class="dialog-actions">
+    <button type="button" class="${nextStage.stage === 5 ? 'btn-warn' : 'btn-pri'} btn-full" data-action="repair-gate"${canRepair ? '' : ' disabled'}>${escapeHtml(actionLabel)}</button>
+  </div>`;
+}
+
+export function openGateDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  isRunning: boolean
+): void {
+  const progress = getGateRepairProgress(state);
+  const title =
+    progress.mode === 'debt'
+      ? '借金返済 ― 正規ショップ認可'
+      : progress.mode === 'complete'
+        ? '星間ゲート再起動（100%）'
+        : `星間ゲート修復（${progress.pct}%）`;
+
+  openModal(dialogEl, {
+    titleHtml: escapeHtml(title),
+    bodyHtml: renderGateContentHtml(state, isRunning),
+    onBeforeShow: () => {
+      if (dialogEl.dataset) {
+        dialogEl.dataset.gateModal = '1';
+      }
+    },
+  });
+}
+
+export function openTpUpgradeDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  isRunning: boolean
+): void {
+  const rowsHtml = TP_UPGRADES.map((upgrade) => {
+    const lv = state.tpLv[upgrade.id] || 0;
+    const isMax = lv >= upgrade.maxLevel;
+    const cost = getTpUpgradeCost(upgrade.id, lv);
+    const canUpgrade = !isRunning && !isMax && state.tp >= cost;
+    const currentBonusVal =
+      upgrade.id === 'techMutation'
+        ? Math.round(lv * upgrade.effectPerLevel * 100)
+        : lv * upgrade.effectPerLevel;
+    const buttonLabel = isMax ? 'MAX' : `強化 ${formatNumber(cost)} TP`;
+
+    return renderUpgradeRow({
+      title: upgrade.name,
+      levelText: `Lv${lv}/${upgrade.maxLevel}`,
+      description: `${upgrade.description}（現在 +${currentBonusVal}${upgrade.effectUnit}）`,
+      affordable: canUpgrade,
+      actionHtml: `<span class="lock-run">
+        <button type="button" class="btn-pri" data-action="upgrade-tp" data-id="${escapeHtml(upgrade.id)}"${canUpgrade ? '' : ' disabled'}>${buttonLabel}</button>
+      </span>`,
+    });
+  }).join('');
+
+  openModal(dialogEl, {
+    titleHtml: 'TP恒久強化（技術ポイント）',
+    bodyHtml: `${renderStatList([
+      {
+        label: '現在の所持TP',
+        value: `${formatNumber(state.tp)} TP`,
+        mono: true,
+        className: 'qty-accent',
+      },
+    ])}
+    <small class="hint tp-upgrade-hint">武具・機器・変異品を倉庫で「解析」するとTPを獲得できます。</small>
+    <div class="tp-upgrade-list">${rowsHtml}</div>
+    ${isRunning ? '<small class="hint modal-lock-note">※ 営業中は強化を行えません</small>' : ''}`,
+    onBeforeShow: () => {
+      if (dialogEl.dataset) {
+        dialogEl.dataset.tpModal = '1';
+      }
+    },
+  });
+}

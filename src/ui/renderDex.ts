@@ -3,20 +3,7 @@
  */
 import { SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
-import {
-  getDiscoveredCount,
-  getItemAnalysisProgress,
-  getItemAnalyzeTp,
-  getMorningAutoTargetQty,
-  getRealtimeAutoTargetQty,
-  getSoldCount,
-  getSoldItemCount,
-  getTraderRouteLabel,
-  isItemAnalysisComplete,
-  isMorningAutoUnlocked,
-  isRealtimeAutoUnlocked,
-  isWholesaleUnlocked,
-} from '../engine/selectors.ts';
+import { getDiscoveredCount, getItemAnalysisProgress, getMorningAutoTargetQty, getRealtimeAutoTargetQty, getSoldCount, getSoldItemCount, getTraderRouteLabel, isItemAnalysisComplete, isMorningAutoUnlocked, isRealtimeAutoUnlocked, isWholesaleUnlocked } from '../engine/selectors.ts';
 import type {
   DexAnalysisFilter,
   GameState,
@@ -26,6 +13,7 @@ import type {
   UiState,
 } from '../types.ts';
 import {
+  renderEmptyHint,
   renderFilterBar,
   renderGauge,
   renderGenreBadge,
@@ -34,6 +22,7 @@ import {
   renderSegmentToggle,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+export { getItemUseEffectDescriptions } from './itemActions.ts';
 
 function isSalvageRoute(route: string): route is SalvageZoneId {
   return route === 'f1' || route === 'f2' || route === 'f3';
@@ -81,51 +70,6 @@ export function renderItemSource(item: ItemDef): string {
     return '自動生産（リビルド）';
   }
   return 'リビルド';
-}
-
-export function getItemUseEffectDescriptions(item: ItemDef): string[] {
-  const lines: string[] = [];
-  const effect = item.useEffect;
-
-  if (effect) {
-    switch (effect.kind) {
-      case 'charge_en': {
-        const parts: string[] = [];
-        if (effect.fullEn) {
-          parts.push('加工ENを全回復');
-        } else if (effect.enAmount) {
-          parts.push(`加工ENを +${effect.enAmount} 回復`);
-        }
-        if (effect.nextDayMaxEnBonus) {
-          parts.push(`翌日最大EN +${effect.nextDayMaxEnBonus}`);
-        }
-        lines.push(`⚡ リアクター給電: ${parts.join('・')}`);
-        break;
-      }
-      case 'boost_buzz': {
-        const desc = effect.maxBuzz
-          ? '当日の店の賑わいを100%（MAX）にする'
-          : `当日の店の賑わいを +${effect.buzzAmount ?? 0}% 加算`;
-        lines.push(`🍽 店頭振る舞い: ${desc}`);
-        break;
-      }
-      case 'tune_success': {
-        const desc = effect.guaranteeSuccess
-          ? '当日のリビルド成功率を100%にする'
-          : effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1
-            ? `当日のリビルド消費ENを ${Math.round(effect.enCostMultiplier * 100)}% に軽減`
-            : `当日のリビルド成功率 +${effect.successBonus ?? 0}%`;
-        lines.push(`🧪 工房チューニング: ${desc}（上書き可）`);
-        break;
-      }
-      case 'analyze_tp': {
-        lines.push(`🔬 技術解析: ${getItemAnalyzeTp(item.id)} TP を獲得`);
-        break;
-      }
-    }
-  }
-
-  return lines;
 }
 
 interface AutoSupplyBlockOptions {
@@ -242,7 +186,7 @@ function renderDexCard(state: GameState, item: ItemDef): string {
   let html = `<button type="button" class="${cardClass}" style="--c:${genreColor}" data-action="open-dex-detail" data-id="${escapeHtml(item.id)}">
     <div class="dex-card-head">
       ${renderItemLabel(item.id, { small: true })}
-      <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0">
+      <span class="dex-card-badges">
         ${renderMutationKindBadge(item.mutationKind)}
         ${renderGenreBadge(item.genre)}
       </span>
@@ -318,7 +262,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
       <span class="hint">自動補充の一括設定</span>
       ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}
       ${autoRealtimeItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="${realtimeAllOn ? '0' : '1'}">随時補充を全${realtimeAllOn ? 'OFF' : 'ON'}</button>` : ''}
-      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint" style="margin:0">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>` : ''}
+      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>` : ''}
     </div>`;
 
   html += renderFilterBar({
@@ -389,7 +333,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
   );
   html += `<div class="dex-grid">${filtered.map((item) => renderDexCard(state, item)).join('')}</div>`;
   if (filtered.length === 0) {
-    html += '<small class="hint">該当する商品がありません</small>';
+    html += renderEmptyHint('該当する商品がありません');
   }
   html += '</section>';
 

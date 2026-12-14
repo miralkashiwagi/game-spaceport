@@ -15,15 +15,8 @@ import {
   getStorageUsed,
 } from '../engine/selectors.ts';
 import type { GameState, NewsPhase, UiState } from '../types.ts';
-import { renderSegmentToggle, renderStatList } from './components.ts';
+import { NEWS_PHASE_LABEL, renderSegmentToggle, renderStatList } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
-
-const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
-  calm: '【通常】',
-  rumor: '【うわさ】',
-  active: '【特需】',
-  surprise: '【突発】',
-};
 
 export function renderDrawer(
   dialogEl: HTMLDialogElement,
@@ -89,7 +82,7 @@ export function renderDrawer(
     <div class="drawer-head">
       <div>
         <h2 class="drawer-title">宇宙港メニュー</h2>
-        <small class="hint" style="display:block;margin:2px 0 0">${escapeHtml(signName)}</small>
+        <small class="hint drawer-subtitle">${escapeHtml(signName)}</small>
       </div>
       <form method="dialog">
         <button type="submit" class="btn-sm" aria-label="メニューを閉じる"${closeAutofocusAttr}>✕</button>

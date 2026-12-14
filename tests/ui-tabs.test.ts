@@ -1,0 +1,659 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { GATE_STAGES, SHOP_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
+import { getItem } from '../src/data/registry.ts';
+import {
+  DEBT_DRONE_OVERDUE_LINES,
+  OWNER_SCAVENGE_LINES,
+  getDebtDroneEarlyClearLine,
+} from '../src/data/stories.ts';
+import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
+import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
+import { createDefaultState } from '../src/engine/state.ts';
+import { renderSoldProgress } from '../src/ui/components.ts';
+import {
+  createDayResultModalPayload,
+  openGateDialog,
+  openInfoDialog,
+  openTpUpgradeDialog,
+  renderGateContentHtml,
+} from '../src/ui/modals.ts';
+import { renderDexViewHtml, renderItemSource } from '../src/ui/renderDex.ts';
+import { renderDrawer } from '../src/ui/renderDrawer.ts';
+import { renderAutoProducerListHtml, renderFacilitiesLeftPaneHtml, renderFacilityListHtml } from '../src/ui/renderFacilities.ts';
+import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from '../src/ui/renderHeader.ts';
+import { renderMain } from '../src/ui/renderMain.ts';
+import {
+  enterMarketTab,
+  getUnlockedMarketVenues,
+  renderMarketViewHtml,
+  resolveInitialMarketVenue,
+} from '../src/ui/renderMarket.ts';
+import { renderSalvageContent, renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
+import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
+
+// ===========================================================================
+// 1. ヘッダー・ニュース・5タブ
+// ===========================================================================
+test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超過、4ステートニュース、5タブを検証', () => {
+  const headerEl = createMockClassListTarget();
+  const uiState = createUiState();
+  const state = createDefaultState();
+
+  // 借金状態＆期日表示
+  state.day = 2;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.match(headerEl.innerHTML, /借金 10,000/);
+  assert.match(headerEl.innerHTML, /返済期日：Day 30 \/ 残り28日/);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+
+  // 借金完済可能コールアウト（準備中は表示、営業中は非表示）
+  state.cr = 10000;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.match(headerEl.innerHTML, /完済可能!/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  assert.doesNotMatch(headerEl.innerHTML, /完済可能!/);
+
+  // 期日超過中コールアウト（営業中は非表示）＆ゲージ要素確認
+  const overdueState = createDefaultState();
+  overdueState.day = 31;
+  overdueState.cr = 2000;
+  renderHeaderTop(headerEl as unknown as HTMLElement, overdueState, uiState);
+  assert.match(headerEl.innerHTML, /rank-callout[^>]*>期日超過中/);
+  assert.match(headerEl.innerHTML, /rank-mini-fill/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, overdueState, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+
+  // ゲート修復: 納品可能 & 修復可能! コールアウト優先
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.cr = 0;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+
+  state.inv.gad_r1_mid = 1;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.match(headerEl.innerHTML, /rank-callout is-subtle[^>]*>納品可能/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+
+  state.cr = GATE_STAGES[0].cost;
+  state.inv.food_r1_mid = 5;
+  state.inv.gad_r1_mid = 5;
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+  assert.match(headerEl.innerHTML, /rank-callout[^>]*>修復可能!/);
+  renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState, true);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
+  delete state.inv.food_r1_mid;
+  delete state.inv.gad_r1_mid;
+
+  // ゲート修復 0%〜100%
+  for (const stage of [0, 1, 2, 3, 4, 5] as const) {
+    state.gateStage = stage;
+    renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
+    assert.match(headerEl.innerHTML, new RegExp(`GATE ${stage * 20}%`));
+  }
+
+  // 4ステートニュースティッカー
+  const ticker = createMockClassListTarget();
+  renderNewsTicker(ticker as unknown as HTMLElement, state);
+  assert.match(ticker.innerHTML, /【通常】/);
+  assert.equal(ticker.classes.has('is-calm'), true);
+
+  state.news = 'pirate_fleet';
+  state.newsPhase = 'rumor';
+  state.newsDaysLeft = 2;
+  renderNewsTicker(ticker as unknown as HTMLElement, state);
+  assert.match(ticker.innerHTML, /【うわさ】/);
+  assert.match(ticker.innerHTML, /あと2日/);
+  assert.equal(ticker.classes.has('is-rumor'), true);
+
+  state.newsPhase = 'active';
+  state.newsDaysLeft = 3;
+  renderNewsTicker(ticker as unknown as HTMLElement, state);
+  assert.match(ticker.innerHTML, /【特需】/);
+  assert.equal(ticker.classes.has('is-active'), true);
+
+  state.news = 'rich_cruiser_visit';
+  state.newsPhase = 'surprise';
+  state.newsDaysLeft = 1;
+  renderNewsTicker(ticker as unknown as HTMLElement, state);
+  assert.match(ticker.innerHTML, /【突発】/);
+  assert.equal(ticker.classes.has('is-surprise'), true);
+  assert.equal(ticker.classes.has('is-rare'), true);
+
+  // 5タブ（探査機 初期解放、店頭 ドック未回収ドット）
+  const tabsEl = createMockClassListTarget();
+  const fresh = createDefaultState();
+  renderPrepTabs(tabsEl as unknown as HTMLElement, fresh, uiState, false);
+  assert.match(tabsEl.innerHTML, /data-tab="shop"/);
+  assert.match(tabsEl.innerHTML, /data-tab="market"/);
+  assert.match(tabsEl.innerHTML, /data-tab="salvage"[\s\S]*?探査機/);
+  assert.doesNotMatch(tabsEl.innerHTML, /data-tab="salvage"[^>]*disabled/);
+  assert.match(tabsEl.innerHTML, /data-tab="facility"/);
+  assert.match(tabsEl.innerHTML, /data-tab="dex"/);
+  const shopButtonBefore = tabsEl.innerHTML.match(/<button[^>]*data-tab="shop"[\s\S]*?<\/button>/)?.[0] ?? '';
+  assert.ok(shopButtonBefore.length > 0);
+  assert.doesNotMatch(shopButtonBefore, /tab-dot/);
+
+  fresh.overflowDock.food_g_base = 1;
+  renderPrepTabs(tabsEl as unknown as HTMLElement, fresh, uiState, false);
+  const shopButtonAfter = tabsEl.innerHTML.match(/<button[^>]*data-tab="shop"[\s\S]*?<\/button>/)?.[0] ?? '';
+  assert.match(shopButtonAfter, /tab-dot/);
+});
+
+// ===========================================================================
+// 2. 市場・定期行商・ドック未回収ロック
+// ===========================================================================
+test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契約店舗契約金、ドック未回収ロックを検証', () => {
+  const state = createDefaultState();
+  state.cr = 50000;
+  const uiState = createUiState({ prepTab: 'market', marketVenue: 'lobby' });
+
+  const lobbyInitial = renderMarketViewHtml(state, uiState);
+  assert.match(lobbyInitial, /data-action="install-trader-beacon"/);
+  assert.match(lobbyInitial, /毎日入荷/);
+  assert.match(lobbyInitial, /在庫 15/);
+  assert.doesNotMatch(lobbyInitial, /15\/15/);
+  for (const shop of SHOP_CONFIG.filter((s) => s.id !== 'junk')) {
+    assert.match(lobbyInitial, new RegExp(`data-action="unlock-shop" data-shop-id="${shop.id}"`));
+  }
+
+  // 在庫0の商品は SOLD OUT 表示＆購入ボタン disabled
+  state.marketStock.food_r1_base = 0;
+  const junkSoldOutHtml = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'junk' })
+  );
+  assert.match(junkSoldOutHtml, /SOLD OUT/);
+  assert.match(junkSoldOutHtml, /data-action="buy" data-id="food_r1_base" data-qty="1" disabled/);
+  state.marketStock.food_r1_base = 15;
+
+  // ビーコン稼働中カウントダウン
+  state.traderBeacon = true;
+  state.trader.nextArrivalDay = 5;
+  state.day = 2;
+  const countdownHtml = renderMarketViewHtml(state, uiState);
+  assert.match(countdownHtml, /定期行商ビーコン稼働中/);
+  assert.match(countdownHtml, /次回あと3日/);
+
+  // 行商入港中の船長セリフバナー
+  state.trader.route = 'e1';
+  state.trader.activeRoutes = ['e1'];
+  state.trader.stock = { food_e1_base: 8 };
+  state.trader.prices = { food_e1_base: 100 };
+  const arrivedHtml = renderMarketViewHtml(state, uiState);
+  assert.match(arrivedHtml, /定期行商 入港中【外縁便】/);
+  assert.match(arrivedHtml, /「[^」]+」/);
+
+  // ドック未回収ロック表示（新規商品は disabled、棚・倉庫にある商品は購入可）
+  state.overflowDock.food_g_base = 1;
+  state.inv.med_r1_base = 1;
+  const lockedHtml = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'junk' })
+  );
+  assert.match(lockedHtml, /一時保管ドックに未回収品があります/);
+  assert.match(lockedHtml, /新規商品の仕入れはロックされます（陳列棚・倉庫にある商品は購入可）/);
+  assert.match(lockedHtml, /data-action="buy" data-id="food_r1_base" data-qty="1" disabled/);
+  assert.match(lockedHtml, /data-action="buy" data-id="food_r1_base" data-qty="10" disabled/);
+  assert.match(lockedHtml, /data-action="buy" data-id="med_r1_base" data-qty="1">/);
+
+  // 初期表示店舗の自動選択
+  const fresh = createDefaultState();
+  assert.deepEqual(getUnlockedMarketVenues(fresh), ['junk']);
+  assert.equal(resolveInitialMarketVenue(fresh), 'junk');
+  enterMarketTab(fresh, uiState);
+  assert.equal(uiState.marketVenue, 'junk');
+});
+
+// ===========================================================================
+// 3. 探査機タブUI
+// ===========================================================================
+test('探査機: 探索Lv表示・派遣枠・方針/ターゲット操作・派遣中ロック・自動再派遣トグルを検証', () => {
+  const state = createDefaultState();
+  const html = renderSalvageViewHtml(state);
+  assert.match(html, /探索Lv[\s\S]*?1[\s\S]*?\/ 20/);
+  assert.doesNotMatch(html, /持ち帰り倍率/);
+  assert.match(html, /派遣中 0\/1機/);
+  assert.match(html, /派遣中の探査機（0\/1）/);
+  assert.match(html, /salvage-exp-progress/);
+
+  // 未派遣時: 探索方針は操作可能、自動再派遣トグルは表示されない
+  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"[^>]*aria-pressed="true"/);
+  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"[^>]*aria-pressed="false"/);
+  assert.match(html, /data-action="dispatch-salvage" data-zone="f1"/);
+  assert.doesNotMatch(html, /salvage-active-status/);
+  assert.doesNotMatch(html, /data-action="toggle-salvage-auto"/);
+
+  // 発見済みターゲット選択
+  state.salvageDiscovered.food_f1_base = 1;
+  state.salvageTargets.f1 = 'food_f1_base';
+  assert.match(
+    renderSalvageContent(state),
+    /data-item-id="food_f1_base"[^>]*aria-pressed="true"[^>]*>漂流非常食缶/
+  );
+
+  // 探索Lv6 (EXP=42, f2/f3解放)、probe Lv1 (2枠)、f1派遣中 & 自動再派遣ON、f2深層未派遣
+  state.salvageExp = 42;
+  state.lv.probe = 1;
+  state.salvagePolicies.f2 = 'deep';
+  state.salvageAutoDispatch.f1 = true;
+  state.salvageMissions.push({
+    zoneId: 'f1',
+    policy: 'normal',
+    targetItemId: 'food_f1_base',
+    launchedDay: 1,
+    arrivalDay: 2,
+    rewardResolved: false,
+    rewardItemId: null,
+  });
+  const dispatchedHtml = renderSalvageContent(state);
+  assert.match(dispatchedHtml, /探索Lv[\s\S]*?6[\s\S]*?\/ 20/);
+  assert.match(dispatchedHtml, /派遣中 1\/2機/);
+  assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f2"/);
+  assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f3"/);
+  assert.match(dispatchedHtml, /現在探索中：<b>通常回収（狙い：漂流非常食缶）/);
+  assert.match(dispatchedHtml, /狙い: 漂流非常食缶/);
+  assert.match(dispatchedHtml, /自動再派遣ON/);
+  assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
+  assert.match(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"[^>]*disabled/);
+  assert.match(dispatchedHtml, /role="switch"[^>]*aria-label="近宙域 自動再派遣"[^>]*aria-checked="true"[^>]*data-action="toggle-salvage-auto"[^>]*data-zone="f1"/);
+
+  // 未派遣深層スキャンf2には狙うアイテム欄も自動再派遣トグルも出ない
+  assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f2" data-policy="deep"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-target" data-zone="f2"/);
+  assert.doesNotMatch(dispatchedHtml, /data-action="toggle-salvage-auto" data-zone="f2"/);
+});
+
+// ===========================================================================
+// 4. 設備＆ゲート修復UI
+// ===========================================================================
+test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペインゲート修復パネルを検証', () => {
+  const state = createDefaultState();
+  const leftHtml = renderFacilitiesLeftPaneHtml(state);
+  assert.match(leftHtml, /店舗・工房設備/);
+  assert.match(leftHtml, /自動生産ユニット/);
+
+  const facHtml = renderFacilityListHtml(state);
+  for (const name of [
+    '陳列棚拡張',
+    '倉庫拡張',
+    '工房リアクター',
+    '高精度スキャナ',
+    '自動陳列ドローン',
+    '亜空間マーケティング',
+    '探査ドローン増設',
+  ]) {
+    assert.match(facHtml, new RegExp(name));
+  }
+  assert.match(facHtml, /自動陳列ドローン[\s\S]*?<button[^>]*disabled[^>]*>借金完済で解放/);
+  assert.match(facHtml, /data-action="upgrade-facility" data-id="scan"[^>]*disabled/);
+
+  const poorState = createDefaultState();
+  poorState.cr = 0;
+  assert.match(renderFacilityListHtml(poorState), /data-action="upgrade-facility" data-id="shelf"[^>]*disabled/);
+
+  const richClearedState = createDefaultState();
+  richClearedState.debt = 0;
+  richClearedState.debtCleared = true;
+  richClearedState.cr = 100000;
+  const richFacHtml = renderFacilityListHtml(richClearedState);
+  assert.match(richFacHtml, /data-action="upgrade-facility" data-id="shelf"[^>]*>\s*3,000 CR/);
+  assert.match(richFacHtml, /data-action="upgrade-facility" data-id="drone"[^>]*>\s*20,000 CR/);
+
+  const prodHtml = renderAutoProducerListHtml(state);
+  for (const name of [
+    '水耕バイオ培養槽',
+    'ソーラー蓄電ラック',
+    'スクラップ回収ドローン',
+    '無重力菌糸ラボ',
+    '星間ダスト凝縮炉',
+  ]) {
+    assert.match(prodHtml, new RegExp(name));
+  }
+  assert.match(prodHtml, /0\/5台/);
+  assert.match(prodHtml, /0\/2台/);
+  assert.match(prodHtml, /ゲート60%で解放/);
+  assert.match(leftHtml, /自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）/);
+
+  // 借金返済中の2台上限表示
+  const debtCapState = createDefaultState();
+  debtCapState.autoProducers.hydroponic = 2;
+  const debtCapHtml = renderAutoProducerListHtml(debtCapState);
+  assert.match(debtCapHtml, /2\/2台/);
+  assert.match(debtCapHtml, /完済で最大5台/);
+  assert.doesNotMatch(debtCapHtml, /data-action="buy-auto-producer" data-id="hydroponic"/);
+
+  // 完済後の5台MAX表示
+  const maxProdState = createDefaultState();
+  maxProdState.debt = 0;
+  maxProdState.debtCleared = true;
+  maxProdState.autoProducers.hydroponic = 5;
+  maxProdState.autoProducers.scrap = 2;
+  const maxProdHtml = renderAutoProducerListHtml(maxProdState);
+  assert.match(maxProdHtml, /5\/5台/);
+  assert.match(maxProdHtml, /2\/2台/);
+  assert.match(maxProdHtml, /MAX/);
+  assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="hydroponic"/);
+  assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="scrap"/);
+
+  // 右ペインの描画
+  const container = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  renderMain(container as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'facility' }));
+  assert.match(container.innerHTML, /設備・自動生産/);
+  assert.match(container.innerHTML, /借金返済 ― 正規ショップ認可/);
+
+  state.debt = 0;
+  state.debtCleared = true;
+  renderMain(container as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'facility' }));
+  assert.match(container.innerHTML, /星間ゲート修復（0%）/);
+  assert.match(container.innerHTML, /data-action="repair-gate"/);
+});
+
+test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/納品済チップ・修復ボタン費用省略を検証', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.cr = 10000;
+  state.inv.food_r1_mid = 2;
+
+  const initialHtml = renderGateContentHtml(state, false);
+  assert.match(initialHtml, /支払済[\s\S]*?0 \/ 20,000 CR/);
+  assert.match(initialHtml, /data-action="pay-gate-credits" data-all="0"[^>]*>支払う \+2,000 CR/);
+  assert.match(initialHtml, /data-action="pay-gate-credits" data-all="1" disabled[^>]*>残額全払/);
+  assert.match(initialHtml, /data-action="deliver-gate-part" data-part-index="0"[^>]*>納品 \+2/);
+  assert.match(initialHtml, /納品[\s\S]*?0 \/ 5[\s\S]*?所持[\s\S]*?2/);
+  assert.match(initialHtml, /data-action="deliver-gate-part" data-part-index="1" disabled[^>]*>納品/);
+  assert.match(initialHtml, /data-action="repair-gate" disabled[^>]*>🔧 外縁ビーコン＆補給処復旧 を修復（−20,000 CR）/);
+
+  assert.equal(payGateRepairCredits(state, false).ok, true);
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  state.inv.food_r1_mid = 3;
+  state.inv.gad_r1_mid = 5;
+  state.cr = 30000;
+
+  const partialHtml = renderGateContentHtml(state, false);
+  assert.match(partialHtml, /支払済[\s\S]*?2,000 \/ 20,000 CR/);
+  assert.match(partialHtml, /data-action="pay-gate-credits" data-all="1"[^>]*>残額全払/);
+  assert.match(partialHtml, /を修復（−18,000 CR）/);
+  assert.match(partialHtml, /納品[\s\S]*?2 \/ 5[\s\S]*?所持[\s\S]*?3/);
+
+  const runningHtml = renderGateContentHtml(state, true);
+  assert.match(runningHtml, /data-action="pay-gate-credits" data-all="0" disabled/);
+  assert.match(runningHtml, /data-action="pay-gate-credits" data-all="1" disabled/);
+  assert.match(runningHtml, /data-action="deliver-gate-part" data-part-index="0" disabled/);
+
+  state.gateRepair.creditsPaid = 18000;
+  const finalStepHtml = renderGateContentHtml(state, false);
+  assert.match(finalStepHtml, /data-action="pay-gate-credits" data-all="1"[^>]*>支払う \(2,000 CR\)/);
+  assert.doesNotMatch(finalStepHtml, /data-all="0"/);
+
+  assert.equal(payGateRepairCredits(state, true).ok, true);
+  assert.equal(deliverGateRepairPart(state, 0).ok, true);
+  assert.equal(deliverGateRepairPart(state, 1).ok, true);
+
+  const paidAndDeliveredHtml = renderGateContentHtml(state, false);
+  assert.match(paidAndDeliveredHtml, /20,000 CR 支払済 ✓/);
+  assert.match(paidAndDeliveredHtml, /✓ 支払済/);
+  assert.match(paidAndDeliveredHtml, /納品済 5 \/ 5 ✓/);
+  assert.match(paidAndDeliveredHtml, /✓ 納品済/);
+  assert.doesNotMatch(paidAndDeliveredHtml, /data-action="pay-gate-credits"/);
+  assert.doesNotMatch(paidAndDeliveredHtml, /data-action="deliver-gate-part"/);
+  assert.match(paidAndDeliveredHtml, /data-action="repair-gate"[^>]*>🔧 外縁ビーコン＆補給処復旧 を修復<\/button>/);
+  assert.doesNotMatch(paidAndDeliveredHtml, /−20,000 CR/);
+
+  // Stage 5 で支払済みのときは費用表記なしになること
+  state.gateStage = 4;
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1, 1, 1] };
+  assert.match(renderGateContentHtml(state, false), /1,000,000 CR/);
+
+  state.gateRepair = { creditsPaid: 8000000, partsDelivered: [1, 1, 1, 1] };
+  const stage5PaidHtml = renderGateContentHtml(state, false);
+  assert.match(stage5PaidHtml, /data-action="repair-gate"[^>]*>🚀 星間ゲート再起動<\/button>/);
+  assert.doesNotMatch(stage5PaidHtml, /−8,000,000 CR/);
+});
+
+// ===========================================================================
+// 5. 図鑑・モーダル・営業終了リザルト
+// ===========================================================================
+test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲート修復＆Stage5記念カードを検証', () => {
+  const state = createDefaultState();
+
+  assert.match(renderSoldProgress(0), /販売[\s\S]*?0\/300/);
+  assert.match(renderSoldProgress(300), /is-mastered[^>]*>販売[\s\S]*?300\/300/);
+
+  state.disc.med_d1_mut_a = 1;
+  state.disc.food_r1_base = 1;
+  state.sold.food_r1_base = 10;
+  const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex', dexFilter: 'food' }));
+  assert.match(dexHtml, /登録 2 \/ 174/);
+  assert.match(dexHtml, /data-source="producer"/);
+  assert.equal(renderItemSource(getItem('food_p1_base')!), '自動生産ユニット');
+  assert.equal(renderItemSource(getItem('food_p1_final')!), '自動生産（リビルド）');
+  assert.equal(renderItemSource(getItem('med_p1_mut')!), '自動生産（変異）');
+
+  const producerDexHtml = renderDexViewHtml(
+    state,
+    createUiState({ prepTab: 'dex', dexFilter: 'all', sourceFilter: 'producer' })
+  );
+  assert.match(producerDexHtml, /自動生産（4）/);
+
+  // TP強化モーダル
+  const dialog = createMockDialog();
+  state.tp = 100;
+  openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
+  assert.match(dialog.innerHTML, /TP恒久強化（技術ポイント）/);
+  assert.match(dialog.innerHTML, /Lv15・Lv30で必要素材 -1個/);
+  for (const upg of TP_UPGRADES) {
+    assert.match(dialog.innerHTML, new RegExp(`data-action="upgrade-tp" data-id="${upg.id}"`));
+  }
+
+  // ゲート修復モーダル & Stage 5 記念カード
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  openGateDialog(dialog as unknown as HTMLDialogElement, state, false);
+  assert.match(dialog.innerHTML, /外縁ビーコン＆補給処復旧/);
+  assert.match(dialog.innerHTML, /GATE 0%/);
+
+  state.gateStage = 5;
+  state.end = true;
+  state.clearDay = 38;
+  state.total = 55000000;
+  state.totalRebuilds = 420;
+  state.sold.food_r2_final = 123;
+  const completeHtml = renderGateContentHtml(state, false);
+  assert.match(completeHtml, /達成記念カード/);
+  assert.match(completeHtml, /38 日/);
+  assert.match(completeHtml, /420 回/);
+  assert.match(completeHtml, /55,000,000 CR/);
+  assert.match(completeHtml, /GATE 100%/);
+});
+
+test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終了リザルト(延滞・ブーム・自動生産・ゴミ回収)を検証', () => {
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+  const drawer = createMockDialog();
+
+  const onTimeState = createDefaultState();
+  onTimeState.day = 2;
+  const onTimeGateHtml = renderGateContentHtml(onTimeState, false);
+  assert.match(onTimeGateHtml, /返済期日[\s\S]*?Day 30（残り28日）/);
+  assert.match(onTimeGateHtml, /早期完済ボーナス（\+50 TP）/);
+  assert.match(onTimeGateHtml, /10日以上前で最大 \+50 TP/);
+
+  const overdueState = createDefaultState();
+  overdueState.day = 31;
+  overdueState.cr = 2000;
+  assert.match(
+    renderGateContentHtml(overdueState, false),
+    /期日超過中（売上5%自動天引き＋日利1%・上限100CRの延滞利息）/
+  );
+
+  renderDrawer(drawer as unknown as HTMLDialogElement, onTimeState, uiState);
+  assert.match(drawer.innerHTML, /期日Day 30・残り28日/);
+  renderDrawer(drawer as unknown as HTMLDialogElement, overdueState, uiState);
+  assert.match(drawer.innerHTML, /期日超過中/);
+
+  // 期日内完済時の取り立てドローン称賛反応
+  const clearState = createDefaultState();
+  clearState.day = 20;
+  clearState.cr = 30000;
+  const clearRes = repayDebt(clearState, true);
+  assert.equal(clearRes.ok, true);
+  openInfoDialog(dialog as unknown as HTMLDialogElement, clearRes.modal!);
+  assert.ok(dialog.innerHTML.includes(getDebtDroneEarlyClearLine(50)));
+  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：\+50 TP/);
+
+  // 延滞自動天引き＋延滞利息リザルト
+  const summaryState = createDefaultState();
+  summaryState.day = 31;
+  summaryState.cr = 3000;
+  summaryState.debt = 5000;
+  summaryState.dayRev = 2000;
+  const summary = finishBusinessDay(summaryState, createRuntimeState(), () => 0.5);
+  openInfoDialog(dialog as unknown as HTMLDialogElement, createDayResultModalPayload(summary, summaryState));
+  assert.match(dialog.innerHTML, /延滞自動返済：-100 CR/);
+  assert.match(dialog.innerHTML, /延滞利息：\+49 CR（残債 4,949 CR）/);
+  assert.ok(dialog.innerHTML.includes(DEBT_DRONE_OVERDUE_LINES[0]));
+
+  // 売上0で延滞利息のみリザルト
+  const interestOnlyState = createDefaultState();
+  interestOnlyState.day = 31;
+  interestOnlyState.cr = 500;
+  interestOnlyState.debt = 5000;
+  interestOnlyState.dayRev = 0;
+  const interestOnlySummary = finishBusinessDay(interestOnlyState, createRuntimeState(), () => 0.5);
+  openInfoDialog(
+    dialog as unknown as HTMLDialogElement,
+    createDayResultModalPayload(interestOnlySummary, interestOnlyState)
+  );
+  assert.doesNotMatch(dialog.innerHTML, /延滞自動返済/);
+  assert.match(dialog.innerHTML, /延滞利息：\+50 CR（残債 5,050 CR）/);
+
+  // ブーム継続・ブーム終了・自動生産リザルト
+  const boomContinuePayload = createDayResultModalPayload(
+    {
+      finishedDay: 4,
+      revenue: 5000,
+      profit: 2000,
+      endReason: 'time',
+      endTick: 120,
+      boomDaysRemaining: 2,
+    },
+    clearState
+  );
+  assert.ok(boomContinuePayload.lines?.includes('🔥 ブーム継続中！（あと2日・賑わい100%維持）'));
+
+  const boomEndPayload = createDayResultModalPayload(
+    {
+      finishedDay: 6,
+      revenue: 4000,
+      profit: 1500,
+      endReason: 'time',
+      endTick: 120,
+      boomEnded: true,
+      morningAutoProducers: [
+        {
+          producerName: '水耕バイオ培養槽',
+          itemName: '軌道スピルリナ株',
+          qty: 5,
+          storedToOverflow: false,
+          isLucky: true,
+        },
+        {
+          producerName: 'ソーラー蓄電ラック',
+          itemName: '太陽光蓄電セル',
+          qty: 8,
+          storedToOverflow: true,
+          isLucky: true,
+        },
+      ],
+    },
+    clearState
+  );
+  assert.ok(boomEndPayload.lines?.includes('ブームが去りました（店の賑わい 10% から再スタート）'));
+  assert.ok(boomEndPayload.lines?.includes('自動生産（水耕バイオ培養槽）: 軌道スピルリナ株 ×5（好調！）'));
+  assert.ok(
+    boomEndPayload.lines?.includes(
+      '自動生産（ソーラー蓄電ラック）: 太陽光蓄電セル ×8（好調！）（一時保管ドックへ）'
+    )
+  );
+
+  // ゴミ回収時: ゴミ回収行と店主のつぶやきが最優先、格納先接尾辞表示
+  const scavengeState = createDefaultState();
+  scavengeState.day = 3;
+  scavengeState.debt = 5000;
+  scavengeState.debtCleared = false;
+  const scavengePayload = createDayResultModalPayload(
+    {
+      finishedDay: 2,
+      revenue: 0,
+      profit: 0,
+      endReason: 'soldOut',
+      endTick: 45,
+      traderArrivedRoutes: ['e1'],
+      overdueDebtDeducted: 100,
+      overdueDebtInterest: 50,
+      overdueDebtRemaining: 5000,
+      morningAutoScavenge: {
+        itemId: 'food_g_base',
+        itemName: '期限切れ合成ペースト',
+        qty: 3,
+        destination: 'storage',
+      },
+    },
+    scavengeState
+  );
+  assert.ok(scavengePayload.lines?.includes('ゴミ回収: 期限切れ合成ペースト ×3'));
+  assert.deepEqual(scavengePayload.dialogue, {
+    speaker: 'owner',
+    text: OWNER_SCAVENGE_LINES[2],
+  });
+  openInfoDialog(dialog as unknown as HTMLDialogElement, scavengePayload);
+  assert.match(dialog.innerHTML, /ゴミ回収: 期限切れ合成ペースト ×3/);
+  assert.match(dialog.innerHTML, /店主/);
+  assert.ok(dialog.innerHTML.includes(OWNER_SCAVENGE_LINES[2]));
+
+  const shelfScavenge = createDayResultModalPayload(
+    {
+      finishedDay: 4,
+      revenue: 0,
+      profit: 0,
+      endReason: 'time',
+      endTick: 120,
+      morningAutoScavenge: {
+        itemId: 'gad_g_base',
+        itemName: '焼損ジャンク基板',
+        qty: 3,
+        destination: 'shelf_new',
+      },
+    },
+    scavengeState
+  );
+  assert.ok(shelfScavenge.lines?.includes('ゴミ回収: 焼損ジャンク基板 ×3（陳列棚へ配置）'));
+
+  const dockScavenge = createDayResultModalPayload(
+    {
+      finishedDay: 5,
+      revenue: 0,
+      profit: 0,
+      endReason: 'time',
+      endTick: 120,
+      morningAutoScavenge: {
+        itemId: 'med_g_base',
+        itemName: '変質医療アンプル',
+        qty: 3,
+        destination: 'dock',
+      },
+    },
+    scavengeState
+  );
+  assert.ok(dockScavenge.lines?.includes('ゴミ回収: 変質医療アンプル ×3（一時保管ドックへ）'));
+});

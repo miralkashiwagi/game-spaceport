@@ -9,7 +9,7 @@ import {
   isFacilityLevelUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState } from '../types.ts';
-import { renderSegmentToggle } from './components.ts';
+import { renderDetailSection, renderSegmentToggle, renderUpgradeRow } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderFacilityListHtml(state: GameState): string {
@@ -52,15 +52,15 @@ export function renderFacilityListHtml(state: GameState): string {
             </button>
           </span>`;
 
-    return `<div class="row${affordable ? ' is-affordable' : ''}${!nextUnlocked ? ' is-locked-teaser' : ''}">
-      <div class="row-main">
-        <b>${escapeHtml(facility.name)}</b>
-        <span class="mono qty-accent">Lv${lv}/${maxLv}</span>
-        <small style="display:block">${escapeHtml(facility.description)}</small>
-        ${toggleHtml}
-      </div>
-      ${actionHtml}
-    </div>`;
+    return renderUpgradeRow({
+      title: facility.name,
+      levelText: `Lv${lv}/${maxLv}`,
+      description: facility.description,
+      affordable,
+      locked: !nextUnlocked,
+      extraHtml: toggleHtml,
+      actionHtml,
+    });
   }).join('');
 }
 
@@ -102,27 +102,30 @@ export function renderAutoProducerListHtml(state: GameState): string {
               </button>
             </span>`;
 
-    return `<div class="row${affordable ? ' is-affordable' : ''}${!unlocked ? ' is-locked-teaser' : ''}">
-      <div class="row-main">
-        <b>${escapeHtml(producer.name)}</b>
-        <span class="mono ${count > 0 ? 'qty-accent' : ''}">${count}/${maxCount}台</span>
-        <small style="display:block">${escapeHtml(producer.description)}</small>
-        ${toggleHtml}
-      </div>
-      ${actionHtml}
-    </div>`;
+    return renderUpgradeRow({
+      title: producer.name,
+      levelText: `${count}/${maxCount}台`,
+      levelAccent: count > 0,
+      description: producer.description,
+      affordable,
+      locked: !unlocked,
+      extraHtml: toggleHtml,
+      actionHtml,
+    });
   }).join('');
 }
 
 export function renderFacilitiesLeftPaneHtml(state: GameState): string {
   return `<div class="facility-sections">
-    <div class="detail-section" style="margin-top:0">
-      <div class="detail-section-title">店舗・工房設備</div>
-      <div class="facility-list">${renderFacilityListHtml(state)}</div>
-    </div>
-    <div class="detail-section" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)">
-      <div class="detail-section-title">自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）</div>
-      <div class="facility-list">${renderAutoProducerListHtml(state)}</div>
-    </div>
+    ${renderDetailSection(
+      '店舗・工房設備',
+      `<div class="facility-list">${renderFacilityListHtml(state)}</div>`,
+      { tag: 'div' }
+    )}
+    ${renderDetailSection(
+      '自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）',
+      `<div class="facility-list">${renderAutoProducerListHtml(state)}</div>`,
+      { tag: 'div' }
+    )}
   </div>`;
 }

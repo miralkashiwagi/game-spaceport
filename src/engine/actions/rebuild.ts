@@ -1,0 +1,369 @@
+/**
+ * リビルド・「使う」4アクション・賑わいブーム・TP恒久強化アクション（DOM非依存）。
+ */
+import { BUSTLE_CONFIG, REBUILD_CONFIG } from '../../config/balance.ts';
+import { getItem, getTpUpgrade } from '../../data/registry.ts';
+import type {
+  ActionResult,
+  GameState,
+  ItemUseKind,
+  MutationKind,
+  RebuildActionResult,
+  RngFn,
+  TpUpgradeId,
+} from '../../types.ts';
+import { cleanupZeroInventory, consumeItemStock, grantItemOrDock } from '../inventory.ts';
+import { generateFailureByproduct } from '../recycling.ts';
+import {
+  getBustle,
+  getDailyEnergyMax,
+  getItemAnalyzeTp,
+  getItemUseActions,
+  getMutationProbability,
+  getRebuildCost,
+  getRebuildEnergyCost,
+  getRebuildSuccessRate,
+  getShelfSlotByItemId,
+  getTotalOwnedCount,
+  getTpUpgradeCost,
+  isBustleBoomActive,
+  isRebuildUnlocked,
+} from '../selectors.ts';
+import { appendLog } from '../state.ts';
+import { tryRealtimeAutoOrderSlot, tryRealtimeAutoOrderStorageItem } from './supply.ts';
+
+export function rebuildItem(
+  state: GameState,
+  itemId: string,
+  count: number | 'all',
+  isRunning = false,
+  rng: RngFn = Math.random
+): RebuildActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  if (!item?.rebuild || !isRebuildUnlocked(state, itemId)) {
+    return { ok: false };
+  }
+
+  const recipe = item.rebuild;
+  const k = getRebuildCost(state, itemId);
+  const maxIterations = count === 'all' ? 9999 : Math.max(1, Math.floor(Number(count) || 1));
+  const energyCost = getRebuildEnergyCost(state, itemId);
+  const successRate = getRebuildSuccessRate(state, itemId);
+  const mutationProb = getMutationProbability(state, itemId);
+
+  const shelfSlot = getShelfSlotByItemId(state, itemId);
+  const getAvailableStock = (): number => (shelfSlot ? shelfSlot.q : state.inv[itemId] || 0);
+
+  if (getAvailableStock() < k) {
+    return { ok: false, toast: `素材が不足しています（必要: ${k}個）` };
+  }
+  if (state.en < energyCost) {
+    return { ok: false, toast: `ENが不足しています（必要: ${energyCost} EN）` };
+  }
+
+  const prevRebuilds = state.totalRebuilds;
+  let normalCount = 0;
+  let mutationCount = 0;
+  let failCount = 0;
+  let byproductCount = 0;
+  let dockedCount = 0;
+  let placedOnEmptyShelf = false;
+  let iterations = 0;
+  let energySpent = 0;
+  const mutationKinds: MutationKind[] = [];
+  const mutationCountsById: Record<string, number> = {};
+
+  while (iterations < maxIterations && getAvailableStock() >= k && state.en >= energyCost) {
+    state.en -= energyCost;
+    energySpent += energyCost;
+    if (shelfSlot) {
+      shelfSlot.q -= k;
+    } else {
+      state.inv[itemId] = (state.inv[itemId] || 0) - k;
+      cleanupZeroInventory(state, itemId);
+    }
+
+    state.totalRebuilds += 1;
+    iterations += 1;
+
+    const isSuccess = successRate >= 100 || rng() * 100 < successRate;
+    if (!isSuccess) {
+      failCount += 1;
+      const bp = generateFailureByproduct(state, item.genre, recipe.difficulty);
+      if (bp) {
+        byproductCount += 1;
+        if (bp.destination === 'dock') dockedCount += 1;
+        if (bp.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
+      continue;
+    }
+
+    const mutIds = recipe.mutationIds ?? [];
+    const isMut = mutIds.length > 0 && mutationProb > 0 && rng() < mutationProb;
+
+    if (isMut) {
+      const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+      const mutId = mutIds[Math.floor(clampedRoll * mutIds.length)];
+      const grant = grantItemOrDock(state, mutId, 1);
+      if (grant.ok) {
+        mutationCount += 1;
+        mutationCountsById[mutId] = (mutationCountsById[mutId] || 0) + 1;
+        const mutItem = getItem(mutId);
+        if (mutItem?.mutationKind) {
+          mutationKinds.push(mutItem.mutationKind);
+        }
+        if (grant.destination === 'dock') dockedCount += 1;
+        if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
+    } else {
+      const grant = grantItemOrDock(state, recipe.to, 1);
+      if (grant.ok) {
+        normalCount += 1;
+        if (grant.destination === 'dock') dockedCount += 1;
+        if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
+    }
+  }
+
+  if (shelfSlot) {
+    tryRealtimeAutoOrderSlot(state, shelfSlot);
+  } else {
+    tryRealtimeAutoOrderStorageItem(state, itemId);
+    cleanupZeroInventory(state, itemId);
+  }
+
+  const shelfSuffix = placedOnEmptyShelf ? '（陳列棚へ配置）' : '';
+  const targetItem = getItem(recipe.to);
+
+  for (const [mutId, qty] of Object.entries(mutationCountsById)) {
+    const mutItem = getItem(mutId);
+    if (mutItem) {
+      appendLog(state, `変異発生！ ${mutItem.name} ×${qty} を入手${shelfSuffix}`, 'mut');
+    }
+  }
+  if (normalCount > 0 && targetItem) {
+    appendLog(
+      state,
+      `リビルド: ${item.name} ×${k * normalCount} → ${targetItem.name} ×${normalCount}${shelfSuffix}`,
+      'sys'
+    );
+  }
+  if (failCount > 0) {
+    appendLog(state, `リビルド失敗: ${failCount}回（副産物 ${byproductCount}個回収）`, 'sys');
+  }
+
+  const rewardStep = REBUILD_CONFIG.tpRewardEveryRebuilds;
+  const rewardCount =
+    rewardStep > 0
+      ? Math.floor(state.totalRebuilds / rewardStep) - Math.floor(prevRebuilds / rewardStep)
+      : 0;
+  const tpGain = Math.max(0, rewardCount) * REBUILD_CONFIG.tpRewardAmount;
+  if (tpGain > 0) {
+    state.tp += tpGain;
+    appendLog(
+      state,
+      `リビルド熟練ボーナス: TP +${tpGain}（累計リビルド ${state.totalRebuilds.toLocaleString()}回 / 所持 ${state.tp} TP）`,
+      'unl'
+    );
+  }
+
+  const stoppedByEnergy =
+    iterations < maxIterations && getAvailableStock() >= k && state.en < energyCost;
+
+  const parts: string[] = [];
+  if (mutationCount > 0) parts.push(`変異 ×${mutationCount}`);
+  if (normalCount > 0) parts.push(`成功 ×${normalCount}`);
+  if (failCount > 0) parts.push(`失敗 ×${failCount}`);
+  const summaryPrefix = parts.length > 0 ? `${parts.join(' / ')} ` : '';
+  let toast = stoppedByEnergy
+    ? `${summaryPrefix}EN不足で停止（EN −${energySpent}）`
+    : `${summaryPrefix}EN −${energySpent}`;
+  if (tpGain > 0) {
+    toast += ` / TP +${tpGain}`;
+  }
+  if (dockedCount > 0) {
+    toast += `（${dockedCount}個を一時保管ドックへ収容）`;
+  } else if (placedOnEmptyShelf) {
+    toast += '（倉庫満杯のため陳列棚へ配置）';
+  }
+
+  return {
+    ok: true,
+    normalCount,
+    mutationCount,
+    failCount,
+    mutationKinds,
+    byproductCount,
+    dockedCount,
+    toast,
+  };
+}
+
+export function tryTriggerBustleBoom(state: GameState, rng: RngFn = Math.random): boolean {
+  if (isBustleBoomActive(state)) return false;
+  if (state.bustle < BUSTLE_CONFIG.bustleMax) return false;
+
+  state.bustle = BUSTLE_CONFIG.bustleMax;
+  const [minDays, maxDays] = BUSTLE_CONFIG.bustleBoomDurationDays;
+  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+  const duration =
+    minDays >= maxDays
+      ? Math.max(1, minDays)
+      : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+  state.boomDaysLeft = duration;
+  appendLog(state, `🔥 ブーム到来！店の賑わいが100%に到達（${duration}日間持続）`, 'news');
+  return true;
+}
+
+export function useItem(
+  state: GameState,
+  itemId: string,
+  kind: ItemUseKind,
+  isRunning = false,
+  rng: RngFn = Math.random
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const item = getItem(itemId);
+  if (!item) return { ok: false };
+
+  const availableActions = getItemUseActions(state, itemId);
+  if (!availableActions.includes(kind)) {
+    return { ok: false, toast: 'このアイテムにはその用途がありません' };
+  }
+
+  if (getTotalOwnedCount(state, itemId) < 1) {
+    return { ok: false, toast: '在庫がありません' };
+  }
+
+  switch (kind) {
+    case 'charge_en': {
+      const effect = item.useEffect;
+      if (!effect || effect.kind !== 'charge_en') return { ok: false };
+      const maxEn = getDailyEnergyMax(state);
+      if (state.en >= maxEn) {
+        return { ok: false, toast: 'すでにエネルギーがMAXです' };
+      }
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      const prevEn = state.en;
+      if (effect.fullEn) {
+        state.en = Math.max(state.en, maxEn);
+      } else {
+        const gain = effect.enAmount ?? 0;
+        state.en = Math.max(state.en, Math.min(maxEn, state.en + gain));
+      }
+      if (effect.nextDayMaxEnBonus) {
+        state.nextDayMaxEnBonus += effect.nextDayMaxEnBonus;
+      }
+
+      const gained = Math.max(0, state.en - prevEn);
+      const bonusMsg = effect.nextDayMaxEnBonus
+        ? `（翌日最大EN +${effect.nextDayMaxEnBonus}）`
+        : '';
+      appendLog(state, `リアクター給電: ${item.name}（EN +${gained}${bonusMsg}）`, 'sys');
+      return {
+        ok: true,
+        toast: `給電完了: EN ${state.en}/${getDailyEnergyMax(state)}${bonusMsg}`,
+      };
+    }
+
+    case 'boost_buzz': {
+      const effect = item.useEffect;
+      if (!effect || effect.kind !== 'boost_buzz') return { ok: false };
+      if (isBustleBoomActive(state)) {
+        return { ok: false, toast: 'すでにブーム中です' };
+      }
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      if (effect.maxBuzz) {
+        state.bustle = BUSTLE_CONFIG.bustleMax;
+      } else {
+        state.bustle = Math.min(
+          BUSTLE_CONFIG.bustleMax,
+          getBustle(state) + (effect.buzzAmount ?? 0)
+        );
+      }
+      const boomStarted = tryTriggerBustleBoom(state, rng);
+      const bustleVal = Math.round(state.bustle);
+      appendLog(state, `店頭振る舞い: ${item.name}（賑わい ${bustleVal}%）`, 'sys');
+      if (boomStarted) {
+        return {
+          ok: true,
+          toast: `店頭振る舞い完了！🔥 ブーム到来（${state.boomDaysLeft}日間・賑わい100%持続）`,
+        };
+      }
+      return { ok: true, toast: `店頭振る舞い完了！賑わいが ${bustleVal}% になりました` };
+    }
+
+    case 'tune_success': {
+      const effect = item.useEffect;
+      if (!effect || effect.kind !== 'tune_success') return { ok: false };
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      const hadPrev = state.dayMedBuff !== null;
+      state.dayMedBuff = {
+        itemId: item.id,
+        itemName: item.name,
+        successBonus: effect.successBonus ?? 0,
+        enCostMultiplier: effect.enCostMultiplier ?? 1,
+        guaranteeSuccess: Boolean(effect.guaranteeSuccess),
+      };
+      const effectDesc = state.dayMedBuff.guaranteeSuccess
+        ? '当日成功率100%'
+        : state.dayMedBuff.enCostMultiplier < 1
+          ? `消費EN ${Math.round(state.dayMedBuff.enCostMultiplier * 100)}%`
+          : `成功率 +${state.dayMedBuff.successBonus}%`;
+      appendLog(
+        state,
+        `工房チューニング${hadPrev ? '（上書き）' : ''}: ${item.name}（${effectDesc}）`,
+        'sys'
+      );
+      return { ok: true, toast: `工房チューニング適用: ${effectDesc}` };
+    }
+
+    case 'analyze_tp': {
+      if (!consumeItemStock(state, itemId, 1)) {
+        return { ok: false, toast: '在庫がありません' };
+      }
+      const tpGain = getItemAnalyzeTp(itemId);
+      state.tp += tpGain;
+      appendLog(state, `技術解析: ${item.name} → TP +${tpGain}（累計 ${state.tp} TP）`, 'unl');
+      return { ok: true, toast: `技術解析: TP +${tpGain}（所持 ${state.tp} TP）` };
+    }
+  }
+}
+
+export function upgradeTpStat(
+  state: GameState,
+  id: TpUpgradeId,
+  isRunning = false
+): ActionResult {
+  if (isRunning) return { ok: false };
+  const def = getTpUpgrade(id);
+  if (!def) return { ok: false };
+
+  const currentLv = state.tpLv[id] || 0;
+  if (currentLv >= def.maxLevel) {
+    return { ok: false, toast: 'すでに最大レベルです' };
+  }
+
+  const cost = getTpUpgradeCost(id, currentLv);
+  if (state.tp < cost) {
+    return { ok: false, toast: `TPが不足しています（必要: ${cost} TP）` };
+  }
+
+  state.tp -= cost;
+  state.tpLv[id] = currentLv + 1;
+
+  if (id === 'techEnergy') {
+    const nextMaxEn = getDailyEnergyMax(state);
+    state.en = Math.min(nextMaxEn, state.en + def.effectPerLevel);
+  }
+
+  appendLog(state, `TP強化: ${def.name} Lv${state.tpLv[id]}（−${cost} TP）`, 'unl');
+  return { ok: true, toast: `${def.name} Lv${state.tpLv[id]} に強化しました` };
+}

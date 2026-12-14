@@ -10,7 +10,7 @@ import {
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderSection } from './components.ts';
 import { escapeHtml } from './format.ts';
-import { renderGateContentHtml } from './modals.ts';
+import { renderGateContentHtml } from './modals/gate.ts';
 import { renderDexViewHtml } from './renderDex.ts';
 import { renderFacilitiesLeftPaneHtml } from './renderFacilities.ts';
 import { renderMarketViewHtml } from './renderMarket.ts';

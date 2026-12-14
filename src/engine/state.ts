@@ -166,6 +166,56 @@ export function createDefaultState(): GameState {
   return state;
 }
 
+// ===========================================================================
+// プリミティブ正規化ヘルパー
+// ===========================================================================
+
+function asRecord(raw: unknown): Record<string, unknown> | null {
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null;
+}
+
+function toNonNegInt(raw: unknown, fallback = 0): number {
+  return typeof raw === 'number' && Number.isFinite(raw)
+    ? Math.max(0, Math.floor(raw))
+    : fallback;
+}
+
+function toNonNegRounded(raw: unknown, fallback = 0): number {
+  return typeof raw === 'number' && Number.isFinite(raw)
+    ? Math.max(0, Math.round(raw))
+    : fallback;
+}
+
+function toClampedInt(
+  raw: unknown,
+  min: number,
+  max: number,
+  fallback = min,
+  integerOnly = false
+): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  if (integerOnly && !Number.isInteger(raw)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(raw)));
+}
+
+function toPositiveIntOrNull(
+  raw: unknown,
+  fallback: number | null,
+  integerOnly = false
+): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1) return fallback;
+  if (integerOnly && !Number.isInteger(raw)) return fallback;
+  return Math.floor(raw);
+}
+
+function parseCoercedInt(raw: unknown): number | undefined {
+  if (raw === null || raw === '' || typeof raw === 'boolean') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.floor(n) : undefined;
+}
+
 function resolveValidItemId(rawKey: unknown): string | null {
   if (typeof rawKey !== 'string') return null;
   return getItem(rawKey) ? rawKey : null;
@@ -177,8 +227,9 @@ function normalizeItemRecord<T>(
   mergeValue?: (prev: T, next: T) => T
 ): Record<string, T> {
   const result: Record<string, T> = {};
-  if (!rawRecord || typeof rawRecord !== 'object' || Array.isArray(rawRecord)) return result;
-  for (const [key, val] of Object.entries(rawRecord as Record<string, unknown>)) {
+  const record = asRecord(rawRecord);
+  if (!record) return result;
+  for (const [key, val] of Object.entries(record)) {
     const id = resolveValidItemId(key);
     if (!id) continue;
     const nextVal = transformValue(val);
@@ -189,6 +240,16 @@ function normalizeItemRecord<T>(
   return result;
 }
 
+function normalizeIdList(rawList: unknown): string[] {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set<string>();
+  for (const entry of rawList) {
+    const id = resolveValidItemId(entry);
+    if (id) seen.add(id);
+  }
+  return [...seen];
+}
+
 function normalizeGateStage(raw: unknown): GateStage {
   if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 5) {
     return raw as GateStage;
@@ -197,9 +258,8 @@ function normalizeGateStage(raw: unknown): GateStage {
 }
 
 function normalizeDayMedBuff(raw: unknown): DayMedBuff | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.itemId !== 'string' || typeof r.itemName !== 'string') return null;
+  const r = asRecord(raw);
+  if (!r || typeof r.itemId !== 'string' || typeof r.itemName !== 'string') return null;
   const successBonus =
     typeof r.successBonus === 'number' && Number.isFinite(r.successBonus)
       ? Math.max(0, r.successBonus)
@@ -249,36 +309,29 @@ function cleanupNormalizedInventory(state: GameState): void {
   }
 }
 
-/**
- * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する（v2専用）。
- */
-export function normalizeState(raw: unknown): GameState {
-  const base = createDefaultState();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+// ===========================================================================
+// ドメイン別サブ正規化関数
+// ===========================================================================
 
-  const r = raw as Record<string, unknown>;
-
-  const rawDebt =
-    typeof r.debt === 'number' && Number.isFinite(r.debt)
-      ? Math.max(0, Math.round(r.debt))
-      : base.debt;
+function normalizeDebtAndGate(
+  r: Record<string, unknown>,
+  baseDebt: number
+): Pick<
+  GameState,
+  | 'debt'
+  | 'debtCleared'
+  | 'debtDueDay'
+  | 'debtRepaidOnDay'
+  | 'debtEarlyBonusClaimed'
+  | 'gateStage'
+  | 'gateRepair'
+  | 'end'
+> {
+  const rawDebt = toNonNegRounded(r.debt, baseDebt);
   const debtCleared = Boolean(r.debtCleared) || rawDebt === 0;
   const debt = debtCleared ? 0 : rawDebt;
-  const debtDueDay =
-    typeof r.debtDueDay === 'number' &&
-    Number.isFinite(r.debtDueDay) &&
-    Number.isInteger(r.debtDueDay) &&
-    r.debtDueDay > 0
-      ? Math.floor(r.debtDueDay)
-      : DEBT_CONFIG.dueDay;
-  const debtRepaidOnDay =
-    debtCleared &&
-    typeof r.debtRepaidOnDay === 'number' &&
-    Number.isFinite(r.debtRepaidOnDay) &&
-    Number.isInteger(r.debtRepaidOnDay) &&
-    r.debtRepaidOnDay > 0
-      ? Math.floor(r.debtRepaidOnDay)
-      : null;
+  const debtDueDay = toPositiveIntOrNull(r.debtDueDay, DEBT_CONFIG.dueDay, true) ?? DEBT_CONFIG.dueDay;
+  const debtRepaidOnDay = debtCleared ? toPositiveIntOrNull(r.debtRepaidOnDay, null, true) : null;
   const debtEarlyBonusClaimed = Boolean(r.debtEarlyBonusClaimed);
   const end = Boolean(r.end);
   const gateStage: GateStage = end
@@ -290,41 +343,22 @@ export function normalizeState(raw: unknown): GameState {
   let gateRepair: GameState['gateRepair'] = { creditsPaid: 0, partsDelivered: [] };
   if (debtCleared && gateStage < 5) {
     const nextStage = GATE_STAGES.find((entry) => entry.stage === gateStage + 1);
-    const rawGateRepair =
-      r.gateRepair && typeof r.gateRepair === 'object' && !Array.isArray(r.gateRepair)
-        ? (r.gateRepair as Record<string, unknown>)
-        : null;
-    const rawCreditsPaid = rawGateRepair?.creditsPaid;
-    const creditsPaid =
-      nextStage && typeof rawCreditsPaid === 'number' && Number.isFinite(rawCreditsPaid)
-        ? Math.max(0, Math.min(nextStage.cost, Math.floor(rawCreditsPaid)))
-        : 0;
+    const rawGateRepair = asRecord(r.gateRepair);
+    const creditsPaid = nextStage
+      ? toClampedInt(rawGateRepair?.creditsPaid, 0, nextStage.cost, 0)
+      : 0;
     const rawPartsDelivered = Array.isArray(rawGateRepair?.partsDelivered)
       ? rawGateRepair.partsDelivered
       : [];
     gateRepair = {
       creditsPaid,
       partsDelivered: nextStage
-        ? nextStage.parts.map((part, idx) => {
-            const rawVal = rawPartsDelivered[idx];
-            if (typeof rawVal !== 'number' || !Number.isFinite(rawVal)) return 0;
-            return Math.max(0, Math.min(part.qty, Math.floor(rawVal)));
-          })
+        ? nextStage.parts.map((part, idx) => toClampedInt(rawPartsDelivered[idx], 0, part.qty, 0))
         : [],
     };
   }
 
-  const state: GameState = {
-    ...base,
-    version: SCHEMA_VERSION,
-    day:
-      typeof r.day === 'number' && Number.isFinite(r.day) && r.day >= 1
-        ? Math.floor(r.day)
-        : base.day,
-    cr:
-      typeof r.cr === 'number' && Number.isFinite(r.cr)
-        ? Math.max(0, Math.round(r.cr))
-        : base.cr,
+  return {
     debt,
     debtCleared,
     debtDueDay,
@@ -333,60 +367,24 @@ export function normalizeState(raw: unknown): GameState {
     gateStage,
     gateRepair,
     end,
-    clearDay:
-      typeof r.clearDay === 'number' && Number.isFinite(r.clearDay) && r.clearDay >= 1
-        ? Math.floor(r.clearDay)
-        : null,
-    total:
-      typeof r.total === 'number' && Number.isFinite(r.total)
-        ? Math.max(0, Math.round(r.total))
-        : base.total,
-    totalRebuilds:
-      typeof r.totalRebuilds === 'number' && Number.isFinite(r.totalRebuilds)
-        ? Math.max(0, Math.floor(r.totalRebuilds))
-        : 0,
-    traderBeacon: Boolean(r.traderBeacon),
-    tp:
-      typeof r.tp === 'number' && Number.isFinite(r.tp)
-        ? Math.max(0, Math.floor(r.tp))
-        : 0,
-    nextDayMaxEnBonus:
-      typeof r.nextDayMaxEnBonus === 'number' && Number.isFinite(r.nextDayMaxEnBonus)
-        ? Math.max(0, Math.floor(r.nextDayMaxEnBonus))
-        : 0,
-    dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
-    mutOff: Boolean(r.mutOff),
-    droneOff: Boolean(r.droneOff),
-    dayExp:
-      typeof r.dayExp === 'number' && Number.isFinite(r.dayExp)
-        ? Math.max(0, Math.round(r.dayExp))
-        : 0,
-    dayRev:
-      typeof r.dayRev === 'number' && Number.isFinite(r.dayRev)
-        ? Math.max(0, Math.round(r.dayRev))
-        : 0,
-    bestDayRev:
-      typeof r.bestDayRev === 'number' && Number.isFinite(r.bestDayRev)
-        ? Math.max(0, Math.round(r.bestDayRev))
-        : 0,
   };
+}
 
+function normalizeMarketAndFacilities(
+  r: Record<string, unknown>,
+  state: GameState,
+  baseEn: number
+): void {
   // 常設店舗解放状態
-  const rawShops =
-    r.unlockedShops && typeof r.unlockedShops === 'object' && !Array.isArray(r.unlockedShops)
-      ? (r.unlockedShops as Record<string, unknown>)
-      : null;
+  const rawShops = asRecord(r.unlockedShops);
   for (const shop of SHOP_CONFIG) {
     state.unlockedShops[shop.id] = shop.id === 'junk' ? true : Boolean(rawShops?.[shop.id]);
   }
 
   // 常設市場の日次在庫（0も売り切れ状態として保持する）
   const rawMarketStock = normalizeItemRecord<number>(r.marketStock, (v) => {
-    if (v === null || v === '' || typeof v === 'boolean') return undefined;
-    const n = Number(v);
-    if (!Number.isFinite(n)) return undefined;
-    const floored = Math.floor(n);
-    if (floored < 0) return undefined;
+    const floored = parseCoercedInt(v);
+    if (floored === undefined || floored < 0) return undefined;
     return Math.min(999999, floored);
   });
   const defaultMarketStock = getMarketDailyStock(state);
@@ -402,67 +400,42 @@ export function normalizeState(raw: unknown): GameState {
   state.marketStock = marketStock;
 
   // 設備レベル
-  const rawLv =
-    r.lv && typeof r.lv === 'object' && !Array.isArray(r.lv)
-      ? (r.lv as Record<string, unknown>)
-      : null;
+  const rawLv = asRecord(r.lv);
   for (const fac of FACILITIES) {
-    const v = rawLv?.[fac.id];
-    state.lv[fac.id] =
-      typeof v === 'number' && Number.isInteger(v)
-        ? Math.max(0, Math.min(fac.costs.length, v))
-        : 0;
+    state.lv[fac.id] = toClampedInt(rawLv?.[fac.id], 0, fac.costs.length, 0, true);
   }
 
   // 自動生産ユニット
-  const rawProducers =
-    r.autoProducers && typeof r.autoProducers === 'object' && !Array.isArray(r.autoProducers)
-      ? (r.autoProducers as Record<string, unknown>)
-      : null;
-  const rawProducerEnabled =
-    r.autoProducerEnabled &&
-    typeof r.autoProducerEnabled === 'object' &&
-    !Array.isArray(r.autoProducerEnabled)
-      ? (r.autoProducerEnabled as Record<string, unknown>)
-      : null;
+  const rawProducers = asRecord(r.autoProducers);
+  const rawProducerEnabled = asRecord(r.autoProducerEnabled);
   for (const producer of AUTO_PRODUCERS) {
-    const count = rawProducers?.[producer.id];
-    state.autoProducers[producer.id] =
-      typeof count === 'number' && Number.isFinite(count)
-        ? Math.max(0, Math.min(producer.maxCount, Math.floor(count)))
-        : 0;
+    state.autoProducers[producer.id] = toClampedInt(
+      rawProducers?.[producer.id],
+      0,
+      producer.maxCount,
+      0
+    );
     const enabled = rawProducerEnabled?.[producer.id];
     state.autoProducerEnabled[producer.id] = typeof enabled === 'boolean' ? enabled : true;
   }
 
   // TP恒久強化
-  const rawTpLv =
-    r.tpLv && typeof r.tpLv === 'object' && !Array.isArray(r.tpLv)
-      ? (r.tpLv as Record<string, unknown>)
-      : null;
+  const rawTpLv = asRecord(r.tpLv);
   for (const upgrade of TP_UPGRADES) {
-    const v = rawTpLv?.[upgrade.id];
-    state.tpLv[upgrade.id] =
-      typeof v === 'number' && Number.isInteger(v)
-        ? Math.max(0, Math.min(upgrade.maxLevel, v))
-        : 0;
+    state.tpLv[upgrade.id] = toClampedInt(rawTpLv?.[upgrade.id], 0, upgrade.maxLevel, 0, true);
   }
 
   // ENクランプ
   const maxEn = getDailyEnergyMax(state);
-  const rawEn =
-    typeof r.en === 'number' && Number.isFinite(r.en) ? Math.max(0, Math.floor(r.en)) : base.en;
-  state.en = Math.min(rawEn, maxEn);
+  state.en = Math.min(toNonNegInt(r.en, baseEn), maxEn);
+}
 
-  // 店の賑わい
+function normalizeBustleAndNews(r: Record<string, unknown>, state: GameState): void {
   state.bustle =
     typeof r.bustle === 'number' && Number.isFinite(r.bustle)
       ? Math.max(BUSTLE_CONFIG.bustleMin, Math.min(BUSTLE_CONFIG.bustleMax, r.bustle))
       : 0;
-  state.boomDaysLeft =
-    typeof r.boomDaysLeft === 'number' && Number.isFinite(r.boomDaysLeft)
-      ? Math.max(0, Math.floor(r.boomDaysLeft))
-      : 0;
+  state.boomDaysLeft = toNonNegInt(r.boomDaysLeft, 0);
   if (state.boomDaysLeft > 0) {
     state.bustle = BUSTLE_CONFIG.bustleMax;
   }
@@ -485,9 +458,8 @@ export function normalizeState(raw: unknown): GameState {
       ? (r.newsPhase as NewsPhase)
       : getNews(state.news).phase;
   state.newsDaysLeft =
-    typeof r.newsDaysLeft === 'number' && Number.isFinite(r.newsDaysLeft) && r.newsDaysLeft >= 1
-      ? Math.floor(r.newsDaysLeft)
-      : INITIAL_STATE_CONFIG.initialNewsDaysLeft;
+    toPositiveIntOrNull(r.newsDaysLeft, INITIAL_STATE_CONFIG.initialNewsDaysLeft) ??
+    INITIAL_STATE_CONFIG.initialNewsDaysLeft;
   state.nextNewsId =
     typeof r.nextNewsId === 'string' && newsMap.has(r.nextNewsId) ? r.nextNewsId : null;
   state.newsHistory = Array.isArray(r.newsHistory)
@@ -495,24 +467,24 @@ export function normalizeState(raw: unknown): GameState {
         .filter((id): id is string => typeof id === 'string' && newsMap.has(id))
         .slice(-NEWS_CONFIG.historySize)
     : [];
+}
 
-  // アイテム関連マップ（在庫0自動消滅・自動補充ONの倉庫枠は維持）
+function normalizeInventoryMaps(r: Record<string, unknown>, state: GameState): void {
   const sumNum = (a: number, b: number): number => a + b;
   const orBool = (a: boolean, b: boolean): boolean => a || b;
   const maxNum = (a: number, b: number): number => Math.max(a, b);
   const normalizePositiveQty = (v: unknown): number | undefined => {
-    if (v === null || v === '' || typeof v === 'boolean') return undefined;
-    const n = Number(v);
-    if (!Number.isFinite(n)) return undefined;
-    const floored = Math.floor(n);
-    return floored > 0 ? floored : undefined;
+    const floored = parseCoercedInt(v);
+    return floored !== undefined && floored > 0 ? floored : undefined;
   };
   const normalizeNonNegativeQty = (v: unknown): number | undefined => {
-    if (v === null || v === '' || typeof v === 'boolean') return undefined;
-    const n = Number(v);
-    if (!Number.isFinite(n)) return undefined;
-    const floored = Math.floor(n);
-    return floored >= 0 ? floored : undefined;
+    const floored = parseCoercedInt(v);
+    return floored !== undefined && floored >= 0 ? floored : undefined;
+  };
+  const normalizeAutoQty = (v: unknown): number | undefined => {
+    const floored = parseCoercedInt(v);
+    if (floored === undefined) return undefined;
+    return Math.max(SUPPLY_CONFIG.minTargetQty, Math.min(SUPPLY_CONFIG.maxTargetQty, floored));
   };
 
   state.inv = normalizeItemRecord<number>(r.inv, normalizeNonNegativeQty, sumNum);
@@ -520,7 +492,6 @@ export function normalizeState(raw: unknown): GameState {
   state.disc = normalizeItemRecord<1>(r.disc, (v) => (v ? 1 : undefined), () => 1);
   state.sold = normalizeItemRecord<number>(r.sold, normalizePositiveQty, sumNum);
 
-  // 自動仕入れ設定
   state.autoMorning = normalizeItemRecord<boolean>(
     r.autoMorning,
     (v) => (v ? true : undefined),
@@ -531,15 +502,6 @@ export function normalizeState(raw: unknown): GameState {
     (v) => (v ? true : undefined),
     orBool
   );
-  const normalizeAutoQty = (v: unknown): number | undefined => {
-    if (v === null || v === '' || typeof v === 'boolean') return undefined;
-    const n = Number(v);
-    if (!Number.isFinite(n)) return undefined;
-    return Math.max(
-      SUPPLY_CONFIG.minTargetQty,
-      Math.min(SUPPLY_CONFIG.maxTargetQty, Math.floor(n))
-    );
-  };
   state.autoMorningQty = normalizeItemRecord<number>(r.autoMorningQty, normalizeAutoQty, maxNum);
   state.autoRealtimeQty = normalizeItemRecord<number>(r.autoRealtimeQty, normalizeAutoQty, maxNum);
   state.autoShelfLock = normalizeItemRecord<boolean>(
@@ -547,21 +509,11 @@ export function normalizeState(raw: unknown): GameState {
     (v) => (v ? true : undefined),
     orBool
   );
+}
 
-  // 定期行商
-  const rawTrader =
-    r.trader && typeof r.trader === 'object' && !Array.isArray(r.trader)
-      ? (r.trader as Record<string, unknown>)
-      : null;
-  const normalizeIdList = (rawList: unknown): string[] => {
-    if (!Array.isArray(rawList)) return [];
-    const seen = new Set<string>();
-    for (const entry of rawList) {
-      const id = resolveValidItemId(entry);
-      if (id) seen.add(id);
-    }
-    return [...seen];
-  };
+function normalizeTrader(rawTraderValue: unknown, state: GameState): GameState['trader'] {
+  const rawTrader = asRecord(rawTraderValue);
+  const sumNum = (a: number, b: number): number => a + b;
   const rawActiveRoutes = Array.isArray(rawTrader?.activeRoutes)
     ? Array.from(
         new Set(
@@ -600,10 +552,8 @@ export function normalizeState(raw: unknown): GameState {
       })
     : {};
   const rawNextArrivalDay = rawTrader?.nextArrivalDay;
-  const rawArrivalCount = rawTrader?.arrivalCount;
-  const rawGreetingIndex = rawTrader?.greetingIndex;
 
-  state.trader = {
+  return {
     nextArrivalDay: !state.traderBeacon
       ? 0
       : typeof rawNextArrivalDay === 'number' &&
@@ -611,27 +561,19 @@ export function normalizeState(raw: unknown): GameState {
           rawNextArrivalDay >= 0
         ? rawNextArrivalDay
         : state.day + getTraderCycleDays(state) - 1,
-    arrivalCount:
-      typeof rawArrivalCount === 'number' && Number.isFinite(rawArrivalCount)
-        ? Math.max(0, Math.min(1000000, Math.floor(rawArrivalCount)))
-        : 0,
+    arrivalCount: toClampedInt(rawTrader?.arrivalCount, 0, 1000000, 0),
     route: hasActiveTrader ? traderRoute : null,
     activeRoutes: hasActiveTrader ? rawActiveRoutes : [],
     stock: traderStock,
     bargainIds: traderBargainIds,
     prices: traderPrices,
     lastItemIds: normalizeIdList(rawTrader?.lastItemIds),
-    greetingIndex:
-      typeof rawGreetingIndex === 'number' && Number.isFinite(rawGreetingIndex)
-        ? Math.max(0, Math.floor(rawGreetingIndex))
-        : 0,
+    greetingIndex: toNonNegInt(rawTrader?.greetingIndex, 0),
   };
+}
 
-  // サルベージミッション・探索経験値・発見済素材・探索方針・ターゲット
-  state.salvageExp =
-    typeof r.salvageExp === 'number' && Number.isFinite(r.salvageExp)
-      ? Math.max(0, Math.floor(r.salvageExp))
-      : 0;
+function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
+  state.salvageExp = toNonNegInt(r.salvageExp, 0);
   state.salvageDiscovered = normalizeItemRecord<1>(
     r.salvageDiscovered,
     (v) => (v ? 1 : undefined),
@@ -641,10 +583,8 @@ export function normalizeState(raw: unknown): GameState {
   const validZoneSet = new Set<SalvageZoneId>(VALID_SALVAGE_ZONES);
   const rawMissions = Array.isArray(r.salvageMissions) ? r.salvageMissions : [];
   state.salvageMissions = rawMissions
-    .filter(
-      (mission): mission is Record<string, unknown> =>
-        Boolean(mission) && typeof mission === 'object' && !Array.isArray(mission)
-    )
+    .map((mission) => asRecord(mission))
+    .filter((mission): mission is Record<string, unknown> => mission !== null)
     .filter((mission) => {
       const zoneId = mission.zoneId as SalvageZoneId;
       const pendingReward = Boolean(mission.rewardResolved && resolveValidItemId(mission.rewardItemId));
@@ -686,28 +626,12 @@ export function normalizeState(raw: unknown): GameState {
     })
     .slice(0, getSalvageMaxSlots(state));
 
-  const rawCounts =
-    r.salvageCounts && typeof r.salvageCounts === 'object' && !Array.isArray(r.salvageCounts)
-      ? (r.salvageCounts as Record<string, unknown>)
-      : null;
-  const rawPolicies =
-    r.salvagePolicies && typeof r.salvagePolicies === 'object' && !Array.isArray(r.salvagePolicies)
-      ? (r.salvagePolicies as Record<string, unknown>)
-      : null;
-  const rawTargets =
-    r.salvageTargets && typeof r.salvageTargets === 'object' && !Array.isArray(r.salvageTargets)
-      ? (r.salvageTargets as Record<string, unknown>)
-      : null;
-  const rawAutoDispatch =
-    r.salvageAutoDispatch &&
-    typeof r.salvageAutoDispatch === 'object' &&
-    !Array.isArray(r.salvageAutoDispatch)
-      ? (r.salvageAutoDispatch as Record<string, unknown>)
-      : null;
+  const rawCounts = asRecord(r.salvageCounts);
+  const rawPolicies = asRecord(r.salvagePolicies);
+  const rawTargets = asRecord(r.salvageTargets);
+  const rawAutoDispatch = asRecord(r.salvageAutoDispatch);
   for (const zoneId of VALID_SALVAGE_ZONES) {
-    const c = rawCounts?.[zoneId];
-    state.salvageCounts[zoneId] =
-      typeof c === 'number' && Number.isFinite(c) ? Math.max(0, Math.floor(c)) : 0;
+    state.salvageCounts[zoneId] = toNonNegInt(rawCounts?.[zoneId], 0);
     state.salvagePolicies[zoneId] = rawPolicies?.[zoneId] === 'deep' ? 'deep' : 'normal';
     const rawTarget = rawTargets?.[zoneId];
     state.salvageTargets[zoneId] =
@@ -719,12 +643,13 @@ export function normalizeState(raw: unknown): GameState {
     const isDispatched = state.salvageMissions.some((mission) => mission.zoneId === zoneId);
     state.salvageAutoDispatch[zoneId] = isDispatched ? Boolean(rawAutoDispatch?.[zoneId]) : false;
   }
+}
 
-  // 棚スロット
+function normalizeShelf(r: Record<string, unknown>, state: GameState): void {
   const targetShelfLen = INITIAL_STATE_CONFIG.baseShelfSlots + (state.lv.shelf || 0);
   const rawShelf = Array.isArray(r.shelf) ? r.shelf : [];
   state.shelf = rawShelf.map((slot) => {
-    const s = slot && typeof slot === 'object' ? (slot as Record<string, unknown>) : null;
+    const s = asRecord(slot);
     const id = resolveValidItemId(s?.id);
     const q = id ? Math.max(0, Math.floor(Number(s?.q) || 0)) : 0;
     return { id, q };
@@ -764,8 +689,9 @@ export function normalizeState(raw: unknown): GameState {
 
   cleanupNormalizedInventory(state);
   deleteNonPositiveEntries(state.overflowDock);
+}
 
-  // ログ
+function normalizeLogAndStories(r: Record<string, unknown>, state: GameState): void {
   if (Array.isArray(r.log)) {
     state.log = r.log
       .filter(
@@ -781,7 +707,6 @@ export function normalizeState(raw: unknown): GameState {
       }));
   }
 
-  // 既読ストーリー
   if (Array.isArray(r.seenStories)) {
     const seen = new Set<StoryBeatId>();
     for (const id of r.seenStories) {
@@ -793,6 +718,45 @@ export function normalizeState(raw: unknown): GameState {
   } else {
     state.seenStories = [];
   }
+}
+
+/**
+ * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する（v2専用）。
+ */
+export function normalizeState(raw: unknown): GameState {
+  const base = createDefaultState();
+  const r = asRecord(raw);
+  if (!r) return base;
+
+  const debtAndGate = normalizeDebtAndGate(r, base.debt);
+
+  const state: GameState = {
+    ...base,
+    version: SCHEMA_VERSION,
+    day: toPositiveIntOrNull(r.day, base.day) ?? base.day,
+    cr: toNonNegRounded(r.cr, base.cr),
+    ...debtAndGate,
+    clearDay: toPositiveIntOrNull(r.clearDay, null),
+    total: toNonNegRounded(r.total, base.total),
+    totalRebuilds: toNonNegInt(r.totalRebuilds, 0),
+    traderBeacon: Boolean(r.traderBeacon),
+    tp: toNonNegInt(r.tp, 0),
+    nextDayMaxEnBonus: toNonNegInt(r.nextDayMaxEnBonus, 0),
+    dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
+    mutOff: Boolean(r.mutOff),
+    droneOff: Boolean(r.droneOff),
+    dayExp: toNonNegRounded(r.dayExp, 0),
+    dayRev: toNonNegRounded(r.dayRev, 0),
+    bestDayRev: toNonNegRounded(r.bestDayRev, 0),
+  };
+
+  normalizeMarketAndFacilities(r, state, base.en);
+  normalizeBustleAndNews(r, state);
+  normalizeInventoryMaps(r, state);
+  state.trader = normalizeTrader(r.trader, state);
+  normalizeSalvage(r, state);
+  normalizeShelf(r, state);
+  normalizeLogAndStories(r, state);
 
   return state;
 }

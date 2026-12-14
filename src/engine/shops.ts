@@ -4,6 +4,7 @@
 import { SUPPLY_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { TRADER_GREETING_LINES } from '../data/stories.ts';
+import { formatCr } from '../shared/format.ts';
 import type { GameState, ItemDef, RngFn, ShopId, TraderRoute } from '../types.ts';
 import {
   canBuyFromMarket,
@@ -17,10 +18,6 @@ import {
   isShopUnlocked,
 } from './selectors.ts';
 import { appendLog } from './state.ts';
-
-function formatCr(n: number): string {
-  return Math.round(n).toLocaleString();
-}
 
 function rollInt(min: number, max: number, rng: RngFn): number {
   if (max <= min) return min;

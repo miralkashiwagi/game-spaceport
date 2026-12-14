@@ -1,3 +1,5 @@
+@layer tokens, base, layout, components;
+
 @layer tokens {
   :root {
     /* Colors: Standard SF Instrument Panel */
@@ -5,16 +7,39 @@
     --surface: #0c131f;
     --surface-deep: #090f19;
     --surface-elevated: #111d33;
+    --surface-card: rgba(10, 17, 28, 0.85);
+    --surface-panel: rgba(7, 13, 23, 0.8);
+    --surface-panel-soft: rgba(7, 13, 23, 0.72);
+    --surface-well: #060b13;
+    --surface-well-alt: #070d17;
+    --surface-danger: rgba(26, 14, 22, 0.85);
     --line: #1c2b42;
+    --line-subtle: rgba(28, 43, 66, 0.8);
     --line-strong: #2b4266;
     --text: #dce8f5;
     --text-dim: #7b93ad;
     --accent: #4de2c5;
     --accent-soft: rgba(77, 226, 197, 0.16);
+    --accent-bg-faint: rgba(77, 226, 197, 0.06);
+    --accent-bg-subtle: rgba(77, 226, 197, 0.08);
+    --accent-bg-soft: rgba(77, 226, 197, 0.12);
+    --accent-bg-active: rgba(77, 226, 197, 0.18);
+    --accent-border: rgba(77, 226, 197, 0.35);
+    --accent-border-mid: rgba(77, 226, 197, 0.45);
+    --accent-border-strong: rgba(77, 226, 197, 0.5);
     --warn: #f5c542;
+    --warn-text: #ffe27a;
     --warn-soft: rgba(245, 197, 66, 0.14);
+    --warn-bg-subtle: rgba(245, 197, 66, 0.08);
+    --warn-bg-soft: rgba(245, 197, 66, 0.1);
+    --warn-bg-tint: rgba(245, 197, 66, 0.12);
+    --warn-border: rgba(245, 197, 66, 0.45);
+    --warn-border-mid: rgba(245, 197, 66, 0.55);
+    --warn-border-strong: rgba(245, 197, 66, 0.65);
     --err: #ff5c6c;
+    --err-text: #ff9aa4;
     --err-soft: rgba(255, 92, 108, 0.12);
+    --err-border: rgba(255, 92, 108, 0.55);
 
     /* Elevation & Glow */
     --glow-accent: 0 0 12px rgba(77, 226, 197, 0.18);
@@ -23,7 +48,6 @@
     /* News 4-State & Mutation Colors (v2) */
     --news-rumor: #a5b4fc;
     --news-active: #5ce6a0;
-    --news-surprise: #f5c542;
     --mut-profit: #f5c542;
     --mut-use: #22d3ee;
     --mut-key: #f472ff;
@@ -32,18 +56,27 @@
     --gate-glow-top: rgba(77, 226, 197, 0.05);
     --gate-glow-bottom: rgba(28, 43, 66, 0);
     --gate-grid-line: rgba(28, 43, 66, 0.22);
-    --gate-header-bg: rgba(10, 16, 26, 0.95);
+    --gate-header-bg: #0a101a;
+    --gate-header-border: var(--line-strong);
     --gate-header-glow: 0 4px 16px rgba(0, 0, 0, 0.45);
     --gate-pane-corner: var(--accent);
 
     /* Typography */
     --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --text-2xs: 10px;
+    --text-xs: 11px;
+    --text-sm: 12px;
+    --text-base: 13px;
+    --text-md: 14px;
+    --text-lg: 16px;
 
     /* Layout & Spacing */
+    --radius-xs: 3px;
     --radius-sm: 4px;
     --radius-md: 6px;
     --radius-lg: 8px;
+    --radius-pill: 999px;
     --icon-size: 24px;
 
     color-scheme: dark;

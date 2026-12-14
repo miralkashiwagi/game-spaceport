@@ -52,17 +52,7 @@ import {
 } from './selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from './shops.ts';
 import { appendLog } from './state.ts';
-
-function formatCr(n: number): string {
-  return Math.round(n).toLocaleString();
-}
-
-function formatTickClock(tick: number): string {
-  const totalMinutes = BUSINESS_DAY_CONFIG.startMinute + tick * BUSINESS_DAY_CONFIG.minutesPerTick;
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-}
+import { formatClock, formatCr } from '../shared/format.ts';
 
 function rollDuration(range: readonly [number, number], rng: RngFn): number {
   const [minDays, maxDays] = range;
@@ -530,7 +520,7 @@ export function finishBusinessDay(
   state.en = getDailyEnergyMax(state);
   state.nextDayMaxEnBonus = 0;
 
-  const endDetail = endReason === 'soldOut' ? `（${formatTickClock(endTick)} 完売終了）` : '';
+  const endDetail = endReason === 'soldOut' ? `（${formatClock(endTick)} 完売終了）` : '';
   appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');
 
   advanceNewsState(state, rng);

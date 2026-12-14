@@ -1,0 +1,244 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { SUPPLY_CONFIG } from '../src/config/balance.ts';
+import { FACILITIES, ITEMS, getItem, getItemIconUrl } from '../src/data/registry.ts';
+import { createDefaultState } from '../src/engine/state.ts';
+import { createRuntimeState } from '../src/engine/simulation.ts';
+import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
+import { formatMutationTargetsText } from '../src/ui/components.ts';
+import { formatNumber } from '../src/ui/format.ts';
+import {
+  createDayResultModalPayload,
+  openDexDetailDialog,
+  openGateDialog,
+  openInfoDialog,
+  openLogDialog,
+  openRebuildDialog,
+  openShelfMenuDialog,
+  openStartDayConfirmDialog,
+  openTpUpgradeDialog,
+  openWarehouseMenuDialog,
+  renderGateContentHtml,
+} from '../src/ui/modals.ts';
+import { renderDexViewHtml } from '../src/ui/renderDex.ts';
+import { renderDrawer } from '../src/ui/renderDrawer.ts';
+import { renderFacilitiesLeftPaneHtml } from '../src/ui/renderFacilities.ts';
+import { renderHeaderTop } from '../src/ui/renderHeader.ts';
+import { renderMarketViewHtml } from '../src/ui/renderMarket.ts';
+import { renderLogBox, renderOpsBox } from '../src/ui/renderOps.ts';
+import { renderSalvageContent, renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
+import {
+  renderBustleHtml,
+  renderOverflowDockHtml,
+  renderShelfSlotsHtml,
+  renderShopStatusBannerHtml,
+  renderWarehouseBodyHtml,
+} from '../src/ui/renderShop.ts';
+import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// ===========================================================================
+// 1. アイコンSVG 174件過不足ゼロ検証
+// ===========================================================================
+test('全174件のitem.iconに対応する.svgがpublic/assets/icons/items/に過不足なく存在する', () => {
+  const iconDir = join(__dirname, '../public/assets/icons/items');
+  const actualFiles = readdirSync(iconDir).filter((f) => f.endsWith('.svg')).sort();
+  const expectedFiles = ITEMS.map((item) => {
+    const rel = getItemIconUrl(item);
+    return rel.split('/').pop()!;
+  }).sort();
+
+  assert.equal(ITEMS.length, 174);
+  assert.equal(actualFiles.length, 174);
+  assert.deepEqual(actualFiles, expectedFiles);
+});
+
+// ===========================================================================
+// 2. システム内部数値のUI非露出チェック
+// ===========================================================================
+test('システム内部数値（基準来客数・1回購入上限・市場日次在庫枠）がUIに露出していないこと', () => {
+  const forbidden = /(基準来客数|1回購入上限|市場日次在庫枠)/;
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.inv.food_r1_base = 5;
+  state.inv.med_r1_base = 5;
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  state.sold.food_r1_base = 60;
+  state.overflowDock = { food_g_base: 2 };
+  state.traderBeacon = true;
+  state.trader.route = 'e1';
+  state.trader.activeRoutes = ['e1'];
+  state.trader.stock = { food_e1_base: 5 };
+
+  const uiState = createUiState();
+  const runtime = createRuntimeState();
+  const fragments: string[] = [
+    renderShelfSlotsHtml(state, uiState),
+    renderBustleHtml(state),
+    renderOverflowDockHtml(state, false),
+    renderWarehouseBodyHtml(state, uiState, false),
+    renderMarketViewHtml(state, { ...uiState, marketVenue: 'lobby' }),
+    renderMarketViewHtml(state, { ...uiState, marketVenue: 'junk' }),
+    renderMarketViewHtml(state, { ...uiState, marketVenue: 'trader' }),
+    renderSalvageViewHtml(state),
+    renderFacilitiesLeftPaneHtml(state),
+    renderDexViewHtml(state, uiState),
+    renderGateContentHtml(state, false),
+  ];
+
+  const box = createMockClassListTarget();
+  renderHeaderTop(box as unknown as HTMLElement, state, uiState);
+  fragments.push(box.innerHTML);
+  renderOpsBox(box as unknown as HTMLElement, state, runtime, uiState);
+  fragments.push(box.innerHTML);
+  renderLogBox(box as unknown as HTMLElement, state);
+  fragments.push(box.innerHTML);
+
+  const drawer = createMockDialog();
+  renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
+  fragments.push(drawer.innerHTML);
+
+  const dialog = createMockDialog();
+  openGateDialog(dialog as unknown as HTMLDialogElement, state, false);
+  fragments.push(dialog.innerHTML);
+  openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
+  fragments.push(dialog.innerHTML);
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  fragments.push(dialog.innerHTML);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  fragments.push(dialog.innerHTML);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  fragments.push(dialog.innerHTML);
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  fragments.push(dialog.innerHTML);
+  openStartDayConfirmDialog(
+    dialog as unknown as HTMLDialogElement,
+    getStartDayShelfWarnings(state)
+  );
+  fragments.push(dialog.innerHTML);
+  openLogDialog(dialog as unknown as HTMLDialogElement, state);
+  fragments.push(dialog.innerHTML);
+
+  const summaryPayload = createDayResultModalPayload(
+    {
+      finishedDay: 1,
+      revenue: 1200,
+      profit: 500,
+      endReason: 'time',
+      endTick: 120,
+    },
+    state
+  );
+  openInfoDialog(dialog as unknown as HTMLDialogElement, summaryPayload);
+  fragments.push(dialog.innerHTML);
+
+  for (const html of fragments) {
+    assert.doesNotMatch(html, forbidden);
+  }
+  assert.equal(SUPPLY_CONFIG.autoMorningUnlockSold, 25);
+  assert.equal(formatNumber(1000), '1,000');
+});
+
+// ===========================================================================
+// 3. 探査機・図鑑・リビルド詳細・自動陳列ドローン・店主ヒントのネタバレ防止
+// ===========================================================================
+test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域の先出しを防止する', () => {
+  const state = createDefaultState();
+  const initialHtml = renderSalvageViewHtml(state);
+
+  // 未解禁宙域は探索Lv条件のみ
+  assert.match(initialHtml, /🔒 中宙域/);
+  assert.match(initialHtml, /探索Lv 3 で解放（現在 Lv 1）/);
+  assert.match(initialHtml, /🔒 深宙域/);
+  assert.match(initialHtml, /探索Lv 6 で解放（現在 Lv 1）/);
+
+  // 未回収品が1つもない時は「おまかせ」＋「？？？」4個＋控えめ案内のみ、未回収アイテム名は非表示
+  assert.match(initialHtml, /data-action="set-salvage-target" data-zone="f1" data-item-id=""/);
+  assert.equal((initialHtml.match(/is-undiscovered[^>]*>？？？/g) ?? []).length, 4);
+  assert.match(initialHtml, /一度持ち帰った素材を狙い撃ちできます/);
+  assert.doesNotMatch(
+    initialHtml,
+    /漂流非常食缶|救命ポッドの救急箱|漂流ブイの通信機|破損した船外カッター/
+  );
+
+  // 1種発見後: 発見済みのみ表示し、残りは「？？？」
+  state.salvageDiscovered.food_f1_base = 1;
+  const partialHtml = renderSalvageContent(state);
+  assert.match(partialHtml, /data-item-id="food_f1_base"[^>]*>漂流非常食缶/);
+  assert.equal((partialHtml.match(/is-undiscovered[^>]*>？？？/g) ?? []).length, 3);
+  assert.doesNotMatch(partialHtml, /救命ポッドの救急箱/);
+
+  // 4種発見後: 「？？？」マスク0個
+  state.salvageDiscovered.med_f1_base = 1;
+  state.salvageDiscovered.gad_f1_base = 1;
+  state.salvageDiscovered.arm_f1_base = 1;
+  const fullHtml = renderSalvageContent(state);
+  assert.equal((fullHtml.match(/is-undiscovered/g) ?? []).length, 0);
+});
+
+test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自動陳列ドローン・店主ヒントの非露出', () => {
+  const state = createDefaultState();
+
+  // formatMutationTargetsText の未発見マスク
+  const noMut = getItem('food_g_mid')!;
+  const oneMut = getItem('food_r1_mid')!;
+  const twoMut = getItem('med_d1_mid')!;
+  assert.equal(formatMutationTargetsText(state, noMut), '変異なし');
+  assert.equal(formatMutationTargetsText(state, oneMut), '？？？');
+  assert.equal(formatMutationTargetsText(state, twoMut), '？？？ / ？？？');
+
+  state.disc.med_d1_mut_a = 1;
+  assert.equal(formatMutationTargetsText(state, twoMut), '[利] 細胞再生エリクサー / ？？？');
+
+  // 図鑑一覧: 未発見アイテムは「？？？」で詳細モーダルを開けない
+  state.disc.food_r1_base = 1;
+  const dexHtml = renderDexViewHtml(state, createUiState({ prepTab: 'dex', dexFilter: 'food' }));
+  assert.match(dexHtml, /？？？/);
+  assert.doesNotMatch(dexHtml, /data-action="open-dex-detail" data-id="food_r1_mid"/);
+
+  const dialog = createMockDialog();
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'med_d1_mid', false);
+  assert.equal(dialog.open, false);
+
+  // リビルド詳細: 未発見の通常成果物・変異先を「？？？」でマスク
+  state.disc.med_d1_mid = 1;
+  state.inv.med_d1_mid = 3;
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_d1_mid', false);
+  assert.equal(dialog.open, true);
+  assert.match(dialog.innerHTML, /通常成果物/);
+  assert.match(dialog.innerHTML, /？？？ ×1/);
+  assert.match(dialog.innerHTML, /\[利\] 細胞再生エリクサー \/ ？？？/);
+
+  // tier: 'mut' の再リビルド詳細（通常成果物マスク＋変異なし）
+  state.disc.med_p1_sp_mut = 1;
+  state.sold.med_p1_sp_mut = 60;
+  state.inv.med_p1_sp_mut = 3;
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_p1_sp_mut', false);
+  assert.equal(dialog.open, true);
+  assert.match(dialog.innerHTML, /？？？ ×1/);
+  assert.match(dialog.innerHTML, /変異なし/);
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'med_p1_sp_mut', false);
+  assert.equal(dialog.open, true);
+  assert.match(dialog.innerHTML, /解放済み/);
+  assert.match(dialog.innerHTML, /変異なし/);
+
+  // 自動陳列ドローン説明文: 保護方針のみ示し f3 アイテムIDを出さない
+  const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
+  assert.match(droneDescription, /未納品ゲート素材・重要素材・ロック品は保護/);
+  assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
+
+  // 店主ヒントバナー: 未発見基礎素材の入手店舗のみ示し、未登録アイテム名は先出ししない
+  const hintState = createDefaultState();
+  hintState.debt = 0;
+  hintState.debtCleared = true;
+  hintState.gateStage = 2;
+  const bannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.match(bannerHtml, /軌道軍需払い下げデポ/);
+  assert.match(bannerHtml, /バイオ・メディカル商会/);
+  assert.doesNotMatch(bannerHtml, /試作ナノ培養液|簡易/);
+});

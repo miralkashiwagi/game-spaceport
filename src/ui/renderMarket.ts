@@ -23,7 +23,10 @@ import {
 import type { GameState, ItemDef, MarketVenue, ShopId, UiState } from '../types.ts';
 import {
   getCostDiffMeta,
+  renderEmptyHint,
+  renderFilterBar,
   renderGenreBadge,
+  renderInfoBanner,
   renderItemLabel,
   renderSellPriceArrow,
 } from './components.ts';
@@ -99,15 +102,14 @@ export function enterMarketTab(state: GameState, uiState: UiState): void {
 function renderTraderBannerHtml(state: GameState): string {
   if (!state.traderBeacon) {
     const canInstall = state.cr >= TRADER_CONFIG.beaconCost;
-    return `<div class="card-item" style="margin-bottom:10px;border-color:rgba(245,197,66,0.45);background:rgba(18,26,42,0.88)">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <div style="flex:1;min-width:180px">
-          <div style="font-weight:700;color:var(--warn);font-size:13px">📡 定期行商ビーコン（未設置）</div>
-          <small class="hint" style="display:block;margin:2px 0 0">誘導ビーコンを設置すると定期行商が宇宙港へ寄港するようになります（初回は翌朝入港）。</small>
-        </div>
-        <button type="button" class="btn-pri lock-run" data-action="install-trader-beacon"${canInstall ? '' : ' disabled'}>ビーコン設置（${formatNumber(TRADER_CONFIG.beaconCost)} CR）</button>
-      </div>
-    </div>`;
+    return renderInfoBanner({
+      tone: 'warn',
+      className: 'is-soft',
+      titleHtml: '📡 定期行商ビーコン（未設置）',
+      bodyHtml:
+        '<small class="hint info-banner-hint">誘導ビーコンを設置すると定期行商が宇宙港へ寄港するようになります（初回は翌朝入港）。</small>',
+      actionHtml: `<button type="button" class="btn-pri lock-run" data-action="install-trader-beacon"${canInstall ? '' : ' disabled'}>ビーコン設置（${formatNumber(TRADER_CONFIG.beaconCost)} CR）</button>`,
+    });
   }
 
   const cycleDays = getTraderCycleDays(state);
@@ -122,43 +124,35 @@ function renderTraderBannerHtml(state: GameState): string {
     const lineIdx = Math.max(0, state.trader.greetingIndex || 0) % TRADER_GREETING_LINES.length;
     const greeting = TRADER_GREETING_LINES[lineIdx] ?? TRADER_GREETING_LINES[0];
 
-    return `<div class="card-item" style="margin-bottom:10px;border-color:var(--warn);background:rgba(40,30,12,0.72)">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:200px">
-          <span style="width:36px;height:36px;flex:0 0 36px;display:inline-block">${renderSpeakerPortraitSvg('trader')}</span>
-          <div style="min-width:0">
-            <div style="font-weight:700;color:var(--warn);font-size:12.5px">🚀 定期行商 入港中【${escapeHtml(routeLabel)}】</div>
-            <div style="font-size:12px;color:var(--text);margin-top:2px">「${escapeHtml(greeting)}」</div>
-          </div>
-        </div>
-        <button type="button" class="btn-warn" data-action="enter-venue" data-venue="trader">行商を見る ▸</button>
-      </div>
-    </div>`;
+    return renderInfoBanner({
+      tone: 'warn',
+      portraitHtml: renderSpeakerPortraitSvg('trader'),
+      titleHtml: `🚀 定期行商 入港中【${escapeHtml(routeLabel)}】`,
+      bodyHtml: `<div class="info-banner-text">「${escapeHtml(greeting)}」</div>`,
+      actionHtml:
+        '<button type="button" class="btn-warn" data-action="enter-venue" data-venue="trader">行商を見る ▸</button>',
+    });
   }
 
   const days = Math.max(1, state.trader.nextArrivalDay - state.day);
-  return `<div class="card-item" style="margin-bottom:10px;border-color:var(--line-strong)">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
-      <div>
-        <span style="font-weight:700;font-size:12.5px;color:var(--accent)">📡 定期行商ビーコン稼働中</span>
-        <small class="hint" style="display:block;margin:2px 0 0">次回入港まであと <b class="mono">${days}</b>日（${cycleDays}日周期）</small>
-      </div>
-      <span class="venue-badge mono">次回あと${days}日</span>
-    </div>
-  </div>`;
+  return renderInfoBanner({
+    tone: 'accent',
+    titleHtml: '📡 定期行商ビーコン稼働中',
+    bodyHtml: `<small class="hint info-banner-hint">次回入港まであと <b class="mono">${days}</b>日（${cycleDays}日周期）</small>`,
+    actionHtml: `<span class="venue-badge mono">次回あと${days}日</span>`,
+  });
 }
 
 function renderOverflowLockBannerHtml(state: GameState): string {
   if (!hasOverflowDockItems(state)) return '';
-  return `<div class="card-item" style="margin-bottom:10px;border-color:var(--err);background:rgba(48,16,24,0.8)">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-      <div style="flex:1;min-width:180px">
-        <div style="font-weight:700;color:#ff9aa4;font-size:12.5px">⚠ 一時保管ドックに未回収品があります</div>
-        <small class="hint" style="display:block;margin:2px 0 0;color:#ffd4d9">ドックの未回収品を回収・処分するまで、新規商品の仕入れはロックされます（陳列棚・倉庫にある商品は購入可）。</small>
-      </div>
-      <button type="button" class="btn-sm btn-warn" data-action="switch-prep-tab" data-tab="shop">店頭へ移動</button>
-    </div>
-  </div>`;
+  return renderInfoBanner({
+    tone: 'danger',
+    titleHtml: '⚠ 一時保管ドックに未回収品があります',
+    bodyHtml:
+      '<small class="hint info-banner-hint">ドックの未回収品を回収・処分するまで、新規商品の仕入れはロックされます（陳列棚・倉庫にある商品は購入可）。</small>',
+    actionHtml:
+      '<button type="button" class="btn-sm btn-warn" data-action="switch-prep-tab" data-tab="shop">店頭へ移動</button>',
+  });
 }
 
 interface MarketItemRowOptions {
@@ -243,12 +237,12 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
 function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): string {
   if (venueId === 'trader') {
     if (!state.traderBeacon) {
-      return '<small class="hint">定期行商ビーコンを設置すると、行商船が定期的に入港します。</small>';
+      return renderEmptyHint('定期行商ビーコンを設置すると、行商船が定期的に入港します。');
     }
     if (!isTraderArrived(state)) {
       const days = Math.max(1, state.trader.nextArrivalDay - state.day);
       const cycleDays = getTraderCycleDays(state);
-      return `<small class="hint">次回入港まであと${days}日です。（現在 ${cycleDays}日周期で寄港）</small>`;
+      return renderEmptyHint(`次回入港まであと${days}日です。（現在 ${cycleDays}日周期で寄港）`);
     }
 
     const bargainSet = new Set(state.trader.bargainIds ?? []);
@@ -257,7 +251,7 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     ).sort((a, b) => Number(bargainSet.has(b.id)) - Number(bargainSet.has(a.id)));
 
     if (traderItems.length === 0) {
-      return '<small class="hint">今回の入港商品はすべて完売しました。</small>';
+      return renderEmptyHint('今回の入港商品はすべて完売しました。');
     }
 
     const rowsHtml = traderItems
@@ -292,15 +286,15 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
     const cost = shopCfg?.unlockCost ?? 0;
     const canUnlock = state.cr >= cost;
     return `<div class="card-item">
-      <p style="margin:0 0 8px;font-size:13px">${escapeHtml(shopCfg?.description ?? '')}</p>
-      <small class="hint" style="display:block;margin-bottom:8px">取引契約を結ぶと、この店舗の全ラインナップが毎日入荷し購入できるようになります。</small>
+      <p class="market-unlock-desc">${escapeHtml(shopCfg?.description ?? '')}</p>
+      <small class="hint market-unlock-hint">取引契約を結ぶと、この店舗の全ラインナップが毎日入荷し購入できるようになります。</small>
       <button type="button" class="btn-pri btn-full lock-run" data-action="unlock-shop" data-shop-id="${escapeHtml(shopId)}"${canUnlock ? '' : ' disabled'}>取引契約を結ぶ（${formatNumber(cost)} CR）</button>
     </div>`;
   }
 
   const shopItems = getShopItems(state, shopId).filter((item) => canBuyFromMarket(state, item));
   if (shopItems.length === 0) {
-    return '<small class="hint">この仕入先で現在購入できる商品はありません。</small>';
+    return renderEmptyHint('この仕入先で現在購入できる商品はありません。');
   }
 
   return shopItems
@@ -332,13 +326,13 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
     const unlocked = isShopUnlocked(state, shop.id);
     if (!unlocked) {
       const canUnlock = state.cr >= shop.unlockCost;
-      return `<div class="venue-card is-locked" style="opacity:0.92">
+      return `<div class="venue-card is-locked">
         <div class="venue-card-top">
           <span class="venue-name">${escapeHtml(shop.name)}</span>
           <span class="venue-badge mono">未契約</span>
         </div>
         <span class="venue-flavor">${escapeHtml(shop.description)}</span>
-        <div style="margin-top:6px">
+        <div class="venue-unlock-action">
           <button type="button" class="btn-sm btn-pri lock-run" data-action="unlock-shop" data-shop-id="${escapeHtml(shop.id)}"${canUnlock ? '' : ' disabled'}>契約金 ${formatNumber(shop.unlockCost)} CR で取引開始</button>
         </div>
       </div>`;
@@ -387,15 +381,20 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
   })();
 
   const unlockedVenues = MARKET_VENUES.filter((v) => isVenueUnlocked(state, v.id));
-  const quickChipsHtml = unlockedVenues
-    .map((venue) => {
+  const supplierChipsHtml = renderFilterBar({
+    className: 'supplier-chips',
+    role: 'group',
+    ariaLabel: '他店舗へ切替',
+    items: unlockedVenues.map((venue) => {
       const active = detailMeta.id === venue.id;
       const suffix = venue.id === 'trader' && isTraderArrived(state) ? ' ★' : '';
-      return `<button type="button" class="btn-sm${active ? ' is-active' : ''}" data-action="enter-venue" data-venue="${venue.id}">
-        ${escapeHtml(venue.shortName)}${suffix}
-      </button>`;
-    })
-    .join('');
+      return {
+        label: `${venue.shortName}${suffix}`,
+        active,
+        attrs: { 'data-action': 'enter-venue', 'data-venue': venue.id },
+      };
+    }),
+  });
 
   const modeClass = isLobbyMode ? 'is-lobby' : 'is-venue';
 
@@ -415,7 +414,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
     <section class="pane market-detail-col" aria-label="${escapeHtml(detailMeta.name)}">
       <div class="venue-nav-bar">
         <button type="button" class="btn-sm venue-back-btn" data-action="enter-venue" data-venue="lobby">← 商業区</button>
-        <div class="supplier-chips" role="group" aria-label="他店舗へ切替">${quickChipsHtml}</div>
+        ${supplierChipsHtml}
       </div>
       <div class="venue-header">
         <div class="venue-header-top">

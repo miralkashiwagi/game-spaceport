@@ -4,7 +4,7 @@
 import { BUSINESS_DAY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getBoomDaysLeft, getBustle, isBustleBoomActive } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
-import { renderGauge } from './components.ts';
+import { renderEmptyHint, renderGauge } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
 
 function getLiveBustleDisplay(state: GameState): {
@@ -79,7 +79,7 @@ export function renderOpsBox(
         ? ` <span class="ops-end-badge">${escapeHtml(formatClock(summary.endTick))} 完売終了</span>`
         : '';
     const summaryHtml = summary
-      ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span style="color:${summary.profit >= 0 ? 'var(--accent)' : 'var(--err)'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span>${endBadgeHtml}</div>`
+      ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span class="ops-profit ${summary.profit >= 0 ? 'is-pos' : 'is-neg'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span>${endBadgeHtml}</div>`
       : '';
     const inlineBustleHtml = isBoom
       ? `<span class="mono ops-bustle-inline is-boom">🔥 ブーム中 100%（残${boomDaysLeft}日）</span>`
@@ -127,7 +127,7 @@ export function renderLogEntriesHtml(state: GameState): string {
           return `<div class="log-entry${toneClass}">${escapeHtml(entry.t)}</div>`;
         })
         .join('')
-    : '<small class="hint">営業ログはまだありません。</small>';
+    : renderEmptyHint('営業ログはまだありません。');
   return `<div class="log-entries">${listMarkup}</div>`;
 }
 

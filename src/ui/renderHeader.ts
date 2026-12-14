@@ -15,6 +15,7 @@ import {
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, NewsPhase, PrepTab, SalvageZoneId, UiState } from '../types.ts';
+import { NEWS_PHASE_LABEL } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 function renderCompactGoal(state: GameState, isRunning = false): string {
@@ -59,23 +60,6 @@ function renderCompactGoal(state: GameState, isRunning = false): string {
   </button>`;
 }
 
-function getGateHeaderAccentStyle(gateStage: number): string {
-  switch (gateStage) {
-    case 1:
-      return '--gate-accent: rgba(77, 226, 197, 0.25);';
-    case 2:
-      return '--gate-accent: rgba(92, 230, 160, 0.35);';
-    case 3:
-      return '--gate-accent: rgba(125, 211, 252, 0.45);';
-    case 4:
-      return '--gate-accent: rgba(245, 197, 66, 0.48);';
-    case 5:
-      return '--gate-accent: rgba(244, 114, 255, 0.55);';
-    default:
-      return '';
-  }
-}
-
 export function renderHeaderTop(
   container: HTMLElement,
   state: GameState,
@@ -86,17 +70,6 @@ export function renderHeaderTop(
   const headerEl = container.parentElement;
   if (headerEl?.setAttribute) {
     headerEl.setAttribute('data-gate-stage', String(state.gateStage));
-    const accentStyle = getGateHeaderAccentStyle(state.gateStage);
-    if (accentStyle && headerEl.style) {
-      headerEl.style.borderBottomColor =
-        state.gateStage >= 5
-          ? 'rgba(244, 114, 255, 0.7)'
-          : state.gateStage >= 4
-            ? 'rgba(245, 197, 66, 0.6)'
-            : state.gateStage >= 2
-              ? 'rgba(77, 226, 197, 0.55)'
-              : '';
-    }
   }
   if (typeof document !== 'undefined' && document.body?.setAttribute) {
     document.body.setAttribute('data-gate-stage', String(state.gateStage));
@@ -109,9 +82,9 @@ export function renderHeaderTop(
   container.innerHTML = `
     <div class="header-left">
       <button type="button" class="btn-icon" data-action="open-drawer" aria-label="メニューを開く" aria-controls="nav-drawer" aria-expanded="${uiState.drawerOpen}">☰</button>
-      <div class="header-day-wrap" style="display:flex;flex-direction:column;min-width:0;line-height:1.1">
+      <div class="header-day-wrap">
         <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="mono day-val">${state.day}</b></div>
-        <div class="header-shop-sign" title="${escapeHtml(signName)}" style="font-size:10px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:118px">${escapeHtml(signName)}</div>
+        <div class="header-shop-sign" title="${escapeHtml(signName)}">${escapeHtml(signName)}</div>
       </div>
       ${debugBadgeHtml}
     </div>
@@ -120,13 +93,6 @@ export function renderHeaderTop(
     </div>
     <div class="header-goal">${renderCompactGoal(state, isRunning)}</div>`;
 }
-
-const NEWS_PHASE_PREFIX: Readonly<Record<NewsPhase, string>> = {
-  calm: '【通常】',
-  rumor: '【うわさ】',
-  active: '【特需】',
-  surprise: '【突発】',
-};
 
 export function renderNewsTicker(container: HTMLElement, state: GameState): void {
   const news = getCurrentNews(state);
@@ -138,7 +104,7 @@ export function renderNewsTicker(container: HTMLElement, state: GameState): void
       : phase === 'active'
         ? (news.activeText ?? news.text)
         : news.text;
-  const prefix = NEWS_PHASE_PREFIX[phase];
+  const prefix = NEWS_PHASE_LABEL[phase];
   const nextText = `${prefix}${bodyText}（あと${daysLeft}日）`;
 
   container.classList.toggle('is-calm', phase === 'calm');
