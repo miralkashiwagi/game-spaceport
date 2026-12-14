@@ -1,7 +1,7 @@
 /**
  * 定期行商の来航更新・仕入れ処理（v2）。
  */
-import { TRADER_CONFIG } from '../config/balance.ts';
+import { SUPPLY_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { TRADER_GREETING_LINES } from '../data/stories.ts';
 import type { GameState, ItemDef, RngFn, ShopId, TraderRoute } from '../types.ts';
@@ -109,16 +109,16 @@ function setBargainItem(
   trader.bargainIds.push(item.id);
   pickedIds.add(item.id);
 
-  if (item.source === 'shop' && item.buyPrice > 0) {
-    const { min, max } = TRADER_CONFIG.bargainBuyPriceRateRange;
-    const rate = min + Math.max(0, Math.min(1 - Number.EPSILON, rng())) * (max - min);
-    trader.prices[item.id] = Math.max(1, Math.round(item.buyPrice * rate));
-  } else {
-    trader.prices[item.id] = Math.max(
-      1,
-      Math.round(item.sellPrice * TRADER_CONFIG.bargainSellPriceRate)
-    );
-  }
+  const baseBuyPrice =
+    item.buyPrice > 0
+      ? item.buyPrice
+      : Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate));
+  const { min, max } = TRADER_CONFIG.bargainBuyPriceRateRange;
+  const rate = min + Math.max(0, Math.min(1 - Number.EPSILON, rng())) * (max - min);
+  trader.prices[item.id] = Math.min(
+    baseBuyPrice,
+    Math.max(1, Math.round(baseBuyPrice * rate))
+  );
 }
 
 export function refreshMarketStockForDay(state: GameState): void {

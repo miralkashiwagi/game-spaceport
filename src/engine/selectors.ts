@@ -12,14 +12,17 @@ import {
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SALVAGE_CONFIG,
+  SHOP_CONFIG,
   SUPPLY_CONFIG,
   TRADER_CONFIG,
   WAREHOUSE_CONFIG,
 } from '../config/balance.ts';
 import {
+  AUTO_PRODUCERS,
   GENRES,
   ITEMS,
   NEWS_EVENTS,
+  TP_UPGRADES,
   getAutoProducer,
   getFacility,
   getItem,
@@ -121,6 +124,10 @@ export function getStorageCapacity(state: GameState): number {
   return WAREHOUSE_CONFIG.baseSlots + (state.lv.store || 0) * WAREHOUSE_CONFIG.slotsPerLevel;
 }
 
+export function getWarehouseItemIds(state: GameState): string[] {
+  return Object.keys(state.inv).filter((id) => hasStorageSlot(state, id));
+}
+
 export function isOnShelf(state: GameState, itemId: string): boolean {
   return state.shelf.some((slot) => slot.id === itemId);
 }
@@ -213,6 +220,7 @@ export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
 export function isProtectedFromAutoShelf(state: GameState, itemId: string): boolean {
   const item = getItem(itemId);
   if (!item) return true;
+  if (Boolean(state.autoShelfLock?.[itemId])) return true;
 
   const progress = getGateRepairProgress(state);
   if (
@@ -425,12 +433,24 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
 // リビルド成功率・消費EN・変異率
 // ===========================================================================
 
+export function getReactorEnergyBonus(reactorLv: number): number {
+  const clampedLv = Math.max(
+    0,
+    Math.min(REBUILD_ENERGY_CONFIG.reactorBonusByLevel.length, Math.floor(reactorLv || 0))
+  );
+  let total = 0;
+  for (let i = 0; i < clampedLv; i += 1) {
+    total += REBUILD_ENERGY_CONFIG.reactorBonusByLevel[i];
+  }
+  return total;
+}
+
 export function getDailyEnergyMax(state: GameState): number {
   const techEnergyBonus =
     (state.tpLv.techEnergy || 0) * (getTpUpgrade('techEnergy')?.effectPerLevel ?? 10);
   return (
     REBUILD_ENERGY_CONFIG.baseMaxEn +
-    (state.lv.reactor || 0) * REBUILD_ENERGY_CONFIG.reactorBonusPerLevel +
+    getReactorEnergyBonus(state.lv.reactor || 0) +
     techEnergyBonus +
     (state.nextDayMaxEnBonus || 0)
   );
@@ -514,6 +534,22 @@ export function getTpUpgradeCost(id: TpUpgradeId, currentLv: number): number {
   if (!upgrade) return 0;
   const lv = Math.max(0, Math.floor(currentLv));
   return upgrade.baseCost + lv * upgrade.costStep;
+}
+
+export function shouldShowTpUpgradeCallout(state: GameState): boolean {
+  let maxRequiredTp = 0;
+  let hasUnmaxed = false;
+  for (const upgrade of TP_UPGRADES) {
+    const lv = state.tpLv[upgrade.id] || 0;
+    if (lv >= upgrade.maxLevel) continue;
+    hasUnmaxed = true;
+    const cost = getTpUpgradeCost(upgrade.id, lv);
+    if (cost > maxRequiredTp) {
+      maxRequiredTp = cost;
+    }
+  }
+  if (!hasUnmaxed) return false;
+  return state.tp >= maxRequiredTp * 5;
 }
 
 // ===========================================================================
@@ -761,6 +797,7 @@ export function isFacilityLevelUnlocked(
   const facility = getFacility(facilityId);
   if (!facility) return false;
   if (!Number.isInteger(nextLv) || nextLv < 1 || nextLv > facility.costs.length) return false;
+  if (facility.requiresDebtCleared && !state.debtCleared) return false;
   const reqStage = facility.requiredGateStageByLevel?.[nextLv - 1] ?? 0;
   return state.gateStage >= reqStage;
 }
@@ -973,6 +1010,73 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
 export function canRepairGateStage(state: GameState): boolean {
   const progress = getGateRepairProgress(state);
   return progress.mode === 'gate' && progress.ready;
+}
+
+const rebuildParentByTargetId = new Map<string, ItemDef>();
+for (const item of ITEMS) {
+  if (!item.rebuild) continue;
+  if (!rebuildParentByTargetId.has(item.rebuild.to)) {
+    rebuildParentByTargetId.set(item.rebuild.to, item);
+  }
+  for (const mutId of item.rebuild.mutationIds ?? []) {
+    if (!rebuildParentByTargetId.has(mutId)) {
+      rebuildParentByTargetId.set(mutId, item);
+    }
+  }
+}
+
+export function getRootBaseItemForGatePart(itemId: string): ItemDef | null {
+  let current = getItem(itemId);
+  if (!current) return null;
+  const visited = new Set<string>([current.id]);
+  while (true) {
+    const parent = rebuildParentByTargetId.get(current.id);
+    if (!parent || visited.has(parent.id)) {
+      return current;
+    }
+    visited.add(parent.id);
+    current = parent;
+  }
+}
+
+function getGatePartRootSourceLabel(item: ItemDef): string {
+  if (item.source === 'shop') {
+    return SHOP_CONFIG.find((shop) => shop.id === item.shopId)?.name ?? '常設店舗';
+  }
+  if (item.source === 'salvage') {
+    if (item.route === 'f1' || item.route === 'f2' || item.route === 'f3') {
+      return `サルベージ（${SALVAGE_CONFIG.zones[item.route].name}）`;
+    }
+    return 'サルベージ';
+  }
+  if (item.source === 'trader') {
+    const route: TraderRoute = item.route === 'e2' ? 'e2' : 'e1';
+    return `定期行商（${getTraderRouteLabel(route)}）`;
+  }
+  if (item.source === 'producer') {
+    const producer = AUTO_PRODUCERS.find((entry) => entry.outputItemIds.includes(item.id));
+    return producer ? `自動生産（${producer.name}）` : '自動生産ユニット';
+  }
+  if (item.source === 'byproduct') {
+    return '失敗副産物 / 回収ドローン';
+  }
+  return 'リビルド';
+}
+
+export function getUndiscoveredGatePartSourceHints(state: GameState): string[] {
+  const progress = getGateRepairProgress(state);
+  if (progress.mode !== 'gate') return [];
+
+  const hints = new Set<string>();
+  for (const part of progress.parts) {
+    if (part.deliveredComplete || part.remaining <= 0) continue;
+    for (const itemId of part.matchingItemIds) {
+      const rootItem = getRootBaseItemForGatePart(itemId);
+      if (!rootItem || state.disc[rootItem.id]) continue;
+      hints.add(getGatePartRootSourceLabel(rootItem));
+    }
+  }
+  return [...hints];
 }
 
 // ===========================================================================

@@ -211,10 +211,10 @@ export function renderSegmentToggle(options: SegmentToggleOptions): string {
   const disabledAttr = options.disabled ? ' disabled' : '';
   return `<div class="${escapeHtml(rowCls)}">
     <span class="seg-toggle-label">${options.labelHtml}</span>
-    <div class="seg-toggle" role="group" aria-label="${escapeHtml(options.ariaLabel)}">
-      <button type="button" class="seg-toggle-opt is-off${!options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="off" aria-pressed="${!options.enabled}"${disabledAttr}>OFF</button>
-      <button type="button" class="seg-toggle-opt is-on${options.enabled ? ' is-active' : ''}" data-action="${actionAttr}"${attrsHtml} data-value="on" aria-pressed="${options.enabled}"${disabledAttr}>ON</button>
-    </div>
+    <button type="button" class="seg-toggle" role="switch" aria-label="${escapeHtml(options.ariaLabel)}" aria-checked="${options.enabled}" data-action="${actionAttr}"${attrsHtml}${disabledAttr}>
+      <span class="seg-toggle-opt is-off${!options.enabled ? ' is-active' : ''}" aria-hidden="true">OFF</span>
+      <span class="seg-toggle-opt is-on${options.enabled ? ' is-active' : ''}" aria-hidden="true">ON</span>
+    </button>
   </div>`;
 }
 

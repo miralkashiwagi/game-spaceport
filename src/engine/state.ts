@@ -147,6 +147,7 @@ export function createDefaultState(): GameState {
     autoRealtime: {},
     autoMorningQty: {},
     autoRealtimeQty: {},
+    autoShelfLock: {},
     mutOff: false,
     droneOff: false,
     dayExp: 0,
@@ -541,6 +542,11 @@ export function normalizeState(raw: unknown): GameState {
   };
   state.autoMorningQty = normalizeItemRecord<number>(r.autoMorningQty, normalizeAutoQty, maxNum);
   state.autoRealtimeQty = normalizeItemRecord<number>(r.autoRealtimeQty, normalizeAutoQty, maxNum);
+  state.autoShelfLock = normalizeItemRecord<boolean>(
+    r.autoShelfLock,
+    (v) => (v ? true : undefined),
+    orBool
+  );
 
   // 定期行商
   const rawTrader =

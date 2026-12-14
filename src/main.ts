@@ -39,7 +39,9 @@ import {
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
+  sortWarehouseInventory,
   toggleAutoProducer,
+  toggleAutoShelfLock,
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
@@ -49,6 +51,7 @@ import {
   upgradeTpStat,
   useItem,
 } from './engine/actions.ts';
+import { cleanupZeroInventory } from './engine/inventory.ts';
 import {
   createRuntimeState,
   hasAnyShelfStock,
@@ -244,6 +247,14 @@ dom.infoDialog.addEventListener('close', () => {
   delete dom.infoDialog.dataset.tpModal;
   delete dom.infoDialog.dataset.debugModal;
   pendingImportState = null;
+
+  const prevInvKeyCount = Object.keys(state.inv).length;
+  cleanupZeroInventory(state);
+  if (Object.keys(state.inv).length !== prevInvKeyCount) {
+    persistState();
+    renderAll();
+  }
+
   const next = infoDialogQueue.shift();
   if (next) openInfoDialog(dom.infoDialog, next);
 });
@@ -1238,6 +1249,19 @@ document.addEventListener('click', (event) => {
       handleActionResult(autoArrangeShelves(state, runtime.running));
       break;
 
+    case 'sort-warehouse':
+      handleActionResult(sortWarehouseInventory(state));
+      break;
+
+    case 'toggle-auto-shelf-lock': {
+      const id = btn.dataset.id;
+      if (id && shouldApplySegmentToggle(btn, Boolean(state.autoShelfLock?.[id]))) {
+        handleActionResult(toggleAutoShelfLock(state, id));
+        syncOpenInfoDialog();
+      }
+      break;
+    }
+
     case 'confirm-discard-item': {
       if (dom.infoDialog.open) {
         dom.infoDialog.close();
@@ -1377,7 +1401,9 @@ document.addEventListener('click', (event) => {
     case 'toggle-auto-morning': {
       const id = btn.dataset.id;
       if (id && shouldApplySegmentToggle(btn, Boolean(state.autoMorning[id]))) {
-        handleActionResult(toggleMorningAuto(state, id));
+        handleActionResult(
+          toggleMorningAuto(state, id, { deferZeroCleanup: dom.infoDialog.open })
+        );
         refreshOpenAutoDialog(id);
       }
       break;
@@ -1386,7 +1412,9 @@ document.addEventListener('click', (event) => {
     case 'toggle-auto-realtime': {
       const id = btn.dataset.id;
       if (id && shouldApplySegmentToggle(btn, Boolean(state.autoRealtime[id]))) {
-        handleActionResult(toggleRealtimeAuto(state, id));
+        handleActionResult(
+          toggleRealtimeAuto(state, id, { deferZeroCleanup: dom.infoDialog.open })
+        );
         refreshOpenAutoDialog(id);
       }
       break;

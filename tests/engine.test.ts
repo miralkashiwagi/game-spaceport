@@ -37,7 +37,7 @@ import {
   getTpUpgrade,
   validateMasterData,
 } from '../src/data/registry.ts';
-import { buildOwnerGateHintLine, getDebtDroneEarlyClearLine } from '../src/data/stories.ts';
+import { buildOwnerGateHintLine, getDebtDroneEarlyClearLine, getStoryBeat } from '../src/data/stories.ts';
 import {
   autoArrangeShelves,
   buyAutoProducer,
@@ -64,7 +64,9 @@ import {
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
+  sortWarehouseInventory,
   toggleAutoProducer,
+  toggleAutoShelfLock,
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
@@ -83,6 +85,7 @@ import {
   consumeItemStock,
   grantItemOrDock,
   grantItemToInventory,
+  grantItemWithDestination,
 } from '../src/engine/inventory.ts';
 import { generateFailureByproduct, tryMorningAutoScavenge } from '../src/engine/recycling.ts';
 import {
@@ -121,9 +124,11 @@ import {
   getNewsDemandMultiplier,
   getNextRebuildCostReductionBySold,
   getOverflowDockCount,
+  getReactorEnergyBonus,
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildSuccessRate,
+  getRootBaseItemForGatePart,
   getSalvageBaseItemCount,
   getSalvageLevel,
   getSalvageMaxSlots,
@@ -134,11 +139,14 @@ import {
   getStorageUsed,
   getTpUpgradeCost,
   getTraderCycleDays,
+  getUndiscoveredGatePartSourceHints,
+  getWarehouseItemIds,
   hasExistingItemSlot,
   hasOverflowDockItems,
   hasStorageSlot,
   isAutoProducerUnlocked,
   isBustleBoomActive,
+  isFacilityLevelUnlocked,
   isMarketPurchaseBlockedByDock,
   isMorningAutoUnlocked,
   isNewsEffectActive,
@@ -150,6 +158,7 @@ import {
   isShopUnlocked,
   isWholesaleUnlocked,
   isProtectedFromAutoShelf,
+  shouldShowTpUpgradeCallout,
 } from '../src/engine/selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from '../src/engine/shops.ts';
 import {
@@ -874,7 +883,7 @@ test('「使う」4アクション＆TP恒久強化: 無制限使用・翌日上
     ['gad_g_final', 90],
     ['gad_r1_final', 90],
     ['gad_f1_final', 90],
-    ['gad_p1_final', 95],
+    ['gad_p1_final', 75],
     ['gad_d1_final', 150],
     ['gad_e1_final', 150],
     ['gad_d2_final', 150],
@@ -1152,7 +1161,7 @@ test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビ
   assert.equal(state.traderBeacon, true);
   assert.equal(state.trader.nextArrivalDay, 2);
 
-  // gateStage ごとの周期: 0->10, 1->7, 2->5, 4->3
+  // gateStage ごとの周期: 0->10, 1->8, 2->6, 4->5
   assert.equal(getTraderCycleDays(state), TRADER_CONFIG.cycleDaysByGateStage[0]);
   state.gateStage = 1;
   assert.equal(getTraderCycleDays(state), TRADER_CONFIG.cycleDaysByGateStage[1]);
@@ -1177,14 +1186,14 @@ test('店舗契約・定期行商: 常設店舗契約と日次在庫入荷・ビ
   state.day = 12;
   refreshTraderForDay(state, () => 0.1); // arrivalCount=2 -> e2
   assert.deepEqual(state.trader.activeRoutes, ['e2']);
-  assert.equal(state.trader.nextArrivalDay, 17); // +5日
+  assert.equal(state.trader.nextArrivalDay, 18); // +6日
 
   // gateStage >= 4 で e1 + e2 同時陳列
   state.gateStage = 4;
-  state.day = 17;
+  state.day = 18;
   refreshTraderForDay(state, () => 0.1);
   assert.deepEqual(state.trader.activeRoutes, ['e1', 'e2']);
-  assert.equal(state.trader.nextArrivalDay, 20); // +3日
+  assert.equal(state.trader.nextArrivalDay, 23); // +5日
 });
 
 test('常設市場の日次在庫: 進行別上限・消費と売り切れ・翌朝補充・完済/修復即時加算・自動/卸別枠・正規化0保持', () => {
@@ -1810,14 +1819,14 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
 
   // Stage 2: specific 2品 x 5（倉庫と棚両方から消費できること）
   assert.equal(upgradeFacility(state, 'drone').ok, true);
-  assert.equal(upgradeFacility(state, 'drone').ok, false); // Lv2はゲート40%未達でロック
+  assert.equal(upgradeFacility(state, 'drone').ok, false); // Lv1でMAX
   state.inv.food_f1_mid = 3;
   state.shelf[0] = { id: 'food_f1_mid', q: 2 };
   state.inv.arm_f1_mid = 5;
   assert.equal(canRepairGateStage(state), true);
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 2);
-  assert.equal(upgradeFacility(state, 'drone').ok, true); // Stage 2 で Lv2 解放
+  assert.equal(state.lv.drone, 1);
   assert.equal('food_f1_mid' in state.inv, false);
   assert.equal('arm_f1_mid' in state.inv, false);
   assert.equal(state.shelf[0].q, 0);
@@ -1842,7 +1851,7 @@ test('借金返済＆星間ゲート5段階修復: 完済ストーリー・Stage
   }
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 4);
-  assert.equal(getTraderCycleDays(state), 3);
+  assert.equal(getTraderCycleDays(state), 5);
 
   // Stage 5: specific f3 mut 4種x1 -> end = true & clearDay
   state.day = 42;
@@ -2366,11 +2375,11 @@ test('ゲート修復費用の分割払い: 一部入金・残額確認・全額
 
   // Stage 2: 一部支払い後に直接 repairGateStage で残額のみ消費されること
   state.cr = GATE_STAGES[1].cost;
-  assert.equal(payGateRepairCredits(state, false).ok, true); // 5,000支払 -> 所持45,000
-  assert.equal(state.gateRepair.creditsPaid, 5000);
+  assert.equal(payGateRepairCredits(state, false).ok, true); // 3,500支払 -> 所持31,500
+  assert.equal(state.gateRepair.creditsPaid, 3500);
   state.inv.food_f1_mid = 5;
   state.inv.arm_f1_mid = 5;
-  assert.equal(repairGateStage(state).ok, true); // 残45,000消費 -> 所持0
+  assert.equal(repairGateStage(state).ok, true); // 残31,500消費 -> 所持0
   assert.equal(state.gateStage, 2);
   assert.equal(state.cr, 0);
   assert.deepEqual(state.gateRepair, { creditsPaid: 0, partsDelivered: [] });
@@ -2529,7 +2538,7 @@ test('サルベージ自動再派遣・派遣中ロック: normalizeState・未�
 // 17. 外縁ビーコン・周期短縮ゲート修復時の定期行商次回来航日丸め
 // ===========================================================================
 test('ゲート修復による行商周期短縮時に trader.nextArrivalDay が新周期上限へ丸められること', () => {
-  // 1) Stage 0 (10日周期) -> Stage 1 (7日周期): nextArrivalDay が state.day + 7 を超えていれば丸める
+  // 1) Stage 0 (10日周期) -> Stage 1 (8日周期): nextArrivalDay が state.day + 8 を超えていれば丸める
   const state = createDefaultState();
   state.debt = 0;
   state.debtCleared = true;
@@ -2543,12 +2552,12 @@ test('ゲート修復による行商周期短縮時に trader.nextArrivalDay が
 
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 1);
-  assert.equal(state.trader.nextArrivalDay, 18); // Day 11 + 7
+  assert.equal(state.trader.nextArrivalDay, 19); // Day 11 + 8
 
   // 2) すでに新周期以内なら丸めない（引き延ばさない）
   state.day = 15;
   state.cr = 200000;
-  state.trader.nextArrivalDay = 17; // Stage 2 (5日周期 -> 上限20) より小さい
+  state.trader.nextArrivalDay = 17; // Stage 2 (6日周期 -> 上限21) より小さい
   state.inv.food_f1_mid = 5;
   state.inv.arm_f1_mid = 5;
 
@@ -2556,17 +2565,17 @@ test('ゲート修復による行商周期短縮時に trader.nextArrivalDay が
   assert.equal(state.gateStage, 2);
   assert.equal(state.trader.nextArrivalDay, 17);
 
-  // 3) Stage 3 -> Stage 4 (5日周期 -> 3日周期): 超過時に state.day + 3 へ丸める
+  // 3) Stage 3 -> Stage 4 (6日周期 -> 5日周期): 超過時に state.day + 5 へ丸める
   state.gateStage = 3;
   state.day = 50;
   state.cr = 5000000;
-  state.trader.nextArrivalDay = 55;
+  state.trader.nextArrivalDay = 56;
   state.inv.med_r2_final = 10;
   state.inv.arm_r2_final = 10;
 
   assert.equal(repairGateStage(state).ok, true);
   assert.equal(state.gateStage, 4);
-  assert.equal(state.trader.nextArrivalDay, 53);
+  assert.equal(state.trader.nextArrivalDay, 55);
 
   // 4) ビーコン未設置時は nextArrivalDay を変更しない
   const noBeacon = createDefaultState();
@@ -3212,3 +3221,290 @@ test('buildOwnerGateHintLine: 5パターン（資金＋パーツ / パーツの�
     'ゲートの仕事はやり切ったな。これからは好きなように営業を続けていこう。'
   );
 });
+
+// ===========================================================================
+// 28. 倉庫並び順・整頓 / TP強化可能判定 / 朝OFF遅延掃除 / 行商掘り出し物 /
+//     店主つぶやき未登録素材ヒント / リアクター段階EN / ドローン統合＆ロック
+// ===========================================================================
+test('倉庫の並び順維持・getWarehouseItemIds・sortWarehouseInventory', () => {
+  const state = createDefaultState();
+  state.cr = 100000;
+
+  // 空倉庫時は sortWarehouseInventory が { ok: false }
+  assert.deepEqual(getWarehouseItemIds(state), []);
+  assert.equal(sortWarehouseInventory(state).ok, false);
+
+  // 新規アイテムは末尾追加、既存加算は位置維持
+  assert.equal(grantItemWithDestination(state, 'gad_r1_base', 2).ok, true);
+  assert.equal(grantItemWithDestination(state, 'food_r1_mid', 1).ok, true);
+  assert.equal(grantItemWithDestination(state, 'arm_r1_base', 3).ok, true);
+  assert.equal(grantItemWithDestination(state, 'food_r1_base', 4).ok, true);
+  assert.equal(grantItemWithDestination(state, 'gad_r1_base', 5).ok, true); // 既存加算で位置維持
+  assert.deepEqual(getWarehouseItemIds(state), [
+    'gad_r1_base',
+    'food_r1_mid',
+    'arm_r1_base',
+    'food_r1_base',
+  ]);
+  assert.equal(state.inv.gad_r1_base, 7);
+
+  // 在庫0・朝ONのアイテムも含めてジャンル順(food→med→arm→gad)・図鑑順に整頓される
+  state.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  state.autoMorning.med_r1_base = true;
+  state.inv.med_r1_base = 0;
+
+  const sortRes = sortWarehouseInventory(state);
+  assert.equal(sortRes.ok, true);
+  assert.equal(sortRes.toast, '倉庫を整頓しました');
+  assert.deepEqual(getWarehouseItemIds(state), [
+    'food_r1_base',
+    'food_r1_mid',
+    'med_r1_base',
+    'arm_r1_base',
+    'gad_r1_base',
+  ]);
+  assert.equal(state.inv.food_r1_base, 4);
+  assert.equal(state.inv.med_r1_base, 0);
+  assert.equal(state.inv.gad_r1_base, 7);
+});
+
+test('ソーラーパック75EN & shouldShowTpUpgradeCallout & deferZeroCleanup', () => {
+  // 1) gad_p1_final の給電量は 75 EN
+  const enState = createDefaultState();
+  enState.lv.reactor = 1; // max 160
+  enState.en = 10;
+  enState.inv.gad_p1_final = 1;
+  assert.equal(useItem(enState, 'gad_p1_final', 'charge_en').ok, true);
+  assert.equal(enState.en, 85);
+
+  // 2) shouldShowTpUpgradeCallout: 未MAX最大コスト * 5 で true、全MAXで false
+  const tpState = createDefaultState();
+  // 初期Lv0で未MAX最大コストは techMutation (30) -> 30 * 5 = 150
+  tpState.tp = 149;
+  assert.equal(shouldShowTpUpgradeCallout(tpState), false);
+  tpState.tp = 150;
+  assert.equal(shouldShowTpUpgradeCallout(tpState), true);
+
+  // techMutation を MAX にすると次の最大は techReputation (20) -> 20 * 5 = 100
+  tpState.tpLv.techMutation = TP_UPGRADES.find((u) => u.id === 'techMutation')!.maxLevel;
+  tpState.tp = 99;
+  assert.equal(shouldShowTpUpgradeCallout(tpState), false);
+  tpState.tp = 100;
+  assert.equal(shouldShowTpUpgradeCallout(tpState), true);
+
+  // 全項目MAX時はどれだけTPがあっても false
+  for (const upg of TP_UPGRADES) {
+    tpState.tpLv[upg.id] = upg.maxLevel;
+  }
+  tpState.tp = 99999;
+  assert.equal(shouldShowTpUpgradeCallout(tpState), false);
+
+  // 3) deferZeroCleanup: true 時は在庫0枠を維持し、モーダル閉じ時 cleanupZeroInventory で撤去
+  const autoState = createDefaultState();
+  autoState.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  autoState.autoMorning.food_r1_base = true;
+  autoState.autoRealtime.food_r1_base = true;
+  autoState.inv.food_r1_base = 0;
+
+  assert.equal(toggleMorningAuto(autoState, 'food_r1_base', { deferZeroCleanup: true }).ok, true);
+  assert.equal(hasStorageSlot(autoState, 'food_r1_base'), true);
+  assert.equal(toggleRealtimeAuto(autoState, 'food_r1_base', { deferZeroCleanup: true }).ok, true);
+  assert.equal(autoState.autoMorning.food_r1_base, false);
+  assert.equal(autoState.autoRealtime.food_r1_base, false);
+  assert.equal(hasStorageSlot(autoState, 'food_r1_base'), true);
+  assert.equal(autoState.inv.food_r1_base, 0);
+
+  cleanupZeroInventory(autoState);
+  assert.equal(hasStorageSlot(autoState, 'food_r1_base'), false);
+});
+
+test('定期行商の周期・掘り出し物在庫(3..7)＆価格上限保証', () => {
+  assert.deepEqual(TRADER_CONFIG.bargainStockRange, { min: 3, max: 7 });
+  assert.equal(GATE_STAGES[0].rewardSummary.includes('10日→8日'), true);
+  assert.equal(GATE_STAGES[1].rewardSummary.includes('8日→6日'), true);
+  assert.equal(GATE_STAGES[1].rewardSummary.includes('自動陳列Lv2'), false);
+  assert.equal(GATE_STAGES[3].rewardSummary.includes('6日→5日'), true);
+  assert.equal(getStoryBeat('gate_stage_2').hint.includes('自動陳列Lv2'), false);
+  assert.equal(getStoryBeat('gate_stage_4').hint.includes('5日周期'), true);
+
+  for (const roll of [0, 0.5, 0.9999]) {
+    const state = createDefaultState();
+    state.debt = 0;
+    state.debtCleared = true;
+    state.gateStage = 3;
+    state.traderBeacon = true;
+    state.day = 10;
+    state.trader.nextArrivalDay = 10;
+    refreshTraderForDay(state, () => roll);
+
+    assert.ok(state.trader.bargainIds.length >= 1);
+    for (const bargainId of state.trader.bargainIds) {
+      const stock = state.trader.stock[bargainId] ?? 0;
+      const price = state.trader.prices[bargainId] ?? 0;
+      const item = getItem(bargainId)!;
+      const baseBuyPrice =
+        item.buyPrice > 0
+          ? item.buyPrice
+          : Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate));
+
+      assert.ok(stock >= 3 && stock <= 7, `bargain stock ${stock} out of [3, 7]`);
+      assert.ok(price >= 1 && price <= baseBuyPrice, `bargain price ${price} > baseBuyPrice ${baseBuyPrice}`);
+    }
+  }
+});
+
+test('店主のつぶやき: getRootBaseItemForGatePart・未登録基礎素材の入手ルートヒント表示', () => {
+  // 大元の基礎素材を辿る
+  assert.equal(getRootBaseItemForGatePart('food_r1_mid')?.id, 'food_r1_base');
+  assert.equal(getRootBaseItemForGatePart('gad_d2_final')?.id, 'gad_d2_base');
+  assert.equal(getRootBaseItemForGatePart('food_f3_mut')?.id, 'food_f3_base');
+  assert.equal(getRootBaseItemForGatePart('food_r1_base')?.id, 'food_r1_base');
+  assert.equal(getRootBaseItemForGatePart('unknown_item_id'), null);
+
+  // 借金中は空配列
+  const state = createDefaultState();
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
+
+  // Stage 0 -> 1: food_r1_base / gad_r1_base 未登録なら「辺境ジャンク屋」（重複排除）
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
+  state.disc.food_r1_base = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
+  state.disc.gad_r1_base = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
+
+  // Stage 2 -> 3: 軌道軍需払い下げデポ・バイオ・メディカル商会（納品済みパーツは除外・未登録アイテム名非露出）
+  state.gateStage = 2;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), [
+    '軌道軍需払い下げデポ',
+    'バイオ・メディカル商会',
+  ]);
+  const multiHintLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 120000,
+      remainingParts: [
+        { name: '艦載用サブリアクター', remaining: 7 },
+        { name: '医療用ナノマシン液', remaining: 7 },
+      ],
+      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+    },
+    0
+  );
+  assert.match(multiHintLine, /素材は「軌道軍需払い下げデポ」・「バイオ・メディカル商会」で手に入りそうだ。$/);
+  assert.doesNotMatch(multiHintLine, /試作ナノ培養液|簡易/);
+
+  // 1つ目のパーツを納品完了すると2つ目のヒントのみになる
+  state.gateRepair.partsDelivered = [7, 0];
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['バイオ・メディカル商会']);
+  const singleHintLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 120000,
+      remainingParts: [{ name: '医療用ナノマシン液', remaining: 7 }],
+      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+    },
+    0
+  );
+  assert.match(singleHintLine, /素材はバイオ・メディカル商会で手に入りそうだ。$/);
+
+  // Stage 4 -> 5: f3 変異パーツの大元はサルベージ（深宙域）
+  state.gateStage = 4;
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [] };
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['サルベージ（深宙域）']);
+});
+
+test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100, 最大500）', () => {
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5].map((lv) => getReactorEnergyBonus(lv)),
+    [0, 60, 130, 210, 300, 400]
+  );
+
+  const state = createDefaultState();
+  state.cr = 5000000;
+  const expectedMaxByLv = [160, 230, 310, 400, 500];
+  const expectedGains = [60, 70, 80, 90, 100];
+
+  for (let i = 0; i < expectedGains.length; i += 1) {
+    const prevEn = state.en;
+    assert.equal(upgradeFacility(state, 'reactor').ok, true);
+    assert.equal(state.lv.reactor, i + 1);
+    assert.equal(getDailyEnergyMax(state), expectedMaxByLv[i]);
+    assert.equal(state.en, prevEn + expectedGains[i]);
+  }
+  assert.equal(upgradeFacility(state, 'reactor').ok, false);
+
+  const reactorDesc = FACILITIES.find((f) => f.id === 'reactor')?.description ?? '';
+  assert.equal(reactorDesc, '最大EN+60〜100/Lv（初期100→最大500）');
+});
+
+test('自動陳列ドローン（Lv1統合・20000CR・借金完済後解放・倉庫自動陳列ロック）', () => {
+  assert.deepEqual(FACILITY_COSTS.drone, [20000]);
+
+  const state = createDefaultState();
+  state.cr = 50000;
+  // 借金返済中はロック
+  assert.equal(isFacilityLevelUnlocked(state, 'drone', 1), false);
+  const lockedUpgrade = upgradeFacility(state, 'drone');
+  assert.equal(lockedUpgrade.ok, false);
+  assert.equal(lockedUpgrade.toast, '借金完済で解放されます');
+
+  // 借金完済で解放・20,000 CRでLv1購入・Lv2は存在しない
+  state.debt = 0;
+  state.debtCleared = true;
+  assert.equal(isFacilityLevelUnlocked(state, 'drone', 1), true);
+  assert.equal(upgradeFacility(state, 'drone').ok, true);
+  assert.equal(state.cr, 30000);
+  assert.equal(state.lv.drone, 1);
+  assert.equal(upgradeFacility(state, 'drone').ok, false);
+
+  // normalizeState: 旧 lv.drone=2 は 1 へクランプ、autoShelfLock も正規化
+  const normalized = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    lv: { drone: 2 },
+    autoShelfLock: { food_r1_base: true, med_r1_base: false, invalid_id: true },
+  });
+  assert.equal(normalized.lv.drone, 1);
+  assert.deepEqual(normalized.autoShelfLock, { food_r1_base: true });
+
+  // toggleAutoShelfLock と保護挙動（自動補充・自動編成の両方）
+  const lockState = createDefaultState();
+  lockState.debt = 0;
+  lockState.debtCleared = true;
+  lockState.lv.drone = 1;
+  lockState.inv = {
+    food_r2_final: 5, // 高スコアだがロック対象
+    food_g_base: 5,
+  };
+  assert.equal(toggleAutoShelfLock(lockState, 'unknown_id').ok, false);
+  assert.equal(toggleAutoShelfLock(lockState, 'food_r2_final').ok, true);
+  assert.equal(lockState.autoShelfLock.food_r2_final, true);
+  assert.equal(isProtectedFromAutoShelf(lockState, 'food_r2_final'), true);
+
+  // 1) tryDroneRestockSlot はロック品を倉庫から選ばない（Lv1から利益優先）
+  lockState.shelf[0] = { id: 'med_g_base', q: 0 };
+  assert.equal(tryDroneRestockSlot(lockState, lockState.shelf[0]), true);
+  assert.equal(lockState.shelf[0].id, 'food_g_base');
+
+  // 2) autoArrangeShelves は Lv1 で解放され、ロック品を倉庫に残す
+  assert.equal(autoArrangeShelves(lockState).ok, true);
+  assert.equal(lockState.shelf.some((s) => s.id === 'food_r2_final'), false);
+  assert.equal(lockState.inv.food_r2_final, 5);
+
+  // 3) ロック解除で保護が外れ、autoArrangeShelves で棚に上がる
+  assert.equal(toggleAutoShelfLock(lockState, 'food_r2_final').ok, true);
+  assert.equal('food_r2_final' in lockState.autoShelfLock, false);
+  assert.equal(isProtectedFromAutoShelf(lockState, 'food_r2_final'), false);
+  assert.equal(autoArrangeShelves(lockState).ok, true);
+  assert.equal(lockState.shelf.some((s) => s.id === 'food_r2_final'), true);
+
+  // Lv0 では autoArrangeShelves 不可
+  lockState.lv.drone = 0;
+  const blockedArrange = autoArrangeShelves(lockState);
+  assert.equal(blockedArrange.ok, false);
+  assert.equal(blockedArrange.toast, '利益優先の自動編成は自動陳列ドローンで解放されます');
+});
+

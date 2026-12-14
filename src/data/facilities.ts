@@ -15,9 +15,13 @@ import type { FacilityDef } from '../types.ts';
 
 const maxShelfSlots = INITIAL_STATE_CONFIG.baseShelfSlots + FACILITY_COSTS.shelf.length;
 const maxStorageSlots = WAREHOUSE_CONFIG.maxSlots;
+const reactorBonusMin = REBUILD_ENERGY_CONFIG.reactorBonusByLevel[0] ?? 0;
+const reactorBonusMax =
+  REBUILD_ENERGY_CONFIG.reactorBonusByLevel[REBUILD_ENERGY_CONFIG.reactorBonusByLevel.length - 1] ??
+  reactorBonusMin;
 const reactorMaxEn =
   REBUILD_ENERGY_CONFIG.baseMaxEn +
-  REBUILD_ENERGY_CONFIG.reactorBonusPerLevel * FACILITY_COSTS.reactor.length;
+  REBUILD_ENERGY_CONFIG.reactorBonusByLevel.reduce((sum, bonus) => sum + bonus, 0);
 const scannerBasePct = Math.round(REBUILD_CONFIG.baseMutationRate * 100);
 const scannerStepPct = Math.round(REBUILD_CONFIG.scannerBonusPerLevel * 100);
 const scannerMaxPct = scannerBasePct + scannerStepPct * FACILITY_COSTS.scan.length;
@@ -41,7 +45,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'reactor',
     name: '工房リアクター',
     costs: FACILITY_COSTS.reactor,
-    description: `最大EN+${REBUILD_ENERGY_CONFIG.reactorBonusPerLevel}/Lv（初期${REBUILD_ENERGY_CONFIG.baseMaxEn}→最大${reactorMaxEn}）`,
+    description: `最大EN+${reactorBonusMin}〜${reactorBonusMax}/Lv（初期${REBUILD_ENERGY_CONFIG.baseMaxEn}→最大${reactorMaxEn}）`,
     toggle: null,
   }),
   Object.freeze({
@@ -58,8 +62,9 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     id: 'drone',
     name: '自動陳列ドローン',
     costs: FACILITY_COSTS.drone,
-    description: 'Lv1: 在庫切れ棚の自動補充 ／ Lv2（ゲート40%で解禁）: 利益優先の自動編成（ON/OFF可）。未納品ゲート素材と重要素材を自動保護',
-    requiredGateStageByLevel: Object.freeze([0, 2] as const),
+    description:
+      '在庫切れ棚の自動補充・利益優先の自動編成（ON/OFF可・借金完済で解放）。未納品ゲート素材・重要素材・ロック品は保護',
+    requiresDebtCleared: true,
     toggle: Object.freeze({
       stateKey: 'droneOff',
       label: 'ドローン',

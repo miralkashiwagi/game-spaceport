@@ -2001,7 +2001,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     name: '高密度ソーラーパック',
     sellPrice: 160,
     demand: 60,
-    useEffect: { kind: 'charge_en', enAmount: 95 },
+    useEffect: { kind: 'charge_en', enAmount: 75 },
     rebuild: null,
   }),
   createItem({

@@ -20,6 +20,7 @@ export function renderFacilityListHtml(state: GameState): string {
     const nextLv = lv + 1;
     const nextUnlocked = isMax || isFacilityLevelUnlocked(state, facility.id, nextLv);
     const requiredStage = facility.requiredGateStageByLevel?.[lv] ?? 0;
+    const affordable = !isMax && nextUnlocked && state.cr >= facility.costs[lv];
 
     let toggleHtml = '';
     if (facility.toggle && lv > 0) {
@@ -34,19 +35,22 @@ export function renderFacilityListHtml(state: GameState): string {
       });
     }
 
+    const lockLabel =
+      facility.requiresDebtCleared && !state.debtCleared
+        ? '借金完済で解放'
+        : `ゲート${requiredStage * 20}%で解放`;
+
     const actionHtml = isMax
       ? '<span class="mono qty-accent">MAX</span>'
       : !nextUnlocked
         ? `<span class="lock-run">
-            <button type="button" disabled>ゲート${requiredStage * 20}%で解放</button>
+            <button type="button" disabled>${lockLabel}</button>
           </span>`
         : `<span class="lock-run">
-            <button type="button" class="btn-pri" data-action="upgrade-facility" data-id="${escapeHtml(facility.id)}">
+            <button type="button" class="btn-pri" data-action="upgrade-facility" data-id="${escapeHtml(facility.id)}"${affordable ? '' : ' disabled'}>
               ${formatNumber(facility.costs[lv])} CR
             </button>
           </span>`;
-
-    const affordable = !isMax && nextUnlocked && state.cr >= facility.costs[lv];
 
     return `<div class="row${affordable ? ' is-affordable' : ''}${!nextUnlocked ? ' is-locked-teaser' : ''}">
       <div class="row-main">

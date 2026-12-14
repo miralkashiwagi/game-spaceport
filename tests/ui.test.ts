@@ -20,7 +20,15 @@ import {
   getDebtDroneEarlyClearLine,
   getStoryBeat,
 } from '../src/data/stories.ts';
-import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
+import {
+  deliverGateRepairPart,
+  payGateRepairCredits,
+  repayDebt,
+  sortWarehouseInventory,
+  toggleAutoShelfLock,
+  toggleMorningAuto,
+} from '../src/engine/actions.ts';
+import { cleanupZeroInventory } from '../src/engine/inventory.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
@@ -32,6 +40,7 @@ import {
   openGateDialog,
   openInfoDialog,
   openLogDialog,
+  openPickDialog,
   openRebuildDialog,
   openShelfMenuDialog,
   openStartDayConfirmDialog,
@@ -39,7 +48,11 @@ import {
   openWarehouseMenuDialog,
   renderGateContentHtml,
 } from '../src/ui/modals.ts';
-import { formatMutationTargetsText, renderSoldProgress } from '../src/ui/components.ts';
+import {
+  formatMutationTargetsText,
+  renderSegmentToggle,
+  renderSoldProgress,
+} from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
 import { getItemUseEffectDescriptions, renderDexViewHtml, renderItemSource } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
@@ -551,21 +564,12 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
   assert.match(html, /一度持ち帰った素材を狙い撃ちできます/);
   assert.doesNotMatch(html, /漂流非常食缶|救命ポッドの救急箱|漂流ブイの通信機|破損した船外カッター/);
 
-  // 未派遣時: 探索方針は操作可能、自動再派遣トグルはグレーアウト(disabled)
+  // 未派遣時: 探索方針は操作可能、自動再派遣トグルは表示されない
   assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal" aria-pressed="true">/);
   assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep" aria-pressed="false">/);
   assert.match(html, /data-action="dispatch-salvage" data-zone="f1"/);
-  assert.match(html, /seg-toggle-row is-disabled salvage-auto-toggle/);
-  assert.match(html, /派遣中のみ切替可/);
-  assert.match(
-    html,
-    /data-action="toggle-salvage-auto" data-zone="f1" data-value="off" aria-pressed="true" disabled/
-  );
-  assert.match(
-    html,
-    /data-action="toggle-salvage-auto" data-zone="f1" data-value="on" aria-pressed="false" disabled/
-  );
-  assert.doesNotMatch(html, /data-action="toggle-salvage-auto" data-zone="f2"/);
+  assert.doesNotMatch(html, /salvage-active-status/);
+  assert.doesNotMatch(html, /data-action="toggle-salvage-auto"/);
 
   // 発見済み素材のみ狙うアイテムに表示（未回収の med_f1_base 等は出ず ？？？3個が出る）
   state.salvageDiscovered.food_f1_base = 1;
@@ -602,9 +606,13 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
   assert.match(unlockedAndDispatched, /派遣中 1\/2機/);
   assert.match(unlockedAndDispatched, /data-action="dispatch-salvage" data-zone="f2"/);
   assert.match(unlockedAndDispatched, /data-action="dispatch-salvage" data-zone="f3"/);
-  // 派遣中f1は現在探索中・方針/ターゲットロック・自動再派遣操作可
+  // 派遣中f1は現在探索中・方針/ターゲットロック・現在探索中バナー内の自動再派遣トグル＆ミッション行チップ表示
   assert.match(unlockedAndDispatched, /現在探索中：<b>通常回収（狙い：漂流非常食缶）<\/b>/);
   assert.match(unlockedAndDispatched, /狙い: 漂流非常食缶/);
+  assert.match(
+    unlockedAndDispatched,
+    /class="salvage-mission-row"[\s\S]*?<span class="status-chip is-auto">自動再派遣ON<\/span>/
+  );
   assert.match(
     unlockedAndDispatched,
     /data-action="set-salvage-policy" data-zone="f1" data-policy="normal" aria-pressed="true" disabled/
@@ -615,14 +623,15 @@ test('探査機: 探索Lv表示・未回収品ネタバレ防止・未派遣時�
   );
   assert.match(
     unlockedAndDispatched,
-    /data-action="toggle-salvage-auto" data-zone="f1" data-value="on" aria-pressed="true">/
+    /<div class="salvage-active-status">[\s\S]*?role="switch" aria-label="近宙域 自動再派遣" aria-checked="true" data-action="toggle-salvage-auto" data-zone="f1">/
   );
-  // 未派遣深層スキャンf2には狙うアイテム欄が出ない
+  // 未派遣深層スキャンf2には狙うアイテム欄も自動再派遣トグルも出ない
   assert.match(
     unlockedAndDispatched,
     /data-action="set-salvage-policy" data-zone="f2" data-policy="deep" aria-pressed="true">/
   );
   assert.doesNotMatch(unlockedAndDispatched, /data-action="set-salvage-target" data-zone="f2"/);
+  assert.doesNotMatch(unlockedAndDispatched, /data-action="toggle-salvage-auto" data-zone="f2"/);
 });
 
 // ===========================================================================
@@ -647,8 +656,26 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
     assert.match(facHtml, new RegExp(name));
   }
   const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
-  assert.match(droneDescription, /未納品ゲート素材と重要素材を自動保護/);
+  assert.match(droneDescription, /未納品ゲート素材・重要素材・ロック品は保護/);
   assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
+  // 借金完済前は自動陳列ドローンが「借金完済で解放」(disabled)、資金不足時は設備購入ボタンがdisabled
+  assert.match(facHtml, /自動陳列ドローン[\s\S]*?<button type="button" disabled>借金完済で解放<\/button>/);
+  assert.match(facHtml, /data-action="upgrade-facility" data-id="scan" disabled>/);
+
+  const poorState = createDefaultState();
+  poorState.cr = 0;
+  assert.match(
+    renderFacilityListHtml(poorState),
+    /data-action="upgrade-facility" data-id="shelf" disabled>/
+  );
+
+  const richClearedState = createDefaultState();
+  richClearedState.debt = 0;
+  richClearedState.debtCleared = true;
+  richClearedState.cr = 100000;
+  const richFacHtml = renderFacilityListHtml(richClearedState);
+  assert.match(richFacHtml, /data-action="upgrade-facility" data-id="shelf">\s*3,000 CR/);
+  assert.match(richFacHtml, /data-action="upgrade-facility" data-id="drone">\s*20,000 CR/);
 
   const prodHtml = renderAutoProducerListHtml(state);
   for (const name of [
@@ -1681,3 +1708,190 @@ test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置
   assert.doesNotMatch(gateFromShelf, /owner-hint-banner/);
   assert.doesNotMatch(gateFromShelf, /debt-drone-banner/);
 });
+
+// ===========================================================================
+// 19. 倉庫の並び順＆整頓ボタン・openPickDialog候補順
+// ===========================================================================
+test('倉庫の並び順維持・整頓ボタンの活性制御・openPickDialog候補順を検証', () => {
+  const state = createDefaultState();
+  const uiState = createUiState();
+  const pickDialog = createMockDialog();
+
+  // 空・1種時は整頓ボタン disabled
+  assert.match(renderWarehouseBodyHtml(state, uiState, false), /data-action="sort-warehouse" disabled>整頓<\/button>/);
+  state.inv = { arm_r1_base: 2 };
+  assert.match(renderWarehouseBodyHtml(state, uiState, false), /data-action="sort-warehouse" disabled>整頓<\/button>/);
+
+  // 2種以上で入力順を維持（arm_r1_base → food_r1_base）、整頓ボタン有効
+  state.inv = { arm_r1_base: 2, food_r1_base: 3 };
+  const unsortedHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(unsortedHtml, /data-action="sort-warehouse">整頓<\/button>/);
+  assert.ok(unsortedHtml.indexOf('data-id="arm_r1_base"') < unsortedHtml.indexOf('data-id="food_r1_base"'));
+
+  openPickDialog(pickDialog as unknown as HTMLDialogElement, state, 0);
+  assert.ok(pickDialog.innerHTML.indexOf('data-id="arm_r1_base"') < pickDialog.innerHTML.indexOf('data-id="food_r1_base"'));
+
+  // sortWarehouseInventory 後はジャンル順（food_r1_base → arm_r1_base）になる
+  assert.equal(sortWarehouseInventory(state).ok, true);
+  const sortedHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.ok(sortedHtml.indexOf('data-id="food_r1_base"') < sortedHtml.indexOf('data-id="arm_r1_base"'));
+
+  openPickDialog(pickDialog as unknown as HTMLDialogElement, state, 0);
+  assert.ok(pickDialog.innerHTML.indexOf('data-id="food_r1_base"') < pickDialog.innerHTML.indexOf('data-id="arm_r1_base"'));
+});
+
+// ===========================================================================
+// 20. 保有倉庫のTPボタン「強化可能」ツールチップ
+// ===========================================================================
+test('保有倉庫TPボタン: 条件充足かつ準備中のみ「強化可能」ツールチップを表示する', () => {
+  const state = createDefaultState();
+  const uiState = createUiState();
+
+  state.tp = 149;
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, false), /tp-upgrade-callout/);
+
+  state.tp = 150;
+  const readyHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(
+    readyHtml,
+    /<span class="tp-upgrade-btn-wrap">[\s\S]*?data-action="open-tp-modal"[\s\S]*?<span class="rank-callout is-subtle tp-upgrade-callout" aria-label="強化可能">強化可能<\/span>\s*<\/span>/
+  );
+
+  // 営業中は非表示
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, true), /tp-upgrade-callout/);
+});
+
+// ===========================================================================
+// 21. ON/OFFトグルスイッチの全体ボタン化 & メニュー内EN/賑わい表示
+// ===========================================================================
+test('ON/OFFトグルの単一ボタン化とメニュー内「使う」の現在EN/賑わい表示を検証', () => {
+  const toggleOnHtml = renderSegmentToggle({
+    labelHtml: '自動棚出ししない',
+    ariaLabel: '自動棚出ししない',
+    action: 'toggle-auto-shelf-lock',
+    enabled: true,
+    attrs: { 'data-id': 'food_r1_base' },
+  });
+  assert.match(
+    toggleOnHtml,
+    /<button type="button" class="seg-toggle" role="switch" aria-label="自動棚出ししない" aria-checked="true" data-action="toggle-auto-shelf-lock" data-id="food_r1_base">/
+  );
+  assert.match(toggleOnHtml, /<span class="seg-toggle-opt is-off" aria-hidden="true">OFF<\/span>/);
+  assert.match(toggleOnHtml, /<span class="seg-toggle-opt is-on is-active" aria-hidden="true">ON<\/span>/);
+  assert.doesNotMatch(toggleOnHtml, /data-value=/);
+
+  const state = createDefaultState();
+  state.en = 45;
+  state.bustle = 37;
+  state.inv = { gad_d2_base: 1, food_r1_final: 1, med_r1_final: 1 };
+  const dialog = createMockDialog();
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
+  assert.match(dialog.innerHTML, /class="use-menu-status">現在EN <span class="mono">45 \/ 100<\/span>/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
+  assert.match(dialog.innerHTML, /class="use-menu-status">現在の賑わい <span class="mono">37%<\/span>/);
+
+  state.boomDaysLeft = 2;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
+  assert.match(dialog.innerHTML, /class="use-menu-status">現在の賑わい <span class="mono">100%（ブーム中）<\/span>/);
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_final', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
+});
+
+// ===========================================================================
+// 22. 自動陳列ドローンLv1・倉庫自動棚出しロックUI・店主入手ルートヒント
+// ===========================================================================
+test('自動陳列ドローンLv1で自動編成ボタン、倉庫ロック表示＆トグル、店主の未登録素材ルートヒントを検証', () => {
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 0;
+  state.day = 1;
+  state.lv.drone = 1;
+  state.inv = { food_r1_base: 2 };
+  const uiState = createUiState();
+
+  // ドローンLv1で自動編成ボタン表示
+  const shelfHtml = renderShelfSlotsHtml(state, uiState, true, false);
+  assert.match(shelfHtml, /data-action="auto-arrange-shelves"/);
+
+  // 店主のつぶやき：未登録前提素材がある間は「辺境ジャンク屋」を案内し、登録済みなら出ない
+  const bannerWithHint = renderShopStatusBannerHtml(state);
+  assert.match(bannerWithHint, /辺境ジャンク屋/);
+  state.disc.food_r1_base = 1;
+  state.disc.gad_r1_base = 1;
+  const bannerWithoutHint = renderShopStatusBannerHtml(state);
+  assert.doesNotMatch(bannerWithoutHint, /辺境ジャンク屋/);
+
+  // 倉庫ロックトグル（倉庫メニューにはあり、棚メニューにはなし）
+  const dialog = createMockDialog();
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /role="switch" aria-label="自動棚出ししない" aria-checked="false" data-action="toggle-auto-shelf-lock" data-id="food_r1_base"/
+  );
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock/);
+
+  assert.equal(toggleAutoShelfLock(state, 'food_r1_base').ok, true);
+  assert.match(
+    renderWarehouseBodyHtml(state, uiState, false),
+    /<span class="status-chip is-shelf-lock">🔒 自動棚出し除外<\/span>/
+  );
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /role="switch" aria-label="自動棚出ししない" aria-checked="true" data-action="toggle-auto-shelf-lock" data-id="food_r1_base"/
+  );
+
+  state.shelf[0] = { id: 'med_r1_base', q: 1 };
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.doesNotMatch(dialog.innerHTML, /toggle-auto-shelf-lock/);
+});
+
+// ===========================================================================
+// 23. モーダル再描画時のスクロール位置維持 & 在庫0朝OFF遅延削除
+// ===========================================================================
+test('モーダル再描画時のdialog-innerスクロール維持と在庫0朝OFFの遅延片付けを検証', () => {
+  const innerMock = { scrollTop: 0 };
+  const dialogState = {
+    open: false,
+    innerHTML: '',
+    scrollTop: 0,
+    dataset: {} as Record<string, string>,
+    showModal() {
+      dialogState.open = true;
+    },
+    querySelector(selector: string) {
+      return selector === '.dialog-inner' ? innerMock : null;
+    },
+  };
+
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  state.autoMorning.food_r1_base = true;
+  state.inv = { food_r1_base: 0 };
+
+  // 初回オープン
+  openWarehouseMenuDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.equal(dialogState.open, true);
+  innerMock.scrollTop = 185;
+
+  // 在庫0・朝ONを deferZeroCleanup: true でOFFにしても倉庫枠は維持され、同モーダル再描画でscrollTopが維持される
+  assert.equal(toggleMorningAuto(state, 'food_r1_base', { deferZeroCleanup: true }).ok, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, 'food_r1_base'), true);
+  openWarehouseMenuDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.equal(innerMock.scrollTop, 185);
+
+  // 別モーダル（図鑑詳細）へ遷移時はscrollTopを引き継がない
+  innerMock.scrollTop = 0;
+  openDexDetailDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, 'warehouse:food_r1_base');
+  assert.equal(innerMock.scrollTop, 0);
+
+  // モーダルクローズ時相当の cleanupZeroInventory で在庫0・非自動枠が片付く
+  cleanupZeroInventory(state);
+  assert.equal(Object.prototype.hasOwnProperty.call(state.inv, 'food_r1_base'), false);
+});
+

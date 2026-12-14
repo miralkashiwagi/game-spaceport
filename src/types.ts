@@ -153,6 +153,7 @@ export interface FacilityDef {
   readonly name: string;
   readonly costs: readonly number[];
   readonly description: string;
+  readonly requiresDebtCleared?: boolean;
   readonly requiredGateStageByLevel?: readonly GateStage[];
   readonly toggle: FacilityToggleDef | null;
 }
@@ -322,6 +323,7 @@ export interface GameState {
   autoRealtime: Record<string, boolean>;
   autoMorningQty: Record<string, number>;
   autoRealtimeQty: Record<string, number>;
+  autoShelfLock: Record<string, boolean>;
   mutOff: boolean;
   droneOff: boolean;
   dayExp: number;

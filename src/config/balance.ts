@@ -71,7 +71,7 @@ export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = O
   store: WAREHOUSE_CONFIG.upgradeCosts,
   reactor: Object.freeze([2500, 12000, 50000, 200000, 800000] as const),
   scan: Object.freeze([8000, 30000, 120000, 500000, 2000000] as const),
-  drone: Object.freeze([10000, 150000] as const),
+  drone: Object.freeze([20000] as const),
   mkt: Object.freeze([5000, 25000, 120000, 600000, 2500000] as const),
   probe: Object.freeze([8000, 60000] as const),
 });
@@ -119,11 +119,11 @@ export const TRADER_CONFIG = Object.freeze({
   beaconCost: 2000,
   cycleDaysByGateStage: Object.freeze<Record<GateStage, number>>({
     0: 10,
-    1: 7,
-    2: 5,
-    3: 5,
-    4: 3,
-    5: 3,
+    1: 8,
+    2: 6,
+    3: 6,
+    4: 5,
+    5: 5,
   }),
   e2UnlockGateStage: 2 as GateStage,
   bothRoutesUnlockGateStage: 4 as GateStage,
@@ -133,9 +133,9 @@ export const TRADER_CONFIG = Object.freeze({
     e2: Object.freeze({ min: 6, max: 12 }),
   }),
   bargainCountRange: Object.freeze({ min: 1, max: 2 }),
-  bargainStockRange: Object.freeze({ min: 2, max: 5 }),
+  bargainStockRange: Object.freeze({ min: 3, max: 7 }),
   bargainBuyPriceRateRange: Object.freeze({ min: 0.9, max: 1.0 }),
-  bargainSellPriceRate: 0.72,
+  bargainSellPriceRate: 0.7,
 });
 
 export const MARKET_STOCK_CONFIG = Object.freeze({
@@ -280,7 +280,7 @@ export const NEWS_CONFIG = Object.freeze({
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({
   baseMaxEn: INITIAL_STATE_CONFIG.baseMaxEn,
-  reactorBonusPerLevel: 60,
+  reactorBonusByLevel: Object.freeze([60, 70, 80, 90, 100] as const),
   enCostPerDifficulty: 6, // 難度1=6EN 〜 難度5=30EN
 });
 
@@ -473,7 +473,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({ kind: 'specific', label: '港の焼きクラッカー', itemId: 'food_r1_mid', qty: 5 }),
       Object.freeze({ kind: 'specific', label: '再生パワーパック', itemId: 'gad_r1_mid', qty: 5 }),
     ]),
-    rewardSummary: '定期行商の来航周期短縮（10日→7日）／ 来客数アップ ／ 市場の仕入れ枠拡大',
+    rewardSummary: '定期行商の来航周期短縮（10日→8日）／ 来客数アップ ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 2,
@@ -484,7 +484,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({ kind: 'specific', label: '復刻コンビーフ缶', itemId: 'food_f1_mid', qty: 5 }),
       Object.freeze({ kind: 'specific', label: '改造プラズマカッター', itemId: 'arm_f1_mid', qty: 5 }),
     ]),
-    rewardSummary: '定期行商の来航周期短縮（7日→5日・深域便解禁）／ 自動陳列Lv2解禁 ／ まとめ買い増 ／ 市場の仕入れ枠拡大',
+    rewardSummary: '定期行商の来航周期短縮（8日→6日・深域便解禁）／ まとめ買い増 ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 3,
@@ -506,7 +506,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({ kind: 'specific', label: '限界突破チューン剤', itemId: 'med_r2_final', qty: 10 }),
       Object.freeze({ kind: 'specific', label: '空間歪曲バリア発生機', itemId: 'arm_r2_final', qty: 10 }),
     ]),
-    rewardSummary: '定期行商の来航周期短縮（5日→3日・両便同時陳列）／ サルベージ深宙域の効率UP ／ 市場の仕入れ枠拡大',
+    rewardSummary: '定期行商の来航周期短縮（6日→5日・両便同時陳列）／ サルベージ深宙域の効率UP ／ 市場の仕入れ枠拡大',
   }),
   Object.freeze({
     stage: 5,

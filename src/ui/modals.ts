@@ -44,6 +44,7 @@ import {
   getTotalOwnedCount,
   getTpUpgradeCost,
   getTraderRouteLabel,
+  getWarehouseItemIds,
   hasStorageSlot,
   isBustleBoomActive,
   isMarketPurchaseBlockedByDock,
@@ -72,6 +73,7 @@ import {
   renderGenreBadge,
   renderItemLabel,
   renderScannerSegmentToggle,
+  renderSegmentToggle,
   renderSellPriceArrow,
   renderStatList,
   type StatRow,
@@ -155,11 +157,42 @@ interface OpenModalOptions extends ModalFrameOptions {
   readonly onBeforeShow?: () => void;
 }
 
+function getModalIdentityKey(dialogEl: HTMLDialogElement): string | null {
+  const ds = dialogEl.dataset;
+  if (!ds) return null;
+  const parts = [
+    ds.warehouseMenuItemId ?? '',
+    ds.shelfMenuSlot ?? '',
+    ds.dexItemId ?? '',
+    ds.rebuildItemId ?? '',
+    ds.gateModal ?? '',
+    ds.tpModal ?? '',
+    ds.debugModal ?? '',
+  ];
+  if (parts.every((part) => part === '')) return null;
+  return parts.join('|');
+}
+
 function openModal(dialogEl: HTMLDialogElement, options: OpenModalOptions): void {
+  const wasOpen = dialogEl.open;
+  const prevKey = wasOpen ? getModalIdentityKey(dialogEl) : null;
+  const prevScrollTop = wasOpen
+    ? (dialogEl.querySelector?.<HTMLElement>('.dialog-inner')?.scrollTop ?? 0)
+    : 0;
+
   clearDialogContext(dialogEl);
   options.onBeforeShow?.();
+  const nextKey = getModalIdentityKey(dialogEl);
+  const preserveScroll = Boolean(wasOpen && prevKey !== null && prevKey === nextKey);
+
   dialogEl.innerHTML = renderModalFrame(options);
   showAndFocusDialog(dialogEl, options.focusOnReplace ?? false);
+  if (preserveScroll) {
+    const inner = dialogEl.querySelector?.<HTMLElement>('.dialog-inner');
+    if (inner) {
+      inner.scrollTop = prevScrollTop;
+    }
+  }
 }
 
 function renderAutoSupplySectionHtml(
@@ -762,9 +795,10 @@ export function openPickDialog(
   const slot = state.shelf[slotIndex];
   if (!slot) return;
 
-  const candidates = ITEMS.filter(
-    (item) => hasStorageSlot(state, item.id) && !isOnShelf(state, item.id)
-  );
+  const candidates = getWarehouseItemIds(state)
+    .filter((id) => !isOnShelf(state, id))
+    .map((id) => getItem(id))
+    .filter((item): item is ItemDef => Boolean(item));
 
   let listHtml = '';
   if (slot.id) {
@@ -1197,7 +1231,25 @@ function renderUseMenuButtonsHtml(
     })
     .join('');
 
-  return renderDetailSection('「使う」アクション', `<div class="menu-modal-actions" style="margin-top:4px">${buttons}</div>`);
+  const statusParts: string[] = [];
+  if (actions.includes('charge_en')) {
+    statusParts.push(`現在EN <span class="mono">${state.en} / ${getDailyEnergyMax(state)}</span>`);
+  }
+  if (actions.includes('boost_buzz')) {
+    const bustleText = isBustleBoomActive(state)
+      ? '100%（ブーム中）'
+      : `${Math.round(getBustle(state))}%`;
+    statusParts.push(`現在の賑わい <span class="mono">${bustleText}</span>`);
+  }
+  const statusHtml =
+    statusParts.length > 0
+      ? `<div class="use-menu-status">${statusParts.join('<span class="use-menu-status-sep" aria-hidden="true"> / </span>')}</div>`
+      : '';
+
+  return renderDetailSection(
+    '「使う」アクション',
+    `${statusHtml}<div class="menu-modal-actions" style="margin-top:4px">${buttons}</div>`
+  );
 }
 
 interface ItemMenuDialogParams {
@@ -1285,6 +1337,19 @@ function openItemMenuDialog(
 
   const autoPrefix = isShelf ? 'shelf-auto' : 'warehouse-auto';
   const autoHtml = renderAutoSupplySectionHtml(state, item, autoPrefix, '自動補充設定');
+  const shelfLockHtml = !isShelf
+    ? `<div class="warehouse-shelf-lock-box">
+        ${renderSegmentToggle({
+          labelHtml:
+            '自動棚出ししない<small class="hint">ONでドローンの自動編成・補充から除外</small>',
+          ariaLabel: '自動棚出ししない',
+          action: 'toggle-auto-shelf-lock',
+          enabled: Boolean(state.autoShelfLock?.[item.id]),
+          attrs: { 'data-id': item.id },
+          className: 'warehouse-shelf-lock-toggle',
+        })}
+      </div>`
+    : '';
 
   const placementBtnHtml = isShelf
     ? `<button type="button" class="btn-full" data-action="shelf-menu-pick" data-slot="${slotIndex ?? 0}"${canEditShelf ? '' : ' disabled'}>商品を変更</button>`
@@ -1308,6 +1373,7 @@ function openItemMenuDialog(
     ${useSectionHtml}
     ${rebuildSectionHtml}
     ${autoHtml}
+    ${shelfLockHtml}
     <div class="menu-modal-actions">
       <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
       ${placementBtnHtml}

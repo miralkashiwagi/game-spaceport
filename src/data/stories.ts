@@ -78,7 +78,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     title: '大型旅客ドック再生（40%）',
     speaker: 'inspector',
     text: '最近、この港に寄る船が急に増えています。上層部の廃港リストから、ひとまず外れたようですよ。',
-    hint: '定期行商の深域便と自動陳列Lv2が解禁。さらなる資本と技術を集めて「主動力コンデンサ置換」へ',
+    hint: '定期行商の深域便が解禁。さらなる資本と技術を集めて「主動力コンデンサ置換」へ',
   }),
   Object.freeze({
     id: 'gate_stage_3',
@@ -92,7 +92,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     title: '位相制御リング再構築（80%）',
     speaker: 'inspector',
     text: '……正直、本気で直すとは思っていませんでした。上層部には私から掛け合います。',
-    hint: '定期行商が3日周期・両便同時陳列に進化。深宙域サルベージで4つの最終パーツを揃える',
+    hint: '定期行商が5日周期・両便同時陳列に進化。深宙域サルベージで4つの最終パーツを揃える',
   }),
   Object.freeze({
     id: 'gate_stage_5',
@@ -144,6 +144,7 @@ export interface GateHintContext {
   gateStage: number;
   remainingCr?: number;
   remainingParts?: readonly GateRemainingPart[];
+  undiscoveredSourceHints?: readonly string[];
 }
 
 const OWNER_GATE_STAGE_TITLES: Readonly<Record<number, string>> = Object.freeze({
@@ -169,6 +170,17 @@ function pickHintLine(lines: readonly string[], seed?: number): string {
   return lines[idx] ?? lines[0];
 }
 
+function formatSourceHintsSuffix(undiscoveredSourceHints?: readonly string[]): string {
+  const unique = Array.from(
+    new Set((undiscoveredSourceHints ?? []).map((s) => s.trim()).filter(Boolean))
+  );
+  if (unique.length === 0) return '';
+  if (unique.length === 1) {
+    return `素材は${unique[0]}で手に入りそうだ。`;
+  }
+  return `素材は${unique.map((s) => `「${s}」`).join('・')}で手に入りそうだ。`;
+}
+
 export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): string {
   const stage = Math.max(0, Math.min(5, Math.floor(ctx.gateStage)));
   if (stage >= 5) {
@@ -182,9 +194,11 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
   const partsText = pendingParts
     .map((part) => `${part.name}×${Math.floor(part.remaining)}`)
     .join('・');
+  const sourceSuffix = formatSourceHintsSuffix(ctx.undiscoveredSourceHints);
 
+  let baseLine: string;
   if (crText && partsText) {
-    return pickHintLine(
+    baseLine = pickHintLine(
       [
         `次は${stageTitle}だ。残りは${crText}と、${partsText}だな。`,
         `${stageTitle}に向けて、あと${crText}に${partsText}が必要だ。コツコツ積み上げていこう。`,
@@ -192,29 +206,27 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
       ],
       seed
     );
-  }
-
-  if (partsText) {
-    return pickHintLine(
+  } else if (partsText) {
+    baseLine = pickHintLine(
       [
         `金の方は目処がついたな。${stageTitle}は、あと${partsText}を揃えればいける。`,
         `残るパーツは${partsText}だ。これを揃えて${stageTitle}を進めよう。`,
       ],
       seed
     );
-  }
-
-  if (crText) {
-    return pickHintLine(
+  } else if (crText) {
+    baseLine = pickHintLine(
       [
         `必要なパーツはもう揃ってるな。${stageTitle}には、あと${crText}だ。`,
         `パーツの納品は済んだ。あとは${crText}を用意して${stageTitle}に踏み切るぞ。`,
       ],
       seed
     );
+  } else {
+    baseLine = `資金もパーツも揃ったな。${stageTitle}、いつでもいけるぞ。`;
   }
 
-  return `資金もパーツも揃ったな。${stageTitle}、いつでもいけるぞ。`;
+  return sourceSuffix ? `${baseLine}${sourceSuffix}` : baseLine;
 }
 
 export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([

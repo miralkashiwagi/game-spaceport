@@ -12,6 +12,7 @@ import {
   TRADER_CONFIG,
 } from '../config/balance.ts';
 import {
+  GENRES,
   ITEMS,
   getAutoProducer,
   getFacility,
@@ -24,6 +25,7 @@ import type {
   AutoProducerId,
   FacilityId,
   GameState,
+  GenreId,
   ItemUseKind,
   MorningAutoOrderNotice,
   MutationKind,
@@ -81,6 +83,7 @@ import {
   getTpUpgradeCost,
   getTraderCycleDays,
   getTraderStock,
+  getWarehouseItemIds,
   hasStorageSlot,
   isAnyAutoEnabled,
   isAutoProducerUnlocked,
@@ -870,6 +873,53 @@ export function discardShelfSlot(
   return { ok: true };
 }
 
+const genreOrderMap = new Map<GenreId, number>(GENRES.map((genre, idx) => [genre.id, idx]));
+const itemOrderMap = new Map<string, number>(ITEMS.map((item, idx) => [item.id, idx]));
+
+export function sortWarehouseInventory(state: GameState): ActionResult {
+  const keys = getWarehouseItemIds(state);
+  if (keys.length === 0) {
+    return { ok: false };
+  }
+
+  const sortedIds = [...keys].sort((a, b) => {
+    const itemA = getItem(a);
+    const itemB = getItem(b);
+    const genreA = itemA
+      ? (genreOrderMap.get(itemA.genre) ?? Number.MAX_SAFE_INTEGER)
+      : Number.MAX_SAFE_INTEGER;
+    const genreB = itemB
+      ? (genreOrderMap.get(itemB.genre) ?? Number.MAX_SAFE_INTEGER)
+      : Number.MAX_SAFE_INTEGER;
+    if (genreA !== genreB) return genreA - genreB;
+
+    const indexA = itemOrderMap.get(a) ?? Number.MAX_SAFE_INTEGER;
+    const indexB = itemOrderMap.get(b) ?? Number.MAX_SAFE_INTEGER;
+    return indexA - indexB;
+  });
+
+  const nextInv: Record<string, number> = {};
+  for (const id of sortedIds) {
+    nextInv[id] = state.inv[id];
+  }
+  state.inv = nextInv;
+  return { ok: true, toast: '倉庫を整頓しました' };
+}
+
+export function toggleAutoShelfLock(state: GameState, itemId: string): ActionResult {
+  const item = getItem(itemId);
+  if (!item) return { ok: false };
+  if (!state.autoShelfLock) {
+    state.autoShelfLock = {};
+  }
+  if (state.autoShelfLock[itemId]) {
+    delete state.autoShelfLock[itemId];
+  } else {
+    state.autoShelfLock[itemId] = true;
+  }
+  return { ok: true };
+}
+
 // ===========================================================================
 // 設備・自動生産ユニット
 // ===========================================================================
@@ -897,6 +947,12 @@ export function upgradeFacility(
 
   const nextLv = lv + 1;
   if (!isFacilityLevelUnlocked(state, facilityId, nextLv)) {
+    if (facility.requiresDebtCleared && !state.debtCleared) {
+      return {
+        ok: false,
+        toast: '借金完済で解放されます',
+      };
+    }
     const reqStage = facility.requiredGateStageByLevel?.[lv] ?? 0;
     return {
       ok: false,
@@ -916,7 +972,8 @@ export function upgradeFacility(
     state.shelf.push({ id: null, q: 0 });
   } else if (facilityId === 'reactor') {
     const nextMaxEn = getDailyEnergyMax(state);
-    state.en = Math.min(nextMaxEn, state.en + REBUILD_ENERGY_CONFIG.reactorBonusPerLevel);
+    const gain = REBUILD_ENERGY_CONFIG.reactorBonusByLevel[nextLv - 1] ?? 0;
+    state.en = Math.min(nextMaxEn, state.en + gain);
   }
 
   appendLog(state, `設備投資: ${facility.name} Lv${nextLv}`, 'unl');
@@ -1310,17 +1367,29 @@ export { toggleSalvageAutoDispatch };
 // 自動仕入れ・自動陳列ドローン
 // ===========================================================================
 
-export function toggleMorningAuto(state: GameState, itemId: string): ActionResult {
+export function toggleMorningAuto(
+  state: GameState,
+  itemId: string,
+  options?: { deferZeroCleanup?: boolean }
+): ActionResult {
   if (!isMorningAutoUnlocked(state, itemId)) return { ok: false };
   state.autoMorning[itemId] = !state.autoMorning[itemId];
-  cleanupZeroInventory(state, itemId);
+  if (!options?.deferZeroCleanup) {
+    cleanupZeroInventory(state, itemId);
+  }
   return { ok: true };
 }
 
-export function toggleRealtimeAuto(state: GameState, itemId: string): ActionResult {
+export function toggleRealtimeAuto(
+  state: GameState,
+  itemId: string,
+  options?: { deferZeroCleanup?: boolean }
+): ActionResult {
   if (!isRealtimeAutoUnlocked(state, itemId)) return { ok: false };
   state.autoRealtime[itemId] = !state.autoRealtime[itemId];
-  cleanupZeroInventory(state, itemId);
+  if (!options?.deferZeroCleanup) {
+    cleanupZeroInventory(state, itemId);
+  }
   return { ok: true };
 }
 
@@ -1472,7 +1541,7 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   );
   if (inWarehouse.length === 0) return false;
 
-  const useProfitPriority = state.lv.drone >= 2;
+  const useProfitPriority = state.lv.drone >= 1;
   const nonDebuffed = inWarehouse.filter((item) => !isGenreNewsDebuffed(state, item.genre));
   const candidates = nonDebuffed.length > 0 ? nonDebuffed : inWarehouse;
 
@@ -1499,8 +1568,8 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
 
 export function autoArrangeShelves(state: GameState, isRunning = false): ActionResult {
   if (isRunning) return { ok: false };
-  if ((state.lv.drone || 0) < 2) {
-    return { ok: false, toast: '利益優先の自動編成は自動陳列ドローンLv2で解放されます' };
+  if ((state.lv.drone || 0) < 1) {
+    return { ok: false, toast: '利益優先の自動編成は自動陳列ドローンで解放されます' };
   }
 
   const ownedPool: Record<string, number> = {};
@@ -1567,6 +1636,6 @@ export function autoArrangeShelves(state: GameState, isRunning = false): ActionR
     }
   }
 
-  appendLog(state, '自動陳列ドローンLv2: 期待値順に陳列棚を自動編成しました', 'sys');
+  appendLog(state, '自動陳列ドローン: 期待値順に陳列棚を自動編成しました', 'sys');
   return { ok: true, toast: '期待値（利益×需要）順に陳列棚を自動編成しました' };
 }

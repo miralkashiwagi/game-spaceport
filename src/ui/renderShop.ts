@@ -2,7 +2,7 @@
  * 店頭タブ（陳列棚・港の市場動向・一時保管ドック・保有倉庫＆リビルド＆使う）描画（v2）。
  */
 import { BUSTLE_CONFIG, DEBT_CONFIG } from '../config/balance.ts';
-import { GENRES, ITEMS, getItem, isFinalMutationItem } from '../data/registry.ts';
+import { GENRES, getItem, isFinalMutationItem } from '../data/registry.ts';
 import {
   DEBT_DRONE_MORNING_LINES,
   DEBT_DRONE_OVERDUE_LINES,
@@ -29,6 +29,8 @@ import {
   getStorageCapacity,
   getStorageUsed,
   getTurnover,
+  getUndiscoveredGatePartSourceHints,
+  getWarehouseItemIds,
   hasOverflowDockItems,
   hasStorageSlot,
   isBustleBoomActive,
@@ -36,6 +38,7 @@ import {
   isRealtimeAutoUnlocked,
   isRebuildEnergyReduced,
   isRebuildUnlocked,
+  shouldShowTpUpgradeCallout,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, ItemUseKind, UiState } from '../types.ts';
 import {
@@ -81,6 +84,7 @@ export function renderShopStatusBannerHtml(state: GameState): string {
       gateStage: state.gateStage,
       remainingCr,
       remainingParts,
+      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
     },
     state.day
   );
@@ -94,7 +98,7 @@ export function renderShopStatusBannerHtml(state: GameState): string {
   </button>`;
 }
 
-function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
+function getAutoSupplyChips(state: GameState, itemId: string): string[] {
   const autoChips: string[] = [];
   if (isMorningAutoUnlocked(state, itemId)) {
     autoChips.push(
@@ -108,6 +112,11 @@ function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
       `<span class="status-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, itemId)}</span>`
     );
   }
+  return autoChips;
+}
+
+function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
+  const autoChips = getAutoSupplyChips(state, itemId);
   return autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : '';
 }
 
@@ -118,7 +127,7 @@ export function renderShelfSlotsHtml(
   isRunning = false
 ): string {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  const hasAutoArrange = (state.lv.drone || 0) >= 2;
+  const hasAutoArrange = (state.lv.drone || 0) >= 1;
   const toolbarHtml = hasAutoArrange
     ? `<div class="shelf-toolbar">
         <button type="button" class="btn-sm btn-pri lock-run" data-action="auto-arrange-shelves"${isRunning ? ' disabled' : ''}>✨ 自動編成</button>
@@ -365,6 +374,8 @@ export function renderWarehouseBodyHtml(
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
   const isEnReduced = isRebuildEnergyReduced(state);
+  const warehouseIds = getWarehouseItemIds(state);
+  const showTpCallout = shouldShowTpUpgradeCallout(state) && !isRunning;
 
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
 
@@ -373,7 +384,10 @@ export function renderWarehouseBodyHtml(
       <span class="status-chip mono">枠 ${used}/${cap}</span>
       ${formatMedBuffChip(state)}
     </div>
-    <button type="button" class="btn-sm btn-pri" data-action="open-tp-modal" title="技術ポイント(TP)で恒久強化">TP <span class="mono">${formatNumber(state.tp)}</span></button>
+    <span class="tp-upgrade-btn-wrap">
+      <button type="button" class="btn-sm btn-pri" data-action="open-tp-modal" title="技術ポイント(TP)で恒久強化">TP <span class="mono">${formatNumber(state.tp)}</span></button>
+      ${showTpCallout ? '<span class="rank-callout is-subtle tp-upgrade-callout" aria-label="強化可能">強化可能</span>' : ''}
+    </span>
   </div>`;
 
   let invBody =
@@ -382,13 +396,15 @@ export function renderWarehouseBodyHtml(
     scannerToggleHtml +
     `<div class="warehouse-toolbar">
       <small class="hint">1枠1種類・在庫0で自動消滅（自動補充ONは枠を維持）。棚に出した商品は倉庫枠を使いません。</small>
+      <button type="button" class="btn-sm warehouse-sort-btn" data-action="sort-warehouse"${warehouseIds.length < 2 ? ' disabled' : ''}>整頓</button>
     </div>`;
 
   const hasEmptyShelf = state.shelf.some((slot) => !slot.id);
   let hasInventory = false;
-  for (const item of ITEMS) {
+  for (const itemId of warehouseIds) {
+    const item = getItem(itemId);
+    if (!item || !hasStorageSlot(state, item.id)) continue;
     const qty = getInventoryCount(state, item.id);
-    if (!hasStorageSlot(state, item.id)) continue;
     hasInventory = true;
 
     const escapedId = escapeHtml(item.id);
@@ -398,7 +414,12 @@ export function renderWarehouseBodyHtml(
     const sold = getSoldCount(state, item.id);
     const currentPrice = getCurrentPrice(state, item.id);
     const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
-    const autoChipsHtml = renderAutoSupplyChipsHtml(state, item.id);
+    const warehouseChips = getAutoSupplyChips(state, item.id);
+    if (state.autoShelfLock?.[item.id]) {
+      warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動棚出し除外</span>');
+    }
+    const autoChipsHtml =
+      warehouseChips.length > 0 ? `<div class="slot-auto-chips">${warehouseChips.join('')}</div>` : '';
 
     const useActions = getItemUseActions(state, item.id);
     const useButtonsHtml =

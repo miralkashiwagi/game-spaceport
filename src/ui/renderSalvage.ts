@@ -58,6 +58,9 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
             const targetChipHtml = targetItem
               ? `<span class="status-chip salvage-mission-target">狙い: ${escapeHtml(targetItem.name)}</span>`
               : '';
+            const autoDispatchChipHtml = state.salvageAutoDispatch?.[mission.zoneId]
+              ? '<span class="status-chip is-auto">自動再派遣ON</span>'
+              : '';
             const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
             const etaText =
               daysRemaining <= 0
@@ -68,6 +71,7 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
                 <b>${escapeHtml(zone?.name ?? mission.zoneId)}</b>
                 <span class="status-chip${mission.policy === 'deep' ? ' is-wholesale' : ''}">${policyLabel}</span>
                 ${targetChipHtml}
+                ${autoDispatchChipHtml}
               </div>
               <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
             </div>`;
@@ -142,7 +146,11 @@ function renderSalvageTargetChipsHtml(
   </div>`;
 }
 
-function renderActiveMissionBannerHtml(state: GameState, mission: SalvageMission): string {
+function renderActiveMissionBannerHtml(
+  state: GameState,
+  mission: SalvageMission,
+  zoneName: string
+): string {
   const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
   const etaText =
     daysRemaining <= 0
@@ -156,10 +164,24 @@ function renderActiveMissionBannerHtml(state: GameState, mission: SalvageMission
       : targetItem
         ? `通常回収（狙い：${targetItem.name}）`
         : '通常回収（おまかせ）';
+  const autoDispatchEnabled = Boolean(state.salvageAutoDispatch?.[mission.zoneId]);
+  const autoToggleLabel = autoDispatchEnabled
+    ? '自動再派遣 <small class="hint is-active-hint">（帰還後、同じ設定で自動再派遣）</small>'
+    : '自動再派遣 <small class="hint">（ONで帰還後に自動再派遣）</small>';
 
   return `<div class="salvage-active-status">
-    <span>現在探索中：<b>${escapeHtml(modeLabel)}</b></span>
-    <small class="mono">${escapeHtml(etaText)}</small>
+    <div class="salvage-active-status-head">
+      <span>現在探索中：<b>${escapeHtml(modeLabel)}</b></span>
+      <small class="mono">${escapeHtml(etaText)}</small>
+    </div>
+    ${renderSegmentToggle({
+      labelHtml: autoToggleLabel,
+      ariaLabel: `${zoneName} 自動再派遣`,
+      action: 'toggle-salvage-auto',
+      enabled: autoDispatchEnabled,
+      attrs: { 'data-zone': mission.zoneId },
+      className: 'salvage-auto-toggle',
+    })}
   </div>`;
 }
 
@@ -189,7 +211,6 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     const policy: SalvagePolicy = activeMission
       ? activeMission.policy
       : (state.salvagePolicies[zoneId] ?? 'normal');
-    const autoDispatchEnabled = isDispatched && Boolean(state.salvageAutoDispatch?.[zoneId]);
     const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
     const { diffClass, arrow } = getCostDiffMeta(dispatchCost, zone.dispatchCost);
     const canDispatch = !isDispatched && openSlots > 0 && state.cr >= dispatchCost;
@@ -209,19 +230,13 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''}" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
 
     const activeBannerHtml = activeMission
-      ? renderActiveMissionBannerHtml(state, activeMission)
+      ? renderActiveMissionBannerHtml(state, activeMission, zone.name)
       : '';
 
     const targetChipsHtml =
       policy === 'normal'
         ? renderSalvageTargetChipsHtml(state, zoneId, zone.name, activeMission)
         : '';
-
-    const autoToggleLabel = !isDispatched
-      ? '自動再派遣 <small class="hint">（派遣中のみ切替可）</small>'
-      : autoDispatchEnabled
-        ? '自動再派遣 <small class="hint is-active-hint">（帰還後、同じ設定で自動再派遣）</small>'
-        : '自動再派遣 <small class="hint">（ONで帰還後に自動再派遣）</small>';
 
     return `<div class="card-item">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -243,15 +258,6 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         ${renderPolicyToggleHtml(zoneId, policy, isDispatched)}
       </div>
       ${targetChipsHtml}
-      ${renderSegmentToggle({
-        labelHtml: autoToggleLabel,
-        ariaLabel: `${zone.name} 自動再派遣`,
-        action: 'toggle-salvage-auto',
-        enabled: autoDispatchEnabled,
-        disabled: !isDispatched,
-        attrs: { 'data-zone': zoneId },
-        className: 'salvage-auto-toggle',
-      })}
     </div>`;
   }).join('');
 

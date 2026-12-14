@@ -607,7 +607,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
         { id: 'scan', maxLv: 5 },
         { id: 'mkt', maxLv: 5 },
         { id: 'probe', maxLv: 2 },
-        { id: 'drone', maxLv: 2 },
+        { id: 'drone', maxLv: 1 },
       ]
     : [];
   for (const step of savingForGate ? [] : facPlan) {
@@ -898,8 +898,8 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     })
   );
 
-  const maxIntervalsByGate = [80, 140, 80, 105, 120] as const;
-  const maxMediansByGate = [70, 120, 65, 80, 110] as const;
+  const maxIntervalsByGate = [80, 140, 90, 105, 120] as const;
+  const maxMediansByGate = [70, 120, 75, 80, 110] as const;
   const maxTotalClearDays = 450;
 
   const intervalFailures: string[] = [];
