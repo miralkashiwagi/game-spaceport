@@ -62,7 +62,7 @@
     border-radius: 5px;
     padding: 8px;
     margin-bottom: 6px;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    transition: border-color 0.28s ease-out, box-shadow 0.28s ease-out, background-color 0.28s ease-out;
   }
 
   .slot-card.is-empty {
@@ -75,10 +75,12 @@
     background: var(--surface-danger);
   }
 
-  .slot-card.is-sold-flash {
-    border-color: var(--accent);
-    box-shadow: var(--glow-accent);
-    background: var(--accent-bg-soft);
+  @media (prefers-reduced-motion: no-preference) {
+    .slot-card.is-sold-flash {
+      border-color: rgba(77, 226, 197, 0.72);
+      box-shadow: 0 0 10px rgba(77, 226, 197, 0.14);
+      background: var(--accent-bg-subtle);
+    }
   }
 
   .slot-num {

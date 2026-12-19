@@ -12,6 +12,13 @@ import {
 } from '../ui/sound.ts';
 import type { AppContext } from './context.ts';
 
+export const FX_TIMING_CONFIG = Object.freeze({
+  saleFlashDurationMs: 420,
+  saleFlashCooldownMs: 220,
+  mutationBurstCleanupMs: 1000,
+  mutationBurstCooldownMs: 1200,
+});
+
 export interface FxController {
   showToast(message: string, tone?: 'default' | 'unlock'): void;
   showUnlockNotice(notice: ItemUnlockNotice): void;
@@ -24,7 +31,10 @@ export interface FxController {
 }
 
 export function prefersReducedMotion(): boolean {
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
 }
 
 export function getDominantMutationKind(kinds?: readonly MutationKind[]): MutationKind {
@@ -36,37 +46,52 @@ export function getDominantMutationKind(kinds?: readonly MutationKind[]): Mutati
 function mountTransientFxElement(
   fxLayer: HTMLElement,
   el: HTMLElement,
-  timeoutMs: number
+  timeoutMs: number,
+  transientTimers: Set<ReturnType<typeof setTimeout>>
 ): void {
   fxLayer.appendChild(el);
   let removed = false;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
   const cleanup = () => {
     if (removed) return;
     removed = true;
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      transientTimers.delete(timerId);
+      timerId = null;
+    }
     el.remove();
   };
   el.addEventListener('animationend', cleanup, { once: true });
-  setTimeout(cleanup, timeoutMs);
+  timerId = setTimeout(cleanup, timeoutMs);
+  transientTimers.add(timerId);
 }
 
 function applyTransientFlashClass(
   el: HTMLElement | null | undefined,
   className: string,
+  transientTimers: Set<ReturnType<typeof setTimeout>>,
   ms = 780
 ): void {
   if (!el) return;
   el.classList.remove('fx-flash-profit', 'fx-flash-use', 'fx-flash-key');
   void el.offsetWidth;
   el.classList.add(className);
-  setTimeout(() => {
+  const timerId = setTimeout(() => {
+    transientTimers.delete(timerId);
     el.classList.remove(className);
   }, ms);
+  transientTimers.add(timerId);
 }
 
 export function createFxController(ctx: AppContext): FxController {
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
+  let flashClearDueAt = Infinity;
   let creditRafId: number | null = null;
+  const transientTimers = new Set<ReturnType<typeof setTimeout>>();
+  const saleFlashCooldownUntil: Record<number, number> = {};
+  let lastMutationBurstAt = -Infinity;
 
   function showToast(message: string, tone: 'default' | 'unlock' = 'default'): void {
     if (!message) return;
@@ -76,6 +101,7 @@ export function createFxController(ctx: AppContext): FxController {
     const duration =
       tone === 'unlock' ? UI_CONFIG.unlockToastDurationMs : UI_CONFIG.toastDurationMs;
     toastTimer = setTimeout(() => {
+      toastTimer = null;
       ctx.dom.toast.textContent = '';
       ctx.dom.toast.classList.remove('is-unlock');
     }, duration);
@@ -102,31 +128,95 @@ export function createFxController(ctx: AppContext): FxController {
       applyTransientFlashClass(
         ctx.dom.infoDialog.querySelector<HTMLElement>('.dialog-inner'),
         flashClass,
+        transientTimers,
         850
       );
     }
-    if (slotIndex !== undefined) {
-      applyTransientFlashClass(
-        document.querySelector<HTMLElement>(`.slot-card[data-slot-index="${slotIndex}"]`),
-        flashClass
-      );
-    } else {
-      const warehouseTrigger = Array.from(
-        document.querySelectorAll<HTMLElement>('#warehouse-body [data-action="rebuild"]')
-      ).find((el) => el.dataset.id === itemId);
-      applyTransientFlashClass(warehouseTrigger?.closest<HTMLElement>('.card-item'), flashClass);
-    }
+    if (typeof document !== 'undefined') {
+      if (slotIndex !== undefined) {
+        applyTransientFlashClass(
+          document.querySelector<HTMLElement>(`.slot-card[data-slot-index="${slotIndex}"]`),
+          flashClass,
+          transientTimers
+        );
+      } else {
+        const warehouseTrigger = Array.from(
+          document.querySelectorAll<HTMLElement>('#warehouse-body [data-action="rebuild"]')
+        ).find((el) => el.dataset.id === itemId);
+        applyTransientFlashClass(
+          warehouseTrigger?.closest<HTMLElement>('.card-item'),
+          flashClass,
+          transientTimers
+        );
+      }
 
-    const burst = document.createElement('div');
-    burst.className = `fx-mutation-burst is-${kind}`;
-    mountTransientFxElement(ctx.dom.fxLayer, burst, 750);
+      const now = performance.now();
+      if (now - lastMutationBurstAt >= FX_TIMING_CONFIG.mutationBurstCooldownMs) {
+        lastMutationBurstAt = now;
+        const burst = document.createElement('div');
+        burst.className = `fx-mutation-burst is-${kind}`;
+        mountTransientFxElement(
+          ctx.dom.fxLayer,
+          burst,
+          FX_TIMING_CONFIG.mutationBurstCleanupMs,
+          transientTimers
+        );
+      }
+    }
   }
 
   function spawnGateCelebrationFx(isEnding: boolean): void {
     if (prefersReducedMotion()) return;
     const ring = document.createElement('div');
     ring.className = isEnding ? 'fx-gate-celebrate is-ending' : 'fx-gate-celebrate';
-    mountTransientFxElement(ctx.dom.fxLayer, ring, 1100);
+    mountTransientFxElement(ctx.dom.fxLayer, ring, 1100, transientTimers);
+  }
+
+  function getEarliestSaleFlashExp(): number {
+    let earliest = Infinity;
+    for (const exp of Object.values(ctx.uiState.soldFlashUntil)) {
+      if (exp < earliest) earliest = exp;
+    }
+    return earliest;
+  }
+
+  function scheduleSaleFlashCleanup(now: number): void {
+    const earliest = getEarliestSaleFlashExp();
+    if (!Number.isFinite(earliest)) {
+      if (flashClearTimer !== null) {
+        clearTimeout(flashClearTimer);
+        flashClearTimer = null;
+        flashClearDueAt = Infinity;
+      }
+      return;
+    }
+
+    const delayMs = Math.max(20, Math.ceil(earliest - now) + 20);
+    const dueAt = now + delayMs;
+    if (flashClearTimer !== null && flashClearDueAt <= dueAt) {
+      return;
+    }
+    if (flashClearTimer !== null) {
+      clearTimeout(flashClearTimer);
+    }
+    flashClearDueAt = dueAt;
+    flashClearTimer = setTimeout(() => {
+      flashClearTimer = null;
+      flashClearDueAt = Infinity;
+      const tickNow = performance.now();
+      for (const [key, exp] of Object.entries(ctx.uiState.soldFlashUntil)) {
+        const slotIndex = Number(key);
+        if (tickNow >= exp) {
+          delete ctx.uiState.soldFlashUntil[slotIndex];
+          if (typeof document !== 'undefined') {
+            document
+              .querySelector(`.slot-card[data-slot-index="${slotIndex}"]`)
+              ?.classList.remove('is-sold-flash');
+          }
+        }
+      }
+      scheduleSaleFlashCleanup(tickNow);
+    }, delayMs);
   }
 
   function markSaleFlash(sales: readonly SaleEvent[] | undefined): void {
@@ -137,27 +227,25 @@ export function createFxController(ctx: AppContext): FxController {
     } else {
       playSaleSound();
     }
-    const until = performance.now() + 260;
+    if (prefersReducedMotion()) return;
+
+    const now = performance.now();
+    let litAny = false;
     for (const sale of sales) {
-      ctx.uiState.soldFlashUntil[sale.slotIndex] = until;
+      if (
+        now < (ctx.uiState.soldFlashUntil[sale.slotIndex] ?? 0) ||
+        now < (saleFlashCooldownUntil[sale.slotIndex] ?? 0)
+      ) {
+        continue;
+      }
+      ctx.uiState.soldFlashUntil[sale.slotIndex] = now + FX_TIMING_CONFIG.saleFlashDurationMs;
+      saleFlashCooldownUntil[sale.slotIndex] =
+        now + FX_TIMING_CONFIG.saleFlashDurationMs + FX_TIMING_CONFIG.saleFlashCooldownMs;
+      litAny = true;
     }
-    if (flashClearTimer !== null) clearTimeout(flashClearTimer);
-    flashClearTimer = setTimeout(() => {
-      const now = performance.now();
-      let anyActive = false;
-      for (const [key, exp] of Object.entries(ctx.uiState.soldFlashUntil)) {
-        if (now >= exp) {
-          delete ctx.uiState.soldFlashUntil[Number(key)];
-        } else {
-          anyActive = true;
-        }
-      }
-      if (!anyActive) {
-        for (const el of document.querySelectorAll('.slot-card.is-sold-flash')) {
-          el.classList.remove('is-sold-flash');
-        }
-      }
-    }, 280);
+    if (litAny) {
+      scheduleSaleFlashCleanup(now);
+    }
   }
 
   function spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void {
@@ -193,7 +281,12 @@ export function createFxController(ctx: AppContext): FxController {
       const y = Math.max(8, rect.top + 8);
       floater.style.left = `${x}px`;
       floater.style.top = `${y}px`;
-      mountTransientFxElement(ctx.dom.fxLayer, floater, isHighlight ? 980 : 750);
+      mountTransientFxElement(
+        ctx.dom.fxLayer,
+        floater,
+        isHighlight ? 980 : 750,
+        transientTimers
+      );
     }
   }
 
@@ -233,10 +326,25 @@ export function createFxController(ctx: AppContext): FxController {
 
   function clearFx(): void {
     ctx.dom.fxLayer.innerHTML = '';
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    ctx.dom.toast.textContent = '';
+    ctx.dom.toast.classList.remove('is-unlock');
     if (flashClearTimer !== null) {
       clearTimeout(flashClearTimer);
       flashClearTimer = null;
     }
+    flashClearDueAt = Infinity;
+    for (const id of transientTimers) {
+      clearTimeout(id);
+    }
+    transientTimers.clear();
+    for (const key of Object.keys(saleFlashCooldownUntil)) {
+      delete saleFlashCooldownUntil[Number(key)];
+    }
+    lastMutationBurstAt = -Infinity;
     if (creditRafId !== null) {
       cancelAnimationFrame(creditRafId);
       creditRafId = null;

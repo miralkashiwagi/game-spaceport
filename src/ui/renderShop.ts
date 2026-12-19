@@ -115,31 +115,38 @@ function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
   return autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : '';
 }
 
-export function renderShelfSlotsHtml(
-  state: GameState,
+const lastShelfSlotInnerHtml = new WeakMap<Element, string>();
+
+function getShelfSlotFlags(
+  slot: GameState['shelf'][number],
+  index: number,
   uiState: UiState,
-  canEditShelf = true
+  now: number
+): {
+  isEmpty: boolean;
+  isZeroStock: boolean;
+  isSoldFlash: boolean;
+} {
+  const item = slot.id ? getItem(slot.id) : null;
+  const isEmpty = !item;
+  const isZeroStock = Boolean(item && slot.q <= 0);
+  const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
+  return { isEmpty, isZeroStock, isSoldFlash };
+}
+
+function renderShelfSlotInnerHtml(
+  state: GameState,
+  slot: GameState['shelf'][number],
+  index: number,
+  canEditShelf: boolean
 ): string {
-  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  const item = slot.id ? getItem(slot.id) : null;
+  const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
+  const priceArrow = item ? renderSellPriceArrow(currentPrice, item.sellPrice) : '';
+  const isZeroStock = Boolean(item && slot.q <= 0);
+  const autoChipsHtml = item ? renderAutoSupplyChipsHtml(state, item.id) : '';
 
-  return state.shelf
-    .map((slot, index) => {
-      const item = slot.id ? getItem(slot.id) : null;
-      const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
-      const priceArrow = item ? renderSellPriceArrow(currentPrice, item.sellPrice) : '';
-      const isSoldFlash = now < (uiState.soldFlashUntil[index] ?? 0);
-      const isZeroStock = Boolean(item && slot.q <= 0);
-      const autoChipsHtml = item ? renderAutoSupplyChipsHtml(state, item.id) : '';
-
-      const cardClasses = [
-        'slot-card',
-        item ? (isZeroStock ? 'is-zero-stock' : '') : 'is-empty',
-        isSoldFlash ? 'is-sold-flash' : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-
-      return `<div class="${cardClasses}" data-slot-index="${index}">
+  return `
         <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}"${canEditShelf ? '' : ' disabled'}>
           <span class="slot-pick-main">${item ? renderItemLabel(item.id) : '<span class="slot-pick-placeholder">＋ 商品をセット</span>'}</span>
           <span class="slot-pick-action">変更 ▾</span>
@@ -165,9 +172,69 @@ export function renderShelfSlotsHtml(
               </div>`
             : ''
         }
-      </div>`;
+      `;
+}
+
+export function renderShelfSlotsHtml(
+  state: GameState,
+  uiState: UiState,
+  canEditShelf = true
+): string {
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+
+  return state.shelf
+    .map((slot, index) => {
+      const { isEmpty, isZeroStock, isSoldFlash } = getShelfSlotFlags(slot, index, uiState, now);
+
+      const cardClasses = [
+        'slot-card',
+        isEmpty ? 'is-empty' : isZeroStock ? 'is-zero-stock' : '',
+        isSoldFlash ? 'is-sold-flash' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return `<div class="${cardClasses}" data-slot-index="${index}">${renderShelfSlotInnerHtml(state, slot, index, canEditShelf)}</div>`;
     })
     .join('');
+}
+
+export function syncShelfSlotsDom(
+  shelfBody: HTMLElement,
+  state: GameState,
+  uiState: UiState,
+  canEditShelf = false
+): boolean {
+  const children = shelfBody.children
+    ? Array.from(shelfBody.children)
+    : Array.from(shelfBody.querySelectorAll(':scope > .slot-card'));
+  const cards = children.filter((el) => el.classList.contains('slot-card'));
+
+  if (cards.length !== state.shelf.length) return false;
+  for (let index = 0; index < state.shelf.length; index += 1) {
+    if (cards[index].getAttribute('data-slot-index') !== String(index)) {
+      return false;
+    }
+  }
+
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  for (let index = 0; index < state.shelf.length; index += 1) {
+    const card = cards[index];
+    const slot = state.shelf[index];
+    const { isEmpty, isZeroStock, isSoldFlash } = getShelfSlotFlags(slot, index, uiState, now);
+
+    card.classList.toggle('is-empty', isEmpty);
+    card.classList.toggle('is-zero-stock', isZeroStock);
+    card.classList.toggle('is-sold-flash', isSoldFlash);
+
+    const nextInnerHtml = renderShelfSlotInnerHtml(state, slot, index, canEditShelf);
+    if (lastShelfSlotInnerHtml.get(card) !== nextInnerHtml) {
+      card.innerHTML = nextInnerHtml;
+      lastShelfSlotInnerHtml.set(card, nextInnerHtml);
+    }
+  }
+
+  return true;
 }
 
 function getTurnoverStatus(pct: number): { label: string; toneClass: string } {

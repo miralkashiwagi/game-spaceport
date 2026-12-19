@@ -21,6 +21,7 @@ import {
   renderShelfSlotsHtml,
   renderShopStatusBannerHtml,
   renderWarehouseBodyHtml,
+  syncShelfSlotsDom,
 } from './renderShop.ts';
 
 function renderShopView(
@@ -143,7 +144,11 @@ export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   }
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
-    setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false));
+    if (syncShelfSlotsDom(shelfBody, state, uiState, false)) {
+      lastTickHtml.delete(shelfBody);
+    } else {
+      setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false));
+    }
     const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
       const filled = state.shelf.filter((slot) => slot.id !== null).length;
