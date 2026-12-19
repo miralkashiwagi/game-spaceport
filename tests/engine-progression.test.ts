@@ -5,6 +5,7 @@ import {
   DEBT_CONFIG,
   GATE_CONFIG,
   GATE_STAGES,
+  SALVAGE_CONFIG,
   SCAVENGE_CONFIG,
 } from '../src/config/balance.ts';
 import { FACILITIES, ITEMS } from '../src/data/registry.ts';
@@ -39,7 +40,7 @@ import {
 } from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
-import { hasSeenStory } from '../src/engine/stories.ts';
+import { collectPendingPostDayStories, hasSeenStory } from '../src/engine/stories.ts';
 
 // ===========================================================================
 // 1. 借金返済＆期日/延滞/早期完済ボーナス
@@ -688,3 +689,40 @@ test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100, 最大50
   assert.match(reactorDesc, /100/);
   assert.match(reactorDesc, /500/);
 });
+
+// ===========================================================================
+// 6. 節目ストーリー発火条件（first_day_end廃止・定期行商初入港・深宙域解禁）
+// ===========================================================================
+test('collectPendingPostDayStories: first_day_end不発火・first_trader_visit/salvage_deep_unlock初回のみ発火', () => {
+  const state = createDefaultState();
+  state.day = 2;
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+
+  // ビーコン未設置＋行商未入港では発火しない
+  state.trader.route = 'e1';
+  state.trader.activeRoutes = ['e1'];
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+
+  // ビーコン設置＋行商入港で first_trader_visit が初回のみ発火
+  state.traderBeacon = true;
+  const traderStories = collectPendingPostDayStories(state);
+  assert.deepEqual(
+    traderStories.map((beat) => beat.id),
+    ['first_trader_visit']
+  );
+  assert.equal(hasSeenStory(state, 'first_trader_visit'), true);
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+
+  // 探索Lv6到達で salvage_deep_unlock が初回のみ発火
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5] - 1;
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  const salvageStories = collectPendingPostDayStories(state);
+  assert.deepEqual(
+    salvageStories.map((beat) => beat.id),
+    ['salvage_deep_unlock']
+  );
+  assert.equal(hasSeenStory(state, 'salvage_deep_unlock'), true);
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+});
+

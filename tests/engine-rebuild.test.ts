@@ -50,6 +50,7 @@ import {
   processCustomer,
 } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
+import { hasSeenStory } from '../src/engine/stories.ts';
 import type { ItemUnlockNotice } from '../src/types.ts';
 import { createSequenceRng } from './helpers.ts';
 
@@ -656,3 +657,35 @@ test('「使う」4アクション代表挙動＆TP恒久強化・shouldShowTpUp
   tpCalloutState.tp = 99999;
   assert.equal(shouldShowTpUpgradeCallout(tpCalloutState), false);
 });
+
+test('rebuildItem: 初変異発生時にfirst_mutationを既読化しストーリーモーダルを返し、2回目以降は重複発火しない', () => {
+  const state = createDefaultState();
+  state.en = 500;
+  state.sold.food_r1_mid = 60;
+  state.inv.food_r1_mid = 10;
+  assert.equal(hasSeenStory(state, 'first_mutation'), false);
+
+  const firstMutRes = rebuildItem(
+    state,
+    'food_r1_mid',
+    1,
+    false,
+    createSequenceRng([0.0, 0.0, 0.0])
+  );
+  assert.equal(firstMutRes.ok, true);
+  assert.equal(firstMutRes.mutationCount, 1);
+  assert.equal(hasSeenStory(state, 'first_mutation'), true);
+  assert.equal(firstMutRes.modal?.story?.id, 'first_mutation');
+
+  const secondMutRes = rebuildItem(
+    state,
+    'food_r1_mid',
+    1,
+    false,
+    createSequenceRng([0.0, 0.0, 0.0])
+  );
+  assert.equal(secondMutRes.ok, true);
+  assert.equal(secondMutRes.mutationCount, 1);
+  assert.equal(secondMutRes.modal, undefined);
+});
+

@@ -197,7 +197,7 @@ const debtMid: PresetSpec = {
     food_r1_base: true,
     gad_r1_base: true,
   },
-  seenStories: ['opening', 'first_day_end', 'first_auto_supply', 'first_rebuild_unlock'],
+  seenStories: ['opening', 'first_auto_supply', 'first_rebuild_unlock'],
 };
 
 const debtOverdue = extendPreset(debtMid, {
@@ -285,7 +285,7 @@ const debtCleared = extendPreset(debtOverdue, {
     med_r1_base: true,
     gad_r1_base: true,
   },
-  appendStories: ['debt_cleared'],
+  appendStories: ['first_trader_visit', 'first_mutation', 'debt_cleared'],
 });
 
 const gate1 = extendPreset(debtCleared, {
@@ -342,7 +342,7 @@ const gate1 = extendPreset(debtCleared, {
     med_d1_base: true,
     gad_r1_base: true,
   },
-  appendStories: ['gate_stage_1'],
+  appendStories: ['gate_stage_1', 'salvage_deep_unlock'],
 });
 
 const gate2 = extendPreset(gate1, {

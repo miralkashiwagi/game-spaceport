@@ -35,64 +35,98 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
     id: 'opening',
     title: '開店初日',
     speaker: 'owner',
-    text: 'ゲートが死んでから、この港も寂れたもんだ。ボロい店だが工具は生きてる。まずはジャンクを仕入れて棚を埋めるか。',
+    text: '……20年ぶりの故郷か。すっかり寂れちまったな。ま、嘆いてても始まらねえ。まずはこの店から立て直すか。',
     hint: '市場タブで商品を仕入れ、棚に並べて営業を開始する',
-  }),
-  Object.freeze({
-    id: 'first_day_end',
-    title: 'はじめての売上',
-    speaker: 'owner',
-    text: '初日の営業はこんなもんか。扱っているうちに部品のクセも掴めてくるはずだ。',
-    hint: '商品を売りつつ、借金返済や棚・倉庫の拡張、探査機の派遣を進める',
   }),
   Object.freeze({
     id: 'first_auto_supply',
     title: '自動仕入れ解禁',
     speaker: 'owner',
-    text: '売れ筋のデータが揃ったな。これからは毎朝自動で仕入れられる。',
-    hint: '累計30個売った商品は毎朝の自動仕入れが可能になる。累計60個でリビルドも解禁',
+    text: 'この品、すっかり店の定番になったな。卸の方も毎朝の定期便を回してくれるそうだ。ほかの品も売れ筋になれば、同じように任せられるな。',
+    hint: '累計25個売った商品は毎朝の自動仕入れが可能になる。ほかの商品も販売数を積むと自動仕入れやリビルドが解禁',
   }),
   Object.freeze({
     id: 'first_rebuild_unlock',
     title: '初リビルド解禁',
     speaker: 'owner',
-    text: '構造が完全に見えた。組み直せば、ジャンクでも化けるぞ。',
-    hint: '倉庫の「リビルド」から素材を組み直して上位品や変異品を作る',
+    text: 'だいぶ手に馴染んだな。この炉で組み直せば、ジャンクでも化けるぞ。ほかの品も数を捌いていけば、同じように組み直せるはずだ。',
+    hint: '累計50個売った商品は倉庫の「リビルド」から上位品や変異品へ組み直せる。ほかの商品も販売数を積むと解禁',
+  }),
+  Object.freeze({
+    id: 'first_trader_visit',
+    title: '定期行商の初入港',
+    speaker: 'trader',
+    text: '……おや、見覚えがあるな。昔この港にいた奴だろ？ わざわざ戻って店を開くとは、物好きだな。',
+    hint: '定期行商は周期ごとに珍しい品や掘り出し物を積んで入港する。市場タブから覗いてみよう',
+  }),
+  Object.freeze({
+    id: 'first_mutation',
+    title: '初変異の発生',
+    speaker: 'owner',
+    text: '……ほう、想定外の出来に跳ねたか。この旧式リビルド炉、まだ底が知れねえな。',
+    hint: 'リビルド時に稀に発生する変異品は、高値や特殊な効果を持つ。高精度スキャナで発生率を上げられる',
   }),
   Object.freeze({
     id: 'debt_cleared',
     title: '正規ショップ認可',
     speaker: 'inspector',
-    text: '借金の完済を確認しました。本日より正規ショップとして認可します。……ただ、港の奥にある壊れたゲートには関わらないでくださいね。予算も純正パーツもない、ただの鉄屑ですから。',
+    text: '完済を確認しました。本日より正規ショップとして認可します。……とはいえこの港、近々廃港が決まる見込みですが……。',
     hint: '「星間ゲート修復プロジェクト」が解禁。資金と代替リビルド品を集めて段階修復に挑む',
+    dialogueLines: Object.freeze([
+      Object.freeze({
+        speaker: 'inspector',
+        text: '完済を確認しました。本日より正規ショップとして認可します。……とはいえこの港、近々廃港が決まる見込みですが……。',
+      }),
+      Object.freeze({
+        speaker: 'owner',
+        text: '廃港か……星間ゲートが止まってからは廃れる一方だもんな。代替品をリビルドして、ゲートをなんぼか直せりゃいいんだが。',
+      }),
+    ]),
   }),
   Object.freeze({
     id: 'gate_stage_1',
     title: '外縁ビーコン＆補給処復旧（20%）',
     speaker: 'trader',
-    text: 'おい、さび付いてた誘導ビーコンが光ってるぞ。あんたが直したのか？ これで航路の寄り道がしやすくなるな。',
+    text: '外縁のビーコン、点いたな。……港が元気になってくれて嬉しいぜ。ま、俺の商売も少しは変わりそうだがな。',
     hint: '定期行商の来航周期が短縮され、来客数も増加した。次の「大型旅客ドック再生」を目指す',
   }),
   Object.freeze({
     id: 'gate_stage_2',
     title: '大型旅客ドック再生（40%）',
     speaker: 'inspector',
-    text: '最近、この港に寄る船が急に増えています。上層部の廃港リストから、ひとまず外れたようですよ。',
+    text: '大型ドックが動いたことで、寄港数が目に見えて増えています。廃港に関しては再検討に入るようですよ。',
     hint: '定期行商の深域便が解禁。さらなる資本と技術を集めて「主動力コンデンサ置換」へ',
+  }),
+  Object.freeze({
+    id: 'salvage_deep_unlock',
+    title: '深宙域解禁',
+    speaker: 'owner',
+    text: '探査機が、あの嵐で崩れた旧ゲートの宙域まで届いたか。……使えるもんが、まだ眠ってるかもな。',
+    hint: '深宙域では、星間ゲート再起動の要となる希少な素材が出土する',
   }),
   Object.freeze({
     id: 'gate_stage_3',
     title: '主動力コンデンサ置換（60%）',
     speaker: 'owner',
-    text: '規格外のパーツを無理やり噛ませたが、出力は安定してる。純正品なんざなくても、動くものは動くんだよ。',
+    text: '出力は安定したな。規格外のパーツでも、動くもんは動くってことだ。',
     hint: '自動生産「星間ダスト凝縮炉」が解禁。次はいよいよ「位相制御リング再構築」',
+    dialogueLines: Object.freeze([
+      Object.freeze({
+        speaker: 'owner',
+        text: '出力は安定したな。規格外のパーツでも、動くもんは動くってことだ。',
+      }),
+      Object.freeze({
+        speaker: 'inspector',
+        text: '中央から改修の差し止め勧告が届いています。……しかし、安全検査のデータは私から報告しておきましょう。',
+      }),
+    ]),
   }),
   Object.freeze({
     id: 'gate_stage_4',
     title: '位相制御リング再構築（80%）',
     speaker: 'inspector',
-    text: '……正直、本気で直すとは思っていませんでした。上層部には私から掛け合います。',
-    hint: '定期行商が5日周期・両便同時陳列に進化。深宙域サルベージで4つの最終パーツを揃える',
+    text: '安全検査の報告、本省も黙殺できなかったようです。位相リングも安定しています。……あとは再起動の最後の要だけですね。',
+    hint: '定期行商が5日周期・両便同時陳列に進化。深宙域サルベージで4つの最終物資を揃える',
   }),
   Object.freeze({
     id: 'gate_stage_5',
@@ -107,7 +141,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
       }),
       Object.freeze({
         speaker: 'trader',
-        text: 'これでこの港も、銀河の地図に載るな。いい仕事だったぜ、大将。',
+        text: 'やれやれ、また銀河の地図に載っちまったな。いい仕事だったぜ、大将。',
       }),
       Object.freeze({
         speaker: 'owner',
@@ -119,10 +153,10 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
 
 export const DEBT_DRONE_MORNING_LINES: readonly string[] = Object.freeze([
   'ピピッ。本日の営業を開始する前に、残債の返済計画を確認してください。',
-  '廃港予定宙域での零細営業、ご苦労さまです。返済期日はDay 30、自動監視されています。',
-  'そのオンボロ工具で稼げる金額には限界がありますよ。こまめな分割返済を推奨します。',
-  'ジャンクを並べるだけで借金が返せるなら、誰も苦労はしませんね。……頑張って。',
-  '本日の督促ログを更新しました。1,000 CR 単位での返済が可能ですよ、店主さん。',
+  '仮営業テナント審査期間は Day 30 までです。残債は自動監視されています。',
+  '残債は 1,000 CR 単位での分割返済、または一括返済が可能です。',
+  '期日内の完済が確認された場合、規定に基づき早期完済ボーナス（TP）を付与します。',
+  '本日の督促ログを更新しました。計画的な返済を推奨します。',
 ]);
 
 export const DEBT_DRONE_OVERDUE_LINES: readonly string[] = Object.freeze([
@@ -132,7 +166,7 @@ export const DEBT_DRONE_OVERDUE_LINES: readonly string[] = Object.freeze([
 ]);
 
 export function getDebtDroneEarlyClearLine(bonusTp: number): string {
-  return `ピピッ……返済期日内の完済を確認しました。優良債務者として評価し、技術ポイント +${bonusTp} TP の報奨を付与します。見事な経営手腕です。`;
+  return `ピピッ。期日内の完済を確認しました。優良債務者として評価し、早期完済ボーナス（+${bonusTp} TP）を付与します。`;
 }
 
 export interface GateRemainingPart {
@@ -230,7 +264,7 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
 }
 
 export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([
-  'おはようございます。正規ショップの営業記録は順調ですね。……ゲートの件は無理をなさらず。',
+  'おはようございます。正規ショップの営業記録は順調ですね。引き続き規則に沿った営業をお願いします。',
   '港の人の流れが少し戻ってきました。あなたのお店の品揃えのおかげかもしれません。',
   '代替パーツの耐久データ、拝見しました。規格外とはいえ驚くほど安定していますね。',
   '上層部でもこの港の再評価が始まっています。引き続き応援していますよ。',
@@ -238,11 +272,11 @@ export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([
 ]);
 
 export const TRADER_GREETING_LINES: readonly string[] = Object.freeze([
-  '今回はいい掘り出し物を積んできたぞ。市場が閉まる前に覗いていきな。',
-  '外縁の連中から安く買い付けた品だ。腕のいいあんたなら化けさせられるだろ？',
+  '今回はいい掘り出し物を積んできたぞ。店を閉める前に覗いていきな。',
+  '外縁の連中から安く買い付けた荷だ。あんたの炉なら化けさせられるだろ？',
   'ビーコンの電波、よく届いてるぜ。おかげで寄り道しやすくなった。',
   '特売枠もいくつか混ぜておいた。目利きに自信があるなら拾っていくといい。',
-  '奥の宙域から珍しい荷を回してもらったぞ。この港も景気が良くなってきたな！',
+  '奥の宙域から珍しい荷を回してもらったぞ。この港も少しずつ賑やかになってきたな。',
 ]);
 
 export const OWNER_SCAVENGE_LINES: readonly string[] = Object.freeze([

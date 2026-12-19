@@ -228,7 +228,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'sudden_cargo_surge',
     phase: 'surprise',
-    text: '航路トラブルで旅客船が緊急着陸！来客数1.4倍＆【食品・薬品】需要1.6倍',
+    text: '航路トラブルで旅客船が緊急寄港！来客数1.4倍＆【食品・薬品】需要1.6倍',
     minGateStage: 0,
     durationDays: Object.freeze([1, 1] as const),
     priceMultipliers: Object.freeze({}),
@@ -239,7 +239,7 @@ export const NEWS_EVENTS: readonly NewsEventDef[] = Object.freeze([
   Object.freeze({
     id: 'ancient_pulse_burst',
     phase: 'surprise',
-    text: 'ゲート残骸から未知の共鳴パルス！【全品】変異率+12pt＆リビルド消費EN30%減',
+    text: '深宙域のゲート残骸から未知の共鳴パルス！【全品】変異率+12pt＆リビルド消費EN30%減',
     minGateStage: 1,
     durationDays: Object.freeze([1, 1] as const),
     priceMultipliers: Object.freeze({}),

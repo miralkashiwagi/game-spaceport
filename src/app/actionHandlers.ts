@@ -146,10 +146,10 @@ function handleRebuildAction(
     count,
     ctx.runtime.running
   );
-  ctx.handleActionResult(res);
+  ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
   if (!res.ok) return;
 
-  if (options?.syncModal) {
+  if (options?.syncModal && !res.modal) {
     void modals.syncOpenInfoDialog();
   }
 

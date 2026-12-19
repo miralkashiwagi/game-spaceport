@@ -6,6 +6,7 @@ import { getItem, getTpUpgrade } from '../../data/registry.ts';
 import type {
   ActionResult,
   GameState,
+  InfoModalPayload,
   ItemUseKind,
   MutationKind,
   RebuildActionResult,
@@ -30,6 +31,7 @@ import {
   isRebuildUnlocked,
 } from '../selectors.ts';
 import { appendLog } from '../state.ts';
+import { createStoryModalPayload, hasSeenStory, markStorySeen } from '../stories.ts';
 import { tryRealtimeAutoOrderSlot, tryRealtimeAutoOrderStorageItem } from './supply.ts';
 
 export function rebuildItem(
@@ -188,6 +190,12 @@ export function rebuildItem(
     toast += '（倉庫満杯のため陳列棚へ配置）';
   }
 
+  let modal: InfoModalPayload | undefined;
+  if (mutationCount > 0 && !hasSeenStory(state, 'first_mutation')) {
+    markStorySeen(state, 'first_mutation');
+    modal = createStoryModalPayload('first_mutation');
+  }
+
   return {
     ok: true,
     normalCount,
@@ -197,6 +205,7 @@ export function rebuildItem(
     byproductCount,
     dockedCount,
     toast,
+    ...(modal ? { modal } : {}),
   };
 }
 

@@ -185,7 +185,7 @@ export const SALVAGE_CONFIG = Object.freeze({
     f1: Object.freeze({
       id: 'f1',
       name: '近宙域',
-      description: '軌道周辺のデブリ帯。1日で安全に素材を回収できる。',
+      description: 'ステーション外縁・旧連絡航路のデブリ帯。1日で安全に素材を回収できる。',
       durationDays: 1,
       dispatchCost: 150,
       unlockLevel: 1,
@@ -200,7 +200,7 @@ export const SALVAGE_CONFIG = Object.freeze({
     f2: Object.freeze({
       id: 'f2',
       name: '中宙域',
-      description: '難破船が漂う調査宙域。高価値な光学部品や軍需残骸が眠る。',
+      description: '大位相嵐の難破船が眠る宙域。豪華客船や護衛艦の残骸から高価値品が出土する。',
       durationDays: 2,
       dispatchCost: 600,
       unlockLevel: 3,
@@ -215,7 +215,7 @@ export const SALVAGE_CONFIG = Object.freeze({
     f3: Object.freeze({
       id: 'f3',
       name: '深宙域',
-      description: '古代ゲートの残骸が漂う最深宙域。ゲート最終パーツの素材が出土する。',
+      description: '大位相嵐で崩落した旧ゲートの残骸宙域。再起動の鍵となる遺物が眠る。',
       durationDays: 3,
       dispatchCost: 1950,
       unlockLevel: 6,
@@ -514,10 +514,10 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
     name: '星間ゲート再起動',
     cost: 1000000,
     parts: Object.freeze([
-      Object.freeze({ kind: 'specific', label: '永遠の実りの生命樹果実', itemId: 'food_f3_mut', qty: 1 }),
-      Object.freeze({ kind: 'specific', label: '星間位相安定フィールド液', itemId: 'med_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '開拓一番船の黄金保存果', itemId: 'food_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '星間跳躍・位相保護アンプル', itemId: 'med_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '古代星間ゲート主動力コア', itemId: 'gad_f3_mut', qty: 1 }),
-      Object.freeze({ kind: 'specific', label: '次元航路防衛イージス主砲', itemId: 'arm_f3_mut', qty: 1 }),
+      Object.freeze({ kind: 'specific', label: '航路防衛イージス迎撃砲', itemId: 'arm_f3_mut', qty: 1 }),
     ]),
     rewardSummary: '星間ゲート再起動＆エンディング達成 ／ 市場の仕入れ枠拡大',
   }),

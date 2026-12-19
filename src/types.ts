@@ -53,12 +53,14 @@ export type StorySpeakerId = 'owner' | 'debtDrone' | 'inspector' | 'trader';
 
 export type StoryBeatId =
   | 'opening'
-  | 'first_day_end'
   | 'first_auto_supply'
   | 'first_rebuild_unlock'
+  | 'first_trader_visit'
+  | 'first_mutation'
   | 'debt_cleared'
   | 'gate_stage_1'
   | 'gate_stage_2'
+  | 'salvage_deep_unlock'
   | 'gate_stage_3'
   | 'gate_stage_4'
   | 'gate_stage_5';

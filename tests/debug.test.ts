@@ -171,6 +171,8 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   assert.equal(debtCleared.traderBeacon, true);
   assert.equal(debtCleared.unlockedShops.bio, false);
   assert.equal(isSalvageZoneUnlocked(debtCleared, 'f2'), true);
+  assert.ok(debtCleared.seenStories.includes('first_trader_visit'));
+  assert.ok(debtCleared.seenStories.includes('first_mutation'));
   assert.ok(debtCleared.seenStories.includes('debt_cleared'));
 
   const gate1 = createDebugPresetState('gate_1');
@@ -180,6 +182,7 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   assert.equal(gate1.unlockedShops.defense, false);
   assert.ok((gate1.autoProducers.scrap ?? 0) >= 1);
   assert.ok(gate1.seenStories.includes('gate_stage_1'));
+  assert.ok(gate1.seenStories.includes('salvage_deep_unlock'));
 
   const gate2 = createDebugPresetState('gate_2');
   assert.equal(gate2.debtCleared, true);
@@ -217,6 +220,7 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   for (const keyId of ['food_f3_mut', 'med_f3_mut', 'gad_f3_mut', 'arm_f3_mut']) {
     assert.equal(gate5.disc[keyId], 1);
   }
+  assert.equal(STORY_BEATS.length, 12);
   assert.equal(gate5.seenStories.length, STORY_BEATS.length);
 
   // 進行順の日数単調性

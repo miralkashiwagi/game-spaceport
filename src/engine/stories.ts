@@ -14,6 +14,7 @@ import {
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
+  isSalvageZoneUnlocked,
 } from './selectors.ts';
 
 const GATE_STAGE_STORY_IDS: Readonly<Record<Exclude<GateStage, 0>, StoryBeatId>> = Object.freeze({
@@ -51,11 +52,6 @@ export function createStoryModalPayload(id: StoryBeatId): InfoModalPayload {
 export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
   const pending: StoryBeatDef[] = [];
 
-  if (state.day >= 2 && !hasSeenStory(state, 'first_day_end')) {
-    markStorySeen(state, 'first_day_end');
-    pending.push(getStoryBeat('first_day_end'));
-  }
-
   if (
     !hasSeenStory(state, 'first_auto_supply') &&
     ITEMS.some((item) => isMorningAutoUnlocked(state, item.id) || isRealtimeAutoUnlocked(state, item.id))
@@ -70,6 +66,20 @@ export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
   ) {
     markStorySeen(state, 'first_rebuild_unlock');
     pending.push(getStoryBeat('first_rebuild_unlock'));
+  }
+
+  if (
+    !hasSeenStory(state, 'first_trader_visit') &&
+    state.traderBeacon &&
+    (state.trader.route !== null || state.trader.activeRoutes.length > 0)
+  ) {
+    markStorySeen(state, 'first_trader_visit');
+    pending.push(getStoryBeat('first_trader_visit'));
+  }
+
+  if (!hasSeenStory(state, 'salvage_deep_unlock') && isSalvageZoneUnlocked(state, 'f3')) {
+    markStorySeen(state, 'salvage_deep_unlock');
+    pending.push(getStoryBeat('salvage_deep_unlock'));
   }
 
   return pending;
