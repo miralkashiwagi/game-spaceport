@@ -12,7 +12,7 @@
 
   .header-top {
     display: flex;
-    align-items: center;
+    align-items: safe center;
     justify-content: space-between;
     gap: 8px;
     min-height: 40px;
@@ -22,7 +22,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-shrink: 0;
+    flex: 1 1 0;
+    min-inline-size: 0;
   }
 
   .header-day {
@@ -36,13 +37,13 @@
     display: flex;
     align-items: baseline;
     gap: 3px;
-    flex-shrink: 0;
-    min-width: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 
   .header-goal {
-    min-width: 0;
     flex: 0 0 auto;
+    min-inline-size: 0;
   }
 
   .prep-tabs {

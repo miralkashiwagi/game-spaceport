@@ -252,7 +252,7 @@ export function openTpUpgradeDialog(
         className: 'qty-accent',
       },
     ])}
-    <small class="hint tp-upgrade-hint">武具・機器・変異品を倉庫で「解析」するとTPを獲得できます。</small>
+    <small class="hint tp-upgrade-hint">武具の完成品や解析系の変異品を「解析」するとTPを獲得できます（リビルド5回ごとにも+1 TP）。</small>
     <div class="tp-upgrade-list">${rowsHtml}</div>
     ${isRunning ? '<small class="hint modal-lock-note">※ 営業中は強化を行えません</small>' : ''}`,
     onBeforeShow: () => {

@@ -14,6 +14,7 @@ import type {
 import { grantItemOrDock } from './inventory.ts';
 import {
   getCurrentSalvageDispatchCost,
+  getSalvageDurationDays,
   getSalvageLevel,
   getSalvageMaxSlots,
   getSalvageQtyRange,
@@ -130,10 +131,7 @@ export function dispatchSalvageMission(
     policy === 'deep' || policy === 'normal'
       ? policy
       : (state.salvagePolicies[zoneId] ?? 'normal');
-  const durationDays =
-    zoneId === 'f3' && state.gateStage >= 4
-      ? SALVAGE_CONFIG.gateStage4F3DurationDays
-      : zone.durationDays;
+  const durationDays = getSalvageDurationDays(state, zoneId);
 
   const rawTarget =
     resolvedPolicy === 'normal'
@@ -190,7 +188,7 @@ function resolveDeepScanItemId(
 ): string {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   const roll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  const upperChance = zone.deepUpperChance > 0 ? zone.deepUpperChance : 0.05;
+  const upperChance = Math.max(0, zone.deepUpperChance);
 
   if (roll < zone.deepMidChance) {
     const midId = `${genre}_${zoneId}_mid`;

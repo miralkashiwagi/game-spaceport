@@ -7,6 +7,7 @@ import {
   getCurrentSalvageDispatchCost,
   getDiscoveredSalvageBaseItems,
   getSalvageBaseItemCount,
+  getSalvageDurationDays,
   getSalvageLevelProgress,
   getSalvageMaxSlots,
   getSalvageQtyRange,
@@ -196,8 +197,8 @@ function renderActiveMissionBannerHtml(
         : '通常回収（おまかせ）';
   const autoDispatchEnabled = Boolean(mission.autoDispatch);
   const autoToggleLabel = autoDispatchEnabled
-    ? '自動再派遣 <small class="hint is-active-hint">（帰還後、同じ設定で自動再派遣）</small>'
-    : '自動再派遣 <small class="hint">（ONで帰還後に自動再派遣）</small>';
+    ? '自動再派遣 <small class="hint is-active-hint">（帰還後に同設定で再派遣）</small>'
+    : '自動再派遣 <small class="hint">（帰還後に同設定で再派遣）</small>';
   const headPrefix = totalZoneMissions > 1 ? `探査機${probeIndex + 1}：` : '現在探索中：';
   const ariaLabel =
     totalZoneMissions > 1
@@ -228,13 +229,14 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     const zone = SALVAGE_CONFIG.zones[zoneId];
     const unlocked = isSalvageZoneUnlocked(state, zoneId);
     const dispatchCount = state.salvageCounts[zoneId] || 0;
+    const durationDays = getSalvageDurationDays(state, zoneId);
 
     if (!unlocked) {
       const lockText = getSalvageZoneUnlockRequirementText(state, zoneId);
       return `<div class="card-item is-locked">
         <div class="salvage-zone-head">
           <b>🔒 ${escapeHtml(zone.name)}</b>
-          <span class="salvage-duration-badge mono">所要 ${zone.durationDays}日</span>
+          <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
         </div>
         <small class="hint salvage-lock-hint">${escapeHtml(lockText)}</small>
       </div>`;
@@ -282,7 +284,7 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         <div class="salvage-zone-info">
           <div class="salvage-zone-head">
             <b>${escapeHtml(zone.name)}</b>
-            <span class="salvage-duration-badge mono">所要 ${zone.durationDays}日</span>
+            <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
             <span class="status-chip mono">探索EXP +${zone.expReward}</span>
             <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
             ${activeZoneChipHtml}

@@ -185,3 +185,11 @@ export function getCurrentSalvageDispatchCost(state: GameState, zoneId: SalvageZ
     : 1;
   return Math.max(1, Math.round(zone.dispatchCost * mult));
 }
+
+export function getSalvageDurationDays(state: GameState, zoneId: SalvageZoneId): number {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return 1;
+  return zoneId === 'f3' && state.gateStage >= 4
+    ? SALVAGE_CONFIG.gateStage4F3DurationDays
+    : zone.durationDays;
+}

@@ -747,7 +747,11 @@
   }
 
   .debug-badge {
-    min-height: 24px;
+    min-block-size: 32px;
+    min-inline-size: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 2px 6px;
     font-family: var(--font-mono);
     font-size: var(--text-2xs);

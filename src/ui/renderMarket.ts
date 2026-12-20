@@ -229,7 +229,7 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     <span class="lock-run row-actions">
       <button type="button" data-action="${action}" data-id="${escapedId}" data-qty="1"${canBuy1 ? '' : ' disabled'}>+1</button>
       <button type="button" class="btn-pri" data-action="${action}" data-id="${escapedId}" data-qty="${bulkQty}"${canBuyBulk ? '' : ' disabled'}>+${bulkQty}</button>
-      <button type="button" class="btn-sm" data-action="${action}" data-id="${escapedId}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${canBuyMax ? '' : ' disabled'}>MAX</button>
+      <button type="button" data-action="${action}" data-id="${escapedId}" data-qty="${maxQty}" title="最大 ${maxQty}個購入"${canBuyMax ? '' : ' disabled'}>MAX</button>
     </span>
   </div>`;
 }

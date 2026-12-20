@@ -341,8 +341,19 @@ export function openDexDetailDialog(
       : '—';
 
   const analysis = getItemAnalysisProgress(state, itemId);
+  const analysisMilestones = item.rebuild
+    ? [
+        SUPPLY_CONFIG.autoMorningUnlockSold,
+        SUPPLY_CONFIG.rebuildUnlockSold,
+        SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
+        SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
+      ]
+    : [
+        SUPPLY_CONFIG.autoMorningUnlockSold,
+        SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
+      ];
   const analysisSectionHtml = renderDetailSection(
-    '解析進捗（30 / 60 / 150 / 300）',
+    `解析進捗（${analysisMilestones.join(' / ')}）`,
     `${renderGauge(
       analysis.current,
       analysis.target,
@@ -573,46 +584,49 @@ function openItemMenuDialog(
 
   const autoPrefix = isShelf ? 'shelf-auto' : 'warehouse-auto';
   const autoHtml = renderAutoSupplySectionHtml(state, item, autoPrefix, '自動補充設定');
-  const override = getAutoShelfOverride(state, item.id);
-  const reasons = (state.lv.drone || 0) > 0 ? getAutoShelfProtectReasons(state, item.id) : [];
-  const reasonsLabel = reasons.map(formatAutoShelfProtectReasonLabel).join('・');
-  const shelfLockHint =
-    override === 'lock'
-      ? '全体設定に関わらずドローンの自動棚出しから除外します'
-      : override === 'allow'
-        ? '自動保護の対象でも例外としてドローンで棚出しします'
-        : reasons.length > 0
-          ? `現在は自動保護中（${reasonsLabel}）`
-          : 'ドローンの自動保護設定に従います';
-  const overrideGroupHtml = renderSegmentGroup({
-    ariaLabel: 'ドローン自動棚出し',
-    className: 'warehouse-shelf-override-seg',
-    options: [
-      {
-        label: '自動',
-        active: override === null,
-        attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'auto' },
-      },
-      {
-        label: '保護',
-        active: override === 'lock',
-        tone: 'lock',
-        attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'lock' },
-      },
-      {
-        label: '例外',
-        active: override === 'allow',
-        tone: 'allow',
-        attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'allow' },
-      },
-    ],
-  });
-  const shelfLockHtml = `<div class="warehouse-shelf-lock-box">
+  let shelfLockHtml = '';
+  if ((state.lv.drone || 0) > 0) {
+    const override = getAutoShelfOverride(state, item.id);
+    const reasons = getAutoShelfProtectReasons(state, item.id);
+    const reasonsLabel = reasons.map(formatAutoShelfProtectReasonLabel).join('・');
+    const shelfLockHint =
+      override === 'lock'
+        ? '全体設定に関わらずドローンの自動棚出しから除外します'
+        : override === 'allow'
+          ? '自動保護の対象でも例外としてドローンで棚出しします'
+          : reasons.length > 0
+            ? `現在は自動保護中（${reasonsLabel}）`
+            : 'ドローンの自動保護設定に従います';
+    const overrideGroupHtml = renderSegmentGroup({
+      ariaLabel: 'ドローン自動棚出し',
+      className: 'warehouse-shelf-override-seg',
+      options: [
+        {
+          label: '自動',
+          active: override === null,
+          attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'auto' },
+        },
+        {
+          label: '保護',
+          active: override === 'lock',
+          tone: 'lock',
+          attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'lock' },
+        },
+        {
+          label: '例外',
+          active: override === 'allow',
+          tone: 'allow',
+          attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'allow' },
+        },
+      ],
+    });
+    shelfLockHtml = `<div class="warehouse-shelf-lock-box">
         <div class="seg-toggle-row warehouse-shelf-lock-toggle">
           <span class="seg-toggle-label">ドローン自動棚出し<small class="hint">${escapeHtml(shelfLockHint)}</small></span>
           ${overrideGroupHtml}
         </div>
       </div>`;
+  }
 
   const placementBtnHtml = isShelf
     ? `<button type="button" class="btn-full" data-action="shelf-menu-pick" data-slot="${slotIndex ?? 0}"${canEditShelf ? '' : ' disabled'}>商品を変更</button>`

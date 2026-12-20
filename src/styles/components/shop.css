@@ -546,7 +546,7 @@
   }
 
   .warehouse-status-bar [data-action="open-tp-modal"] {
-    min-height: 30px;
+    min-block-size: 32px;
     white-space: nowrap;
     flex-shrink: 0;
     border-color: rgba(77, 226, 197, 0.75);
@@ -561,7 +561,7 @@
   }
 
   .use-actions > button {
-    min-height: 31px;
+    min-block-size: 32px;
     font-size: 11.5px;
     padding: 3px 8px;
     white-space: nowrap;

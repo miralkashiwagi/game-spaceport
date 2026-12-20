@@ -9,7 +9,8 @@
   .header-day-wrap {
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    flex: 1 1 0;
+    min-inline-size: 0;
     line-height: 1.1;
   }
 
@@ -19,7 +20,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 118px;
+    max-inline-size: 180px;
   }
 
   .day-val {
@@ -96,7 +97,8 @@
     overflow: hidden;
     white-space: nowrap;
     border-top: 1px solid var(--line);
-    padding: 3px 0;
+    min-block-size: 32px;
+    padding: 4px 0;
     color: var(--accent);
     font-size: 11.5px;
     display: flex;
@@ -338,11 +340,14 @@
 
   @media (max-width: 390px) {
     .header-shop-sign {
-      max-width: 92px;
+      max-inline-size: 100%;
     }
     .day-val,
     .cr-val {
-      font-size: 0.95rem;
+      font-size: 0.9rem;
+    }
+    .rank-pill {
+      padding: 4px 6px;
     }
     .prep-tab {
       font-size: var(--text-xs);

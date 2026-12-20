@@ -1,16 +1,18 @@
 /**
  * ヘッダー（1行スリムステータス・看板名称・ゲート修復ピル・銀河ニュース・5タブ）描画（v2）。
  */
-import { FACILITIES } from '../data/registry.ts';
+import { AUTO_PRODUCERS, FACILITIES } from '../data/registry.ts';
 import {
+  getAutoProducerMaxCount,
+  getAutoProducerPrice,
   getCurrentNews,
   getCurrentSalvageDispatchCost,
   getDaysUntilNewsUpdate,
   getDebtDeadlineStatus,
   getGateRepairProgress,
-  getSalvageMaxSlots,
   getShopSignName,
   hasOverflowDockItems,
+  isAutoProducerUnlocked,
   isFacilityLevelUnlocked,
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
@@ -141,23 +143,38 @@ export function renderPrepTabs(
   const hasMarketDot =
     !isRunning && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
   const hasSalvageDispatchReady =
-    state.salvageMissions.length < getSalvageMaxSlots(state) &&
+    state.salvageMissions.length === 0 &&
     (['f1', 'f2', 'f3'] as SalvageZoneId[]).some(
       (zoneId) =>
         isSalvageZoneUnlocked(state, zoneId) &&
         state.cr >= getCurrentSalvageDispatchCost(state, zoneId)
     );
   const hasSalvageDot = !isRunning && hasSalvageDispatchReady;
-  const hasFacilityDot =
-    !isRunning &&
+  const hasFacilityReady =
     FACILITIES.some((facility) => {
       const lv = state.lv[facility.id] || 0;
-      return (
-        lv < facility.costs.length &&
-        isFacilityLevelUnlocked(state, facility.id, lv + 1) &&
-        state.cr >= facility.costs[lv]
-      );
+      if (lv >= facility.costs.length || !isFacilityLevelUnlocked(state, facility.id, lv + 1)) {
+        return false;
+      }
+      const cost = facility.costs[lv];
+      const isGatedNew =
+        (Boolean(facility.requiresDebtCleared) ||
+          (facility.requiredGateStageByLevel?.[0] ?? 0) > 0) &&
+        lv === 0;
+      return isGatedNew ? state.cr >= cost : state.cr >= cost * 3;
+    }) ||
+    AUTO_PRODUCERS.some((producer) => {
+      const count = state.autoProducers[producer.id] || 0;
+      const maxCount = getAutoProducerMaxCount(state, producer.id);
+      if (count >= maxCount || !isAutoProducerUnlocked(state, producer.id)) {
+        return false;
+      }
+      const price = getAutoProducerPrice(producer.id, count);
+      const isGatedNew = producer.requiredGateStage > 0 && count === 0;
+      return isGatedNew ? state.cr >= price : state.cr >= price * 3;
     });
+  const hasFacilityDot =
+    !isRunning && state.debtCleared && !getGateRepairProgress(state).ready && hasFacilityReady;
 
   const tabs: readonly {
     id: PrepTab;

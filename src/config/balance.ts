@@ -179,7 +179,6 @@ export const SALVAGE_CONFIG = Object.freeze({
   maxQtyMultiplier: 2.0,
   maxNormalQtyRange: Object.freeze([8, 12] as const),
   maxDeepQtyRange: Object.freeze([5, 8] as const),
-  gateStage4DeepBonusChance: 0.15,
   gateStage1F1NormalQtyBonus: 3,
   gateStage4F3NormalQtyBonus: 4,
   gateStage4F3DurationDays: 2,
@@ -229,7 +228,7 @@ export const SALVAGE_CONFIG = Object.freeze({
       deepQtyRange: Object.freeze([3, 5] as const),
       deepMidChance: 0.25,
       deepUpperZone: null,
-      deepUpperChance: 0,
+      deepUpperChance: 0.05,
     }),
   }),
 });
@@ -290,7 +289,7 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
 
 export const REBUILD_CONFIG = Object.freeze({
   baseSuccessRateAtDifficulty1: 95,
-  successRatePenaltyPerDifficulty: 10, // 難度1:95% / 2:80% / 3:65% / 4:50% / 5:35%
+  successRatePenaltyPerDifficulty: 10, // 難度1:95% / 2:85% / 3:75% / 4:65% / 5:55%
   minSuccessRate: 20,
   maxSuccessRate: 100,
   baseMutationRate: 0.05, // 5%
@@ -321,7 +320,6 @@ export const SUPPLY_CONFIG = Object.freeze({
   rebuildMaterialCountMin: 1,
   rebuildCraftReductionLevels: Object.freeze([15, 30] as const),
   rebuildEfficiencyUnlockSold: 100,
-  rebuildMaterialCountEfficient: 2,
   autoRealtimeAndWholesaleUnlockSold: 300,
   normalBuyPriceRate: 0.7, // 売値の70%
   wholesaleBuyPriceRate: 0.55, // 売値の55%

@@ -157,11 +157,18 @@
     font-weight: 700;
   }
 
+  .market-row .row-actions button {
+    min-block-size: 34px;
+    min-inline-size: 36px;
+  }
+
   @media (max-width: 440px) {
     .market-row .row-actions {
       gap: 4px;
     }
     .market-row .row-actions button {
+      min-block-size: 34px;
+      min-inline-size: 36px;
       padding: 4px 7px;
       font-size: 11.5px;
     }

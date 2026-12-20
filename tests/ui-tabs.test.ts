@@ -9,11 +9,13 @@ import {
   getDebtDroneEarlyClearLine,
 } from '../src/data/stories.ts';
 import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
+import { getSalvageDurationDays } from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import { renderSoldProgress } from '../src/ui/components.ts';
 import {
   createDayResultModalPayload,
+  openDexDetailDialog,
   openGateDialog,
   openInfoDialog,
   openTpUpgradeDialog,
@@ -143,6 +145,47 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超�
   renderPrepTabs(tabsEl as unknown as HTMLElement, fresh, uiState, false);
   const shopButtonAfter = tabsEl.innerHTML.match(/<button[^>]*data-tab="shop"[\s\S]*?<\/button>/)?.[0] ?? '';
   assert.match(shopButtonAfter, /tab-dot/);
+
+  // 探査機ドット: 0機派遣＆資金有で点灯、1機以上派遣中で消灯
+  const getTabBtn = (tab: string): string =>
+    tabsEl.innerHTML.match(new RegExp(`<button[^>]*data-tab="${tab}"[\\s\\S]*?<\\/button>`))?.[0] ?? '';
+  const dotState = createDefaultState();
+  dotState.cr = 500;
+  renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
+  assert.match(getTabBtn('salvage'), /tab-dot/);
+  dotState.salvageMissions.push({
+    id: 'm1',
+    zoneId: 'f1',
+    policy: 'normal',
+    targetItemId: null,
+    autoDispatch: false,
+    launchedDay: 1,
+    arrivalDay: 2,
+    rewardResolved: false,
+    rewardItemId: null,
+  });
+  renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
+  assert.doesNotMatch(getTabBtn('salvage'), /tab-dot/);
+
+  // 設備ドット: 借金中は消灯、完済後に新解禁(drone)購入可能で点灯、通常設備は3倍余剰で点灯
+  dotState.cr = 100000;
+  renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
+  assert.doesNotMatch(getTabBtn('facility'), /tab-dot/);
+
+  dotState.debt = 0;
+  dotState.debtCleared = true;
+  dotState.cr = 20000; // drone 解放直後に必要額ちょうどで点灯
+  renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
+  assert.match(getTabBtn('facility'), /tab-dot/);
+
+  dotState.lv.drone = 1;
+  dotState.cr = 2000; // 余剰不足で消灯
+  renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
+  assert.doesNotMatch(getTabBtn('facility'), /tab-dot/);
+
+  dotState.cr = 3000; // hydroponic (1,000 CR) の3倍余剰で点灯
+  renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
+  assert.match(getTabBtn('facility'), /tab-dot/);
 });
 
 // ===========================================================================
@@ -299,6 +342,15 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f2" data-policy="deep"[^>]*aria-pressed="true"/);
   assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-target" data-zone="f2"/);
   assert.doesNotMatch(dispatchedHtml, /data-action="toggle-salvage-auto" data-zone="f2"/);
+
+  // ゲート4段階目で深宙域所要日数が 3日 -> 2日 に短縮表示されること
+  state.gateStage = 3;
+  assert.equal(getSalvageDurationDays(state, 'f3'), 3);
+  assert.match(renderSalvageViewHtml(state), /<b>深宙域<\/b>[\s\S]*?所要 3日/);
+
+  state.gateStage = 4;
+  assert.equal(getSalvageDurationDays(state, 'f3'), 2);
+  assert.match(renderSalvageViewHtml(state), /<b>深宙域<\/b>[\s\S]*?所要 2日/);
 });
 
 // ===========================================================================
@@ -491,11 +543,23 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲ�
   );
   assert.match(producerDexHtml, /自動生産（4）/);
 
-  // TP強化モーダル
+  // 図鑑詳細モーダル（解析進捗マイルストーン見出し）
   const dialog = createMockDialog();
+  state.disc.food_r1_final = 1;
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.match(dialog.innerHTML, /解析進捗（25 \/ 50 \/ 100 \/ 300）/);
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
+  assert.match(dialog.innerHTML, /解析進捗（25 \/ 300）/);
+
+  // TP強化モーダル
   state.tp = 100;
   openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
   assert.match(dialog.innerHTML, /TP恒久強化（技術ポイント）/);
+  assert.match(
+    dialog.innerHTML,
+    /武具の完成品や解析系の変異品を「解析」するとTPを獲得できます（リビルド5回ごとにも\+1 TP）。/
+  );
+  assert.doesNotMatch(dialog.innerHTML, /武具・機器/);
   assert.match(dialog.innerHTML, /Lv15・Lv30で必要素材 -1個/);
   for (const upg of TP_UPGRADES) {
     assert.match(dialog.innerHTML, new RegExp(`data-action="upgrade-tp" data-id="${upg.id}"`));

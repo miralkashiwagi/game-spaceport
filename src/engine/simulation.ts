@@ -192,7 +192,7 @@ export function processCustomer(
     appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
   }
 
-  // 販売マイルストーン通知（30 / 60 / 150 / 300）
+  // 販売マイルストーン通知（25 / 50 / 100 / 300）
   const unlockLines: string[] = [];
   let isMastered = false;
 

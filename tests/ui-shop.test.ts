@@ -354,8 +354,18 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
 
   const state = createDefaultState();
   state.inv = { food_r1_base: 2 };
+  state.shelf[0] = { id: 'med_r1_base', q: 1 };
   const uiState = createUiState();
   const dialog = createMockDialog();
+
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.doesNotMatch(dialog.innerHTML, /ドローン自動棚出し/);
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  assert.doesNotMatch(dialog.innerHTML, /ドローン自動棚出し/);
+
+  state.debt = 0;
+  state.debtCleared = true;
+  state.lv.drone = 1;
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /role="group" aria-label="ドローン自動棚出し"/);
@@ -377,7 +387,6 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
   assert.match(dialog.innerHTML, /data-mode="allow" aria-pressed="true">例外/);
   assert.match(dialog.innerHTML, /自動保護の対象でも例外としてドローンで棚出しします/);
 
-  state.shelf[0] = { id: 'med_r1_base', q: 1 };
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
   assert.match(dialog.innerHTML, /role="group" aria-label="ドローン自動棚出し"/);
   assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="med_r1_base" data-mode="auto" aria-pressed="true"/);
