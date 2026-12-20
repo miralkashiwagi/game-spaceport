@@ -213,6 +213,42 @@ test('店舗契約・定期行商: 契約と入荷、ビーコン周期短縮、
       assert.ok(price >= 1 && price <= baseBuyPrice, `bargain price ${price} > baseBuyPrice ${baseBuyPrice}`);
     }
   }
+
+  // 単便入港時（Stage 0: e1、Stage 2: e2）は通常枠4品確定かつ在庫 10..15
+  assert.deepEqual(TRADER_CONFIG.stockByRoute.e1, { min: 10, max: 15 });
+  assert.deepEqual(TRADER_CONFIG.stockByRoute.e2, { min: 10, max: 15 });
+  for (const [stage, expectedRoute, arrivalCount] of [
+    [0, 'e1', 0],
+    [2, 'e2', 1],
+  ] as const) {
+    for (const roll of [0, 0.5, 0.9999]) {
+      const singleState = createDefaultState();
+      singleState.debt = 0;
+      singleState.debtCleared = true;
+      singleState.gateStage = stage;
+      singleState.traderBeacon = true;
+      singleState.day = 10;
+      singleState.trader.nextArrivalDay = 10;
+      singleState.trader.arrivalCount = arrivalCount;
+      refreshTraderForDay(singleState, () => roll);
+
+      assert.deepEqual(singleState.trader.activeRoutes, [expectedRoute]);
+      const bargainSet = new Set(singleState.trader.bargainIds);
+      const normalIds = Object.keys(singleState.trader.stock).filter((id) => !bargainSet.has(id));
+      assert.equal(normalIds.length, TRADER_CONFIG.normalSlotCount);
+      const stockRange = TRADER_CONFIG.stockByRoute[expectedRoute];
+      for (const itemId of normalIds) {
+        const item = getItem(itemId)!;
+        assert.equal(item.route, expectedRoute);
+        assert.equal(item.tier, 'base');
+        const stock = singleState.trader.stock[itemId] ?? 0;
+        assert.ok(
+          stock >= stockRange.min && stock <= stockRange.max,
+          `${expectedRoute} normal stock ${stock} out of [${stockRange.min}, ${stockRange.max}]`
+        );
+      }
+    }
+  }
 });
 
 test('常設市場の日次在庫: 定数・単調増加・正値、消費/売り切れ/翌朝補充、完済/修復加算、自動/卸別枠、正規化', () => {
@@ -231,8 +267,12 @@ test('常設市場の日次在庫: 定数・単調増加・正値、消費/売�
     assert.ok(stock > debtStock, `stage ${stage} stock (${stock}) must exceed debt stock (${debtStock})`);
     return stock;
   });
-  assert.ok(stageStocks[0] < stageStocks[1] && stageStocks[1] < stageStocks[2]);
-  assert.ok(stageStocks[0] < stageStocks[5]);
+  for (let i = 0; i < stageStocks.length - 1; i += 1) {
+    assert.ok(
+      stageStocks[i] < stageStocks[i + 1],
+      `stage ${i} stock (${stageStocks[i]}) must be less than stage ${i + 1} stock (${stageStocks[i + 1]})`
+    );
+  }
 
   // 2) 手動購入による消費・不足エラー・売り切れエラー・0保持・翌朝補充
   const state = createDefaultState();
@@ -462,8 +502,8 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
 
   // 距離別持ち帰り個数成長
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // Lv3
-  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [3, 5]);
-  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [2, 3]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [4, 6]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [3, 4]);
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [4, 7]);
 
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[5]; // Lv6
@@ -599,16 +639,14 @@ test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆�
     assert.equal(normalMinRoll.qty, zone.normalQtyRange[0]);
     const normalItemPrice = getItem(normalMinRoll.itemId)!.sellPrice;
     assert.equal(normalItemPrice, minBaseSellPrice);
-    const normalMinRecoveryRate = zoneId === 'f2' ? 0.8 : 1;
-    assert.ok(normalItemPrice * normalMinRoll.qty >= zone.dispatchCost * normalMinRecoveryRate);
+    assert.ok(normalItemPrice * normalMinRoll.qty >= zone.dispatchCost);
 
     const deepMinRoll = rollSalvageRewardWithQty(lv1State, zoneId, 'deep', createSequenceRng([0.0, 0.5, 0.0]));
     assert.ok(deepMinRoll);
     assert.equal(deepMinRoll.qty, zone.deepQtyRange[0]);
     const deepItemPrice = getItem(deepMinRoll.itemId)!.sellPrice;
     assert.equal(deepItemPrice, minBaseSellPrice);
-    const deepMinRecoveryRate = zoneId === 'f2' ? 0.5 : 0.6;
-    assert.ok(deepItemPrice * deepMinRoll.qty >= zone.dispatchCost * deepMinRecoveryRate);
+    assert.ok(deepItemPrice * deepMinRoll.qty >= zone.dispatchCost * 0.6);
   }
 });
 

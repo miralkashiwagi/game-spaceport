@@ -196,9 +196,11 @@ export function refreshTraderForDay(state: GameState, rng: RngFn = Math.random):
   for (const route of activeRoutes) {
     const pool = ITEMS.filter((item) => item.route === route && item.tier === 'base');
     const slotCount =
-      activeRoutes.length > 1 && route === 'e1'
-        ? rollInt(2, 3, rng)
-        : rollInt(3, TRADER_CONFIG.normalSlotCount, rng);
+      activeRoutes.length === 1
+        ? TRADER_CONFIG.normalSlotCount
+        : route === 'e1'
+          ? rollInt(2, 3, rng)
+          : rollInt(3, TRADER_CONFIG.normalSlotCount, rng);
     const picks = pickAvoidingLast(pool, slotCount, lastSet, pickedIds, rng);
     const stockRange = TRADER_CONFIG.stockByRoute[route];
     for (const item of picks) {
