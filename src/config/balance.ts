@@ -157,6 +157,8 @@ export interface SalvageZoneConfig {
   readonly durationDays: number;
   readonly dispatchCost: number;
   readonly unlockLevel: number;
+  readonly requiredReturnedZone?: SalvageZoneId;
+  readonly requiredReturnedCount?: number;
   readonly qtyCapLevel: number;
   readonly expReward: number;
   readonly normalQtyRange: readonly [number, number];
@@ -171,7 +173,7 @@ export const SALVAGE_CONFIG = Object.freeze({
   slotsPerProbeLevel: 1,
   maxMissionSlots: 3,
   levelThresholds: Object.freeze([
-    0, 5, 12, 20, 30, 42, 56, 72, 90, 110, 132, 156, 182, 210, 240, 272, 306, 342, 380, 420,
+    0, 9, 20, 35, 53, 75, 100, 128, 159, 193, 230, 270, 312, 356, 402, 450, 499, 549, 599, 650,
   ] as const),
   maxLevel: 20,
   maxQtyMultiplier: 2.0,
@@ -205,7 +207,7 @@ export const SALVAGE_CONFIG = Object.freeze({
       dispatchCost: 600,
       unlockLevel: 3,
       qtyCapLevel: 15,
-      expReward: 2,
+      expReward: 3,
       normalQtyRange: Object.freeze([3, 5] as const),
       deepQtyRange: Object.freeze([2, 3] as const),
       deepMidChance: 0.25,
@@ -219,8 +221,10 @@ export const SALVAGE_CONFIG = Object.freeze({
       durationDays: 3,
       dispatchCost: 1950,
       unlockLevel: 6,
+      requiredReturnedZone: 'f2',
+      requiredReturnedCount: 1,
       qtyCapLevel: 20,
-      expReward: 3,
+      expReward: 6,
       normalQtyRange: Object.freeze([5, 8] as const),
       deepQtyRange: Object.freeze([3, 5] as const),
       deepMidChance: 0.25,

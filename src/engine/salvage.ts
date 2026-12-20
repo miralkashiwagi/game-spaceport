@@ -40,20 +40,30 @@ function pickRandomGenreId(rng: RngFn): string {
 
 const ZONE_ORDER: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
 
+export function createSalvageMissionId(state: GameState): string {
+  const used = new Set(state.salvageMissions.map((mission) => mission.id));
+  let seq = 1;
+  while (used.has(`m${seq}`)) {
+    seq += 1;
+  }
+  return `m${seq}`;
+}
+
 export function toggleSalvageAutoDispatch(
   state: GameState,
-  zoneId: SalvageZoneId,
+  missionId: string,
   isRunning = false
 ): ActionResult {
   if (isRunning) return { ok: false };
-  const zone = SALVAGE_CONFIG.zones[zoneId];
-  if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
-    return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
+  const idx = state.salvageMissions.findIndex((mission) => mission.id === missionId);
+  if (idx < 0) {
+    return { ok: false, toast: '対象の探査機が見つかりません' };
   }
-  if (!state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
-    return { ok: false, toast: '自動再派遣は派遣中のみ切り替えできます' };
-  }
-  state.salvageAutoDispatch[zoneId] = !state.salvageAutoDispatch[zoneId];
+  const mission = state.salvageMissions[idx];
+  state.salvageMissions[idx] = {
+    ...mission,
+    autoDispatch: !mission.autoDispatch,
+  };
   return { ok: true };
 }
 
@@ -71,9 +81,6 @@ export function setSalvagePolicy(
   if (!isSalvageZoneUnlocked(state, zoneId)) {
     return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
   }
-  if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
-    return { ok: false, toast: '派遣中は探索方針を変更できません' };
-  }
   state.salvagePolicies[zoneId] = policy;
   return { ok: true };
 }
@@ -89,9 +96,6 @@ export function setSalvageTarget(
   if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
     return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
   }
-  if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
-    return { ok: false, toast: '派遣中は狙うアイテムを変更できません' };
-  }
   if (itemId !== null) {
     if (!isValidSalvageTargetItem(zoneId, itemId) || !state.salvageDiscovered?.[itemId]) {
       return { ok: false, toast: 'このアイテムは狙い撃ち指定できません' };
@@ -106,15 +110,12 @@ export function dispatchSalvageMission(
   zoneId: SalvageZoneId,
   policy?: SalvagePolicy,
   isRunning = false,
-  options?: { preserveAutoDispatch?: boolean }
+  options?: { targetItemId?: string | null; autoDispatch?: boolean }
 ): ActionResult {
   if (isRunning) return { ok: false };
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (!zone || !isSalvageZoneUnlocked(state, zoneId)) {
     return { ok: false, toast: 'この宙域への派遣条件を満たしていません' };
-  }
-  if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) {
-    return { ok: false, toast: `${zone.name}にはすでに探査機が派遣中です` };
   }
   if (state.salvageMissions.length >= getSalvageMaxSlots(state)) {
     return { ok: false, toast: '探査機の派遣枠がいっぱいです' };
@@ -134,24 +135,31 @@ export function dispatchSalvageMission(
       ? SALVAGE_CONFIG.gateStage4F3DurationDays
       : zone.durationDays;
 
-  const rawTarget = resolvedPolicy === 'normal' ? state.salvageTargets?.[zoneId] : null;
+  const rawTarget =
+    resolvedPolicy === 'normal'
+      ? options && 'targetItemId' in options
+        ? options.targetItemId
+        : state.salvageTargets?.[zoneId]
+      : null;
   const targetItemId =
     rawTarget && isValidSalvageTargetItem(zoneId, rawTarget) && state.salvageDiscovered?.[rawTarget]
       ? rawTarget
       : null;
+  const autoDispatch = Boolean(options?.autoDispatch);
 
   state.cr -= dispatchCost;
   state.dayExp += dispatchCost;
-  state.salvagePolicies[zoneId] = resolvedPolicy;
-  state.salvageCounts[zoneId] = (state.salvageCounts[zoneId] || 0) + 1;
-  if (!options?.preserveAutoDispatch) {
-    state.salvageAutoDispatch[zoneId] = false;
+  if (!autoDispatch) {
+    state.salvagePolicies[zoneId] = resolvedPolicy;
   }
+  state.salvageCounts[zoneId] = (state.salvageCounts[zoneId] || 0) + 1;
 
   const mission: SalvageMission = {
+    id: createSalvageMissionId(state),
     zoneId,
     policy: resolvedPolicy,
     targetItemId,
+    autoDispatch,
     launchedDay: state.day,
     arrivalDay: state.day + durationDays,
     rewardResolved: false,
@@ -228,15 +236,26 @@ export function rollSalvageRewardWithQty(
   return { itemId, qty: Math.max(1, qty) };
 }
 
-export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.random): number {
+export function resolveArrivingSalvage(
+  state: GameState,
+  rng: RngFn = Math.random,
+  outAutoRequeue?: SalvageMission[]
+): number {
   let arrivedCount = 0;
   const remaining: SalvageMission[] = [];
   const prevLevel = getSalvageLevel(state);
+  const prevUnlocked = new Set<SalvageZoneId>(
+    ZONE_ORDER.filter((zoneId) => isSalvageZoneUnlocked(state, zoneId))
+  );
 
   for (const mission of state.salvageMissions) {
     if (mission.arrivalDay > state.day) {
       remaining.push(mission);
       continue;
+    }
+
+    if (mission.autoDispatch) {
+      outAutoRequeue?.push(mission);
     }
 
     const rolled =
@@ -262,6 +281,8 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
     const grant = grantItemOrDock(state, rolled.itemId, rolled.qty);
     if (grant.ok && item) {
       arrivedCount += 1;
+      state.salvageReturnedCounts[mission.zoneId] =
+        (state.salvageReturnedCounts[mission.zoneId] || 0) + 1;
       state.salvageDiscovered[rolled.itemId] = 1;
       if (zone && zone.expReward > 0) {
         state.salvageExp = (state.salvageExp || 0) + zone.expReward;
@@ -279,52 +300,49 @@ export function resolveArrivingSalvage(state: GameState, rng: RngFn = Math.rando
   state.salvageMissions = remaining;
 
   const nextLevel = getSalvageLevel(state);
+  const newlyUnlockedZones = ZONE_ORDER.filter(
+    (zoneId) => !prevUnlocked.has(zoneId) && isSalvageZoneUnlocked(state, zoneId)
+  ).map((zoneId) => SALVAGE_CONFIG.zones[zoneId].name);
+
   if (nextLevel > prevLevel) {
-    const newlyUnlockedZones = ZONE_ORDER.filter((zoneId) => {
-      const req = SALVAGE_CONFIG.zones[zoneId].unlockLevel;
-      return prevLevel < req && nextLevel >= req;
-    }).map((zoneId) => SALVAGE_CONFIG.zones[zoneId].name);
     const unlockSuffix =
       newlyUnlockedZones.length > 0
         ? `（${newlyUnlockedZones.join('・')}が解放されました）`
         : '';
     appendLog(state, `探索Lvアップ！ Lv${prevLevel} → Lv${nextLevel}${unlockSuffix}`, 'unl');
+  } else if (newlyUnlockedZones.length > 0) {
+    appendLog(state, `新宙域が解放されました！（${newlyUnlockedZones.join('・')}）`, 'unl');
   }
 
   return arrivedCount;
 }
 
-export function runMorningAutoSalvageDispatch(state: GameState): number {
+export function runMorningAutoSalvageDispatch(
+  state: GameState,
+  requeueMissions: readonly SalvageMission[] = []
+): number {
   let dispatchedCount = 0;
-  for (const zoneId of ZONE_ORDER) {
-    const zone = SALVAGE_CONFIG.zones[zoneId];
-    if (!zone || !state.salvageAutoDispatch[zoneId]) continue;
-    if (!isSalvageZoneUnlocked(state, zoneId)) {
-      state.salvageAutoDispatch[zoneId] = false;
-      continue;
-    }
-    if (state.salvageMissions.some((mission) => mission.zoneId === zoneId)) continue;
+  for (const mission of requeueMissions) {
+    const zone = SALVAGE_CONFIG.zones[mission.zoneId];
+    if (!zone || !isSalvageZoneUnlocked(state, mission.zoneId)) continue;
 
     if (state.salvageMissions.length >= getSalvageMaxSlots(state)) {
-      state.salvageAutoDispatch[zoneId] = false;
       appendLog(state, `サルベージ自動再派遣見送り: ${zone.name}（派遣枠満杯）`, 'sys');
       continue;
     }
 
-    const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
+    const dispatchCost = getCurrentSalvageDispatchCost(state, mission.zoneId);
     if (state.cr < dispatchCost) {
-      state.salvageAutoDispatch[zoneId] = false;
       appendLog(state, `サルベージ自動再派遣見送り: ${zone.name}（資金不足）`, 'sys');
       continue;
     }
 
-    const res = dispatchSalvageMission(state, zoneId, undefined, false, {
-      preserveAutoDispatch: true,
+    const res = dispatchSalvageMission(state, mission.zoneId, mission.policy, false, {
+      targetItemId: mission.targetItemId,
+      autoDispatch: true,
     });
     if (res.ok) {
       dispatchedCount += 1;
-    } else {
-      state.salvageAutoDispatch[zoneId] = false;
     }
   }
   return dispatchedCount;

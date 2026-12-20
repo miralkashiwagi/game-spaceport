@@ -328,15 +328,21 @@ test('常設市場の日次在庫: 定数・単調増加・正値、消費/売�
 });
 
 // ===========================================================================
-// 2. サルベージ（Lv/狙い撃ち/深層フォールバック/収支/自動再派遣）
+// 2. サルベージ（Lv/狙い撃ち/深層フォールバック/収支/同宙域複数/自動再派遣）
 // ===========================================================================
-test('サルベージ: 探索Lv・ドローン増設・距離別個数・狙い撃ち・深層フォールバック', () => {
+test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回帰還条件・同宙域複数派遣・狙い撃ち・深層フォールバック', () => {
   const state = createDefaultState();
   state.cr = 500000;
 
   assert.equal(SALVAGE_CONFIG.maxLevel, 20);
   assert.equal(SALVAGE_CONFIG.levelThresholds.length, 20);
-  assert.equal(SALVAGE_CONFIG.levelThresholds[1], 5);
+  assert.equal(SALVAGE_CONFIG.levelThresholds[1], 9);
+  assert.equal(SALVAGE_CONFIG.levelThresholds[2], 20);
+  assert.equal(SALVAGE_CONFIG.levelThresholds[5], 75);
+  assert.equal(SALVAGE_CONFIG.levelThresholds[19], 650);
+  assert.equal(SALVAGE_CONFIG.zones.f1.expReward, 1);
+  assert.equal(SALVAGE_CONFIG.zones.f2.expReward, 3);
+  assert.equal(SALVAGE_CONFIG.zones.f3.expReward, 6);
   assert.equal(getSalvageBaseItemCount('f1'), 4);
   assert.equal(getSalvageBaseItemCount('f2'), 4);
   assert.equal(getSalvageBaseItemCount('f3'), 4);
@@ -347,22 +353,25 @@ test('サルベージ: 探索Lv・ドローン増設・距離別個数・狙い�
   assert.equal(isSalvageZoneUnlocked(state, 'f2'), false);
   assert.equal(isSalvageZoneUnlocked(state, 'f3'), false);
 
-  state.salvageExp = 4;
+  state.salvageExp = 8;
   assert.equal(getSalvageLevel(state), 1);
-  state.salvageExp = 5;
+  state.salvageExp = 9;
   assert.equal(getSalvageLevel(state), 2);
 
   assert.deepEqual(FACILITY_COSTS.probe, [8000, 60000]);
   assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true);
+  // probe Lv0 (1枠) のため2機目は枠上限で不可
   assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, false);
 
   // EXP加算でLv3到達＆f2解放
   state.salvageMissions = [];
-  state.salvageExp = 11;
+  state.salvageExp = 19;
   state.salvageMissions.push({
+    id: 'm1',
     zoneId: 'f1',
     policy: 'normal',
     targetItemId: null,
+    autoDispatch: false,
     launchedDay: state.day,
     arrivalDay: state.day + 1,
     rewardResolved: false,
@@ -370,7 +379,8 @@ test('サルベージ: 探索Lv・ドローン増設・距離別個数・狙い�
   });
   state.day += 1;
   assert.equal(resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0])), 1);
-  assert.equal(state.salvageExp, 12);
+  assert.equal(state.salvageExp, 20);
+  assert.equal(state.salvageReturnedCounts.f1, 1);
   assert.equal(getSalvageLevel(state), 3);
   assert.equal(isSalvageZoneUnlocked(state, 'f2'), true);
   assert.equal(state.salvageDiscovered.food_f1_base, 1);
@@ -378,34 +388,77 @@ test('サルベージ: 探索Lv・ドローン増設・距離別個数・狙い�
     state.log.some((entry) => entry.t.includes('探索Lvアップ') && entry.t.includes('中宙域が解放されました'))
   );
 
-  // probe Lv0=1枠 -> Lv1=2枠 -> Lv2=3枠
+  // probe Lv0=1枠 -> Lv1=2枠 -> Lv2=3枠、同宙域複数派遣・方針/狙い撃ち変更
   assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true);
   assert.equal(dispatchSalvage(state, 'f2', 'deep').ok, false);
 
   assert.equal(upgradeFacility(state, 'probe').ok, true);
   assert.equal(getSalvageMaxSlots(state), 2);
-  assert.equal(changeSalvagePolicy(state, 'f2', 'deep').ok, true);
-  assert.equal(dispatchSalvage(state, 'f2').ok, true);
+  // f1にすでに1機派遣中でも、f1にもう1機（深層スキャン）を派遣できる
+  state.salvageDiscovered.med_f1_base = 1;
+  assert.equal(changeSalvagePolicy(state, 'f1', 'deep').ok, true);
+  assert.equal(changeSalvageTarget(state, 'f1', 'med_f1_base').ok, true);
+  assert.equal(dispatchSalvage(state, 'f1').ok, true);
   assert.equal(state.salvageMissions.length, 2);
+  assert.equal(state.salvageMissions[0].policy, 'normal');
+  assert.equal(state.salvageMissions[0].targetItemId, null);
+  assert.equal(state.salvageMissions[1].policy, 'deep');
+  assert.equal(state.salvageMissions[1].targetItemId, null);
+  assert.notEqual(state.salvageMissions[0].id, state.salvageMissions[1].id);
+  // 2機派遣中でも次回派遣用の方針/狙いを変更でき、既存ミッションには影響しない
+  assert.equal(changeSalvagePolicy(state, 'f1', 'normal').ok, true);
+  assert.equal(state.salvageMissions[1].policy, 'deep');
 
-  state.salvageExp = 41;
-  state.salvageMissions = state.salvageMissions.filter((m) => m.zoneId !== 'f1');
+  // f1だけでLv6(EXP 75)に達しても中宙域未帰還なら深宙域未解放
+  state.salvageMissions = [];
+  state.salvageExp = 74;
+  state.salvageReturnedCounts.f2 = 0;
   state.salvageMissions.push({
+    id: 'm1',
     zoneId: 'f1',
     policy: 'normal',
     targetItemId: null,
-    launchedDay: state.day - 1,
-    arrivalDay: state.day,
+    autoDispatch: false,
+    launchedDay: state.day,
+    arrivalDay: state.day + 1,
     rewardResolved: false,
     rewardItemId: null,
   });
+  state.day += 1;
   resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
   assert.equal(getSalvageLevel(state), 6);
-  assert.equal(isSalvageZoneUnlocked(state, 'f3'), true);
+  assert.equal(state.salvageReturnedCounts.f2, 0);
+  assert.equal(isSalvageZoneUnlocked(state, 'f3'), false);
+  assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, false);
 
+  // 中宙域から1回帰還した瞬間に深宙域解放＆専用ログ出力
+  state.salvageMissions.push({
+    id: 'm1',
+    zoneId: 'f2',
+    policy: 'normal',
+    targetItemId: null,
+    autoDispatch: false,
+    launchedDay: state.day,
+    arrivalDay: state.day + 2,
+    rewardResolved: false,
+    rewardItemId: null,
+  });
+  state.day += 2;
+  resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
+  assert.equal(state.salvageReturnedCounts.f2, 1);
+  assert.equal(state.salvageExp, 78);
+  assert.equal(isSalvageZoneUnlocked(state, 'f3'), true);
+  assert.ok(state.log.some((entry) => entry.t === '新宙域が解放されました！（深宙域）'));
+
+  // 3枠拡張して同じ宙域に3機同時派遣できること
   assert.equal(upgradeFacility(state, 'probe').ok, true);
   assert.equal(getSalvageMaxSlots(state), 3);
   assert.equal(upgradeFacility(state, 'probe').ok, false);
+  assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, true);
+  assert.equal(dispatchSalvage(state, 'f3', 'deep').ok, true);
+  assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, true);
+  assert.equal(state.salvageMissions.filter((m) => m.zoneId === 'f3').length, 3);
+  assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, false);
 
   // 距離別持ち帰り個数成長
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // Lv3
@@ -519,6 +572,7 @@ test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆�
   const preGate4 = createDefaultState();
   preGate4.cr = 10000;
   preGate4.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  preGate4.salvageReturnedCounts.f2 = 1;
   preGate4.gateStage = 3;
   preGate4.day = 10;
   assert.equal(dispatchSalvage(preGate4, 'f3', 'deep').ok, true);
@@ -527,6 +581,7 @@ test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆�
   const gate4 = createDefaultState();
   gate4.cr = 10000;
   gate4.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  gate4.salvageReturnedCounts.f2 = 1;
   gate4.gateStage = 4;
   gate4.day = 10;
   assert.equal(dispatchSalvage(gate4, 'f3', 'normal').ok, true);
@@ -557,81 +612,156 @@ test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆�
   }
 });
 
-test('サルベージ自動再派遣・派遣中ロック: 正規化・未派遣拒否・ロック・朝再派遣・資金不足時OFF', () => {
+test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規化・ID補完・個別ON/OFF・翌朝設定維持再派遣・見送りログ', () => {
   const fresh = createDefaultState();
-  assert.deepEqual(fresh.salvageAutoDispatch, { f1: false, f2: false, f3: false });
+  assert.deepEqual(fresh.salvageReturnedCounts, { f1: 0, f2: 0, f3: 0 });
+  assert.equal('salvageAutoDispatch' in fresh, false);
   assert.deepEqual(fresh.salvageTargets, { f1: null, f2: null, f3: null });
 
+  // 正規化: 同宙域複数ミッション保持、欠落・重複ID補完、autoDispatch/salvageReturnedCounts正規化
   const normalized = normalizeState({
-    lv: { probe: 1 },
+    lv: { probe: 2 },
+    salvageReturnedCounts: { f1: 3.9, f2: -2, f3: 'bad' },
     salvageMissions: [
       {
         zoneId: 'f1',
         policy: 'normal',
         targetItemId: null,
+        autoDispatch: true,
+        launchedDay: 1,
+        arrivalDay: 2,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+      {
+        id: 'm1',
+        zoneId: 'f1',
+        policy: 'deep',
+        targetItemId: null,
+        autoDispatch: false,
+        launchedDay: 1,
+        arrivalDay: 2,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+      {
+        id: 'm1',
+        zoneId: 'f1',
+        policy: 'normal',
+        targetItemId: null,
+        autoDispatch: 'yes',
         launchedDay: 1,
         arrivalDay: 2,
         rewardResolved: false,
         rewardItemId: null,
       },
     ],
-    salvageAutoDispatch: { f1: true, f2: true, f3: 'yes' },
   });
-  assert.deepEqual(normalized.salvageAutoDispatch, { f1: true, f2: false, f3: false });
+  assert.deepEqual(normalized.salvageReturnedCounts, { f1: 3, f2: 0, f3: 0 });
+  assert.equal(normalized.salvageMissions.length, 3);
+  assert.equal(new Set(normalized.salvageMissions.map((m) => m.id)).size, 3);
+  assert.equal(normalized.salvageMissions[1].id, 'm1');
+  assert.equal(normalized.salvageMissions[0].autoDispatch, true);
+  assert.equal(normalized.salvageMissions[1].autoDispatch, false);
+  assert.equal(normalized.salvageMissions[2].autoDispatch, true);
 
-  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1').ok, false);
-  assert.equal(toggleSalvageAutoDispatch(fresh, 'f2').ok, false);
+  assert.equal(toggleSalvageAutoDispatch(fresh, 'missing').ok, false);
 
   fresh.cr = 10000;
   fresh.salvageDiscovered.med_f1_base = 1;
-  fresh.salvageAutoDispatch.f1 = true;
   assert.equal(dispatchSalvage(fresh, 'f1', 'normal').ok, true);
-  assert.equal(fresh.salvageAutoDispatch.f1, false);
+  assert.equal(fresh.salvageMissions[0].autoDispatch, false);
 
-  assert.equal(changeSalvagePolicy(fresh, 'f1', 'deep').ok, false);
-  assert.equal(changeSalvageTarget(fresh, 'f1', 'med_f1_base').ok, false);
+  // 派遣中でも次回派遣用の方針・狙い撃ちを変更できる
+  assert.equal(changeSalvagePolicy(fresh, 'f1', 'deep').ok, true);
+  assert.equal(changeSalvageTarget(fresh, 'f1', 'med_f1_base').ok, true);
 
-  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1', true).ok, false);
-  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1').ok, true);
-  assert.equal(fresh.salvageAutoDispatch.f1, true);
-  assert.equal(toggleSalvageAutoDispatch(fresh, 'f1').ok, true);
-  assert.equal(fresh.salvageAutoDispatch.f1, false);
+  const missionId = fresh.salvageMissions[0].id;
+  assert.equal(toggleSalvageAutoDispatch(fresh, missionId, true).ok, false);
+  assert.equal(toggleSalvageAutoDispatch(fresh, missionId).ok, true);
+  assert.equal(fresh.salvageMissions[0].autoDispatch, true);
+  assert.equal(toggleSalvageAutoDispatch(fresh, missionId).ok, true);
+  assert.equal(fresh.salvageMissions[0].autoDispatch, false);
 
+  // 同宙域2機のうち1機だけ自動再派遣ON -> 翌朝1機だけ同じ設定で再派遣され、次回用設定は上書きされない
   const state = createDefaultState();
   state.cr = 10000;
-  state.salvageExp = 12;
   state.lv.probe = 1;
   state.salvageDiscovered.gad_f1_base = 1;
+  state.salvageDiscovered.food_f1_base = 1;
   assert.equal(changeSalvageTarget(state, 'f1', 'gad_f1_base').ok, true);
-  assert.equal(changeSalvagePolicy(state, 'f2', 'deep').ok, true);
+  assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true); // m1: normal + gad_f1_base
+  assert.equal(dispatchSalvage(state, 'f1', 'deep').ok, true);   // m2: deep
 
-  assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true);
-  assert.equal(dispatchSalvage(state, 'f2', 'deep').ok, true);
-  assert.equal(toggleSalvageAutoDispatch(state, 'f1').ok, true);
-  assert.equal(toggleSalvageAutoDispatch(state, 'f2').ok, true);
+  const m1 = state.salvageMissions[0];
+  const m2 = state.salvageMissions[1];
+  assert.equal(toggleSalvageAutoDispatch(state, m1.id).ok, true);
+  assert.equal(m2.autoDispatch, false);
+
+  // プレイヤーが次回派遣用の設定を変更
+  assert.equal(changeSalvagePolicy(state, 'f1', 'normal').ok, true);
+  assert.equal(changeSalvageTarget(state, 'f1', 'food_f1_base').ok, true);
   const crAfterManual = state.cr;
 
   finishBusinessDay(state, createRuntimeState(), () => 0.0);
   assert.equal(state.day, 2);
-  assert.equal(state.salvageAutoDispatch.f1, true);
-  assert.equal(state.salvageAutoDispatch.f2, true);
-  assert.equal(state.salvageMissions.length, 2);
-  const f1Mission = state.salvageMissions.find((m) => m.zoneId === 'f1');
-  const f2Mission = state.salvageMissions.find((m) => m.zoneId === 'f2');
-  assert.ok(f1Mission && f2Mission);
-  assert.equal(f1Mission.arrivalDay, 3);
-  assert.equal(f1Mission.targetItemId, 'gad_f1_base');
-  assert.equal(f2Mission.arrivalDay, 3);
+  assert.equal(state.salvageMissions.length, 1);
+  const requeued = state.salvageMissions[0];
+  assert.equal(requeued.zoneId, 'f1');
+  assert.equal(requeued.policy, 'normal');
+  assert.equal(requeued.targetItemId, 'gad_f1_base');
+  assert.equal(requeued.autoDispatch, true);
+  assert.equal(requeued.arrivalDay, 3);
   assert.equal(state.cr, crAfterManual - SALVAGE_CONFIG.zones.f1.dispatchCost);
+  // 次回派遣用設定が保持されていること
+  assert.equal(state.salvagePolicies.f1, 'normal');
+  assert.equal(state.salvageTargets.f1, 'food_f1_base');
 
+  // 資金不足・枠満杯の見送りログ
   const poorState = createDefaultState();
   poorState.cr = 100;
-  poorState.salvageAutoDispatch.f1 = true;
-  assert.equal(runMorningAutoSalvageDispatch(poorState), 0);
-  assert.equal(poorState.salvageAutoDispatch.f1, false);
+  assert.equal(
+    runMorningAutoSalvageDispatch(poorState, [
+      {
+        id: 'm1',
+        zoneId: 'f1',
+        policy: 'normal',
+        targetItemId: null,
+        autoDispatch: true,
+        launchedDay: 1,
+        arrivalDay: 2,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+    ]),
+    0
+  );
   assert.equal(poorState.salvageMissions.length, 0);
   assert.ok(
     poorState.log.some((entry) => entry.t === 'サルベージ自動再派遣見送り: 近宙域（資金不足）')
+  );
+
+  const fullSlotState = createDefaultState();
+  fullSlotState.cr = 10000;
+  assert.equal(dispatchSalvage(fullSlotState, 'f1', 'normal').ok, true);
+  assert.equal(
+    runMorningAutoSalvageDispatch(fullSlotState, [
+      {
+        id: 'm2',
+        zoneId: 'f1',
+        policy: 'deep',
+        targetItemId: null,
+        autoDispatch: true,
+        launchedDay: 1,
+        arrivalDay: 2,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+    ]),
+    0
+  );
+  assert.ok(
+    fullSlotState.log.some((entry) => entry.t === 'サルベージ自動再派遣見送り: 近宙域（派遣枠満杯）')
   );
 });
 

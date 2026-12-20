@@ -145,7 +145,6 @@ export function renderPrepTabs(
     (['f1', 'f2', 'f3'] as SalvageZoneId[]).some(
       (zoneId) =>
         isSalvageZoneUnlocked(state, zoneId) &&
-        !state.salvageMissions.some((m) => m.zoneId === zoneId) &&
         state.cr >= getCurrentSalvageDispatchCost(state, zoneId)
     );
   const hasSalvageDot = !isRunning && hasSalvageDispatchReady;

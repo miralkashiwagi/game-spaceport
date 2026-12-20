@@ -13,9 +13,10 @@ export function dispatchSalvage(
   state: GameState,
   zoneId: SalvageZoneId,
   policy?: SalvagePolicy,
-  isRunning = false
+  isRunning = false,
+  options?: { targetItemId?: string | null; autoDispatch?: boolean }
 ): ActionResult {
-  return dispatchSalvageMission(state, zoneId, policy, isRunning);
+  return dispatchSalvageMission(state, zoneId, policy, isRunning, options);
 }
 
 export function changeSalvagePolicy(

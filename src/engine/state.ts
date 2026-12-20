@@ -142,10 +142,10 @@ export function createDefaultState(): GameState {
     salvageMissions: [],
     salvageExp: 0,
     salvageCounts: { f1: 0, f2: 0, f3: 0 },
+    salvageReturnedCounts: { f1: 0, f2: 0, f3: 0 },
     salvageDiscovered: {},
     salvagePolicies: { f1: 'normal', f2: 'normal', f3: 'normal' },
     salvageTargets: { f1: null, f2: null, f3: null },
-    salvageAutoDispatch: { f1: false, f2: false, f3: false },
     autoMorning: {},
     autoRealtime: {},
     autoMorningQty: {},
@@ -585,12 +585,14 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
 
   const validZoneSet = new Set<SalvageZoneId>(VALID_SALVAGE_ZONES);
   const rawMissions = Array.isArray(r.salvageMissions) ? r.salvageMissions : [];
-  state.salvageMissions = rawMissions
+  const validRawMissions = rawMissions
     .map((mission) => asRecord(mission))
     .filter((mission): mission is Record<string, unknown> => mission !== null)
     .filter((mission) => {
       const zoneId = mission.zoneId as SalvageZoneId;
-      const pendingReward = Boolean(mission.rewardResolved && resolveValidItemId(mission.rewardItemId));
+      const pendingReward = Boolean(
+        mission.rewardResolved && resolveValidItemId(mission.rewardItemId)
+      );
       return (
         validZoneSet.has(zoneId) &&
         Number.isInteger(mission.launchedDay) &&
@@ -600,41 +602,65 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
         (Number(mission.arrivalDay) >= state.day || pendingReward)
       );
     })
-    .map((mission) => {
-      const zoneId = mission.zoneId as SalvageZoneId;
-      const resolvedId =
-        mission.rewardResolved && resolveValidItemId(mission.rewardItemId)
-          ? resolveValidItemId(mission.rewardItemId)
-          : null;
-      const rawQty = Number(mission.rewardQty);
-      const rewardQty =
-        Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(999999, Math.floor(rawQty)) : 1;
-      const policy: SalvagePolicy = mission.policy === 'deep' ? 'deep' : 'normal';
-      const rawTargetId =
-        policy === 'normal' && typeof mission.targetItemId === 'string'
-          ? resolveValidItemId(mission.targetItemId)
-          : null;
-      const targetItemId =
-        rawTargetId && isValidSalvageTargetItem(zoneId, rawTargetId) ? rawTargetId : null;
-      return {
-        zoneId,
-        policy,
-        targetItemId,
-        launchedDay: Number(mission.launchedDay),
-        arrivalDay: Number(mission.arrivalDay),
-        rewardResolved: Boolean(resolvedId),
-        rewardItemId: resolvedId,
-        rewardQty,
-      };
-    })
     .slice(0, getSalvageMaxSlots(state));
 
+  const usedIds = new Set<string>();
+  const resolvedIds: (string | null)[] = validRawMissions.map((mission) => {
+    const rawId = typeof mission.id === 'string' ? mission.id.trim() : '';
+    if (rawId && !usedIds.has(rawId)) {
+      usedIds.add(rawId);
+      return rawId;
+    }
+    return null;
+  });
+  let nextIdSeq = 1;
+  const allocateMissionId = (): string => {
+    while (usedIds.has(`m${nextIdSeq}`)) {
+      nextIdSeq += 1;
+    }
+    const id = `m${nextIdSeq}`;
+    usedIds.add(id);
+    nextIdSeq += 1;
+    return id;
+  };
+
+  state.salvageMissions = validRawMissions.map((mission, idx) => {
+    const zoneId = mission.zoneId as SalvageZoneId;
+    const resolvedId =
+      mission.rewardResolved && resolveValidItemId(mission.rewardItemId)
+        ? resolveValidItemId(mission.rewardItemId)
+        : null;
+    const rawQty = Number(mission.rewardQty);
+    const rewardQty =
+      Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(999999, Math.floor(rawQty)) : 1;
+    const policy: SalvagePolicy = mission.policy === 'deep' ? 'deep' : 'normal';
+    const rawTargetId =
+      policy === 'normal' && typeof mission.targetItemId === 'string'
+        ? resolveValidItemId(mission.targetItemId)
+        : null;
+    const targetItemId =
+      rawTargetId && isValidSalvageTargetItem(zoneId, rawTargetId) ? rawTargetId : null;
+    return {
+      id: resolvedIds[idx] ?? allocateMissionId(),
+      zoneId,
+      policy,
+      targetItemId,
+      autoDispatch: Boolean(mission.autoDispatch),
+      launchedDay: Number(mission.launchedDay),
+      arrivalDay: Number(mission.arrivalDay),
+      rewardResolved: Boolean(resolvedId),
+      rewardItemId: resolvedId,
+      rewardQty,
+    };
+  });
+
   const rawCounts = asRecord(r.salvageCounts);
+  const rawReturnedCounts = asRecord(r.salvageReturnedCounts);
   const rawPolicies = asRecord(r.salvagePolicies);
   const rawTargets = asRecord(r.salvageTargets);
-  const rawAutoDispatch = asRecord(r.salvageAutoDispatch);
   for (const zoneId of VALID_SALVAGE_ZONES) {
     state.salvageCounts[zoneId] = toNonNegInt(rawCounts?.[zoneId], 0);
+    state.salvageReturnedCounts[zoneId] = toNonNegInt(rawReturnedCounts?.[zoneId], 0);
     state.salvagePolicies[zoneId] = rawPolicies?.[zoneId] === 'deep' ? 'deep' : 'normal';
     const rawTarget = rawTargets?.[zoneId];
     state.salvageTargets[zoneId] =
@@ -643,8 +669,6 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
       Boolean(state.salvageDiscovered[rawTarget])
         ? rawTarget
         : null;
-    const isDispatched = state.salvageMissions.some((mission) => mission.zoneId === zoneId);
-    state.salvageAutoDispatch[zoneId] = isDispatched ? Boolean(rawAutoDispatch?.[zoneId]) : false;
   }
 }
 

@@ -213,7 +213,7 @@ test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契�
 // ===========================================================================
 // 3. 探査機タブUI
 // ===========================================================================
-test('探査機: 探索Lv表示・派遣枠・方針/ターゲット操作・派遣中ロック・自動再派遣トグルを検証', () => {
+test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲット操作・機体別自動再派遣トグルを検証', () => {
   const state = createDefaultState();
   const html = renderSalvageViewHtml(state);
   assert.match(html, /探索Lv[\s\S]*?1[\s\S]*?\/ 20/);
@@ -237,31 +237,63 @@ test('探査機: 探索Lv表示・派遣枠・方針/ターゲット操作・派
     /data-item-id="food_f1_base"[^>]*aria-pressed="true"[^>]*>漂流非常食缶/
   );
 
-  // 探索Lv6 (EXP=42, f2/f3解放)、probe Lv1 (2枠)、f1派遣中 & 自動再派遣ON、f2深層未派遣
-  state.salvageExp = 42;
-  state.lv.probe = 1;
+  // 探索Lv6 (EXP=75) でも中宙域未帰還なら深宙域ロック、中宙域1回帰還で解放
+  state.salvageExp = 75;
+  assert.match(
+    renderSalvageContent(state),
+    /中宙域から1回帰還で解放（探索Lv 6 達成済）/
+  );
+  state.salvageReturnedCounts.f2 = 1;
+
+  // probe Lv2 (3枠)、f1に2機派遣中（1機目自動再派遣ON・2機目深層スキャンOFF）、f2深層未派遣
+  state.lv.probe = 2;
   state.salvagePolicies.f2 = 'deep';
-  state.salvageAutoDispatch.f1 = true;
-  state.salvageMissions.push({
-    zoneId: 'f1',
-    policy: 'normal',
-    targetItemId: 'food_f1_base',
-    launchedDay: 1,
-    arrivalDay: 2,
-    rewardResolved: false,
-    rewardItemId: null,
-  });
+  state.salvageMissions.push(
+    {
+      id: 'm1',
+      zoneId: 'f1',
+      policy: 'normal',
+      targetItemId: 'food_f1_base',
+      autoDispatch: true,
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+    {
+      id: 'm2',
+      zoneId: 'f1',
+      policy: 'deep',
+      targetItemId: null,
+      autoDispatch: false,
+      launchedDay: 1,
+      arrivalDay: 2,
+      rewardResolved: false,
+      rewardItemId: null,
+    }
+  );
   const dispatchedHtml = renderSalvageContent(state);
   assert.match(dispatchedHtml, /探索Lv[\s\S]*?6[\s\S]*?\/ 20/);
-  assert.match(dispatchedHtml, /派遣中 1\/2機/);
+  assert.match(dispatchedHtml, /派遣中 2\/3機/);
+  assert.match(dispatchedHtml, /派遣中 2機/);
+  assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f1"/);
   assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f2"/);
   assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f3"/);
-  assert.match(dispatchedHtml, /現在探索中：<b>通常回収（狙い：漂流非常食缶）/);
+  assert.match(dispatchedHtml, /探査機1：<b>通常回収（狙い：漂流非常食缶）/);
+  assert.match(dispatchedHtml, /探査機2：<b>深層スキャン/);
   assert.match(dispatchedHtml, /狙い: 漂流非常食缶/);
   assert.match(dispatchedHtml, /自動再派遣ON/);
-  assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
-  assert.match(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"[^>]*disabled/);
-  assert.match(dispatchedHtml, /role="switch"[^>]*aria-label="近宙域 自動再派遣"[^>]*aria-checked="true"[^>]*data-action="toggle-salvage-auto"[^>]*data-zone="f1"/);
+  assert.match(dispatchedHtml, /（次回派遣用）/);
+  assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
+  assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"[^>]*disabled/);
+  assert.match(
+    dispatchedHtml,
+    /role="switch"[^>]*aria-label="近宙域 探査機1 自動再派遣"[^>]*aria-checked="true"[^>]*data-action="toggle-salvage-auto"[^>]*data-mission-id="m1"/
+  );
+  assert.match(
+    dispatchedHtml,
+    /role="switch"[^>]*aria-label="近宙域 探査機2 自動再派遣"[^>]*aria-checked="false"[^>]*data-action="toggle-salvage-auto"[^>]*data-mission-id="m2"/
+  );
 
   // 未派遣深層スキャンf2には狙うアイテム欄も自動再派遣トグルも出ない
   assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f2" data-policy="deep"[^>]*aria-pressed="true"/);

@@ -591,13 +591,12 @@ function handleSalvageAction(
     }
 
     case 'toggle-salvage-auto': {
-      const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
-      if (
-        zoneId &&
-        shouldApplySegmentToggle(btn, Boolean(ctx.state.salvageAutoDispatch?.[zoneId]))
-      ) {
+      const missionId = btn.dataset.missionId;
+      if (!missionId) return true;
+      const mission = ctx.state.salvageMissions.find((m) => m.id === missionId);
+      if (mission && shouldApplySegmentToggle(btn, Boolean(mission.autoDispatch))) {
         ctx.handleActionResult(
-          toggleSalvageAutoDispatch(ctx.state, zoneId, ctx.runtime.running)
+          toggleSalvageAutoDispatch(ctx.state, missionId, ctx.runtime.running)
         );
       }
       return true;

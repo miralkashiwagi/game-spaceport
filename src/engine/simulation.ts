@@ -22,6 +22,7 @@ import type {
   RngFn,
   RuntimeState,
   SaleEvent,
+  SalvageMission,
   ShelfSlot,
   TickStepResult,
 } from '../types.ts';
@@ -525,8 +526,9 @@ export function finishBusinessDay(
 
   advanceNewsState(state, rng);
   const morningAutoProducers = runMorningAutoProducers(state, rng);
-  const salvageArrivedCount = resolveArrivingSalvage(state, rng);
-  runMorningAutoSalvageDispatch(state);
+  const autoRequeueMissions: SalvageMission[] = [];
+  const salvageArrivedCount = resolveArrivingSalvage(state, rng, autoRequeueMissions);
+  runMorningAutoSalvageDispatch(state, autoRequeueMissions);
   refreshMarketStockForDay(state);
   refreshTraderForDay(state, rng);
 

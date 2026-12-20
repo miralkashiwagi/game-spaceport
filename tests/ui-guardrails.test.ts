@@ -159,11 +159,16 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
   const state = createDefaultState();
   const initialHtml = renderSalvageViewHtml(state);
 
-  // 未解禁宙域は探索Lv条件のみ
+  // 未解禁宙域は解放条件のみ（ネタバレなし）
   assert.match(initialHtml, /🔒 中宙域/);
   assert.match(initialHtml, /探索Lv 3 で解放（現在 Lv 1）/);
   assert.match(initialHtml, /🔒 深宙域/);
-  assert.match(initialHtml, /探索Lv 6 で解放（現在 Lv 1）/);
+  assert.match(initialHtml, /探索Lv 6 ＆ 中宙域から1回帰還で解放（現在 Lv 1）/);
+
+  state.salvageExp = 75;
+  const lv6NoF2Html = renderSalvageContent(state);
+  assert.match(lv6NoF2Html, /中宙域から1回帰還で解放（探索Lv 6 達成済）/);
+  state.salvageExp = 0;
 
   // 未回収品が1つもない時は「おまかせ」＋「？？？」4個＋控えめ案内のみ、未回収アイテム名は非表示
   assert.match(initialHtml, /data-action="set-salvage-target" data-zone="f1" data-item-id=""/);

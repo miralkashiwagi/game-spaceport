@@ -254,9 +254,11 @@ export interface TraderState {
 }
 
 export interface SalvageMission {
+  readonly id: string;
   readonly zoneId: SalvageZoneId;
   readonly policy: SalvagePolicy;
   readonly targetItemId: string | null;
+  readonly autoDispatch: boolean;
   readonly launchedDay: number;
   readonly arrivalDay: number;
   readonly rewardResolved: boolean;
@@ -326,10 +328,10 @@ export interface GameState {
   salvageMissions: SalvageMission[];
   salvageExp: number;
   salvageCounts: Record<SalvageZoneId, number>;
+  salvageReturnedCounts: Record<SalvageZoneId, number>;
   salvageDiscovered: Record<string, 1>;
   salvagePolicies: Record<SalvageZoneId, SalvagePolicy>;
   salvageTargets: Record<SalvageZoneId, string | null>;
-  salvageAutoDispatch: Record<SalvageZoneId, boolean>;
   autoMorning: Record<string, boolean>;
   autoRealtime: Record<string, boolean>;
   autoMorningQty: Record<string, number>;

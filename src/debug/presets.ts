@@ -84,6 +84,7 @@ export function createDebugPresetState(presetId: DebugPresetId): GameState {
   raw.en = Number.MAX_SAFE_INTEGER;
   raw.salvageExp = spec.salvageExp;
   raw.salvageCounts = { ...spec.salvageCounts };
+  raw.salvageReturnedCounts = { ...spec.salvageCounts };
   for (const id of spec.salvageDiscovered ?? []) {
     assertValidItemId(id);
     raw.salvageDiscovered[id] = 1;

@@ -301,8 +301,8 @@ const gate1 = extendPreset(debtCleared, {
   autoProducers: { hydroponic: 5, solar: 5, scrap: 1 },
   tp: 35,
   tpLv: { techCraft: 7 },
-  salvageExp: 74,
-  salvageCounts: { f1: 52, f2: 0, f3: 7 },
+  salvageExp: 80,
+  salvageCounts: { f1: 52, f2: 5, f3: 7 },
   salvageDiscovered: ALL_SALVAGE_BASE_DISCOVERED,
   shelf: [
     { id: 'food_r1_final', q: 20 },

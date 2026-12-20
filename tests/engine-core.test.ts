@@ -419,9 +419,11 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
 
   // 4) サルベージ帰還も満杯時は overflowDock へ入る
   state.salvageMissions.push({
+    id: 'm1',
     zoneId: 'f1',
     policy: 'normal',
     targetItemId: null,
+    autoDispatch: false,
     launchedDay: state.day - 1,
     arrivalDay: state.day,
     rewardResolved: true,

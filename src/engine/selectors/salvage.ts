@@ -107,10 +107,46 @@ export function getSalvageMaxSlots(state: GameState): number {
   );
 }
 
-export function isSalvageZoneUnlocked(state: GameState, zoneId: SalvageZoneId): boolean {
+export function isSalvageZoneLevelMet(state: GameState, zoneId: SalvageZoneId): boolean {
   const zone = SALVAGE_CONFIG.zones[zoneId];
   if (!zone) return false;
   return getSalvageLevel(state) >= zone.unlockLevel;
+}
+
+export function isSalvageZonePriorReturnMet(state: GameState, zoneId: SalvageZoneId): boolean {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return false;
+  if (!zone.requiredReturnedZone || !zone.requiredReturnedCount) return true;
+  return (
+    (state.salvageReturnedCounts?.[zone.requiredReturnedZone] || 0) >= zone.requiredReturnedCount
+  );
+}
+
+export function isSalvageZoneUnlocked(state: GameState, zoneId: SalvageZoneId): boolean {
+  return isSalvageZoneLevelMet(state, zoneId) && isSalvageZonePriorReturnMet(state, zoneId);
+}
+
+export function getSalvageZoneUnlockRequirementText(
+  state: GameState,
+  zoneId: SalvageZoneId
+): string {
+  const zone = SALVAGE_CONFIG.zones[zoneId];
+  if (!zone) return '';
+  const level = getSalvageLevel(state);
+  const levelMet = level >= zone.unlockLevel;
+  const reqZone = zone.requiredReturnedZone
+    ? SALVAGE_CONFIG.zones[zone.requiredReturnedZone]
+    : null;
+  const reqCount = zone.requiredReturnedCount ?? 0;
+  const priorMet = isSalvageZonePriorReturnMet(state, zoneId);
+
+  if (reqZone && reqCount > 0 && !priorMet) {
+    if (!levelMet) {
+      return `探索Lv ${zone.unlockLevel} ＆ ${reqZone.name}から${reqCount}回帰還で解放（現在 Lv ${level}）`;
+    }
+    return `${reqZone.name}から${reqCount}回帰還で解放（探索Lv ${level} 達成済）`;
+  }
+  return `探索Lv ${zone.unlockLevel} で解放（現在 Lv ${level}）`;
 }
 
 export function isValidSalvageTargetItem(

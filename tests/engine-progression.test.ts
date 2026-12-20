@@ -713,10 +713,12 @@ test('collectPendingPostDayStories: first_day_end不発火・first_trader_visit/
   assert.equal(hasSeenStory(state, 'first_trader_visit'), true);
   assert.deepEqual(collectPendingPostDayStories(state), []);
 
-  // 探索Lv6到達で salvage_deep_unlock が初回のみ発火
+  // 探索Lv6到達＋中宙域1回帰還で salvage_deep_unlock が初回のみ発火
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[5] - 1;
   assert.deepEqual(collectPendingPostDayStories(state), []);
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  assert.deepEqual(collectPendingPostDayStories(state), []);
+  state.salvageReturnedCounts.f2 = 1;
   const salvageStories = collectPendingPostDayStories(state);
   assert.deepEqual(
     salvageStories.map((beat) => beat.id),
