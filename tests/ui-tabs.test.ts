@@ -309,11 +309,10 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   richClearedState.lv.drone = 1;
   const droneOnFacHtml = renderFacilityListHtml(richClearedState);
   assert.match(droneOnFacHtml, /data-action="open-drone-protect-modal"/);
-  assert.match(droneOnFacHtml, /納品パーツ \/ 加工元\(解放済\)/);
+  assert.match(droneOnFacHtml, /納品パーツ \/ リビルド\(効率化済\)/);
 
   richClearedState.droneProtect = {
     gateParts: false,
-    gateMaterials: 'off',
     rebuildable: 'off',
   };
   richClearedState.autoShelfOverride = { food_r1_base: 'lock' };

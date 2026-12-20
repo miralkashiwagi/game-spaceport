@@ -186,15 +186,6 @@ export function setDroneProtectGateParts(state: GameState, enabled: boolean): Ac
   return { ok: true };
 }
 
-export function setDroneProtectGateMaterials(
-  state: GameState,
-  mode: DroneRebuildProtectMode
-): ActionResult {
-  if ((state.lv.drone || 0) <= 0 || !isValidDroneRebuildProtectMode(mode)) return { ok: false };
-  state.droneProtect.gateMaterials = mode;
-  return { ok: true };
-}
-
 export function setDroneProtectRebuildable(
   state: GameState,
   mode: DroneRebuildProtectMode

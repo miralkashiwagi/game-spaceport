@@ -370,8 +370,6 @@ export function formatAutoShelfProtectReasonLabel(reason: AutoShelfProtectReason
   switch (reason) {
     case 'gate_part':
       return '納品パーツ';
-    case 'gate_material':
-      return '加工元素材';
     case 'rebuildable':
       return 'リビルド対象';
   }
@@ -381,11 +379,6 @@ export function formatDroneProtectSummary(state: GameState): string {
   const rules: string[] = [];
   if (state.droneProtect?.gateParts) {
     rules.push('納品パーツ');
-  }
-  if (state.droneProtect?.gateMaterials === 'unlocked') {
-    rules.push('加工元(解放済)');
-  } else if (state.droneProtect?.gateMaterials === 'efficient') {
-    rules.push('加工元(効率化済)');
   }
   if (state.droneProtect?.rebuildable === 'unlocked') {
     rules.push('リビルド(解放済)');

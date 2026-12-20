@@ -249,11 +249,19 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   assert.equal(lv0DroneDialog.open, false);
 
   lv0State.lv.drone = 1;
-  lv0State.inv = { food_r1_mid: 1 };
+  lv0State.inv = { food_r1_mid: 1, gad_r1_base: 2 };
+  lv0State.sold.gad_r1_base = SUPPLY_CONFIG.rebuildUnlockSold; // 50個では加工元ネタバレしない
   openDroneProtectDialog(lv0DroneDialog as unknown as HTMLDialogElement, lv0State);
   assert.equal(lv0DroneDialog.open, true);
   assert.match(lv0DroneDialog.innerHTML, /港の焼きクラッカー/);
   assert.doesNotMatch(lv0DroneDialog.innerHTML, /再生パワーパック/); // 未所持の gad_r1_mid は出ない
+  assert.doesNotMatch(lv0DroneDialog.innerHTML, /加工元/);
+  assert.doesNotMatch(lv0DroneDialog.innerHTML, /gad_r1_base/); // 販売50個では自動保護されない
+
+  lv0State.sold.gad_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold; // 100個で共通リビルド保護
+  openDroneProtectDialog(lv0DroneDialog as unknown as HTMLDialogElement, lv0State);
+  assert.match(lv0DroneDialog.innerHTML, /data-id="gad_r1_base"[^>]*>例外にする/);
+  assert.match(lv0DroneDialog.innerHTML, /リビルド対象/);
 
   // 店主ヒントバナー: 未発見基礎素材の入手店舗のみ示し、未登録アイテム名は先出ししない
   const hintState = createDefaultState();

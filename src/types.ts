@@ -39,7 +39,6 @@ export type DroneRebuildProtectMode = 'off' | 'unlocked' | 'efficient';
 
 export interface DroneProtectConfig {
   gateParts: boolean;
-  gateMaterials: DroneRebuildProtectMode;
   rebuildable: DroneRebuildProtectMode;
 }
 

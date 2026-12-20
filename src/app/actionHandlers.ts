@@ -26,7 +26,6 @@ import {
   repairGateStage,
   repayDebt,
   setAutoShelfOverride,
-  setDroneProtectGateMaterials,
   setDroneProtectGateParts,
   setDroneProtectRebuildable,
   setMorningAutoTargetQty,
@@ -922,17 +921,6 @@ function handleFacilityAndGateAction(
         const enabled = value === 'on';
         if (ctx.state.droneProtect.gateParts !== enabled) {
           ctx.handleActionResult(setDroneProtectGateParts(ctx.state, enabled));
-          void modals.syncOpenInfoDialog();
-        }
-      }
-      return true;
-    }
-
-    case 'set-drone-protect-gate-materials': {
-      const mode = btn.dataset.value as DroneRebuildProtectMode | undefined;
-      if (mode === 'off' || mode === 'unlocked' || mode === 'efficient') {
-        if (ctx.state.droneProtect.gateMaterials !== mode) {
-          ctx.handleActionResult(setDroneProtectGateMaterials(ctx.state, mode));
           void modals.syncOpenInfoDialog();
         }
       }

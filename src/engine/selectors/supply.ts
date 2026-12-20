@@ -6,10 +6,10 @@ import { getItem } from '../../data/registry.ts';
 import type { AutoShelfOverride, DroneRebuildProtectMode, GameState } from '../../types.ts';
 import { getSoldCount } from './inventory.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
-import { getGateRepairProgress, getUndeliveredGateMaterialIds } from './progression.ts';
+import { getGateRepairProgress } from './progression.ts';
 import { isRebuildEfficient, isRebuildUnlocked } from './rebuild.ts';
 
-export type AutoShelfProtectReason = 'gate_part' | 'gate_material' | 'rebuildable';
+export type AutoShelfProtectReason = 'gate_part' | 'rebuildable';
 
 export interface ItemAnalysisProgress {
   readonly current: number;
@@ -61,15 +61,6 @@ export function getAutoShelfProtectReasons(
     ) {
       reasons.push('gate_part');
     }
-  }
-
-  const gateMaterialsMode = protect?.gateMaterials ?? 'off';
-  if (
-    gateMaterialsMode !== 'off' &&
-    getUndeliveredGateMaterialIds(state).has(itemId) &&
-    matchesRebuildProtectMode(state, itemId, gateMaterialsMode)
-  ) {
-    reasons.push('gate_material');
   }
 
   const rebuildableMode = protect?.rebuildable ?? 'off';

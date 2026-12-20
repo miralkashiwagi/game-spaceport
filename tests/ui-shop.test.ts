@@ -6,7 +6,6 @@ import { getItem, hasFinalMutation, isFinalMutationItem } from '../src/data/regi
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../src/data/stories.ts';
 import {
   setAutoShelfOverride,
-  setDroneProtectGateMaterials,
   setDroneProtectGateParts,
   setDroneProtectRebuildable,
   sortWarehouseInventory,
@@ -415,7 +414,7 @@ test('ドローン自動保護: 倉庫ボタン・保護設定ダイアログ・
   state.lv.drone = 1;
   const lv1DefaultWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
   assert.match(lv1DefaultWarehouseHtml, /data-action="open-drone-protect-modal"/);
-  assert.match(lv1DefaultWarehouseHtml, /納品パーツ \/ 加工元\(解放済\)/);
+  assert.match(lv1DefaultWarehouseHtml, /納品パーツ \/ リビルド\(効率化済\)/);
   assert.match(lv1DefaultWarehouseHtml, /is-auto-protect[^>]*>🛡 自動保護/);
   assert.equal((lv1DefaultWarehouseHtml.match(/🛡 自動保護/g) ?? []).length, 1);
 
@@ -426,25 +425,26 @@ test('ドローン自動保護: 倉庫ボタン・保護設定ダイアログ・
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
   assert.match(dialog.innerHTML, /現在は自動保護中（納品パーツ）/);
 
-  // 3種チップ同時確認: food_r1_mid(自動保護), med_r1_base(lock), gad_r1_base(allow)
+  // 3種チップ同時確認: food_r1_mid(自動保護), med_r1_base(lock), gad_r1_base(100個到達・allow)
   state.inv.gad_r1_base = 2;
-  state.sold.gad_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.sold.gad_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'lock').ok, true);
   assert.equal(setAutoShelfOverride(state, 'gad_r1_base', 'allow').ok, true);
   const threeChipsHtml = renderWarehouseBodyHtml(state, uiState, false);
-  assert.match(threeChipsHtml, /納品パーツ \/ 加工元\(解放済\) ・ 個別2件/);
+  assert.match(threeChipsHtml, /納品パーツ \/ リビルド\(効率化済\) ・ 個別2件/);
   assert.match(threeChipsHtml, /is-auto-protect[^>]*>🛡 自動保護/);
   assert.match(threeChipsHtml, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
   assert.match(threeChipsHtml, /is-shelf-allow[^>]*>🔓 保護例外/);
 
-  // openDroneProtectDialog: ルール3項目、倉庫保護プレビュー（所持品のみ）、個別設定一覧
+  // openDroneProtectDialog: ルール2項目、倉庫保護プレビュー（所持品のみ）、個別設定一覧
   openDroneProtectDialog(dialog as unknown as HTMLDialogElement, state);
   assert.equal(dialog.open, true);
   assert.equal(dialog.dataset.droneProtectModal, '1');
   assert.match(dialog.innerHTML, /未納品のゲート改修パーツ/);
+  assert.match(dialog.innerHTML, /リビルド可能なアイテム全般/);
+  assert.doesNotMatch(dialog.innerHTML, /納品パーツの加工元素材/);
   assert.match(dialog.innerHTML, /data-action="set-drone-protect-gate-parts" data-value="on" aria-pressed="true"/);
-  assert.match(dialog.innerHTML, /data-action="set-drone-protect-gate-materials" data-value="unlocked" aria-pressed="true"/);
-  assert.match(dialog.innerHTML, /data-action="set-drone-protect-rebuildable" data-value="off" aria-pressed="true"/);
+  assert.match(dialog.innerHTML, /data-action="set-drone-protect-rebuildable" data-value="efficient" aria-pressed="true"/);
   assert.match(dialog.innerHTML, /現在の倉庫で自動保護中（1種）/);
   assert.match(dialog.innerHTML, /港の焼きクラッカー/);
   assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_mid" data-mode="allow">例外にする/);
@@ -456,7 +456,6 @@ test('ドローン自動保護: 倉庫ボタン・保護設定ダイアログ・
 
   // ルールをすべてOFF＋個別解除でサマリと0件案内が更新される
   assert.equal(setDroneProtectGateParts(state, false).ok, true);
-  assert.equal(setDroneProtectGateMaterials(state, 'off').ok, true);
   assert.equal(setDroneProtectRebuildable(state, 'off').ok, true);
   assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'auto').ok, true);
   assert.equal(setAutoShelfOverride(state, 'gad_r1_base', 'auto').ok, true);

@@ -23,7 +23,7 @@ import { escapeHtml } from '../format.ts';
 import { openModal } from './base.ts';
 
 function renderRebuildModeSegment(
-  action: 'set-drone-protect-gate-materials' | 'set-drone-protect-rebuildable',
+  action: 'set-drone-protect-rebuildable',
   ariaLabel: string,
   currentMode: DroneRebuildProtectMode
 ): string {
@@ -59,8 +59,7 @@ export function openDroneProtectDialog(
 
   const protect = state.droneProtect ?? {
     gateParts: true,
-    gateMaterials: 'unlocked' as const,
-    rebuildable: 'off' as const,
+    rebuildable: 'efficient' as const,
   };
 
   const gatePartsSegHtml = renderSegmentGroup({
@@ -81,12 +80,6 @@ export function openDroneProtectDialog(
     ],
   });
 
-  const gateMaterialsSegHtml = renderRebuildModeSegment(
-    'set-drone-protect-gate-materials',
-    '納品パーツの加工元素材',
-    protect.gateMaterials
-  );
-
   const rebuildableSegHtml = renderRebuildModeSegment(
     'set-drone-protect-rebuildable',
     'リビルド可能なアイテム全般',
@@ -103,13 +96,6 @@ export function openDroneProtectDialog(
         ${gatePartsSegHtml}
       </div>
       <small class="hint drone-rule-desc">現在フェーズでまだ納品完了していないゲートパーツを保護します</small>
-    </div>
-    <div class="drone-rule-row">
-      <div class="drone-rule-head">
-        <div class="drone-rule-title">納品パーツの加工元素材</div>
-        ${gateMaterialsSegHtml}
-      </div>
-      <small class="hint drone-rule-desc">未納品パーツへリビルドできる加工元を保護（解放済: 販売${unlockSold}個〜 / 効率化済: 販売${efficientSold}個〜）</small>
     </div>
     <div class="drone-rule-row">
       <div class="drone-rule-head">

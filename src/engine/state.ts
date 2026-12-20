@@ -153,7 +153,7 @@ export function createDefaultState(): GameState {
     autoShelfOverride: {},
     mutOff: false,
     droneOff: false,
-    droneProtect: { gateParts: true, gateMaterials: 'unlocked', rebuildable: 'off' },
+    droneProtect: { gateParts: true, rebuildable: 'efficient' },
     dayExp: 0,
     dayRev: 0,
     bestDayRev: 0,
@@ -734,8 +734,7 @@ function normalizeDroneProtectConfig(raw: unknown): DroneProtectConfig {
   const r = asRecord(raw);
   return {
     gateParts: typeof r?.gateParts === 'boolean' ? r.gateParts : true,
-    gateMaterials: normalizeDroneRebuildProtectMode(r?.gateMaterials, 'unlocked'),
-    rebuildable: normalizeDroneRebuildProtectMode(r?.rebuildable, 'off'),
+    rebuildable: normalizeDroneRebuildProtectMode(r?.rebuildable, 'efficient'),
   };
 }
 
