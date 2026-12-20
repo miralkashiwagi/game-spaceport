@@ -25,13 +25,15 @@ import {
   removeShelfSlot,
   repairGateStage,
   repayDebt,
+  setAutoShelfOverride,
+  setDroneProtectGateMaterials,
+  setDroneProtectGateParts,
+  setDroneProtectRebuildable,
   setMorningAutoTargetQty,
   setRealtimeAutoTargetQty,
   setShelfSlot,
   sortWarehouseInventory,
   toggleAutoProducer,
-  toggleAutoShelfLock,
-  toggleDroneAutoProtect,
   toggleFacilitySwitch,
   toggleMorningAuto,
   toggleRealtimeAuto,
@@ -43,6 +45,7 @@ import {
 } from '../engine/actions.ts';
 import {
   canReturnShelfSlotToStorage,
+  getAutoShelfOverride,
   getInventoryCount,
   hasStorageSlot,
 } from '../engine/selectors.ts';
@@ -50,8 +53,10 @@ import { hasAnyShelfStock } from '../engine/simulation.ts';
 import type {
   ActionResult,
   AutoProducerId,
+  AutoShelfOverride,
   DexAnalysisFilter,
   DexFilter,
+  DroneRebuildProtectMode,
   FacilityId,
   GameState,
   ItemSourceFilter,
@@ -64,6 +69,7 @@ import type {
   ShopId,
   TpUpgradeId,
 } from '../types.ts';
+import { openDroneProtectDialog } from '../ui/modals/drone.ts';
 import { openGateDialog, openTpUpgradeDialog } from '../ui/modals/gate.ts';
 import {
   openDexDetailDialog,
@@ -380,6 +386,12 @@ function handleNavigationAction(
       openModalFromDrawer(ctx, () =>
         openTpUpgradeDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running)
       );
+      return true;
+
+    case 'open-drone-protect-modal':
+      if ((ctx.state.lv.drone || 0) > 0) {
+        openDroneProtectDialog(ctx.dom.infoDialog, ctx.state);
+      }
       return true;
 
     case 'open-log-modal':
@@ -735,14 +747,14 @@ function handleShopAndInventoryAction(
       ctx.handleActionResult(sortWarehouseInventory(ctx.state));
       return true;
 
-    case 'toggle-auto-shelf-lock': {
+    case 'set-auto-shelf-override': {
       const id = btn.dataset.id;
-      if (
-        id &&
-        shouldApplySegmentToggle(btn, Boolean(ctx.state.autoShelfLock?.[id]))
-      ) {
-        ctx.handleActionResult(toggleAutoShelfLock(ctx.state, id));
-        void modals.syncOpenInfoDialog();
+      const mode = btn.dataset.mode as AutoShelfOverride | 'auto' | undefined;
+      if (id && (mode === 'auto' || mode === 'lock' || mode === 'allow')) {
+        if ((getAutoShelfOverride(ctx.state, id) ?? 'auto') !== mode) {
+          ctx.handleActionResult(setAutoShelfOverride(ctx.state, id, mode));
+          void modals.syncOpenInfoDialog();
+        }
       }
       return true;
     }
@@ -904,10 +916,36 @@ function handleFacilityAndGateAction(
       return true;
     }
 
-    case 'toggle-drone-auto-protect': {
-      if (shouldApplySegmentToggle(btn, !ctx.state.droneAutoProtectOff)) {
-        ctx.handleActionResult(toggleDroneAutoProtect(ctx.state));
-        void modals.syncOpenInfoDialog();
+    case 'set-drone-protect-gate-parts': {
+      const value = btn.dataset.value;
+      if (value === 'on' || value === 'off') {
+        const enabled = value === 'on';
+        if (ctx.state.droneProtect.gateParts !== enabled) {
+          ctx.handleActionResult(setDroneProtectGateParts(ctx.state, enabled));
+          void modals.syncOpenInfoDialog();
+        }
+      }
+      return true;
+    }
+
+    case 'set-drone-protect-gate-materials': {
+      const mode = btn.dataset.value as DroneRebuildProtectMode | undefined;
+      if (mode === 'off' || mode === 'unlocked' || mode === 'efficient') {
+        if (ctx.state.droneProtect.gateMaterials !== mode) {
+          ctx.handleActionResult(setDroneProtectGateMaterials(ctx.state, mode));
+          void modals.syncOpenInfoDialog();
+        }
+      }
+      return true;
+    }
+
+    case 'set-drone-protect-rebuildable': {
+      const mode = btn.dataset.value as DroneRebuildProtectMode | undefined;
+      if (mode === 'off' || mode === 'unlocked' || mode === 'efficient') {
+        if (ctx.state.droneProtect.rebuildable !== mode) {
+          ctx.handleActionResult(setDroneProtectRebuildable(ctx.state, mode));
+          void modals.syncOpenInfoDialog();
+        }
       }
       return true;
     }

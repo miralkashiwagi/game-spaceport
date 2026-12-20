@@ -27,4 +27,5 @@ export {
   openSwapShelfDialog,
   openWarehouseMenuDialog,
 } from './modals/item.ts';
+export { openDroneProtectDialog } from './modals/drone.ts';
 export { openDebugDialog } from './modals/debug.ts';

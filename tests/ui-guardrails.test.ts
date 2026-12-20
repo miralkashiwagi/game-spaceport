@@ -14,6 +14,7 @@ import { formatNumber } from '../src/ui/format.ts';
 import {
   createDayResultModalPayload,
   openDexDetailDialog,
+  openDroneProtectDialog,
   openGateDialog,
   openInfoDialog,
   openLogDialog,
@@ -115,6 +116,13 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   fragments.push(dialog.innerHTML);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
+  fragments.push(dialog.innerHTML);
+  const droneDialogState = createDefaultState();
+  droneDialogState.debt = 0;
+  droneDialogState.debtCleared = true;
+  droneDialogState.lv.drone = 1;
+  droneDialogState.inv.food_r1_mid = 2;
+  openDroneProtectDialog(dialog as unknown as HTMLDialogElement, droneDialogState);
   fragments.push(dialog.innerHTML);
   openStartDayConfirmDialog(
     dialog as unknown as HTMLDialogElement,
@@ -229,8 +237,23 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
 
   // 自動陳列ドローン説明文: 保護方針のみ示し f3 アイテムIDを出さない
   const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
-  assert.match(droneDescription, /未納品ゲート素材・重要素材は自動保護（ON\/OFF可）・手動ロック品も保護/);
+  assert.match(droneDescription, /保護設定から対象ルールとアイテム別の保護／例外を指定可/);
   assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
+
+  // Lv0時は保護設定ダイアログを開かず、Lv1時も未所持アイテムをプレビューへ先出ししない
+  const lv0DroneDialog = createMockDialog();
+  const lv0State = createDefaultState();
+  lv0State.debt = 0;
+  lv0State.debtCleared = true;
+  openDroneProtectDialog(lv0DroneDialog as unknown as HTMLDialogElement, lv0DroneDialog ? lv0State : lv0State);
+  assert.equal(lv0DroneDialog.open, false);
+
+  lv0State.lv.drone = 1;
+  lv0State.inv = { food_r1_mid: 1 };
+  openDroneProtectDialog(lv0DroneDialog as unknown as HTMLDialogElement, lv0State);
+  assert.equal(lv0DroneDialog.open, true);
+  assert.match(lv0DroneDialog.innerHTML, /港の焼きクラッカー/);
+  assert.doesNotMatch(lv0DroneDialog.innerHTML, /再生パワーパック/); // 未所持の gad_r1_mid は出ない
 
   // 店主ヒントバナー: 未発見基礎素材の入手店舗のみ示し、未登録アイテム名は先出ししない
   const hintState = createDefaultState();

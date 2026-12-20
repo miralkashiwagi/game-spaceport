@@ -304,20 +304,22 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   const richFacHtml = renderFacilityListHtml(richClearedState);
   assert.match(richFacHtml, /data-action="upgrade-facility" data-id="shelf"[^>]*>\s*3,000 CR/);
   assert.match(richFacHtml, /data-action="upgrade-facility" data-id="drone"[^>]*>\s*20,000 CR/);
-  assert.doesNotMatch(richFacHtml, /data-action="toggle-drone-auto-protect"/);
+  assert.doesNotMatch(richFacHtml, /data-action="open-drone-protect-modal"/);
 
   richClearedState.lv.drone = 1;
   const droneOnFacHtml = renderFacilityListHtml(richClearedState);
-  assert.match(
-    droneOnFacHtml,
-    /aria-label="ドローン自動棚出しから重要素材を保護"[^>]*aria-checked="true"[^>]*data-action="toggle-drone-auto-protect"/
-  );
-  richClearedState.droneAutoProtectOff = true;
+  assert.match(droneOnFacHtml, /data-action="open-drone-protect-modal"/);
+  assert.match(droneOnFacHtml, /納品パーツ \/ 加工元\(解放済\)/);
+
+  richClearedState.droneProtect = {
+    gateParts: false,
+    gateMaterials: 'off',
+    rebuildable: 'off',
+  };
+  richClearedState.autoShelfOverride = { food_r1_base: 'lock' };
   const droneOffFacHtml = renderFacilityListHtml(richClearedState);
-  assert.match(
-    droneOffFacHtml,
-    /aria-label="ドローン自動棚出しから重要素材を保護"[^>]*aria-checked="false"[^>]*data-action="toggle-drone-auto-protect"/
-  );
+  assert.match(droneOffFacHtml, /data-action="open-drone-protect-modal"/);
+  assert.match(droneOffFacHtml, /自動保護OFF ・ 個別1件/);
 
   const prodHtml = renderAutoProducerListHtml(state);
   for (const name of [

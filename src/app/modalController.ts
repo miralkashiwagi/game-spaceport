@@ -7,6 +7,7 @@ import { hasStorageSlot } from '../engine/selectors.ts';
 import { createStoryModalPayload, hasSeenStory, markStorySeen } from '../engine/stories.ts';
 import type { InfoModalPayload } from '../types.ts';
 import { clearDialogContext } from '../ui/modals/base.ts';
+import { openDroneProtectDialog } from '../ui/modals/drone.ts';
 import { openGateDialog, openTpUpgradeDialog } from '../ui/modals/gate.ts';
 import {
   openDexDetailDialog,
@@ -22,6 +23,7 @@ import type { FxController } from './fx.ts';
 export type ActiveInfoModal =
   | { readonly kind: 'gate' }
   | { readonly kind: 'tp' }
+  | { readonly kind: 'droneProtect' }
   | { readonly kind: 'debug' }
   | { readonly kind: 'rebuild'; readonly itemId: string; readonly returnMenu?: string }
   | { readonly kind: 'dex'; readonly itemId: string; readonly returnMenu?: string }
@@ -33,6 +35,7 @@ export function getActiveInfoModal(dialogEl: HTMLDialogElement): ActiveInfoModal
   if (!ds) return null;
   if (ds.gateModal === '1') return { kind: 'gate' };
   if (ds.tpModal === '1') return { kind: 'tp' };
+  if (ds.droneProtectModal === '1') return { kind: 'droneProtect' };
   if (ds.debugModal === '1') return { kind: 'debug' };
   if (ds.rebuildItemId) {
     return { kind: 'rebuild', itemId: ds.rebuildItemId, returnMenu: ds.returnMenu };
@@ -129,6 +132,13 @@ export function createModalController(
         break;
       case 'tp':
         openTpUpgradeDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running);
+        break;
+      case 'droneProtect':
+        if ((ctx.state.lv.drone || 0) > 0) {
+          openDroneProtectDialog(ctx.dom.infoDialog, ctx.state);
+        } else {
+          ctx.dom.infoDialog.close();
+        }
         break;
       case 'debug':
         await openLazyDebugDialog({ syncOnly: true });

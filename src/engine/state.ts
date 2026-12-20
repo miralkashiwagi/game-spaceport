@@ -28,7 +28,10 @@ import {
 import { isStoryBeatId } from '../data/stories.ts';
 import type {
   AutoProducerId,
+  AutoShelfOverride,
   DayMedBuff,
+  DroneProtectConfig,
+  DroneRebuildProtectMode,
   FacilityId,
   GameState,
   GateStage,
@@ -147,10 +150,10 @@ export function createDefaultState(): GameState {
     autoRealtime: {},
     autoMorningQty: {},
     autoRealtimeQty: {},
-    autoShelfLock: {},
+    autoShelfOverride: {},
     mutOff: false,
     droneOff: false,
-    droneAutoProtectOff: false,
+    droneProtect: { gateParts: true, gateMaterials: 'unlocked', rebuildable: 'off' },
     dayExp: 0,
     dayRev: 0,
     bestDayRev: 0,
@@ -505,10 +508,9 @@ function normalizeInventoryMaps(r: Record<string, unknown>, state: GameState): v
   );
   state.autoMorningQty = normalizeItemRecord<number>(r.autoMorningQty, normalizeAutoQty, maxNum);
   state.autoRealtimeQty = normalizeItemRecord<number>(r.autoRealtimeQty, normalizeAutoQty, maxNum);
-  state.autoShelfLock = normalizeItemRecord<boolean>(
-    r.autoShelfLock,
-    (v) => (v ? true : undefined),
-    orBool
+  state.autoShelfOverride = normalizeItemRecord<AutoShelfOverride>(
+    r.autoShelfOverride,
+    (v) => (v === 'lock' || v === 'allow' ? v : undefined)
   );
 }
 
@@ -721,6 +723,22 @@ function normalizeLogAndStories(r: Record<string, unknown>, state: GameState): v
   }
 }
 
+function normalizeDroneRebuildProtectMode(
+  raw: unknown,
+  fallback: DroneRebuildProtectMode
+): DroneRebuildProtectMode {
+  return raw === 'off' || raw === 'unlocked' || raw === 'efficient' ? raw : fallback;
+}
+
+function normalizeDroneProtectConfig(raw: unknown): DroneProtectConfig {
+  const r = asRecord(raw);
+  return {
+    gateParts: typeof r?.gateParts === 'boolean' ? r.gateParts : true,
+    gateMaterials: normalizeDroneRebuildProtectMode(r?.gateMaterials, 'unlocked'),
+    rebuildable: normalizeDroneRebuildProtectMode(r?.rebuildable, 'off'),
+  };
+}
+
 /**
  * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する（v2専用）。
  */
@@ -746,7 +764,7 @@ export function normalizeState(raw: unknown): GameState {
     dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
     mutOff: Boolean(r.mutOff),
     droneOff: Boolean(r.droneOff),
-    droneAutoProtectOff: Boolean(r.droneAutoProtectOff),
+    droneProtect: normalizeDroneProtectConfig(r.droneProtect),
     dayExp: toNonNegRounded(r.dayExp, 0),
     dayRev: toNonNegRounded(r.dayRev, 0),
     bestDayRev: toNonNegRounded(r.bestDayRev, 0),

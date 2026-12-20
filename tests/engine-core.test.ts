@@ -36,10 +36,12 @@ import {
   discardShelfSlot,
   rebuildItem,
   removeShelfSlot,
+  setAutoShelfOverride,
+  setDroneProtectGateMaterials,
+  setDroneProtectGateParts,
+  setDroneProtectRebuildable,
   setShelfSlot,
   sortWarehouseInventory,
-  toggleAutoShelfLock,
-  toggleDroneAutoProtect,
   toggleMorningAuto,
   toggleRealtimeAuto,
   tryDroneRestockSlot,
@@ -55,12 +57,15 @@ import { generateFailureByproduct } from '../src/engine/recycling.ts';
 import { resolveArrivingSalvage } from '../src/engine/salvage.ts';
 import {
   canBuyFromMarket,
+  getAutoShelfOverride,
+  getAutoShelfProtectReasons,
   getDailyEnergyMax,
   getMarketDailyStock,
   getMarketStock,
   getOverflowDockCount,
   getStorageCapacity,
   getStorageUsed,
+  getUndeliveredGateMaterialIds,
   getWarehouseItemIds,
   hasExistingItemSlot,
   hasOverflowDockItems,
@@ -522,90 +527,163 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   assert.equal(state.lv.drone, 1);
   assert.equal(upgradeFacility(state, 'drone').ok, false);
 
-  // normalizeState: 旧 lv.drone=2 は 1 へクランプ、autoShelfLock・droneAutoProtectOff も正規化
+  // normalizeState: 旧 lv.drone=2 は 1 へクランプ、autoShelfOverride・droneProtect も正規化
   const normalized = normalizeState({
     debt: 0,
     debtCleared: true,
     lv: { drone: 2 },
-    autoShelfLock: { food_r1_base: true, med_r1_base: false, invalid_id: true },
-    droneAutoProtectOff: true,
+    autoShelfOverride: {
+      food_r1_base: 'lock',
+      med_r1_base: 'allow',
+      gad_r1_base: 'invalid',
+      invalid_id: 'lock',
+    },
+    droneProtect: {
+      gateParts: false,
+      gateMaterials: 'efficient',
+      rebuildable: 'unlocked',
+    },
   });
   assert.equal(normalized.lv.drone, 1);
-  assert.deepEqual(normalized.autoShelfLock, { food_r1_base: true });
-  assert.equal(normalized.droneAutoProtectOff, true);
-  assert.equal(normalizeState({}).droneAutoProtectOff, false);
+  assert.deepEqual(normalized.autoShelfOverride, {
+    food_r1_base: 'lock',
+    med_r1_base: 'allow',
+  });
+  assert.deepEqual(normalized.droneProtect, {
+    gateParts: false,
+    gateMaterials: 'efficient',
+    rebuildable: 'unlocked',
+  });
+  const defaultNormalized = normalizeState({
+    droneProtect: { gateParts: 'bad', gateMaterials: 'bad', rebuildable: 'bad' },
+  });
+  assert.deepEqual(defaultNormalized.droneProtect, {
+    gateParts: true,
+    gateMaterials: 'unlocked',
+    rebuildable: 'off',
+  });
 
-  // 未納品ゲート素材・f3鍵素材保護と納品後・変異確保後の解除
-  const gateProtState = createDefaultState();
-  gateProtState.debt = 0;
-  gateProtState.debtCleared = true;
-  gateProtState.inv.food_r1_mid = 5;
-  assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_r1_mid'), true);
-  assert.equal(deliverGateRepairPart(gateProtState, 0).ok, true);
-  assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_r1_mid'), false);
+  // ゲートパーツ・加工元素材（1段階/2段階祖先）・リビルド対象の保護判定と f3専用保護の廃止
+  const ruleState = createDefaultState();
+  ruleState.debt = 0;
+  ruleState.debtCleared = true;
+  ruleState.lv.drone = 1;
+  ruleState.inv.food_r1_mid = 5;
 
-  assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_f3_mut'), true);
-  gateProtState.sold.food_f3_mid = SUPPLY_CONFIG.rebuildUnlockSold;
-  assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_f3_mid'), true);
-  gateProtState.inv.food_f3_mut = 1;
-  assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_f3_mid'), false);
+  // 1) gateParts: 未納品パーツのみ保護、納品後は解除
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'food_r1_mid'), ['gate_part']);
+  assert.equal(isProtectedFromAutoShelf(ruleState, 'food_r1_mid'), true);
+  assert.equal(deliverGateRepairPart(ruleState, 0).ok, true);
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'food_r1_mid'), []);
+  assert.equal(isProtectedFromAutoShelf(ruleState, 'food_r1_mid'), false);
 
-  assert.equal(setShelfSlot(gateProtState, 0, 'food_f3_mut').ok, true);
-  assert.equal(isProtectedFromAutoShelf(gateProtState, 'food_f3_mut'), true);
+  // f3 専用保護・変異品専用保護は廃止（現在フェーズの納品パーツでなければ保護されない）
+  assert.equal(isAutoProtectedFromAutoShelf(ruleState, 'food_f3_mut'), false);
+  ruleState.sold.food_f3_mid = SUPPLY_CONFIG.rebuildUnlockSold;
+  assert.equal(isAutoProtectedFromAutoShelf(ruleState, 'food_f3_mid'), false);
 
-  // toggleAutoShelfLock と toggleDroneAutoProtect の保護挙動（すべて lv.drone = 1）
+  // 2) gateMaterials: off / unlocked / efficient（1段階 & 2段階祖先、納品パーツ自身は除外）
+  const matIdsStage1 = getUndeliveredGateMaterialIds(ruleState);
+  assert.equal(matIdsStage1.has('gad_r1_base'), true);
+  assert.equal(matIdsStage1.has('gad_r1_mid'), false); // 未納品パーツ自身は含まない
+  assert.equal(matIdsStage1.has('food_r1_base'), false); // food_r1_mid は納品完了済み
+
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'gad_r1_base'), []);
+  ruleState.sold.gad_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'gad_r1_base'), ['gate_material']);
+
+  assert.equal(setDroneProtectGateMaterials(ruleState, 'efficient').ok, true);
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'gad_r1_base'), []);
+  ruleState.sold.gad_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'gad_r1_base'), ['gate_material']);
+
+  assert.equal(setDroneProtectGateMaterials(ruleState, 'off').ok, true);
+  assert.deepEqual(getAutoShelfProtectReasons(ruleState, 'gad_r1_base'), []);
+
+  // 2段階祖先: gateStage = 2（次ステージ: gad_d2_final 等）で base と mid の両方が祖先になる
+  const stage3State = createDefaultState();
+  stage3State.debt = 0;
+  stage3State.debtCleared = true;
+  stage3State.gateStage = 2;
+  stage3State.lv.drone = 1;
+  const matIdsStage3 = getUndeliveredGateMaterialIds(stage3State);
+  assert.equal(matIdsStage3.has('gad_d2_base'), true);
+  assert.equal(matIdsStage3.has('gad_d2_mid'), true);
+  assert.equal(matIdsStage3.has('gad_d2_final'), false);
+
+  stage3State.sold.gad_d2_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  stage3State.sold.gad_d2_mid = SUPPLY_CONFIG.rebuildUnlockSold;
+  assert.deepEqual(getAutoShelfProtectReasons(stage3State, 'gad_d2_base'), ['gate_material']);
+  assert.deepEqual(getAutoShelfProtectReasons(stage3State, 'gad_d2_mid'), ['gate_material']);
+
+  // 3) rebuildable: off / unlocked / efficient と複数理由の重複
+  assert.equal(setDroneProtectRebuildable(stage3State, 'unlocked').ok, true);
+  stage3State.sold.food_r2_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  assert.deepEqual(getAutoShelfProtectReasons(stage3State, 'food_r2_base'), ['rebuildable']);
+  assert.deepEqual(getAutoShelfProtectReasons(stage3State, 'gad_d2_base'), [
+    'gate_material',
+    'rebuildable',
+  ]);
+  assert.equal(setDroneProtectRebuildable(stage3State, 'efficient').ok, true);
+  assert.deepEqual(getAutoShelfProtectReasons(stage3State, 'food_r2_base'), []);
+  stage3State.sold.food_r2_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
+  assert.deepEqual(getAutoShelfProtectReasons(stage3State, 'food_r2_base'), ['rebuildable']);
+
+  // アクションバリデーション・オーバーライド優先順位・tryDroneRestockSlot
   const droneLv0State = createDefaultState();
-  assert.equal(toggleDroneAutoProtect(droneLv0State).ok, false);
+  assert.equal(setDroneProtectGateParts(droneLv0State, false).ok, false);
+  assert.equal(setDroneProtectGateMaterials(droneLv0State, 'off').ok, false);
+  assert.equal(setDroneProtectRebuildable(droneLv0State, 'unlocked').ok, false);
 
   const droneState = createDefaultState();
   droneState.debt = 0;
   droneState.debtCleared = true;
   droneState.lv.drone = 1;
   droneState.inv = {
-    food_r1_mid: 5, // 未納品ゲート素材で保護
-    food_r2_final: 5, // ロック対象
-    food_g_base: 5,
-    food_f3_mut: 2, // f3鍵変異で保護
+    food_r1_mid: 5, // gate_part で自動保護
+    food_r2_final: 5, // lock 対象
+    food_g_base: 5, // 非保護
   };
-  assert.equal(toggleAutoShelfLock(droneState, 'unknown_id').ok, false);
-  assert.equal(toggleAutoShelfLock(droneState, 'food_r2_final').ok, true);
-  assert.equal(droneState.autoShelfLock.food_r2_final, true);
+
+  assert.equal(setAutoShelfOverride(droneState, 'unknown_id', 'lock').ok, false);
+  assert.equal(setDroneProtectGateMaterials(droneState, 'invalid' as never).ok, false);
+  assert.equal(setAutoShelfOverride(droneState, 'food_r2_final', 'lock').ok, true);
+  assert.equal(getAutoShelfOverride(droneState, 'food_r2_final'), 'lock');
   assert.equal(isProtectedFromAutoShelf(droneState, 'food_r2_final'), true);
   assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r1_mid'), true);
-  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_f3_mut'), true);
   assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r2_final'), false);
 
-  // tryDroneRestockSlot: 保護品（ゲート素材・f3重要素材・ロック品）を選ばず非保護品を選ぶ
+  // tryDroneRestockSlot: 保護品（ゲートパーツ・lock品）を選ばず非保護品を選ぶ
   droneState.shelf[0] = { id: 'med_g_base', q: 0 };
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
   assert.equal(droneState.shelf[0].id, 'food_g_base');
 
   // 倉庫に保護品しか残らない場合は棚を変更しない
-  droneState.inv = { food_r1_mid: 5, food_f3_mut: 2, food_r2_final: 5 };
+  droneState.inv = { food_r1_mid: 5, food_r2_final: 5 };
   droneState.shelf[0] = { id: 'med_g_base', q: 0 };
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), false);
   assert.equal(droneState.shelf[0].id, 'med_g_base');
 
-  // toggleDroneAutoProtect で自動保護をOFFにすると自動保護対象は補充対象になり、手動ロック品は引き続き保護される
-  const offRes = toggleDroneAutoProtect(droneState);
-  assert.equal(offRes.ok, true);
-  assert.equal(offRes.toast, '重要素材の自動保護をOFFにしました');
-  assert.equal(droneState.droneAutoProtectOff, true);
-  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r1_mid'), false);
-  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_f3_mut'), false);
+  // 'allow' オーバーライドは自動保護を上書きし、tryDroneRestockSlot の補充対象になる
+  assert.equal(setAutoShelfOverride(droneState, 'food_r1_mid', 'allow').ok, true);
+  assert.equal(getAutoShelfOverride(droneState, 'food_r1_mid'), 'allow');
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r1_mid'), true);
   assert.equal(isProtectedFromAutoShelf(droneState, 'food_r1_mid'), false);
-  assert.equal(isProtectedFromAutoShelf(droneState, 'food_f3_mut'), false);
-  assert.equal(isProtectedFromAutoShelf(droneState, 'food_r2_final'), true);
-
-  // 自動保護OFFの状態で自動保護対象がドローン補充対象になる（手動ロック品は依然除外）
-  droneState.inv = { food_r1_mid: 5, food_r2_final: 5 };
-  droneState.shelf[0] = { id: 'med_g_base', q: 0 };
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
   assert.equal(droneState.shelf[0].id, 'food_r1_mid');
 
-  const onRes = toggleDroneAutoProtect(droneState);
-  assert.equal(onRes.ok, true);
-  assert.equal(onRes.toast, '重要素材の自動保護をONにしました');
-  assert.equal(droneState.droneAutoProtectOff, false);
-  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_f3_mut'), true);
+  // 'auto' に戻すと再び自動保護が有効になる
+  assert.equal(setAutoShelfOverride(droneState, 'food_r1_mid', 'auto').ok, true);
+  assert.equal(getAutoShelfOverride(droneState, 'food_r1_mid'), null);
+  assert.equal(isProtectedFromAutoShelf(droneState, 'food_r1_mid'), true);
+
+  // gateParts ルールを OFF にすると未納品ゲートパーツも補充対象になる（lock品は依然除外）
+  assert.equal(setDroneProtectGateParts(droneState, false).ok, true);
+  droneState.inv = { food_r1_mid: 5, food_r2_final: 5 };
+  droneState.shelf[0] = { id: 'med_g_base', q: 0 };
+  assert.equal(isAutoProtectedFromAutoShelf(droneState, 'food_r1_mid'), false);
+  assert.equal(isProtectedFromAutoShelf(droneState, 'food_r1_mid'), false);
+  assert.equal(isProtectedFromAutoShelf(droneState, 'food_r2_final'), true);
+  assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
+  assert.equal(droneState.shelf[0].id, 'food_r1_mid');
 });

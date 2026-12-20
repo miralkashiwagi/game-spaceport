@@ -11,7 +11,7 @@ import {
 import type { GameState } from '../types.ts';
 import {
   renderDetailSection,
-  renderDroneAutoProtectToggle,
+  renderDroneProtectButton,
   renderSegmentToggle,
   renderUpgradeRow,
 } from './components.ts';
@@ -40,7 +40,7 @@ export function renderFacilityListHtml(state: GameState): string {
       });
     }
     if (facility.id === 'drone' && lv > 0) {
-      toggleHtml += renderDroneAutoProtectToggle(state, 'facility-toggle');
+      toggleHtml += renderDroneProtectButton(state, 'facility-toggle');
     }
 
     const lockLabel =

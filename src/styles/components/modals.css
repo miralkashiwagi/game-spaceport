@@ -838,4 +838,96 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+
+  .drone-rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .drone-rule-row {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel);
+  }
+
+  .drone-rule-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .drone-rule-title {
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--text);
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+
+  .drone-rule-desc {
+    display: block;
+    margin-top: 5px;
+    line-height: 1.4;
+  }
+
+  .drone-protect-seg {
+    max-width: 100%;
+  }
+
+  .drone-item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .drone-item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel-soft);
+  }
+
+  .drone-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 150px;
+  }
+
+  .drone-item-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .drone-item-action {
+    flex-shrink: 0;
+    min-height: 34px;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 390px) {
+    .drone-protect-seg,
+    .warehouse-shelf-override-seg {
+      width: 100%;
+    }
+    .drone-protect-seg .seg-group-btn,
+    .warehouse-shelf-override-seg .seg-group-btn {
+      min-width: 0;
+      padding: 4px 6px;
+    }
+    .drone-item-action {
+      margin-inline-start: auto;
+    }
+  }
 }

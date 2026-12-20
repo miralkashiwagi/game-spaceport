@@ -1,11 +1,14 @@
 @layer components {
-  .warehouse-scanner-toggle,
-  .warehouse-drone-protect-toggle {
+  .warehouse-scanner-toggle {
     margin: 6px 0;
     padding: 5px 8px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--surface-panel-soft);
+  }
+
+  .warehouse-drone-protect-bar {
+    margin: 6px 0;
   }
 
   .card-title-group.stock-to-shelf {

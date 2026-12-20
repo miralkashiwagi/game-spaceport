@@ -9,6 +9,7 @@ import {
   buildOwnerGateHintLine,
 } from '../data/stories.ts';
 import {
+  getAutoShelfOverride,
   getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
@@ -36,7 +37,7 @@ import {
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
 import {
-  renderDroneAutoProtectToggle,
+  renderDroneProtectButton,
   renderEmptyHint,
   renderGauge,
   renderGenreBadge,
@@ -371,9 +372,9 @@ export function renderWarehouseBodyHtml(
   const showTpCallout = shouldShowTpUpgradeCallout(state) && !isRunning;
 
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
-  const droneProtectToggleHtml = renderDroneAutoProtectToggle(
+  const droneProtectToggleHtml = renderDroneProtectButton(
     state,
-    'warehouse-drone-protect-toggle'
+    'warehouse-drone-protect-bar'
   );
 
   const statusBarHtml = `<div class="warehouse-status-bar">
@@ -413,10 +414,12 @@ export function renderWarehouseBodyHtml(
     const currentPrice = getCurrentPrice(state, item.id);
     const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
     const warehouseChips = getAutoSupplyChips(state, item.id);
-    if (state.autoShelfLock?.[item.id]) {
+    const override = getAutoShelfOverride(state, item.id);
+    if (override === 'lock') {
       warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動棚出し除外</span>');
-    }
-    if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id)) {
+    } else if (override === 'allow') {
+      warehouseChips.push('<span class="status-chip is-shelf-allow">🔓 保護例外</span>');
+    } else if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id)) {
       warehouseChips.push('<span class="status-chip is-auto-protect">🛡 自動保護</span>');
     }
     const autoChipsHtml =

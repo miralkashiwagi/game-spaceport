@@ -5,9 +5,11 @@ import { SUPPLY_CONFIG } from '../src/config/balance.ts';
 import { getItem, hasFinalMutation, isFinalMutationItem } from '../src/data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../src/data/stories.ts';
 import {
+  setAutoShelfOverride,
+  setDroneProtectGateMaterials,
+  setDroneProtectGateParts,
+  setDroneProtectRebuildable,
   sortWarehouseInventory,
-  toggleAutoShelfLock,
-  toggleDroneAutoProtect,
 } from '../src/engine/actions.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
@@ -16,6 +18,7 @@ import {
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
   openDiscardShelfConfirmDialog,
+  openDroneProtectDialog,
   openPickDialog,
   openRebuildDialog,
   openShelfMenuDialog,
@@ -334,19 +337,19 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dialog.innerHTML, /is-news-down">9 EN/);
 });
 
-test('ON/OFFトグルの単一ボタン化と倉庫ロック表示＆トグルを検証', () => {
+test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバーライド＆倉庫チップ表示を検証', () => {
   const toggleOnHtml = renderSegmentToggle({
-    labelHtml: '自動棚出ししない',
-    ariaLabel: '自動棚出ししない',
-    action: 'toggle-auto-shelf-lock',
+    labelHtml: 'スキャナ',
+    ariaLabel: '高精度スキャナ',
+    action: 'toggle-facility',
     enabled: true,
-    attrs: { 'data-id': 'food_r1_base' },
+    attrs: { 'data-id': 'scan' },
   });
   assert.match(toggleOnHtml, /<button[^>]*role="switch"/);
-  assert.match(toggleOnHtml, /aria-label="自動棚出ししない"/);
+  assert.match(toggleOnHtml, /aria-label="高精度スキャナ"/);
   assert.match(toggleOnHtml, /aria-checked="true"/);
-  assert.match(toggleOnHtml, /data-action="toggle-auto-shelf-lock"/);
-  assert.match(toggleOnHtml, /data-id="food_r1_base"/);
+  assert.match(toggleOnHtml, /data-action="toggle-facility"/);
+  assert.match(toggleOnHtml, /data-id="scan"/);
   assert.match(toggleOnHtml, /is-off[^>]*>OFF/);
   assert.match(toggleOnHtml, /is-on is-active[^>]*>ON/);
 
@@ -356,31 +359,36 @@ test('ON/OFFトグルの単一ボタン化と倉庫ロック表示＆トグル�
   const dialog = createMockDialog();
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
-  assert.match(dialog.innerHTML, /role="switch"/);
-  assert.match(dialog.innerHTML, /aria-label="自動棚出ししない"/);
-  assert.match(dialog.innerHTML, /aria-checked="false"/);
-  assert.match(dialog.innerHTML, /data-action="toggle-auto-shelf-lock"/);
-  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock/);
+  assert.match(dialog.innerHTML, /role="group" aria-label="ドローン自動棚出し"/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="auto" aria-pressed="true">自動/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="lock" aria-pressed="false">保護/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="allow" aria-pressed="false">例外/);
+  assert.match(dialog.innerHTML, /ドローンの自動保護設定に従います/);
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock|is-shelf-allow/);
 
-  assert.equal(toggleAutoShelfLock(state, 'food_r1_base').ok, true);
+  assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'lock').ok, true);
   assert.match(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
-  assert.match(dialog.innerHTML, /aria-checked="true"/);
+  assert.match(dialog.innerHTML, /data-mode="lock" aria-pressed="true">保護/);
+  assert.match(dialog.innerHTML, /全体設定に関わらずドローンの自動棚出しから除外します/);
+
+  assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'allow').ok, true);
+  assert.match(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-allow[^>]*>🔓 保護例外/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
+  assert.match(dialog.innerHTML, /data-mode="allow" aria-pressed="true">例外/);
+  assert.match(dialog.innerHTML, /自動保護の対象でも例外としてドローンで棚出しします/);
 
   state.shelf[0] = { id: 'med_r1_base', q: 1 };
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.match(dialog.innerHTML, /role="switch"/);
-  assert.match(dialog.innerHTML, /aria-label="自動棚出ししない"/);
-  assert.match(dialog.innerHTML, /aria-checked="false"/);
-  assert.match(dialog.innerHTML, /data-action="toggle-auto-shelf-lock"/);
-  assert.match(dialog.innerHTML, /data-id="med_r1_base"/);
+  assert.match(dialog.innerHTML, /role="group" aria-label="ドローン自動棚出し"/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="med_r1_base" data-mode="auto" aria-pressed="true"/);
 
-  assert.equal(toggleAutoShelfLock(state, 'med_r1_base').ok, true);
+  assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'lock').ok, true);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.match(dialog.innerHTML, /aria-checked="true"/);
+  assert.match(dialog.innerHTML, /data-mode="lock" aria-pressed="true"/);
 });
 
-test('ドローン自動保護: 倉庫トグル・倉庫カード🛡バッジ・アイテムメニュー対象注記の表示切替を検証', () => {
+test('ドローン自動保護: 倉庫ボタン・保護設定ダイアログ・3種チップ・Lv0非表示を検証', () => {
   const uiState = createUiState();
   const dialog = createMockDialog();
 
@@ -388,54 +396,79 @@ test('ドローン自動保護: 倉庫トグル・倉庫カード🛡バッジ�
   state.debt = 0;
   state.debtCleared = true;
   state.inv = {
-    food_r1_mid: 3, // 未納品ゲート素材（自動保護対象）
+    food_r1_mid: 3, // 未納品ゲートパーツ（自動保護対象）
     med_r1_base: 2, // 通常素材
   };
-  state.shelf[0] = { id: 'gad_r1_mid', q: 1 }; // 未納品ゲート素材（棚上）
+  state.shelf[0] = { id: 'gad_r1_mid', q: 1 }; // 未納品ゲートパーツ（棚上）
 
-  // ドローンLv0: トグル・🛡自動保護・メニュー注記は出ない
+  // ドローンLv0: 設定ボタン・🛡自動保護・メニュー注記は出ない
   const lv0WarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
-  assert.doesNotMatch(lv0WarehouseHtml, /data-action="toggle-drone-auto-protect"/);
+  assert.doesNotMatch(lv0WarehouseHtml, /data-action="open-drone-protect-modal"/);
   assert.doesNotMatch(lv0WarehouseHtml, /🛡 自動保護/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
-  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  assert.doesNotMatch(dialog.innerHTML, /現在は自動保護中/);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  assert.doesNotMatch(dialog.innerHTML, /現在は自動保護中/);
 
-  // ドローンLv1・自動保護ON: 倉庫上部トグル表示(aria-checked="true")、🛡自動保護表示、手動ロック併用時両方表示
+  // ドローンLv1: 倉庫上部ボタン表示（サマリ付）、🛡自動保護表示、メニューに理由付き注記表示
   state.lv.drone = 1;
-  state.autoShelfLock = { food_r1_mid: true };
-  const lv1OnWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
-  assert.match(
-    lv1OnWarehouseHtml,
-    /aria-label="ドローン自動棚出しから重要素材を保護"[^>]*aria-checked="true"[^>]*data-action="toggle-drone-auto-protect"/
-  );
-  assert.match(lv1OnWarehouseHtml, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
-  assert.match(lv1OnWarehouseHtml, /is-auto-protect[^>]*>🛡 自動保護/);
-  assert.equal((lv1OnWarehouseHtml.match(/🛡 自動保護/g) ?? []).length, 1);
+  const lv1DefaultWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(lv1DefaultWarehouseHtml, /data-action="open-drone-protect-modal"/);
+  assert.match(lv1DefaultWarehouseHtml, /納品パーツ \/ 加工元\(解放済\)/);
+  assert.match(lv1DefaultWarehouseHtml, /is-auto-protect[^>]*>🛡 自動保護/);
+  assert.equal((lv1DefaultWarehouseHtml.match(/🛡 自動保護/g) ?? []).length, 1);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
-  assert.match(dialog.innerHTML, /ONでドローンの自動補充から除外（※現在 自動保護の対象です）/);
+  assert.match(dialog.innerHTML, /現在は自動保護中（納品パーツ）/);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_base', false, false);
-  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  assert.match(dialog.innerHTML, /ドローンの自動保護設定に従います/);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.match(dialog.innerHTML, /ONでドローンの自動補充から除外（※現在 自動保護の対象です）/);
+  assert.match(dialog.innerHTML, /現在は自動保護中（納品パーツ）/);
 
-  // 自動保護OFF: トグルaria-checked="false"、🛡自動保護消滅、手動ロックのみ維持、メニュー注記消滅
-  assert.equal(toggleDroneAutoProtect(state).ok, true);
-  const lv1OffWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
-  assert.match(
-    lv1OffWarehouseHtml,
-    /aria-label="ドローン自動棚出しから重要素材を保護"[^>]*aria-checked="false"[^>]*data-action="toggle-drone-auto-protect"/
-  );
-  assert.match(lv1OffWarehouseHtml, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
-  assert.doesNotMatch(lv1OffWarehouseHtml, /🛡 自動保護/);
+  // 3種チップ同時確認: food_r1_mid(自動保護), med_r1_base(lock), gad_r1_base(allow)
+  state.inv.gad_r1_base = 2;
+  state.sold.gad_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'lock').ok, true);
+  assert.equal(setAutoShelfOverride(state, 'gad_r1_base', 'allow').ok, true);
+  const threeChipsHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(threeChipsHtml, /納品パーツ \/ 加工元\(解放済\) ・ 個別2件/);
+  assert.match(threeChipsHtml, /is-auto-protect[^>]*>🛡 自動保護/);
+  assert.match(threeChipsHtml, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
+  assert.match(threeChipsHtml, /is-shelf-allow[^>]*>🔓 保護例外/);
 
-  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
-  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
-  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.doesNotMatch(dialog.innerHTML, /※現在 自動保護の対象です/);
+  // openDroneProtectDialog: ルール3項目、倉庫保護プレビュー（所持品のみ）、個別設定一覧
+  openDroneProtectDialog(dialog as unknown as HTMLDialogElement, state);
+  assert.equal(dialog.open, true);
+  assert.equal(dialog.dataset.droneProtectModal, '1');
+  assert.match(dialog.innerHTML, /未納品のゲート改修パーツ/);
+  assert.match(dialog.innerHTML, /data-action="set-drone-protect-gate-parts" data-value="on" aria-pressed="true"/);
+  assert.match(dialog.innerHTML, /data-action="set-drone-protect-gate-materials" data-value="unlocked" aria-pressed="true"/);
+  assert.match(dialog.innerHTML, /data-action="set-drone-protect-rebuildable" data-value="off" aria-pressed="true"/);
+  assert.match(dialog.innerHTML, /現在の倉庫で自動保護中（1種）/);
+  assert.match(dialog.innerHTML, /港の焼きクラッカー/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_mid" data-mode="allow">例外にする/);
+  assert.doesNotMatch(dialog.innerHTML, /再生パワーパック/); // 棚上(倉庫外)の gad_r1_mid はプレビューに出ない
+  assert.match(dialog.innerHTML, /個別設定中のアイテム（2種）/);
+  assert.match(dialog.innerHTML, /is-shelf-lock[^>]*>🔒 自動棚出し除外/);
+  assert.match(dialog.innerHTML, /is-shelf-allow[^>]*>🔓 保護例外/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="med_r1_base" data-mode="auto">自動に戻す/);
+
+  // ルールをすべてOFF＋個別解除でサマリと0件案内が更新される
+  assert.equal(setDroneProtectGateParts(state, false).ok, true);
+  assert.equal(setDroneProtectGateMaterials(state, 'off').ok, true);
+  assert.equal(setDroneProtectRebuildable(state, 'off').ok, true);
+  assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'auto').ok, true);
+  assert.equal(setAutoShelfOverride(state, 'gad_r1_base', 'auto').ok, true);
+  openDroneProtectDialog(dialog as unknown as HTMLDialogElement, state);
+  assert.match(dialog.innerHTML, /現在の倉庫で自動保護中（0種）/);
+  assert.match(dialog.innerHTML, /現在、倉庫で自動保護されている在庫はありません/);
+  assert.match(dialog.innerHTML, /個別設定中のアイテム（0種）/);
+  assert.match(dialog.innerHTML, /個別に保護・例外設定しているアイテムはありません/);
+
+  const allOffWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  assert.match(allOffWarehouseHtml, /自動保護OFF/);
+  assert.doesNotMatch(allOffWarehouseHtml, /🛡 自動保護/);
 });
 
 // ===========================================================================
@@ -687,6 +720,15 @@ test('モーダル再描画時のdialog-innerスクロール維持とドロワ�
 
   openDexDetailDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, 'warehouse:food_r1_base');
   assert.equal(dialogState.innerMock!.scrollTop, 0);
+
+  state.debt = 0;
+  state.debtCleared = true;
+  state.lv.drone = 1;
+  openDroneProtectDialog(dialogState as unknown as HTMLDialogElement, state);
+  assert.equal(dialogState.innerMock!.scrollTop, 0);
+  dialogState.innerMock!.scrollTop = 140;
+  openDroneProtectDialog(dialogState as unknown as HTMLDialogElement, state);
+  assert.equal(dialogState.innerMock!.scrollTop, 140);
 
   // 2) ドロワー: 初回描画時のみ閉じるボタンに autofocus、オープン中再描画で scrollTop 保持
   const drawer = createMockDialog();

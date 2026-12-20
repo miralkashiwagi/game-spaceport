@@ -2,7 +2,14 @@
  * 棚・倉庫操作および自動陳列ドローンアクション（DOM非依存・在庫0自動消滅徹底）。
  */
 import { GENRES, ITEMS, getItem } from '../../data/registry.ts';
-import type { ActionResult, GameState, GenreId, ShelfSlot } from '../../types.ts';
+import type {
+  ActionResult,
+  AutoShelfOverride,
+  DroneRebuildProtectMode,
+  GameState,
+  GenreId,
+  ShelfSlot,
+} from '../../types.ts';
 import { cleanupZeroInventory } from '../inventory.ts';
 import {
   getCurrentPrice,
@@ -150,29 +157,51 @@ export function sortWarehouseInventory(state: GameState): ActionResult {
   return { ok: true, toast: '倉庫を整頓しました' };
 }
 
-export function toggleAutoShelfLock(state: GameState, itemId: string): ActionResult {
+export function setAutoShelfOverride(
+  state: GameState,
+  itemId: string,
+  mode: AutoShelfOverride | 'auto'
+): ActionResult {
   const item = getItem(itemId);
   if (!item) return { ok: false };
-  if (!state.autoShelfLock) {
-    state.autoShelfLock = {};
+  if (mode !== 'auto' && mode !== 'lock' && mode !== 'allow') return { ok: false };
+  if (!state.autoShelfOverride) {
+    state.autoShelfOverride = {};
   }
-  if (state.autoShelfLock[itemId]) {
-    delete state.autoShelfLock[itemId];
+  if (mode === 'auto') {
+    delete state.autoShelfOverride[itemId];
   } else {
-    state.autoShelfLock[itemId] = true;
+    state.autoShelfOverride[itemId] = mode;
   }
   return { ok: true };
 }
 
-export function toggleDroneAutoProtect(state: GameState): ActionResult {
+function isValidDroneRebuildProtectMode(mode: unknown): mode is DroneRebuildProtectMode {
+  return mode === 'off' || mode === 'unlocked' || mode === 'efficient';
+}
+
+export function setDroneProtectGateParts(state: GameState, enabled: boolean): ActionResult {
   if ((state.lv.drone || 0) <= 0) return { ok: false };
-  state.droneAutoProtectOff = !state.droneAutoProtectOff;
-  return {
-    ok: true,
-    toast: state.droneAutoProtectOff
-      ? '重要素材の自動保護をOFFにしました'
-      : '重要素材の自動保護をONにしました',
-  };
+  state.droneProtect.gateParts = Boolean(enabled);
+  return { ok: true };
+}
+
+export function setDroneProtectGateMaterials(
+  state: GameState,
+  mode: DroneRebuildProtectMode
+): ActionResult {
+  if ((state.lv.drone || 0) <= 0 || !isValidDroneRebuildProtectMode(mode)) return { ok: false };
+  state.droneProtect.gateMaterials = mode;
+  return { ok: true };
+}
+
+export function setDroneProtectRebuildable(
+  state: GameState,
+  mode: DroneRebuildProtectMode
+): ActionResult {
+  if ((state.lv.drone || 0) <= 0 || !isValidDroneRebuildProtectMode(mode)) return { ok: false };
+  state.droneProtect.rebuildable = mode;
+  return { ok: true };
 }
 
 function getExpectedShelfScore(state: GameState, itemId: string, useNewsBonus: boolean): number {

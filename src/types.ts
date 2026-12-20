@@ -35,6 +35,16 @@ export type SalvagePolicy = 'normal' | 'deep';
 
 export type ToggleStateKey = 'mutOff' | 'droneOff';
 
+export type DroneRebuildProtectMode = 'off' | 'unlocked' | 'efficient';
+
+export interface DroneProtectConfig {
+  gateParts: boolean;
+  gateMaterials: DroneRebuildProtectMode;
+  rebuildable: DroneRebuildProtectMode;
+}
+
+export type AutoShelfOverride = 'lock' | 'allow';
+
 export type LogTone = '' | 'sys' | 'unl' | 'mut' | 'news';
 
 export type GameSpeed = 1 | 2;
@@ -325,10 +335,10 @@ export interface GameState {
   autoRealtime: Record<string, boolean>;
   autoMorningQty: Record<string, number>;
   autoRealtimeQty: Record<string, number>;
-  autoShelfLock: Record<string, boolean>;
+  autoShelfOverride: Record<string, AutoShelfOverride>;
   mutOff: boolean;
   droneOff: boolean;
-  droneAutoProtectOff: boolean;
+  droneProtect: DroneProtectConfig;
   dayExp: number;
   dayRev: number;
   bestDayRev: number;

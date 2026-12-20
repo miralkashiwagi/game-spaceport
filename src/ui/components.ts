@@ -3,7 +3,11 @@
  */
 import { SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
-import { getScannerMutationSummary } from '../engine/selectors.ts';
+import {
+  getAutoShelfOverride,
+  getScannerMutationSummary,
+  type AutoShelfProtectReason,
+} from '../engine/selectors.ts';
 import type { GameState, GenreId, ItemDef, MutationKind, NewsPhase } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
@@ -328,16 +332,88 @@ export function renderScannerSegmentToggle(state: GameState, className?: string)
   });
 }
 
-/** 自動陳列ドローン導入時のみ、重要素材自動保護のセグメントトグルを描画する。 */
-export function renderDroneAutoProtectToggle(state: GameState, className?: string): string {
+export interface SegmentGroupOption {
+  readonly label: string;
+  readonly active: boolean;
+  readonly attrs: Readonly<Record<string, string | number>>;
+  readonly tone?: 'default' | 'off' | 'lock' | 'allow';
+}
+
+export interface SegmentGroupOptions {
+  readonly ariaLabel: string;
+  readonly options: readonly SegmentGroupOption[];
+  readonly className?: string;
+}
+
+/** 複数択のセグメントボタングループを描画する。 */
+export function renderSegmentGroup(config: SegmentGroupOptions): string {
+  const cls = config.className ? `seg-group ${config.className}` : 'seg-group';
+  const buttonsHtml = config.options
+    .map((option) => {
+      const attrsHtml = Object.entries(option.attrs)
+        .map(([key, val]) => ` ${escapeHtml(key)}="${escapeHtml(val)}"`)
+        .join('');
+      const btnCls = [
+        'seg-group-btn',
+        option.tone ? `is-${option.tone}` : '',
+        option.active ? 'is-active' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return `<button type="button" class="${escapeHtml(btnCls)}"${attrsHtml} aria-pressed="${option.active}">${escapeHtml(option.label)}</button>`;
+    })
+    .join('');
+  return `<div class="${escapeHtml(cls)}" role="group" aria-label="${escapeHtml(config.ariaLabel)}">${buttonsHtml}</div>`;
+}
+
+export function formatAutoShelfProtectReasonLabel(reason: AutoShelfProtectReason): string {
+  switch (reason) {
+    case 'gate_part':
+      return '納品パーツ';
+    case 'gate_material':
+      return '加工元素材';
+    case 'rebuildable':
+      return 'リビルド対象';
+  }
+}
+
+export function formatDroneProtectSummary(state: GameState): string {
+  const rules: string[] = [];
+  if (state.droneProtect?.gateParts) {
+    rules.push('納品パーツ');
+  }
+  if (state.droneProtect?.gateMaterials === 'unlocked') {
+    rules.push('加工元(解放済)');
+  } else if (state.droneProtect?.gateMaterials === 'efficient') {
+    rules.push('加工元(効率化済)');
+  }
+  if (state.droneProtect?.rebuildable === 'unlocked') {
+    rules.push('リビルド(解放済)');
+  } else if (state.droneProtect?.rebuildable === 'efficient') {
+    rules.push('リビルド(効率化済)');
+  }
+
+  const ruleSummary = rules.length > 0 ? rules.join(' / ') : '自動保護OFF';
+  const overrideCount = Object.keys(state.autoShelfOverride ?? {}).filter(
+    (id) => getAutoShelfOverride(state, id) !== null
+  ).length;
+  return overrideCount > 0 ? `${ruleSummary} ・ 個別${overrideCount}件` : ruleSummary;
+}
+
+/** 自動陳列ドローン導入時のみ、保護ルール設定モーダルを開くボタンを描画する。 */
+export function renderDroneProtectButton(state: GameState, className?: string): string {
   if ((state.lv.drone || 0) <= 0) return '';
-  return renderSegmentToggle({
-    labelHtml: 'ドローン自動棚出しから重要素材を保護',
-    ariaLabel: 'ドローン自動棚出しから重要素材を保護',
-    action: 'toggle-drone-auto-protect',
-    enabled: !state.droneAutoProtectOff,
-    className,
-  });
+  const summary = formatDroneProtectSummary(state);
+  const cls = className ? `drone-protect-bar ${className}` : 'drone-protect-bar';
+  return `<div class="${escapeHtml(cls)}">
+    <button type="button" class="drone-protect-trigger" data-action="open-drone-protect-modal">
+      <span class="drone-protect-trigger-main">
+        <span class="drone-protect-trigger-title">⚙ 自動保護設定</span>
+        <span class="drone-protect-trigger-summary">${escapeHtml(summary)}</span>
+      </span>
+      <span class="drone-protect-trigger-action" aria-hidden="true">変更 ›</span>
+    </button>
+  </div>`;
 }
 
 /** 変異枠のネタバレ防止フォーマット（なし: 「変異なし」、未発見: 「？？？ / ？？？」等）。 */

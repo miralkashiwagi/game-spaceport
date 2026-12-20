@@ -6,6 +6,8 @@ import { ITEMS, getItem } from '../../data/registry.ts';
 import { getFailureByproductTier } from '../../engine/recycling.ts';
 import {
   canReturnShelfSlotToStorage,
+  getAutoShelfOverride,
+  getAutoShelfProtectReasons,
   getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
@@ -23,7 +25,6 @@ import {
   getTotalOwnedCount,
   getWarehouseItemIds,
   hasStorageSlot,
-  isAutoProtectedFromAutoShelf,
   isBustleBoomActive,
   isMarketPurchaseBlockedByDock,
   isOnShelf,
@@ -33,6 +34,7 @@ import {
 } from '../../engine/selectors.ts';
 import type { GameState, ItemDef } from '../../types.ts';
 import {
+  formatAutoShelfProtectReasonLabel,
   formatMutationTargetsText,
   renderDetailSection,
   renderEmptyHint,
@@ -40,7 +42,7 @@ import {
   renderGenreBadge,
   renderItemLabel,
   renderScannerSegmentToggle,
-  renderSegmentToggle,
+  renderSegmentGroup,
   renderSellPriceArrow,
   renderStatList,
   type StatRow,
@@ -571,20 +573,45 @@ function openItemMenuDialog(
 
   const autoPrefix = isShelf ? 'shelf-auto' : 'warehouse-auto';
   const autoHtml = renderAutoSupplySectionHtml(state, item, autoPrefix, '自動補充設定');
-  const isAutoProtected =
-    (state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id);
-  const shelfLockHint = isAutoProtected
-    ? 'ONでドローンの自動補充から除外（※現在 自動保護の対象です）'
-    : 'ONでドローンの自動補充から除外';
+  const override = getAutoShelfOverride(state, item.id);
+  const reasons = (state.lv.drone || 0) > 0 ? getAutoShelfProtectReasons(state, item.id) : [];
+  const reasonsLabel = reasons.map(formatAutoShelfProtectReasonLabel).join('・');
+  const shelfLockHint =
+    override === 'lock'
+      ? '全体設定に関わらずドローンの自動棚出しから除外します'
+      : override === 'allow'
+        ? '自動保護の対象でも例外としてドローンで棚出しします'
+        : reasons.length > 0
+          ? `現在は自動保護中（${reasonsLabel}）`
+          : 'ドローンの自動保護設定に従います';
+  const overrideGroupHtml = renderSegmentGroup({
+    ariaLabel: 'ドローン自動棚出し',
+    className: 'warehouse-shelf-override-seg',
+    options: [
+      {
+        label: '自動',
+        active: override === null,
+        attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'auto' },
+      },
+      {
+        label: '保護',
+        active: override === 'lock',
+        tone: 'lock',
+        attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'lock' },
+      },
+      {
+        label: '例外',
+        active: override === 'allow',
+        tone: 'allow',
+        attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'allow' },
+      },
+    ],
+  });
   const shelfLockHtml = `<div class="warehouse-shelf-lock-box">
-        ${renderSegmentToggle({
-          labelHtml: `自動棚出ししない<small class="hint">${shelfLockHint}</small>`,
-          ariaLabel: '自動棚出ししない',
-          action: 'toggle-auto-shelf-lock',
-          enabled: Boolean(state.autoShelfLock?.[item.id]),
-          attrs: { 'data-id': item.id },
-          className: 'warehouse-shelf-lock-toggle',
-        })}
+        <div class="seg-toggle-row warehouse-shelf-lock-toggle">
+          <span class="seg-toggle-label">ドローン自動棚出し<small class="hint">${escapeHtml(shelfLockHint)}</small></span>
+          ${overrideGroupHtml}
+        </div>
       </div>`;
 
   const placementBtnHtml = isShelf

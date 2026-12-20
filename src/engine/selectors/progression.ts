@@ -347,16 +347,64 @@ export function canRepairGateStage(state: GameState): boolean {
 }
 
 const rebuildParentByTargetId = new Map<string, ItemDef>();
+const rebuildParentsByTargetId = new Map<string, ItemDef[]>();
+
+function addRebuildParent(targetId: string, parent: ItemDef): void {
+  if (!rebuildParentByTargetId.has(targetId)) {
+    rebuildParentByTargetId.set(targetId, parent);
+  }
+  const list = rebuildParentsByTargetId.get(targetId);
+  if (list) {
+    if (!list.some((entry) => entry.id === parent.id)) {
+      list.push(parent);
+    }
+  } else {
+    rebuildParentsByTargetId.set(targetId, [parent]);
+  }
+}
+
 for (const item of ITEMS) {
   if (!item.rebuild) continue;
-  if (!rebuildParentByTargetId.has(item.rebuild.to)) {
-    rebuildParentByTargetId.set(item.rebuild.to, item);
-  }
+  addRebuildParent(item.rebuild.to, item);
   for (const mutId of item.rebuild.mutationIds ?? []) {
-    if (!rebuildParentByTargetId.has(mutId)) {
-      rebuildParentByTargetId.set(mutId, item);
+    addRebuildParent(mutId, item);
+  }
+}
+
+export function getUndeliveredGateMaterialIds(state: GameState): Set<string> {
+  const progress = getGateRepairProgress(state);
+  if (progress.mode !== 'gate') return new Set();
+
+  const directPartIds = new Set<string>();
+  const queue: string[] = [];
+  for (const part of progress.parts) {
+    if (part.deliveredComplete) continue;
+    for (const itemId of part.matchingItemIds) {
+      if (!directPartIds.has(itemId)) {
+        directPartIds.add(itemId);
+        queue.push(itemId);
+      }
     }
   }
+
+  const visited = new Set<string>(directPartIds);
+  const ancestors = new Set<string>();
+  for (let head = 0; head < queue.length; head += 1) {
+    const currentId = queue[head];
+    const parents = rebuildParentsByTargetId.get(currentId);
+    if (!parents) continue;
+    for (const parent of parents) {
+      if (!directPartIds.has(parent.id)) {
+        ancestors.add(parent.id);
+      }
+      if (!visited.has(parent.id)) {
+        visited.add(parent.id);
+        queue.push(parent.id);
+      }
+    }
+  }
+
+  return ancestors;
 }
 
 export function getRootBaseItemForGatePart(itemId: string): ItemDef | null {
