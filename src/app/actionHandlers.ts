@@ -14,6 +14,7 @@ import {
   changeSalvageTarget,
   claimAllOverflowDock,
   claimOverflowDockItem,
+  deliverBonusBanquetItem,
   deliverGateRepairPart,
   discardAllOverflowDock,
   discardInventoryItem,
@@ -21,6 +22,7 @@ import {
   discardShelfSlot,
   dispatchSalvage,
   installTraderBeacon,
+  payBonusBanquet,
   payGateRepairCredits,
   rebuildItem,
   removeShelfSlot,
@@ -43,6 +45,13 @@ import {
   upgradeTpStat,
   useItem,
 } from '../engine/actions.ts';
+import {
+  captureDroneRuleSnapshot,
+  getDroneRuleHistoryCounts,
+  recordDroneRuleChange,
+  redoDroneRuleChange,
+  undoDroneRuleChange,
+} from '../engine/droneRuleHistory.ts';
 import {
   canReturnShelfSlotToStorage,
   getAutoShelfOverride,
@@ -406,7 +415,11 @@ function handleNavigationAction(
 
     case 'open-drone-protect-modal':
       if ((ctx.state.lv.drone || 0) > 0) {
-        openDroneProtectDialog(ctx.dom.infoDialog, ctx.state);
+        openDroneProtectDialog(
+          ctx.dom.infoDialog,
+          ctx.state,
+          getDroneRuleHistoryCounts(ctx.droneRuleHistory)
+        );
       }
       return true;
 
@@ -800,7 +813,24 @@ function handleShopAndInventoryAction(
       const mode = btn.dataset.mode as AutoShelfOverride | 'auto' | undefined;
       if (id && (mode === 'auto' || mode === 'lock' || mode === 'allow')) {
         if ((getAutoShelfOverride(ctx.state, id) ?? 'auto') !== mode) {
-          ctx.handleActionResult(setAutoShelfOverride(ctx.state, id, mode));
+          const before = captureDroneRuleSnapshot(ctx.state);
+          const res = setAutoShelfOverride(ctx.state, id, mode);
+          if (res.ok) {
+            const name = getItem(id)?.name ?? id;
+            const modeLabel =
+              mode === 'auto'
+                ? 'ルールに戻す'
+                : mode === 'lock'
+                  ? '自動陳列しない'
+                  : '陳列OK';
+            recordDroneRuleChange(
+              ctx.droneRuleHistory,
+              before,
+              captureDroneRuleSnapshot(ctx.state),
+              `「${name}」を${modeLabel}`
+            );
+          }
+          ctx.handleActionResult(res);
           void modals.syncOpenInfoDialog();
         }
       }
@@ -969,7 +999,17 @@ function handleFacilityAndGateAction(
       if (value === 'on' || value === 'off') {
         const enabled = value === 'on';
         if (ctx.state.droneProtect.gateParts !== enabled) {
-          ctx.handleActionResult(setDroneProtectGateParts(ctx.state, enabled));
+          const before = captureDroneRuleSnapshot(ctx.state);
+          const res = setDroneProtectGateParts(ctx.state, enabled);
+          if (res.ok) {
+            recordDroneRuleChange(
+              ctx.droneRuleHistory,
+              before,
+              captureDroneRuleSnapshot(ctx.state),
+              `未納品ゲートパーツ保護を${enabled ? 'ON' : 'OFF'}`
+            );
+          }
+          ctx.handleActionResult(res);
           void modals.syncOpenInfoDialog();
         }
       }
@@ -980,9 +1020,39 @@ function handleFacilityAndGateAction(
       const mode = btn.dataset.value as DroneRebuildProtectMode | undefined;
       if (mode === 'off' || mode === 'unlocked' || mode === 'efficient') {
         if (ctx.state.droneProtect.rebuildable !== mode) {
-          ctx.handleActionResult(setDroneProtectRebuildable(ctx.state, mode));
+          const before = captureDroneRuleSnapshot(ctx.state);
+          const res = setDroneProtectRebuildable(ctx.state, mode);
+          if (res.ok) {
+            const modeLabel =
+              mode === 'off' ? 'OFF' : mode === 'unlocked' ? '解放済' : '効率化済';
+            recordDroneRuleChange(
+              ctx.droneRuleHistory,
+              before,
+              captureDroneRuleSnapshot(ctx.state),
+              `リビルド保護を${modeLabel}`
+            );
+          }
+          ctx.handleActionResult(res);
           void modals.syncOpenInfoDialog();
         }
+      }
+      return true;
+    }
+
+    case 'undo-drone-rules': {
+      const res = undoDroneRuleChange(ctx.state, ctx.droneRuleHistory);
+      ctx.handleActionResult(res);
+      if (res.ok) {
+        void modals.syncOpenInfoDialog();
+      }
+      return true;
+    }
+
+    case 'redo-drone-rules': {
+      const res = redoDroneRuleChange(ctx.state, ctx.droneRuleHistory);
+      ctx.handleActionResult(res);
+      if (res.ok) {
+        void modals.syncOpenInfoDialog();
       }
       return true;
     }
@@ -1132,6 +1202,77 @@ function handleFacilityAndGateAction(
       ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
       if (res.ok) {
         fx.spawnGateCelebrationFx(ctx.state.end);
+      }
+      return true;
+    }
+
+    case 'pay-bonus-banquet': {
+      const res = payBonusBanquet(
+        ctx.state,
+        btn.dataset.all !== '0',
+        ctx.runtime.running
+      );
+      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
+      if (res.ok && res.modal) {
+        fx.spawnGateCelebrationFx(false);
+      } else if (res.ok) {
+        playPaymentSound(Boolean(res.creditsCompleted));
+        const feedback: GateDialogFeedback = {
+          kind: 'banquetCredits',
+          badgeText: res.creditsCompleted
+            ? '✓ 完納！'
+            : `−${formatNumber(res.paidAmount ?? 0)} CR`,
+          completed: Boolean(res.creditsCompleted),
+        };
+        if (ctx.dom.infoDialog.open) {
+          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
+        } else {
+          const inlineGateBody =
+            typeof document !== 'undefined'
+              ? document.getElementById('facility-gate-body')
+              : null;
+          if (inlineGateBody) {
+            inlineGateBody.innerHTML = renderGateContentHtml(
+              ctx.state,
+              ctx.runtime.running,
+              feedback
+            );
+          }
+        }
+      }
+      return true;
+    }
+
+    case 'deliver-bonus-banquet-item': {
+      const itemId = btn.dataset.itemId;
+      if (!itemId) return true;
+      const res = deliverBonusBanquetItem(ctx.state, itemId, ctx.runtime.running);
+      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
+      if (res.ok && res.modal) {
+        fx.spawnGateCelebrationFx(false);
+      } else if (res.ok) {
+        playDeliverSound(true);
+        const feedback: GateDialogFeedback = {
+          kind: 'banquetItem',
+          itemId,
+          badgeText: '✓ 納品完了',
+          completed: true,
+        };
+        if (ctx.dom.infoDialog.open) {
+          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
+        } else {
+          const inlineGateBody =
+            typeof document !== 'undefined'
+              ? document.getElementById('facility-gate-body')
+              : null;
+          if (inlineGateBody) {
+            inlineGateBody.innerHTML = renderGateContentHtml(
+              ctx.state,
+              ctx.runtime.running,
+              feedback
+            );
+          }
+        }
       }
       return true;
     }

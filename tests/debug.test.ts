@@ -220,7 +220,7 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   for (const keyId of ['food_f3_mut', 'med_f3_mut', 'gad_f3_mut', 'arm_f3_mut']) {
     assert.equal(gate5.disc[keyId], 1);
   }
-  assert.equal(STORY_BEATS.length, 12);
+  assert.equal(STORY_BEATS.length, 14);
   assert.equal(gate5.seenStories.length, STORY_BEATS.length);
 
   // 進行順の日数単調性

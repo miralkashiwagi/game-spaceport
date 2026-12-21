@@ -2,6 +2,7 @@
  * 情報モーダルキュー・型付きアクティブモーダル状態・ライトディスミス・再描画同期コントローラ。
  */
 import { setMorningAutoTargetQty, setRealtimeAutoTargetQty } from '../engine/actions.ts';
+import { getDroneRuleHistoryCounts } from '../engine/droneRuleHistory.ts';
 import { cleanupZeroInventory } from '../engine/inventory.ts';
 import { hasStorageSlot } from '../engine/selectors.ts';
 import { createStoryModalPayload, hasSeenStory, markStorySeen } from '../engine/stories.ts';
@@ -135,7 +136,11 @@ export function createModalController(
         break;
       case 'droneProtect':
         if ((ctx.state.lv.drone || 0) > 0) {
-          openDroneProtectDialog(ctx.dom.infoDialog, ctx.state);
+          openDroneProtectDialog(
+            ctx.dom.infoDialog,
+            ctx.state,
+            getDroneRuleHistoryCounts(ctx.droneRuleHistory)
+          );
         } else {
           ctx.dom.infoDialog.close();
         }

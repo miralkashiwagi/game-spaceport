@@ -2,6 +2,7 @@
  * ナビゲーションドロワー（<dialog id="nav-drawer">）描画（v2）。
  * 店の看板名称・ゲート修復状況・経営ステータス・銀河ニュース全文・効果音設定・セーブ管理を提供する。
  */
+import { BONUS_BANQUET_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import {
   getCurrentNews,
@@ -13,9 +14,10 @@ import {
   getShopSignName,
   getStorageCapacity,
   getStorageUsed,
+  isBonusBanquetCleared,
 } from '../engine/selectors.ts';
 import type { GameState, NewsPhase, UiState } from '../types.ts';
-import { NEWS_PHASE_LABEL, renderSegmentToggle, renderStatList } from './components.ts';
+import { NEWS_PHASE_LABEL, renderSegmentToggle, renderStatList, type StatRow } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderDrawer(
@@ -78,6 +80,27 @@ export function renderDrawer(
     </section>`
     : '';
 
+  const drawerStats: StatRow[] = [
+    { label: '看板名称', value: signName, wrap: true },
+    { label: 'ゲート修復', value: gateStatusText, mono: true, wrap: true },
+  ];
+  if (isBonusBanquetCleared(state)) {
+    drawerStats.push({
+      label: '記念バッジ',
+      value: `🏅 ${BONUS_BANQUET_CONFIG.badgeLabel}`,
+      wrap: true,
+    });
+  }
+  drawerStats.push(
+    { label: '累計売上', value: `${formatNumber(state.total)} CR`, mono: true },
+    { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+    { label: '技術ポイント', value: `${formatNumber(state.tp)} TP`, mono: true },
+    { label: '工房エネルギー', value: `${state.en} / ${energyMax}`, mono: true },
+    { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠`, mono: true },
+    { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠`, mono: true },
+    { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)`, mono: true }
+  );
+
   dialogEl.innerHTML = `<div class="drawer-inner">
     <div class="drawer-head">
       <div>
@@ -91,17 +114,7 @@ export function renderDrawer(
 
     <section class="drawer-section" aria-label="経営ステータス">
       <div class="drawer-section-title">経営ステータス</div>
-      ${renderStatList([
-        { label: '看板名称', value: signName, wrap: true },
-        { label: 'ゲート修復', value: gateStatusText, mono: true, wrap: true },
-        { label: '累計売上', value: `${formatNumber(state.total)} CR`, mono: true },
-        { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
-        { label: '技術ポイント', value: `${formatNumber(state.tp)} TP`, mono: true },
-        { label: '工房エネルギー', value: `${state.en} / ${energyMax}`, mono: true },
-        { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠`, mono: true },
-        { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠`, mono: true },
-        { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)`, mono: true },
-      ])}
+      ${renderStatList(drawerStats)}
       <div class="drawer-actions-col">
         <button type="button" class="btn-sm btn-full btn-pri" data-action="open-gate-modal">${gateProgress.mode === 'debt' ? '借金返済・正規認可を確認' : '星間ゲート修復状況を確認'}</button>
         <button type="button" class="btn-sm btn-full" data-action="open-tp-modal">TP恒久強化（${formatNumber(state.tp)} TP）</button>

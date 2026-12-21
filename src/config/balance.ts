@@ -9,10 +9,12 @@ import type {
   GameSpeed,
   GateStage,
   GateStageDef,
+  GenreId,
   ItemRoute,
   NewsPhase,
   SalvageZoneId,
   ShopId,
+  StoryBeatId,
   TpUpgradeDef,
   TpUpgradeId,
   TraderRoute,
@@ -550,12 +552,35 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   }),
 ]);
 
+export const BONUS_BANQUET_ID = 'banquet' as const;
+
+export const BONUS_BANQUET_CONFIG = Object.freeze({
+  id: BONUS_BANQUET_ID,
+  title: '辺境の星間大宴会',
+  badgeLabel: '星間大宴会 主催',
+  cost: 100_000,
+  partialPayStep: 10_000,
+  requiredItems: Object.freeze([
+    Object.freeze({ itemId: 'food_e1_mut', sourceLabel: '定期行商・外縁便' }),
+    Object.freeze({ itemId: 'food_e2_mut', sourceLabel: '定期行商・深域便' }),
+    Object.freeze({ itemId: 'food_f2_vintage_final', sourceLabel: 'サルベージ中宙域' }),
+  ] as const),
+  buff: Object.freeze({
+    genre: 'food' as GenreId,
+    routes: Object.freeze(['e1', 'e2', 'f2'] as readonly ItemRoute[]),
+    priceMultiplier: 1.1,
+  }),
+  unlockStoryId: 'bonus_banquet_unlock' as StoryBeatId,
+  clearStoryId: 'bonus_banquet_clear' as StoryBeatId,
+});
+
 export const UI_CONFIG = Object.freeze({
   maxLogEntries: 150,
   visibleLogEntries: 70,
   toastDurationMs: 2000,
   unlockToastDurationMs: 3500,
   confirmArmTimeoutMs: 2500,
+  droneRuleHistoryLimit: 50,
   itemIconBasePath: './assets/icons/items',
   itemIconExt: 'svg',
   itemIconSize: 24,

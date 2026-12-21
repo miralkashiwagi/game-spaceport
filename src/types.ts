@@ -72,7 +72,9 @@ export type StoryBeatId =
   | 'salvage_deep_unlock'
   | 'gate_stage_3'
   | 'gate_stage_4'
-  | 'gate_stage_5';
+  | 'gate_stage_5'
+  | 'bonus_banquet_unlock'
+  | 'bonus_banquet_clear';
 
 export interface StorySpeakerDef {
   readonly id: StorySpeakerId;
@@ -287,6 +289,16 @@ export interface LogEntry {
   c: LogTone;
 }
 
+export interface BonusBanquetProgress {
+  paid: number;
+  delivered: Record<string, boolean>;
+  cleared: boolean;
+}
+
+export interface BonusProgressState {
+  banquet?: BonusBanquetProgress;
+}
+
 export interface GameState {
   version: number;
   day: number;
@@ -348,6 +360,7 @@ export interface GameState {
   dayRev: number;
   bestDayRev: number;
   seenStories: StoryBeatId[];
+  bonusProgress?: BonusProgressState;
 }
 
 export interface RuntimeState {
@@ -411,6 +424,19 @@ export interface GateDeliverActionResult extends ActionResult {
   readonly deliveredTotal?: number;
   readonly requiredQty?: number;
   readonly completed?: boolean;
+}
+
+export interface BonusBanquetPayActionResult extends ActionResult {
+  readonly paidAmount?: number;
+  readonly remainingCredits?: number;
+  readonly creditsCompleted?: boolean;
+  readonly cleared?: boolean;
+}
+
+export interface BonusBanquetDeliverActionResult extends ActionResult {
+  readonly itemId?: string;
+  readonly itemName?: string;
+  readonly cleared?: boolean;
 }
 
 export type DayEndReason = 'time' | 'soldOut';

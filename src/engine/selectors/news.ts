@@ -1,9 +1,9 @@
 /**
  * 銀河ニュース・店の賑わい・営業シミュレーション・看板名称の派生値計算（DOM非依存）。
  */
-import { BUSTLE_CONFIG, MARKET_CONFIG } from '../../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, MARKET_CONFIG } from '../../config/balance.ts';
 import { GENRES, NEWS_EVENTS, getItem, getNews, getTpUpgrade } from '../../data/registry.ts';
-import type { GameState, GenreId, NewsEventDef } from '../../types.ts';
+import type { GameState, GenreId, ItemDef, NewsEventDef } from '../../types.ts';
 
 export function getCurrentNews(state: GameState): NewsEventDef {
   return getNews(state.news);
@@ -40,10 +40,31 @@ export function getNewsPriceMultiplier(state: GameState, genreId: GenreId): numb
   return getCurrentNews(state).priceMultipliers[genreId] ?? 1;
 }
 
+export function isBonusBanquetCleared(state: GameState): boolean {
+  return Boolean(state.bonusProgress?.banquet?.cleared);
+}
+
+export function isBonusBanquetBuffTarget(item: ItemDef): boolean {
+  return (
+    item.genre === BONUS_BANQUET_CONFIG.buff.genre &&
+    BONUS_BANQUET_CONFIG.buff.routes.includes(item.route)
+  );
+}
+
+export function hasBonusBanquetPriceBuff(state: GameState, itemId: string): boolean {
+  if (!isBonusBanquetCleared(state)) return false;
+  const item = getItem(itemId);
+  return item ? isBonusBanquetBuffTarget(item) : false;
+}
+
 export function getCurrentPrice(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
-  return Math.round(item.sellPrice * getNewsPriceMultiplier(state, item.genre));
+  const newsPrice = Math.round(item.sellPrice * getNewsPriceMultiplier(state, item.genre));
+  if (hasBonusBanquetPriceBuff(state, item.id)) {
+    return Math.floor(newsPrice * BONUS_BANQUET_CONFIG.buff.priceMultiplier);
+  }
+  return newsPrice;
 }
 
 export function getNewsDemandMultiplier(state: GameState, genreId: GenreId): number {

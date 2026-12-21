@@ -2,6 +2,7 @@
  * ゲーム状態の初期化・正規化・永続化（localStorage・v2）。
  */
 import {
+  BONUS_BANQUET_CONFIG,
   BUSTLE_CONFIG,
   DEBT_CONFIG,
   GATE_STAGES,
@@ -30,6 +31,7 @@ import { isStoryBeatId } from '../data/stories.ts';
 import type {
   AutoProducerId,
   AutoShelfOverride,
+  BonusProgressState,
   DayMedBuff,
   DroneProtectConfig,
   DroneRebuildProtectMode,
@@ -782,6 +784,33 @@ function normalizeDroneProtectConfig(raw: unknown): DroneProtectConfig {
   };
 }
 
+function normalizeBonusProgress(raw: unknown): BonusProgressState | undefined {
+  const root = asRecord(raw);
+  if (!root) return undefined;
+  const rawBanquet = asRecord(root.banquet);
+  if (!rawBanquet) return undefined;
+
+  const paid = toClampedInt(rawBanquet.paid, 0, BONUS_BANQUET_CONFIG.cost, 0);
+  const rawDelivered = asRecord(rawBanquet.delivered);
+  const delivered: Record<string, boolean> = {};
+  if (rawDelivered) {
+    for (const req of BONUS_BANQUET_CONFIG.requiredItems) {
+      if (rawDelivered[req.itemId]) {
+        delivered[req.itemId] = true;
+      }
+    }
+  }
+  const cleared = Boolean(rawBanquet.cleared);
+
+  return {
+    banquet: {
+      paid,
+      delivered,
+      cleared,
+    },
+  };
+}
+
 /**
  * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する（v2専用）。
  */
@@ -791,6 +820,7 @@ export function normalizeState(raw: unknown): GameState {
   if (!r) return base;
 
   const debtAndGate = normalizeDebtAndGate(r, base.debt);
+  const bonusProgress = normalizeBonusProgress(r.bonusProgress);
 
   const state: GameState = {
     ...base,
@@ -811,6 +841,7 @@ export function normalizeState(raw: unknown): GameState {
     dayExp: toNonNegRounded(r.dayExp, 0),
     dayRev: toNonNegRounded(r.dayRev, 0),
     bestDayRev: toNonNegRounded(r.bestDayRev, 0),
+    ...(bonusProgress ? { bonusProgress } : {}),
   };
 
   normalizeMarketAndFacilities(r, state, base.en);

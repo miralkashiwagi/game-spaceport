@@ -3,6 +3,7 @@
  */
 import { SUPPLY_CONFIG } from '../../config/balance.ts';
 import { ITEMS } from '../../data/registry.ts';
+import type { DroneRuleHistoryCounts } from '../../engine/droneRuleHistory.ts';
 import {
   getAutoShelfOverride,
   getAutoShelfProtectReasons,
@@ -53,9 +54,33 @@ function renderRebuildModeSegment(
 
 export function openDroneProtectDialog(
   dialogEl: HTMLDialogElement,
-  state: GameState
+  state: GameState,
+  historyCounts?: DroneRuleHistoryCounts
 ): void {
   if ((state.lv.drone || 0) <= 0) return;
+
+  const counts: DroneRuleHistoryCounts = historyCounts ?? {
+    undoCount: 0,
+    redoCount: 0,
+    nextUndoLabel: null,
+    nextRedoLabel: null,
+  };
+  const undoDisabledAttr = counts.undoCount <= 0 ? ' disabled' : '';
+  const redoDisabledAttr = counts.redoCount <= 0 ? ' disabled' : '';
+  const undoTitle = counts.nextUndoLabel
+    ? `元に戻す: ${counts.nextUndoLabel} (Ctrl+Z)`
+    : '元に戻す (Ctrl+Z)';
+  const redoTitle = counts.nextRedoLabel
+    ? `やり直す: ${counts.nextRedoLabel} (Ctrl+Y)`
+    : 'やり直す (Ctrl+Y)';
+  const undoCountHtml =
+    counts.undoCount > 0 ? ` <span class="mono">(${counts.undoCount})</span>` : '';
+  const redoCountHtml =
+    counts.redoCount > 0 ? ` <span class="mono">(${counts.redoCount})</span>` : '';
+  const historyBarHtml = `<div class="drone-history-bar" role="group" aria-label="陳列ルール履歴操作">
+    <button type="button" class="btn-sm drone-history-btn" data-action="undo-drone-rules" title="${escapeHtml(undoTitle)}"${undoDisabledAttr}>↶ 元に戻す${undoCountHtml}</button>
+    <button type="button" class="btn-sm drone-history-btn" data-action="redo-drone-rules" title="${escapeHtml(redoTitle)}"${redoDisabledAttr}>↷ やり直す${redoCountHtml}</button>
+  </div>`;
 
   const protect = state.droneProtect ?? {
     gateParts: true,
@@ -164,6 +189,7 @@ export function openDroneProtectDialog(
   openModal(dialogEl, {
     titleHtml: '⚙ ドローン陳列ルール設定',
     bodyHtml: `
+      ${historyBarHtml}
       ${renderDetailSection('自動陳列しないルール', rulesHtml)}
       ${renderDetailSection(`現在ルールで自動陳列しない在庫（${protectedIds.length}種）`, previewBodyHtml)}
       ${renderDetailSection(`個別設定中のアイテム（${overrideItems.length}種）`, overrideBodyHtml)}

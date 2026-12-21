@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  BONUS_BANQUET_CONFIG,
   DEBT_CONFIG,
   FACILITY_COSTS,
   GATE_CONFIG,
@@ -9,11 +10,13 @@ import {
   SALVAGE_CONFIG,
   SCAVENGE_CONFIG,
 } from '../src/config/balance.ts';
-import { FACILITIES, ITEMS } from '../src/data/registry.ts';
+import { FACILITIES, ITEMS, getItem } from '../src/data/registry.ts';
 import { buildOwnerGateHintLine, getDebtDroneEarlyClearLine } from '../src/data/stories.ts';
 import {
   completeDebtRepayment,
+  deliverBonusBanquetItem,
   deliverGateRepairPart,
+  payBonusBanquet,
   payGateRepairCredits,
   repairGateStage,
   repayDebt,
@@ -25,6 +28,8 @@ import {
   canBuyFromMarket,
   canRepairGateStage,
   getBaseCustomerCount,
+  getBonusBanquetProgress,
+  getCurrentPrice,
   getDailyEnergyMax,
   getDebtDeadlineStatus,
   getEarlyRepayBonusTp,
@@ -37,9 +42,11 @@ import {
   getRootBaseItemForGatePart,
   getTraderCycleDays,
   getUndiscoveredGatePartSourceHints,
+  hasBonusBanquetPriceBuff,
   isAutoProducerUnlocked,
+  isBonusBanquetCleared,
 } from '../src/engine/selectors.ts';
-import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
+import { createRuntimeState, finishBusinessDay, processCustomer } from '../src/engine/simulation.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
 import { collectPendingPostDayStories, hasSeenStory } from '../src/engine/stories.ts';
 
@@ -779,5 +786,188 @@ test('構造化返却値: repayDebt / payGateRepairCredits / deliverGateRepairPa
   assert.equal(completeDeliverRes.deliveredTotal, 5);
   assert.equal(completeDeliverRes.requiredQty, 5);
   assert.equal(completeDeliverRes.completed, true);
+});
+
+// ===========================================================================
+// 7. クリア後おまけ目標『辺境の星間大宴会』
+// ===========================================================================
+test('おまけ目標『辺境の星間大宴会』: 解禁ストーリー発火・旧セーブ正規化・支払い/納品/達成順・売値バフを検証', () => {
+  // 1) クリア前は bonus_banquet_unlock が発火しない
+  const preClear = createDefaultState();
+  preClear.debt = 0;
+  preClear.debtCleared = true;
+  preClear.gateStage = 4;
+  assert.deepEqual(collectPendingPostDayStories(preClear), []);
+  assert.equal(hasSeenStory(preClear, BONUS_BANQUET_CONFIG.unlockStoryId), false);
+  assert.equal(getBonusBanquetProgress(preClear).unlocked, false);
+
+  // クリア後 (state.end === true) の営業終了時に1度だけ発火する
+  preClear.gateStage = 5;
+  preClear.end = true;
+  const firstPostClear = collectPendingPostDayStories(preClear);
+  assert.deepEqual(
+    firstPostClear.map((beat) => beat.id),
+    [BONUS_BANQUET_CONFIG.unlockStoryId]
+  );
+  assert.equal(hasSeenStory(preClear, BONUS_BANQUET_CONFIG.unlockStoryId), true);
+  assert.equal(getBonusBanquetProgress(preClear).unlocked, true);
+  assert.deepEqual(collectPendingPostDayStories(preClear), []);
+
+  // 2) 既存セーブ（bonusProgress なし）を normalizeState で読み込んでもエラーにならずバフも無効
+  const legacySave = normalizeState({
+    version: 2,
+    day: 50,
+    cr: 200000,
+    debt: 0,
+    debtCleared: true,
+    gateStage: 5,
+    end: true,
+    seenStories: ['gate_stage_5'],
+  });
+  assert.equal(legacySave.bonusProgress, undefined);
+  assert.equal(isBonusBanquetCleared(legacySave), false);
+  assert.equal(hasBonusBanquetPriceBuff(legacySave, 'food_e1_mut'), false);
+  assert.equal(getCurrentPrice(legacySave, 'food_e1_mut'), getItem('food_e1_mut')!.sellPrice);
+
+  // 不正な bonusProgress もエラーを投げず安全に正規化/クランプされること
+  const malformedNormalized = normalizeState({
+    end: true,
+    bonusProgress: {
+      banquet: {
+        paid: 999999,
+        delivered: { food_e1_mut: 1, invalid_id: true, food_e2_mut: false },
+        cleared: 0,
+      },
+    },
+  });
+  assert.deepEqual(malformedNormalized.bonusProgress, {
+    banquet: {
+      paid: BONUS_BANQUET_CONFIG.cost,
+      delivered: { food_e1_mut: true },
+      cleared: false,
+    },
+  });
+  assert.equal(normalizeState({ bonusProgress: 'invalid' }).bonusProgress, undefined);
+  assert.equal(normalizeState({ bonusProgress: { banquet: null } }).bonusProgress, undefined);
+
+  // 3) 支払い（分割・全払・残高不足・営業中ガード）＆納品（倉庫優先・棚消費）＆支払い→納品順での達成
+  const orderA = createDefaultState();
+  assert.equal(payBonusBanquet(orderA, true).ok, false); // クリア前不可
+  orderA.debt = 0;
+  orderA.debtCleared = true;
+  orderA.gateStage = 5;
+  orderA.end = true;
+  orderA.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
+  orderA.cr = 5000;
+
+  assert.equal(payBonusBanquet(orderA, false, true).ok, false); // 営業中ガード
+  assert.equal(deliverBonusBanquetItem(orderA, 'food_e1_mut', true).ok, false);
+  assert.equal(payBonusBanquet(orderA, false).ok, false); // CR不足
+  assert.equal(deliverBonusBanquetItem(orderA, 'invalid_item').ok, false);
+  assert.equal(deliverBonusBanquetItem(orderA, 'food_e1_mut').ok, false); // 所持不足
+
+  orderA.cr = 150000;
+  const partialPay = payBonusBanquet(orderA, false);
+  assert.equal(partialPay.ok, true);
+  assert.equal(partialPay.paidAmount, BONUS_BANQUET_CONFIG.partialPayStep);
+  assert.equal(partialPay.remainingCredits, BONUS_BANQUET_CONFIG.cost - BONUS_BANQUET_CONFIG.partialPayStep);
+  assert.equal(partialPay.creditsCompleted, false);
+  assert.equal(partialPay.cleared, false);
+
+  const fullPay = payBonusBanquet(orderA, true);
+  assert.equal(fullPay.ok, true);
+  assert.equal(fullPay.paidAmount, BONUS_BANQUET_CONFIG.cost - BONUS_BANQUET_CONFIG.partialPayStep);
+  assert.equal(fullPay.remainingCredits, 0);
+  assert.equal(fullPay.creditsCompleted, true);
+  assert.equal(fullPay.cleared, false);
+  assert.equal(orderA.cr, 50000);
+  assert.equal(payBonusBanquet(orderA, true).ok, false); // 二重払い不可
+
+  // 倉庫優先・不足時は棚から消費
+  orderA.inv.food_e1_mut = 1;
+  orderA.shelf[0] = { id: 'food_e1_mut', q: 2 };
+  orderA.shelf[1] = { id: 'food_e2_mut', q: 2 }; // 倉庫なし -> 棚から消費
+  orderA.inv.food_f2_vintage_final = 1;
+
+  // 納品可能コールアウト確認
+  const calloutProgress = getGateRepairProgress(orderA);
+  assert.equal(calloutProgress.mode, 'complete');
+  assert.equal(calloutProgress.callout, '納品可能');
+  assert.equal(calloutProgress.calloutTone, 'subtle');
+
+  const d1 = deliverBonusBanquetItem(orderA, 'food_e1_mut');
+  assert.equal(d1.ok, true);
+  assert.equal(d1.cleared, false);
+  assert.equal('food_e1_mut' in orderA.inv, false);
+  assert.equal(orderA.shelf[0].q, 2); // 倉庫優先のため棚は減らない
+  assert.equal(deliverBonusBanquetItem(orderA, 'food_e1_mut').ok, false); // 重複納品不可
+
+  const d2 = deliverBonusBanquetItem(orderA, 'food_e2_mut');
+  assert.equal(d2.ok, true);
+  assert.equal(d2.cleared, false);
+  assert.equal(orderA.shelf[1].q, 1); // 倉庫に無いため棚から1消費
+
+  const d3 = deliverBonusBanquetItem(orderA, 'food_f2_vintage_final');
+  assert.equal(d3.ok, true);
+  assert.equal(d3.cleared, true);
+  assert.equal(isBonusBanquetCleared(orderA), true);
+  assert.equal(hasSeenStory(orderA, BONUS_BANQUET_CONFIG.clearStoryId), true);
+  assert.equal(d3.modal?.story?.id, BONUS_BANQUET_CONFIG.clearStoryId);
+  assert.equal(getGateRepairProgress(orderA).callout, null);
+
+  // 4) 納品→支払い順でも達成すること
+  const orderB = createDefaultState();
+  orderB.debt = 0;
+  orderB.debtCleared = true;
+  orderB.gateStage = 5;
+  orderB.end = true;
+  orderB.cr = 100000;
+  orderB.inv.food_e1_mut = 1;
+  orderB.inv.food_e2_mut = 1;
+  orderB.inv.food_f2_vintage_final = 1;
+  assert.equal(deliverBonusBanquetItem(orderB, 'food_e1_mut').cleared, false);
+  assert.equal(deliverBonusBanquetItem(orderB, 'food_e2_mut').cleared, false);
+  assert.equal(deliverBonusBanquetItem(orderB, 'food_f2_vintage_final').cleared, false);
+  const finalPay = payBonusBanquet(orderB, true);
+  assert.equal(finalPay.ok, true);
+  assert.equal(finalPay.cleared, true);
+  assert.equal(isBonusBanquetCleared(orderB), true);
+  assert.equal(hasSeenStory(orderB, BONUS_BANQUET_CONFIG.clearStoryId), true);
+  assert.equal(finalPay.modal?.story?.id, BONUS_BANQUET_CONFIG.clearStoryId);
+
+  // 5) 売値バフ対象検証（対象 food の e1/e2/f2 のみ +10% 切り捨て、他ルート・他ジャンル不変）
+  const buffItems = ['food_e1_mut', 'food_e2_mut', 'food_f2_vintage_final', 'food_e1_base', 'food_f2_base'] as const;
+  const nonBuffItems = ['food_r1_base', 'food_f1_base', 'food_d1_base', 'food_f3_base', 'med_e1_base', 'arm_e2_base', 'gad_f2_base'] as const;
+
+  for (const id of buffItems) {
+    const baseSell = getItem(id)!.sellPrice;
+    assert.equal(hasBonusBanquetPriceBuff(preClear, id), false);
+    assert.equal(getCurrentPrice(preClear, id), baseSell);
+    assert.equal(hasBonusBanquetPriceBuff(orderA, id), true);
+    assert.equal(getCurrentPrice(orderA, id), Math.floor(baseSell * 1.1));
+  }
+  for (const id of nonBuffItems) {
+    const baseSell = getItem(id)!.sellPrice;
+    assert.equal(hasBonusBanquetPriceBuff(orderA, id), false);
+    assert.equal(getCurrentPrice(orderA, id), baseSell);
+  }
+
+  // processCustomer の売上にも同じ売値バフが反映されること
+  const simCleared = normalizeState(JSON.parse(JSON.stringify(orderA)));
+  simCleared.shelf = simCleared.shelf.map(() => ({ id: null, q: 0 }));
+  simCleared.shelf[0] = { id: 'food_e1_mut', q: 3 };
+  simCleared.dayRev = 0;
+  simCleared.cr = 0;
+  const soldOk = processCustomer(simCleared, () => 0);
+  assert.equal(soldOk, true);
+  const expectedBuffedSell = Math.floor(getItem('food_e1_mut')!.sellPrice * 1.1);
+  assert.equal(simCleared.dayRev, expectedBuffedSell);
+  assert.equal(simCleared.cr, expectedBuffedSell);
+
+  // 非対象品は processCustomer でもバフされない
+  simCleared.shelf[0] = { id: 'med_e1_base', q: 3 };
+  simCleared.dayRev = 0;
+  assert.equal(processCustomer(simCleared, () => 0), true);
+  assert.equal(simCleared.dayRev, getItem('med_e1_base')!.sellPrice);
 });
 

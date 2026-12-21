@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SUPPLY_CONFIG } from '../src/config/balance.ts';
+import { BONUS_BANQUET_CONFIG, SUPPLY_CONFIG } from '../src/config/balance.ts';
 import { FACILITIES, ITEMS, getItem, getItemIconUrl } from '../src/data/registry.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
@@ -304,4 +304,29 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   assert.match(bannerHtml, /軌道軍需払い下げデポ/);
   assert.match(bannerHtml, /バイオ・メディカル商会/);
   assert.doesNotMatch(bannerHtml, /試作ナノ培養液|簡易/);
+
+  // おまけ目標『辺境の星間大宴会』: 解禁前は名称・必要アイテムがUIに出ないこと
+  const preBanquetState = createDefaultState();
+  preBanquetState.debt = 0;
+  preBanquetState.debtCleared = true;
+  preBanquetState.gateStage = 5;
+  preBanquetState.end = true;
+  const preBanquetGateHtml = renderGateContentHtml(preBanquetState, false);
+  assert.doesNotMatch(preBanquetGateHtml, /辺境の星間大宴会/);
+  for (const req of BONUS_BANQUET_CONFIG.requiredItems) {
+    assert.doesNotMatch(preBanquetGateHtml, new RegExp(getItem(req.itemId)!.name));
+  }
+
+  // 解禁後・達成後の大宴会UIにも内部数値が露出しないこと
+  const forbidden = /(基準来客数|1回購入上限|市場日次在庫枠)/;
+  preBanquetState.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
+  assert.doesNotMatch(renderGateContentHtml(preBanquetState, false), forbidden);
+  preBanquetState.bonusProgress = {
+    banquet: {
+      paid: BONUS_BANQUET_CONFIG.cost,
+      delivered: { food_e1_mut: true, food_e2_mut: true, food_f2_vintage_final: true },
+      cleared: true,
+    },
+  };
+  assert.doesNotMatch(renderGateContentHtml(preBanquetState, false), forbidden);
 });

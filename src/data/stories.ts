@@ -149,6 +149,48 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
       }),
     ]),
   }),
+  Object.freeze({
+    id: 'bonus_banquet_unlock',
+    title: '辺境の星間大宴会',
+    speaker: 'trader',
+    text: 'ゲート復旧おめでとう。せっかくだ、うまい飯と酒で打ち上げしようぜ。',
+    hint: '準備金 100,000 CR と定期行商・中宙域の珍味3種を集めて大宴会を開こう',
+    dialogueLines: Object.freeze([
+      Object.freeze({
+        speaker: 'trader',
+        text: 'ゲート復旧おめでとう。せっかくだ、うまい飯と酒で打ち上げしようぜ。',
+      }),
+      Object.freeze({
+        speaker: 'trader',
+        text: '行商の珍品と中宙域の古酒、それに準備金 100,000 CR。揃ったら声かけてくれ。',
+      }),
+      Object.freeze({
+        speaker: 'owner',
+        text: '……どれも滅多にお目にかかれないやつだな。気が向いたら集めてみるよ。',
+      }),
+    ]),
+  }),
+  Object.freeze({
+    id: 'bonus_banquet_clear',
+    title: '今宵、星港のテーブルで',
+    speaker: 'trader',
+    text: '本当に全部並べやがった！ 香りだけで酒が進むな。',
+    hint: '記念バッジ「星間大宴会 主催」と、対象食品（定期行商・中宙域）の売値+10%ボーナスを獲得！',
+    dialogueLines: Object.freeze([
+      Object.freeze({
+        speaker: 'trader',
+        text: '本当に全部並べやがった！ 香りだけで酒が進むな。',
+      }),
+      Object.freeze({
+        speaker: 'inspector',
+        text: '業務外の特別視察ということで……一杯だけいただきます。',
+      }),
+      Object.freeze({
+        speaker: 'debtDrone',
+        text: '飲食機能ハ アリマセン。……デモ、良イ夜デス。',
+      }),
+    ]),
+  }),
 ]);
 
 export const DEBT_DRONE_MORNING_LINES: readonly string[] = Object.freeze([

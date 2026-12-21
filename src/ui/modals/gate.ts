@@ -1,10 +1,11 @@
 /**
  * 借金返済・星間ゲート修復・TP恒久強化モーダル。
  */
-import { GATE_STAGES, TP_UPGRADES } from '../../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, GATE_STAGES, TP_UPGRADES } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import { getStoryBeat } from '../../data/stories.ts';
 import {
+  getBonusBanquetProgress,
   getDebtRepaySummary,
   getDiscoveredCount,
   getGatePartialPayStep,
@@ -15,6 +16,7 @@ import type { GameState } from '../../types.ts';
 import {
   renderDetailSection,
   renderGauge,
+  renderItemLabel,
   renderStatList,
   renderUpgradeRow,
   type StatRow,
@@ -36,8 +38,9 @@ function getTopSoldItemSummary(state: GameState): string {
 }
 
 export interface GateDialogFeedback {
-  readonly kind: 'credits' | 'part' | 'debt';
+  readonly kind: 'credits' | 'part' | 'debt' | 'banquetCredits' | 'banquetItem';
   readonly partIndex?: number;
+  readonly itemId?: string;
   readonly badgeText: string;
   readonly completed: boolean;
   readonly stageReadyNow?: boolean;
@@ -101,19 +104,130 @@ export function renderGateContentHtml(
     const dialogueHtml = (stage5Beat.dialogueLines ?? [])
       .map((line) => renderDialogueCardHtml(line))
       .join('');
+    const banquet = getBonusBanquetProgress(state);
+
+    const completeStats: StatRow[] = [
+      { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日`, mono: true },
+      { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+      { label: '一番売った看板商品', value: getTopSoldItemSummary(state), wrap: true },
+      { label: '総売上', value: `${formatNumber(state.total)} CR`, mono: true },
+      { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種`, mono: true },
+    ];
+    if (banquet.cleared) {
+      completeStats.push({
+        label: '記念バッジ',
+        value: `🏅 ${BONUS_BANQUET_CONFIG.badgeLabel}`,
+        wrap: true,
+      });
+    }
+
+    let banquetSectionHtml = '';
+    if (banquet.unlocked) {
+      if (banquet.cleared) {
+        banquetSectionHtml = renderDetailSection(
+          `おまけ目標：${BONUS_BANQUET_CONFIG.title}`,
+          `<div class="banquet-clear-card">
+            <div class="banquet-clear-badge">🏅 ${escapeHtml(BONUS_BANQUET_CONFIG.badgeLabel)}</div>
+            <div class="rank-reward-main">大宴会ボーナス：対象食品（定期行商・中宙域）の売値 +10% 適用中</div>
+          </div>`,
+          { tag: 'div' }
+        );
+      } else {
+        const creditsPct =
+          banquet.requiredCredits > 0
+            ? Math.min(100, (banquet.creditsPaidAmount / banquet.requiredCredits) * 100)
+            : 100;
+        const creditsUpdated = feedback?.kind === 'banquetCredits';
+        const creditsRowClasses = [
+          'gate-req-row',
+          banquet.creditsPaid ? 'is-done' : '',
+          creditsUpdated ? 'is-just-updated' : '',
+          creditsUpdated && feedback.completed ? 'is-just-completed' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const creditsDeltaHtml = creditsUpdated
+          ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+          : '';
+        const creditsMetaHtml = banquet.creditsPaid
+          ? `<span class="mono gate-req-done">${formatNumber(banquet.requiredCredits)} CR 支払済 ✓</span>`
+          : `支払済 <span class="mono">${formatNumber(banquet.creditsPaidAmount)} / ${formatNumber(banquet.requiredCredits)} CR</span>（残り <span class="mono">${formatNumber(banquet.remainingCredits)} CR</span> / 所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
+        const creditsActionHtml = banquet.creditsPaid
+          ? '<span class="status-chip is-accent">✓ 支払済</span>'
+          : banquet.partialPayAmount < banquet.remainingCredits
+            ? `<div class="gate-req-actions">
+                <button type="button" class="btn-pri gate-req-btn" data-action="pay-bonus-banquet" data-all="0"${!isRunning && state.cr >= banquet.partialPayAmount ? '' : ' disabled'}>支払う +${formatNumber(banquet.partialPayAmount)} CR</button>
+                <button type="button" class="btn-warn gate-req-btn" data-action="pay-bonus-banquet" data-all="1"${!isRunning && state.cr >= banquet.remainingCredits ? '' : ' disabled'}>残額全払</button>
+              </div>`
+            : `<div class="gate-req-actions">
+                <button type="button" class="btn-pri gate-req-btn" data-action="pay-bonus-banquet" data-all="1"${!isRunning && state.cr >= banquet.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(banquet.remainingCredits)} CR)</button>
+              </div>`;
+        const creditsRowHtml = `<div class="${creditsRowClasses}">
+          <div class="gate-req-info">
+            <div class="gate-req-title-row"><div class="gate-req-title">準備資金</div>${creditsDeltaHtml}</div>
+            <div class="gate-req-meta">${creditsMetaHtml}</div>
+            <div class="gate-req-bar" aria-hidden="true"><i style="width:${creditsPct}%"></i></div>
+          </div>
+          ${creditsActionHtml}
+        </div>`;
+
+        const itemRowsHtml = banquet.items
+          .map((item) => {
+            const itemMetaHtml = item.delivered
+              ? '<span class="mono gate-req-done">納品済 1 / 1 ✓</span>'
+              : `納品 <span class="mono">0 / 1</span>${item.owned > 0 ? `（所持 <span class="mono">${formatNumber(item.owned)}</span>）` : ''}`;
+            const itemActionHtml = item.delivered
+              ? '<span class="status-chip is-accent">✓ 納品済</span>'
+              : `<button type="button" class="btn-pri gate-req-btn" data-action="deliver-bonus-banquet-item" data-item-id="${escapeHtml(item.itemId)}"${!isRunning && item.deliverable ? '' : ' disabled'}>${item.deliverable ? '納品 +1' : '納品'}</button>`;
+            const itemPct = item.delivered ? 100 : 0;
+            const itemUpdated = feedback?.kind === 'banquetItem' && feedback.itemId === item.itemId;
+            const itemRowClasses = [
+              'gate-req-row',
+              item.delivered ? 'is-done' : '',
+              itemUpdated ? 'is-just-updated' : '',
+              itemUpdated && feedback.completed ? 'is-just-completed' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            const itemDeltaHtml = itemUpdated
+              ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+              : '';
+            return `<div class="${itemRowClasses}">
+              <div class="gate-req-info">
+                <div class="gate-req-title-row">
+                  <div class="gate-req-title banquet-item-title">${renderItemLabel(item.itemId, { small: true })}</div>
+                  <span class="status-chip banquet-source-chip">${escapeHtml(item.sourceLabel)}</span>
+                  ${itemDeltaHtml}
+                </div>
+                <div class="gate-req-meta">${itemMetaHtml}</div>
+                <div class="gate-req-bar" aria-hidden="true"><i style="width:${itemPct}%"></i></div>
+              </div>
+              ${itemActionHtml}
+            </div>`;
+          })
+          .join('');
+
+        banquetSectionHtml = renderDetailSection(
+          `おまけ目標：${BONUS_BANQUET_CONFIG.title}`,
+          `<div class="gate-req-list">
+            ${creditsRowHtml}
+            ${itemRowsHtml}
+          </div>
+          <div class="rank-reward-main">達成特典: 記念バッジ「${escapeHtml(BONUS_BANQUET_CONFIG.badgeLabel)}」＆ 対象食品（定期行商・中宙域）の売値 +10%</div>
+          <small class="hint gate-repair-note">※ 準備資金の分割支払いと珍味3種の納品は別々のタイミングで行えます。倉庫優先で消費されます。</small>
+          ${isRunning ? '<small class="hint">※ 営業中は大宴会の手続きを行えません</small>' : ''}`,
+          { tag: 'div' }
+        );
+      }
+    }
 
     return `${renderDetailSection(
       '星間ゲート再起動（100%）― 達成記念カード',
       `${renderGauge(100, 100, '#f472ff', 'GATE 100% — 星間航路開通！')}
-      ${renderStatList([
-        { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日`, mono: true },
-        { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
-        { label: '一番売った看板商品', value: getTopSoldItemSummary(state), wrap: true },
-        { label: '総売上', value: `${formatNumber(state.total)} CR`, mono: true },
-        { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種`, mono: true },
-      ])}`,
+      ${renderStatList(completeStats)}`,
       { tag: 'div' }
     )}
+    ${banquetSectionHtml}
     ${renderDetailSection('祝賀の掛け合い', dialogueHtml, { tag: 'div' })}
     ${renderDetailSection(
       'エンドレス目標: 図鑑コンプリート',

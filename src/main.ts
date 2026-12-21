@@ -6,9 +6,10 @@ import { createClickActionDispatcher } from './app/actionHandlers.ts';
 import type { AppContext, AppDom } from './app/context.ts';
 import { createFxController } from './app/fx.ts';
 import { createGameLoopController } from './app/gameLoop.ts';
-import { createModalController } from './app/modalController.ts';
+import { createModalController, getActiveInfoModal } from './app/modalController.ts';
 import { createSaveController } from './app/saveController.ts';
 import { createDebugSession } from './debug/debugMode.ts';
+import { createDroneRuleHistory } from './engine/droneRuleHistory.ts';
 import { createRuntimeState } from './engine/simulation.ts';
 import { loadState, saveState } from './engine/state.ts';
 import type { ActionResult, UiState } from './types.ts';
@@ -82,6 +83,7 @@ const ctx: AppContext = {
   state: initialState,
   runtime,
   uiState,
+  droneRuleHistory: createDroneRuleHistory(),
   pendingImportState: null,
   persistState(): void {
     if (!debugSession.memoryOnly) {
@@ -184,6 +186,34 @@ document.addEventListener('keydown', (event) => {
     (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   ) {
     return;
+  }
+  if (
+    dom.infoDialog.open &&
+    getActiveInfoModal(dom.infoDialog)?.kind === 'droneProtect' &&
+    !event.altKey &&
+    (event.ctrlKey || event.metaKey)
+  ) {
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) {
+      const btn = dom.infoDialog.querySelector<HTMLButtonElement>(
+        '[data-action="undo-drone-rules"]'
+      );
+      if (btn && !btn.disabled) {
+        event.preventDefault();
+        btn.click();
+      }
+      return;
+    }
+    if ((key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey)) {
+      const btn = dom.infoDialog.querySelector<HTMLButtonElement>(
+        '[data-action="redo-drone-rules"]'
+      );
+      if (btn && !btn.disabled) {
+        event.preventDefault();
+        btn.click();
+      }
+      return;
+    }
   }
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (dom.navDrawer.open || dom.infoDialog.open || dom.pickDialog.open) return;

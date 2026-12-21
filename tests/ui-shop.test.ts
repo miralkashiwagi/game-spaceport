@@ -476,11 +476,21 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   assert.equal((threeChipsHtml.match(/🔒 自動陳列しない</g) ?? []).length, 1);
   assert.equal((threeChipsHtml.match(/🔒 自動陳列しない（個別）</g) ?? []).length, 1);
 
-  // openDroneProtectDialog: ルール2項目、倉庫ルール対象プレビュー（所持品のみ）、個別設定一覧
+  // openDroneProtectDialog: ルール2項目、倉庫ルール対象プレビュー（所持品のみ）、個別設定一覧、Undo/Redoバー
   openDroneProtectDialog(dialog as unknown as HTMLDialogElement, state);
   assert.equal(dialog.open, true);
   assert.equal(dialog.dataset.droneProtectModal, '1');
   assert.match(dialog.innerHTML, /⚙ ドローン陳列ルール設定/);
+  assert.match(dialog.innerHTML, /role="group" aria-label="陳列ルール履歴操作"/);
+  assert.match(
+    dialog.innerHTML,
+    /<button[^>]*data-action="undo-drone-rules"[^>]*title="元に戻す \(Ctrl\+Z\)"[^>]*disabled>↶ 元に戻す<\/button>/
+  );
+  assert.match(
+    dialog.innerHTML,
+    /<button[^>]*data-action="redo-drone-rules"[^>]*title="やり直す \(Ctrl\+Y\)"[^>]*disabled>↷ やり直す<\/button>/
+  );
+  assert.doesNotMatch(dialog.innerHTML, /data-action="(?:undo|redo)-drone-rules"[^>]*aria-pressed/);
   assert.match(dialog.innerHTML, /自動陳列しないルール/);
   assert.match(dialog.innerHTML, /未納品のゲート改修パーツ/);
   assert.match(dialog.innerHTML, /リビルド可能なアイテム全般/);
@@ -495,6 +505,25 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   assert.match(dialog.innerHTML, /is-shelf-lock[^>]*>🔒 自動陳列しない（個別）</);
   assert.match(dialog.innerHTML, /is-shelf-allow[^>]*>🔓 自動陳列OK</);
   assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="med_r1_base" data-mode="auto">ルールに戻す/);
+
+  // historyCounts 指定時: Undo/Redo ボタンが両方有効になり件数・title・aria-pressed非付与が反映される
+  openDroneProtectDialog(dialog as unknown as HTMLDialogElement, state, {
+    undoCount: 2,
+    redoCount: 1,
+    nextUndoLabel: '未納品ゲートパーツ保護をOFF',
+    nextRedoLabel: 'リビルド保護を解放済',
+  });
+  assert.match(
+    dialog.innerHTML,
+    /<button[^>]*data-action="undo-drone-rules"[^>]*title="元に戻す: 未納品ゲートパーツ保護をOFF \(Ctrl\+Z\)">↶ 元に戻す <span class="mono">\(2\)<\/span><\/button>/
+  );
+  assert.match(
+    dialog.innerHTML,
+    /<button[^>]*data-action="redo-drone-rules"[^>]*title="やり直す: リビルド保護を解放済 \(Ctrl\+Y\)">↷ やり直す <span class="mono">\(1\)<\/span><\/button>/
+  );
+  assert.doesNotMatch(dialog.innerHTML, /data-action="undo-drone-rules"[^>]*disabled/);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="redo-drone-rules"[^>]*disabled/);
+  assert.doesNotMatch(dialog.innerHTML, /data-action="(?:undo|redo)-drone-rules"[^>]*aria-pressed/);
 
   // ルールをすべてOFF＋個別解除でサマリと0件案内が更新される
   assert.equal(setDroneProtectGateParts(state, false).ok, true);
@@ -896,3 +925,116 @@ test('U-2: 一時保管ドックの一括破棄・個別破棄で確認ダイア
   assert.deepEqual(state.overflowDock, {});
   assert.equal(results.at(-1)?.ok, true);
 });
+
+test('ドローン陳列ルール: クリックディスパッチャ経由で変更記録・Undo/Redo・ダイアログ再描画が動作する', async () => {
+  const { createDroneRuleHistory, getDroneRuleHistoryCounts } = await import(
+    '../src/engine/droneRuleHistory.ts'
+  );
+  const infoDialog = createMockDialog();
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.lv.drone = 1;
+  state.inv = { food_r1_mid: 2 };
+  const droneRuleHistory = createDroneRuleHistory();
+  const results: ActionResult[] = [];
+
+  const ctx = {
+    dom: {
+      headerTop: createMockClassListTarget(),
+      newsTicker: createMockClassListTarget(),
+      prepTabs: createMockClassListTarget(),
+      appMain: createMockClassListTarget(),
+      opsDock: createMockClassListTarget(),
+      opsBox: createMockClassListTarget(),
+      navDrawer: createMockDialog(),
+      infoDialog,
+      pickDialog: createMockDialog(),
+      fxLayer: createMockClassListTarget(),
+      toast: createMockClassListTarget(),
+      saveFile: {},
+    },
+    debugSession: { enabled: false, memoryOnly: false },
+    state,
+    runtime: createRuntimeState(),
+    uiState: createUiState(),
+    droneRuleHistory,
+    pendingImportState: null,
+    persistState() {},
+    activateDebugMemoryMode() {},
+    syncBodyClasses() {},
+    renderAll() {},
+    renderTickFrame() {},
+    syncHeaderOnDrawerChange() {},
+    scrollToTop() {},
+    handleActionResult(res: ActionResult | null | undefined) {
+      if (res) results.push(res);
+    },
+  } as unknown as AppContext;
+
+  const dispatch = createClickActionDispatcher({
+    ctx,
+    fx: { showToast() {}, triggerMutationFlash() {}, spawnGateCelebrationFx() {} },
+    modals: {
+      showInfoDialog() {},
+      maybeShowOpeningStory() {},
+      async openLazyDebugDialog() {},
+      async syncOpenInfoDialog() {
+        if (infoDialog.open) {
+          openDroneProtectDialog(
+            infoDialog as unknown as HTMLDialogElement,
+            ctx.state,
+            getDroneRuleHistoryCounts(ctx.droneRuleHistory)
+          );
+        }
+      },
+      refreshOpenAutoDialog() {},
+      isShelfMenuOpen: () => false,
+      bindDialogListeners() {},
+    },
+    gameLoop: {
+      beginStartBusinessDayFlow() {},
+      startBusinessDayNow() {},
+      togglePauseBusinessDay() {},
+      setGameSpeed() {},
+      skipCurrentBusinessDay() {},
+    },
+    save: {
+      exportSave() {},
+      triggerImportSave() {},
+      confirmImportSave() {},
+      handleReset() {},
+    },
+  } as unknown as ActionDeps);
+
+  dispatch({ dataset: { action: 'open-drone-protect-modal' } } as unknown as HTMLButtonElement);
+  assert.equal(infoDialog.open, true);
+  assert.match(infoDialog.innerHTML, /data-action="undo-drone-rules"[^>]*disabled/);
+
+  dispatch({
+    dataset: { action: 'set-drone-protect-gate-parts', value: 'off' },
+  } as unknown as HTMLButtonElement);
+  dispatch({
+    dataset: { action: 'set-drone-protect-rebuildable', value: 'unlocked' },
+  } as unknown as HTMLButtonElement);
+  dispatch({
+    dataset: { action: 'set-auto-shelf-override', id: 'food_r1_mid', mode: 'allow' },
+  } as unknown as HTMLButtonElement);
+
+  assert.equal(droneRuleHistory.past.length, 3);
+  assert.equal(state.droneProtect.gateParts, false);
+  assert.equal(state.droneProtect.rebuildable, 'unlocked');
+  assert.equal(state.autoShelfOverride.food_r1_mid, 'allow');
+  assert.match(infoDialog.innerHTML, /↶ 元に戻す <span class="mono">\(3\)<\/span>/);
+
+  dispatch({ dataset: { action: 'undo-drone-rules' } } as unknown as HTMLButtonElement);
+  assert.equal(state.autoShelfOverride.food_r1_mid, undefined);
+  assert.match(results.at(-1)?.toast ?? '', /^元に戻しました: 「.+」を陳列OK$/);
+  assert.match(infoDialog.innerHTML, /↶ 元に戻す <span class="mono">\(2\)<\/span>/);
+  assert.match(infoDialog.innerHTML, /↷ やり直す <span class="mono">\(1\)<\/span>/);
+
+  dispatch({ dataset: { action: 'redo-drone-rules' } } as unknown as HTMLButtonElement);
+  assert.equal(state.autoShelfOverride.food_r1_mid, 'allow');
+  assert.match(results.at(-1)?.toast ?? '', /^やり直しました: 「.+」を陳列OK$/);
+});
+

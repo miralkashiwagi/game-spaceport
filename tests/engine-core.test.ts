@@ -47,6 +47,16 @@ import {
   upgradeFacility,
 } from '../src/engine/actions.ts';
 import {
+  areDroneRuleSnapshotsEqual,
+  captureDroneRuleSnapshot,
+  clearDroneRuleHistory,
+  createDroneRuleHistory,
+  getDroneRuleHistoryCounts,
+  recordDroneRuleChange,
+  redoDroneRuleChange,
+  undoDroneRuleChange,
+} from '../src/engine/droneRuleHistory.ts';
+import {
   cleanupZeroInventory,
   consumeItemStock,
   grantItemOrDock,
@@ -658,3 +668,147 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
   assert.equal(droneState.shelf[0].id, 'food_r1_mid');
 });
+
+test('ドローン陳列ルール履歴（Undo / Redo）: 連続変更・同値無視・Redoクリア・上限・初期化・Lv0/空履歴拒否', () => {
+  const history = createDroneRuleHistory();
+  assert.deepEqual(getDroneRuleHistoryCounts(history), {
+    undoCount: 0,
+    redoCount: 0,
+    nextUndoLabel: null,
+    nextRedoLabel: null,
+  });
+
+  // ドローンLv0時は履歴があっても実行不可
+  const lv0State = createDefaultState();
+  lv0State.lv.drone = 0;
+  const dummySnap = captureDroneRuleSnapshot(lv0State);
+  assert.equal(undoDroneRuleChange(lv0State, history).ok, false);
+  assert.equal(redoDroneRuleChange(lv0State, history).ok, false);
+
+  // 連続変更: gateParts -> rebuildable -> autoShelfOverride
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.lv.drone = 1;
+
+  const snap0 = captureDroneRuleSnapshot(state);
+  assert.equal(setDroneProtectGateParts(state, false).ok, true);
+  const snap1 = captureDroneRuleSnapshot(state);
+  assert.equal(
+    recordDroneRuleChange(history, snap0, snap1, '未納品ゲートパーツ保護をOFF'),
+    true
+  );
+
+  // 同値スナップショットでは積まれない
+  assert.equal(areDroneRuleSnapshotsEqual(snap1, captureDroneRuleSnapshot(state)), true);
+  assert.equal(
+    recordDroneRuleChange(history, snap1, captureDroneRuleSnapshot(state), '同値'),
+    false
+  );
+  assert.equal(history.past.length, 1);
+
+  assert.equal(setDroneProtectRebuildable(state, 'unlocked').ok, true);
+  const snap2 = captureDroneRuleSnapshot(state);
+  assert.equal(
+    recordDroneRuleChange(history, snap1, snap2, 'リビルド保護を解放済'),
+    true
+  );
+
+  assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'lock').ok, true);
+  const snap3 = captureDroneRuleSnapshot(state);
+  assert.equal(
+    recordDroneRuleChange(history, snap2, snap3, '「携帯宇宙食」を自動陳列しない'),
+    true
+  );
+
+  assert.deepEqual(getDroneRuleHistoryCounts(history), {
+    undoCount: 3,
+    redoCount: 0,
+    nextUndoLabel: '「携帯宇宙食」を自動陳列しない',
+    nextRedoLabel: null,
+  });
+
+  // Lv0 状態では undo/redo できない
+  state.lv.drone = 0;
+  assert.equal(undoDroneRuleChange(state, history).ok, false);
+  state.lv.drone = 1;
+
+  // Undo 3回で元の状態へ戻る
+  const u1 = undoDroneRuleChange(state, history);
+  assert.equal(u1.ok, true);
+  assert.equal(u1.toast, '元に戻しました: 「携帯宇宙食」を自動陳列しない');
+  assert.deepEqual(state.autoShelfOverride, {});
+  assert.deepEqual(state.droneProtect, { gateParts: false, rebuildable: 'unlocked' });
+
+  const u2 = undoDroneRuleChange(state, history);
+  assert.equal(u2.ok, true);
+  assert.equal(u2.toast, '元に戻しました: リビルド保護を解放済');
+  assert.deepEqual(state.droneProtect, { gateParts: false, rebuildable: 'efficient' });
+
+  const u3 = undoDroneRuleChange(state, history);
+  assert.equal(u3.ok, true);
+  assert.equal(u3.toast, '元に戻しました: 未納品ゲートパーツ保護をOFF');
+  assert.deepEqual(state.droneProtect, { gateParts: true, rebuildable: 'efficient' });
+
+  assert.equal(undoDroneRuleChange(state, history).ok, false);
+  assert.deepEqual(getDroneRuleHistoryCounts(history), {
+    undoCount: 0,
+    redoCount: 3,
+    nextUndoLabel: null,
+    nextRedoLabel: '未納品ゲートパーツ保護をOFF',
+  });
+
+  // Redo で復元
+  const r1 = redoDroneRuleChange(state, history);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.toast, 'やり直しました: 未納品ゲートパーツ保護をOFF');
+  assert.deepEqual(state.droneProtect, { gateParts: false, rebuildable: 'efficient' });
+
+  // Undo後に新規変更すると Redo スタック（future）がクリアされる
+  const beforeBranch = captureDroneRuleSnapshot(state);
+  assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'allow').ok, true);
+  assert.equal(
+    recordDroneRuleChange(
+      history,
+      beforeBranch,
+      captureDroneRuleSnapshot(state),
+      '「簡易救急キット」を陳列OK'
+    ),
+    true
+  );
+  assert.equal(history.future.length, 0);
+  assert.equal(redoDroneRuleChange(state, history).ok, false);
+
+  // maxEntries 上限超過時に古い履歴が切り捨てられる（下限1）
+  const cappedHistory = createDroneRuleHistory();
+  const sA = captureDroneRuleSnapshot(state);
+  state.droneProtect.gateParts = true;
+  const sB = captureDroneRuleSnapshot(state);
+  state.droneProtect.rebuildable = 'off';
+  const sC = captureDroneRuleSnapshot(state);
+  state.autoShelfOverride = { arm_r1_base: 'lock' };
+  const sD = captureDroneRuleSnapshot(state);
+  assert.equal(recordDroneRuleChange(cappedHistory, sA, sB, 'op1', 2), true);
+  assert.equal(recordDroneRuleChange(cappedHistory, sB, sC, 'op2', 2), true);
+  assert.equal(recordDroneRuleChange(cappedHistory, sC, sD, 'op3', 2), true);
+  assert.equal(cappedHistory.past.length, 2);
+  assert.deepEqual(
+    cappedHistory.past.map((entry) => entry.label),
+    ['op2', 'op3']
+  );
+
+  // スナップショットが元stateと参照共有していないこと
+  state.autoShelfOverride.arm_r1_base = 'allow';
+  assert.equal(sD.autoShelfOverride.arm_r1_base, 'lock');
+  assert.equal(areDroneRuleSnapshotsEqual(dummySnap, sD), false);
+
+  // clearDroneRuleHistory で履歴リセット
+  clearDroneRuleHistory(history);
+  assert.deepEqual(getDroneRuleHistoryCounts(history), {
+    undoCount: 0,
+    redoCount: 0,
+    nextUndoLabel: null,
+    nextRedoLabel: null,
+  });
+});
+

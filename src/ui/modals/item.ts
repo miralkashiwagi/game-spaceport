@@ -25,6 +25,7 @@ import {
   getSoldCount,
   getTotalOwnedCount,
   getWarehouseItemIds,
+  hasBonusBanquetPriceBuff,
   hasStorageSlot,
   isBustleBoomActive,
   isMarketPurchaseBlockedByDock,
@@ -447,6 +448,7 @@ export function openDexDetailDialog(
     { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
   ]);
 
+  const hasBanquetBuff = hasBonusBanquetPriceBuff(state, itemId);
   const priceSectionHtml = renderDetailSection(
     '価格情報',
     renderStatList([
@@ -455,6 +457,9 @@ export function openDexDetailDialog(
         valueHtml: `${formatNumber(item.sellPrice)} CR${sellDiffHtml}`,
         mono: true,
       },
+      ...(hasBanquetBuff
+        ? [{ label: '大宴会ボーナス', value: '+10% 適用中', className: 'price-up' }]
+        : []),
       { label: '市場仕入値', value: marketPriceText, mono: true },
       { label: '卸単価（55%）', value: wholesalePriceText, mono: true },
       { label: '自動補充単価', value: autoBuyPriceText, mono: true },

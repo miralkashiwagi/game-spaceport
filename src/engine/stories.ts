@@ -1,6 +1,7 @@
 /**
  * 節目ストーリーの既読管理と発火条件判定（DOM非依存・v2）。
  */
+import { BONUS_BANQUET_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
 import type {
@@ -80,6 +81,11 @@ export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
   if (!hasSeenStory(state, 'salvage_deep_unlock') && isSalvageZoneUnlocked(state, 'f3')) {
     markStorySeen(state, 'salvage_deep_unlock');
     pending.push(getStoryBeat('salvage_deep_unlock'));
+  }
+
+  if (state.end === true && !hasSeenStory(state, BONUS_BANQUET_CONFIG.unlockStoryId)) {
+    markStorySeen(state, BONUS_BANQUET_CONFIG.unlockStoryId);
+    pending.push(getStoryBeat(BONUS_BANQUET_CONFIG.unlockStoryId));
   }
 
   return pending;

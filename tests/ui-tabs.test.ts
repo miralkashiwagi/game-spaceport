@@ -1,14 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { GATE_STAGES, SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
+import {
+  BONUS_BANQUET_CONFIG,
+  GATE_STAGES,
+  SALVAGE_CONFIG,
+  SHOP_CONFIG,
+  SUPPLY_CONFIG,
+  TP_UPGRADES,
+} from '../src/config/balance.ts';
 import { getItem } from '../src/data/registry.ts';
 import {
   DEBT_DRONE_OVERDUE_LINES,
   OWNER_SCAVENGE_LINES,
   getDebtDroneEarlyClearLine,
 } from '../src/data/stories.ts';
-import { deliverGateRepairPart, payGateRepairCredits, repayDebt } from '../src/engine/actions.ts';
+import {
+  deliverBonusBanquetItem,
+  deliverGateRepairPart,
+  payBonusBanquet,
+  payGateRepairCredits,
+  repayDebt,
+} from '../src/engine/actions.ts';
 import { getSalvageDurationDays } from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
@@ -972,4 +985,85 @@ test('ゲート修復・借金返済フィードバックUI: 進捗ミニバー�
   assert.match(dialog.innerHTML, /<span class="gate-req-delta is-complete">✓ 納品完了<\/span>/);
   assert.match(dialog.innerHTML, /<div class="gate-req-bar" aria-hidden="true"><i style="width:100%"><\/i><\/div>/);
   assert.match(dialog.innerHTML, /class="btn-pri btn-full is-ready-pulse" data-action="repair-gate"/);
+});
+
+test('おまけ目標『辺境の星間大宴会』UI: 解禁前非表示・解禁後3品/入手元・達成後バッジと+10%表示を検証', () => {
+  const uiState = createUiState();
+  const dialog = createMockDialog();
+  const drawer = createMockDialog();
+  const headerEl = createMockClassListTarget();
+
+  // 1) 解禁前（クリア直後で bonus_banquet_unlock 未発火）はパネル非表示
+  const beforeUnlock = createDefaultState();
+  beforeUnlock.debt = 0;
+  beforeUnlock.debtCleared = true;
+  beforeUnlock.gateStage = 5;
+  beforeUnlock.end = true;
+  const lockedHtml = renderGateContentHtml(beforeUnlock, false);
+  assert.doesNotMatch(lockedHtml, /辺境の星間大宴会/);
+  assert.doesNotMatch(lockedHtml, /定期行商・外縁便|定期行商・深域便|サルベージ中宙域/);
+  renderDrawer(drawer as unknown as HTMLDialogElement, beforeUnlock, uiState);
+  assert.doesNotMatch(drawer.innerHTML, /星間大宴会 主催/);
+
+  // 2) 解禁後は準備資金＋3アイテム＋入手元ラベルが表示され、納品可能ならヘッダーに「納品可能」が出ること
+  const unlocked = createDefaultState();
+  unlocked.debt = 0;
+  unlocked.debtCleared = true;
+  unlocked.gateStage = 5;
+  unlocked.end = true;
+  unlocked.cr = 100000;
+  unlocked.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
+  unlocked.inv.food_e1_mut = 1;
+
+  renderHeaderTop(headerEl as unknown as HTMLElement, unlocked, uiState);
+  assert.match(headerEl.innerHTML, /rank-callout is-subtle[^>]*>納品可能/);
+
+  const unlockedHtml = renderGateContentHtml(unlocked, false);
+  assert.match(unlockedHtml, /おまけ目標：辺境の星間大宴会/);
+  assert.match(unlockedHtml, /準備資金/);
+  assert.match(unlockedHtml, /0 \/ 100,000 CR/);
+  assert.match(unlockedHtml, /data-action="pay-bonus-banquet" data-all="0"/);
+  assert.match(unlockedHtml, /data-action="pay-bonus-banquet" data-all="1"/);
+  for (const req of BONUS_BANQUET_CONFIG.requiredItems) {
+    const item = getItem(req.itemId)!;
+    assert.match(unlockedHtml, new RegExp(item.name));
+    assert.match(unlockedHtml, new RegExp(req.sourceLabel));
+    assert.match(
+      unlockedHtml,
+      new RegExp(`data-action="deliver-bonus-banquet-item" data-item-id="${req.itemId}"`)
+    );
+  }
+
+  // 営業中はボタン disabled ＋注記
+  const runningHtml = renderGateContentHtml(unlocked, true);
+  assert.match(runningHtml, /data-action="pay-bonus-banquet"[^>]*disabled/);
+  assert.match(runningHtml, /data-action="deliver-bonus-banquet-item" data-item-id="food_e1_mut"[^>]*disabled/);
+  assert.match(runningHtml, /営業中は大宴会の手続きを行えません/);
+
+  // 3) 達成後は記念バッジ「星間大宴会 主催」と「+10%」ボーナス表示、ドロワー、図鑑詳細に出る
+  unlocked.inv.food_e2_mut = 1;
+  unlocked.inv.food_f2_vintage_final = 1;
+  assert.equal(payBonusBanquet(unlocked, true).ok, true);
+  assert.equal(deliverBonusBanquetItem(unlocked, 'food_e1_mut').ok, true);
+  assert.equal(deliverBonusBanquetItem(unlocked, 'food_e2_mut').ok, true);
+  const clearRes = deliverBonusBanquetItem(unlocked, 'food_f2_vintage_final');
+  assert.equal(clearRes.cleared, true);
+
+  const clearedHtml = renderGateContentHtml(unlocked, false);
+  assert.match(clearedHtml, /星間大宴会 主催/);
+  assert.match(clearedHtml, /\+10%/);
+  assert.doesNotMatch(clearedHtml, /data-action="pay-bonus-banquet"/);
+  assert.doesNotMatch(clearedHtml, /data-action="deliver-bonus-banquet-item"/);
+
+  renderDrawer(drawer as unknown as HTMLDialogElement, unlocked, uiState);
+  assert.match(drawer.innerHTML, /記念バッジ[\s\S]*?🏅 星間大宴会 主催/);
+
+  unlocked.disc.food_e1_mut = 1;
+  unlocked.disc.food_r1_base = 1;
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, unlocked, 'food_e1_mut', false);
+  assert.match(dialog.innerHTML, /大宴会ボーナス/);
+  assert.match(dialog.innerHTML, /\+10%/);
+
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, unlocked, 'food_r1_base', false);
+  assert.doesNotMatch(dialog.innerHTML, /大宴会ボーナス/);
 });

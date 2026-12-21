@@ -2,6 +2,7 @@
  * 借金返済・星間ゲート5段階修復・設備/自動生産解禁に関する派生値計算（DOM非依存）。
  */
 import {
+  BONUS_BANQUET_CONFIG,
   DEBT_CONFIG,
   GATE_CONFIG,
   GATE_STAGES,
@@ -227,6 +228,80 @@ export function getGatePartialPayStep(requiredCredits: number): number {
   return Math.max(1000, Math.round(requiredCredits * GATE_CONFIG.partialPayRatio));
 }
 
+export interface BonusBanquetItemStatus {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly sourceLabel: string;
+  readonly delivered: boolean;
+  readonly owned: number;
+  readonly deliverable: boolean;
+}
+
+export interface BonusBanquetProgressInfo {
+  readonly unlocked: boolean;
+  readonly cleared: boolean;
+  readonly requiredCredits: number;
+  readonly creditsPaidAmount: number;
+  readonly creditsPaid: boolean;
+  readonly remainingCredits: number;
+  readonly partialPayAmount: number;
+  readonly items: readonly BonusBanquetItemStatus[];
+  readonly allItemsDelivered: boolean;
+  readonly hasDeliverableItems: boolean;
+  readonly readyToComplete: boolean;
+}
+
+export function getBonusBanquetProgress(state: GameState): BonusBanquetProgressInfo {
+  const banquet = state.bonusProgress?.banquet;
+  const unlocked =
+    state.end === true &&
+    (state.seenStories.includes(BONUS_BANQUET_CONFIG.unlockStoryId) || Boolean(banquet));
+  const cleared = Boolean(banquet?.cleared);
+  const requiredCredits = BONUS_BANQUET_CONFIG.cost;
+  const rawPaid =
+    typeof banquet?.paid === 'number' && Number.isFinite(banquet.paid)
+      ? Math.floor(banquet.paid)
+      : 0;
+  const creditsPaidAmount = cleared
+    ? requiredCredits
+    : Math.max(0, Math.min(requiredCredits, rawPaid));
+  const creditsPaid = creditsPaidAmount >= requiredCredits;
+  const remainingCredits = Math.max(0, requiredCredits - creditsPaidAmount);
+  const partialPayAmount = Math.min(BONUS_BANQUET_CONFIG.partialPayStep, remainingCredits);
+
+  const items: BonusBanquetItemStatus[] = BONUS_BANQUET_CONFIG.requiredItems.map((req) => {
+    const delivered = cleared || Boolean(banquet?.delivered?.[req.itemId]);
+    const owned = getTotalOwnedCount(state, req.itemId);
+    const deliverable = !delivered && owned >= 1;
+    return {
+      itemId: req.itemId,
+      itemName: getItem(req.itemId)?.name ?? req.itemId,
+      sourceLabel: req.sourceLabel,
+      delivered,
+      owned,
+      deliverable,
+    };
+  });
+
+  const allItemsDelivered = items.every((it) => it.delivered);
+  const hasDeliverableItems = items.some((it) => it.deliverable);
+  const readyToComplete = creditsPaid && allItemsDelivered;
+
+  return {
+    unlocked,
+    cleared,
+    requiredCredits,
+    creditsPaidAmount,
+    creditsPaid,
+    remainingCredits,
+    partialPayAmount,
+    items,
+    allItemsDelivered,
+    hasDeliverableItems,
+    readyToComplete,
+  };
+}
+
 export function getGateRepairProgress(state: GameState): GateRepairProgressInfo {
   if (!state.debtCleared && state.debt > 0) {
     const pct = Math.min(
@@ -279,14 +354,17 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
 
   if (state.gateStage >= 5) {
     const disc = getDiscoveredCount(state);
+    const banquet = getBonusBanquetProgress(state);
+    const hasBanquetDeliverable =
+      banquet.unlocked && !banquet.cleared && banquet.hasDeliverableItems;
     return {
       mode: 'complete',
       pct: 100,
       ready: false,
       badge: 'GATE 100%',
       summary: `図鑑 ${disc}/${ITEMS.length}`,
-      callout: null,
-      calloutTone: null,
+      callout: hasBanquetDeliverable ? '納品可能' : null,
+      calloutTone: hasBanquetDeliverable ? 'subtle' : null,
       gateStage: 5,
       nextStage: null,
       requiredCredits: 0,

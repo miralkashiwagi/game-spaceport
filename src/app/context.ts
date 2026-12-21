@@ -2,6 +2,7 @@
  * アプリケーション層の共有コンテキストと型定義。
  */
 import type { DebugSession } from '../debug/debugMode.ts';
+import type { DroneRuleHistoryState } from '../engine/droneRuleHistory.ts';
 import type {
   ActionResult,
   GameState,
@@ -30,6 +31,7 @@ export interface AppContext {
   state: GameState;
   readonly runtime: RuntimeState;
   readonly uiState: UiState;
+  readonly droneRuleHistory: DroneRuleHistoryState;
   pendingImportState: GameState | null;
   persistState(): void;
   activateDebugMemoryMode(): void;

@@ -1,12 +1,15 @@
 /**
  * 借金返済および星間ゲート5段階修復アクション（DOM非依存）。
  */
-import { DEBT_CONFIG } from '../../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, DEBT_CONFIG } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import { getDebtDroneEarlyClearLine, getStoryBeat } from '../../data/stories.ts';
 import { formatCr } from '../../shared/format.ts';
 import type {
   ActionResult,
+  BonusBanquetDeliverActionResult,
+  BonusBanquetPayActionResult,
+  BonusBanquetProgress,
   DebtRepayActionResult,
   GameState,
   GateDeliverActionResult,
@@ -14,11 +17,13 @@ import type {
 } from '../../types.ts';
 import { cleanupZeroInventory } from '../inventory.ts';
 import {
+  getBonusBanquetProgress,
   getEarlyRepayBonusTp,
   getGatePartialPayStep,
   getGateRepairProgress,
   getMarketDailyStock,
   getShelfSlotByItemId,
+  getTotalOwnedCount,
   getTraderCycleDays,
 } from '../selectors.ts';
 import { applyMarketStockGrowth } from '../shops.ts';
@@ -340,5 +345,141 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
       story: getStoryBeat(storyId),
       lines: [nextStage.rewardSummary],
     },
+  };
+}
+
+function ensureBonusBanquetProgress(state: GameState): BonusBanquetProgress {
+  state.bonusProgress ??= {};
+  state.bonusProgress.banquet ??= {
+    paid: 0,
+    delivered: {},
+    cleared: false,
+  };
+  return state.bonusProgress.banquet;
+}
+
+function tryCompleteBonusBanquet(state: GameState): BonusBanquetPayActionResult['modal'] | undefined {
+  const progress = getBonusBanquetProgress(state);
+  if (progress.cleared || !progress.readyToComplete) {
+    return undefined;
+  }
+  const banquet = ensureBonusBanquetProgress(state);
+  banquet.cleared = true;
+  markStorySeen(state, BONUS_BANQUET_CONFIG.clearStoryId);
+  appendLog(
+    state,
+    `おまけ目標「${BONUS_BANQUET_CONFIG.title}」達成！記念バッジ「${BONUS_BANQUET_CONFIG.badgeLabel}」と対象食品売値+10%ボーナス獲得！`,
+    'unl'
+  );
+  return {
+    title: `${BONUS_BANQUET_CONFIG.title} 達成！`,
+    story: getStoryBeat(BONUS_BANQUET_CONFIG.clearStoryId),
+    lines: [
+      `記念バッジ「${BONUS_BANQUET_CONFIG.badgeLabel}」を獲得しました！`,
+      '対象食品（定期行商・外縁便/深域便・サルベージ中宙域）の売値が永続で +10% になります。',
+    ],
+  };
+}
+
+export function payBonusBanquet(
+  state: GameState,
+  amountOrPayAll: number | boolean = true,
+  isRunning = false
+): BonusBanquetPayActionResult {
+  if (isRunning || !state.end) return { ok: false };
+  const progress = getBonusBanquetProgress(state);
+  if (progress.cleared) {
+    return { ok: false, toast: `${BONUS_BANQUET_CONFIG.title}はすでに達成済みです` };
+  }
+  if (progress.creditsPaid) {
+    return { ok: false, toast: '準備資金はすでに支払い済みです' };
+  }
+
+  const payAmount =
+    typeof amountOrPayAll === 'boolean'
+      ? amountOrPayAll
+        ? progress.remainingCredits
+        : Math.min(BONUS_BANQUET_CONFIG.partialPayStep, progress.remainingCredits)
+      : Math.min(progress.remainingCredits, Math.max(0, Math.floor(amountOrPayAll)));
+
+  if (!Number.isFinite(payAmount) || payAmount <= 0) return { ok: false };
+  if (state.cr < payAmount) {
+    return {
+      ok: false,
+      toast: `準備資金が不足しています（必要: ${formatCr(payAmount)} CR）`,
+    };
+  }
+
+  state.cr -= payAmount;
+  const banquet = ensureBonusBanquetProgress(state);
+  const nextPaid = Math.min(progress.requiredCredits, progress.creditsPaidAmount + payAmount);
+  banquet.paid = nextPaid;
+  const nextRemaining = Math.max(0, progress.requiredCredits - nextPaid);
+  const creditsCompleted = nextRemaining === 0;
+
+  appendLog(
+    state,
+    nextRemaining > 0
+      ? `大宴会準備金支払い: −${formatCr(payAmount)} CR（残 ${formatCr(nextRemaining)} CR）`
+      : `大宴会準備金完納: −${formatCr(payAmount)} CR`,
+    'sys'
+  );
+
+  const clearModal = tryCompleteBonusBanquet(state);
+  const cleared = Boolean(clearModal);
+
+  return {
+    ok: true,
+    ...(clearModal
+      ? { modal: clearModal }
+      : {
+          toast:
+            nextRemaining > 0
+              ? `大宴会の準備金を ${formatCr(payAmount)} CR 支払いました（残り ${formatCr(nextRemaining)} CR）`
+              : `大宴会の準備金（計 ${formatCr(progress.requiredCredits)} CR）を完納しました`,
+        }),
+    paidAmount: payAmount,
+    remainingCredits: nextRemaining,
+    creditsCompleted,
+    cleared,
+  };
+}
+
+export function deliverBonusBanquetItem(
+  state: GameState,
+  itemId: string,
+  isRunning = false
+): BonusBanquetDeliverActionResult {
+  if (isRunning || !state.end) return { ok: false };
+  const progress = getBonusBanquetProgress(state);
+  if (progress.cleared) {
+    return { ok: false, toast: `${BONUS_BANQUET_CONFIG.title}はすでに達成済みです` };
+  }
+  const reqItem = progress.items.find((it) => it.itemId === itemId);
+  if (!reqItem) return { ok: false };
+  if (reqItem.delivered) {
+    return { ok: false, toast: `${reqItem.itemName}はすでに納品済みです` };
+  }
+  if (getTotalOwnedCount(state, itemId) < 1) {
+    return { ok: false, toast: `${reqItem.itemName}の所持在庫がありません` };
+  }
+
+  consumeGatePartsFromStorageFirst(state, [itemId], 1);
+  const banquet = ensureBonusBanquetProgress(state);
+  banquet.delivered[itemId] = true;
+
+  appendLog(state, `大宴会珍味納品: ${reqItem.itemName} ×1`, 'sys');
+
+  const clearModal = tryCompleteBonusBanquet(state);
+  const cleared = Boolean(clearModal);
+
+  return {
+    ok: true,
+    ...(clearModal
+      ? { modal: clearModal }
+      : { toast: `${reqItem.itemName} を大宴会用に納品しました` }),
+    itemId,
+    itemName: reqItem.itemName,
+    cleared,
   };
 }

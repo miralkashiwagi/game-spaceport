@@ -2,6 +2,7 @@
  * セーブデータのエクスポート・インポート・初期化・共通セッションリセット制御。
  */
 import { SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from '../config/balance.ts';
+import { clearDroneRuleHistory } from '../engine/droneRuleHistory.ts';
 import {
   clearState,
   createDefaultState,
@@ -76,6 +77,7 @@ export function createSaveController(
     ctx.uiState.lastDaySummary = null;
     ctx.uiState.soldFlashUntil = {};
     ctx.uiState.displayCredits = ctx.state.cr;
+    clearDroneRuleHistory(ctx.droneRuleHistory);
 
     if (options.resetFilters) {
       ctx.uiState.dexFilter = 'all';
