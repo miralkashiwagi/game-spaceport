@@ -79,7 +79,7 @@ export function recordDroneRuleChange(
   before: DroneRuleSnapshot,
   after: DroneRuleSnapshot,
   label: string,
-  maxEntries = UI_CONFIG.droneRuleHistoryLimit
+  maxEntries: number = UI_CONFIG.droneRuleHistoryLimit
 ): boolean {
   if (areDroneRuleSnapshotsEqual(before, after)) {
     return false;
