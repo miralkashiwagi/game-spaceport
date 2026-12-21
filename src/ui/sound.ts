@@ -254,3 +254,45 @@ export function playDayEndSound(): void {
     { freq: 392.0, delay: 0.18, duration: 0.22, type: 'sine', gain: 0.06 },
   ]);
 }
+
+export function playPaymentSound(completed = false): void {
+  if (completed) {
+    playSequence([
+      { freq: 783.99, delay: 0, duration: 0.06, type: 'triangle', gain: 0.085 },
+      { freq: 1046.5, delay: 0.05, duration: 0.07, type: 'triangle', gain: 0.085 },
+      { freq: 1567.98, delay: 0.105, duration: 0.2, type: 'sine', gain: 0.095 },
+      { freq: 783.99, delay: 0.105, duration: 0.18, type: 'triangle', gain: 0.045 },
+    ]);
+    return;
+  }
+  playSequence([
+    { freq: 880, delay: 0, duration: 0.055, type: 'triangle', gain: 0.085 },
+    { freq: 1318.51, delay: 0.042, duration: 0.11, type: 'sine', gain: 0.09 },
+  ]);
+}
+
+export function playDeliverSound(completed = false): void {
+  if (completed) {
+    playSequence([
+      { freq: 523.25, delay: 0, duration: 0.06, type: 'triangle', gain: 0.08 },
+      { freq: 659.25, delay: 0.05, duration: 0.065, type: 'triangle', gain: 0.085 },
+      { freq: 1046.5, delay: 0.105, duration: 0.21, type: 'sine', gain: 0.095 },
+      { freq: 523.25, delay: 0.105, duration: 0.19, type: 'triangle', gain: 0.045 },
+    ]);
+    return;
+  }
+  playSequence([
+    { freq: 440, delay: 0, duration: 0.055, type: 'sawtooth', gain: 0.05, slideTo: 587.33 },
+    { freq: 880, delay: 0.045, duration: 0.11, type: 'triangle', gain: 0.085 },
+  ]);
+}
+
+export function playGateReadySound(): void {
+  playSequence([
+    { freq: 587.33, delay: 0, duration: 0.065, type: 'triangle', gain: 0.08 },
+    { freq: 880, delay: 0.055, duration: 0.075, type: 'triangle', gain: 0.085 },
+    { freq: 1174.66, delay: 0.115, duration: 0.09, type: 'sine', gain: 0.09 },
+    { freq: 1567.98, delay: 0.175, duration: 0.26, type: 'sine', gain: 0.095 },
+    { freq: 783.99, delay: 0.175, duration: 0.24, type: 'triangle', gain: 0.05 },
+  ]);
+}

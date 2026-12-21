@@ -5,7 +5,13 @@ import { DEBT_CONFIG } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import { getDebtDroneEarlyClearLine, getStoryBeat } from '../../data/stories.ts';
 import { formatCr } from '../../shared/format.ts';
-import type { ActionResult, GameState } from '../../types.ts';
+import type {
+  ActionResult,
+  DebtRepayActionResult,
+  GameState,
+  GateDeliverActionResult,
+  GatePaymentActionResult,
+} from '../../types.ts';
 import { cleanupZeroInventory } from '../inventory.ts';
 import {
   getEarlyRepayBonusTp,
@@ -56,7 +62,7 @@ export function repayDebt(
   state: GameState,
   amountOrPayAll: number | boolean,
   isRunning = false
-): ActionResult {
+): DebtRepayActionResult {
   if (isRunning || state.debtCleared || state.debt <= 0) return { ok: false };
 
   const amount =
@@ -88,6 +94,9 @@ export function repayDebt(
     ];
     return {
       ok: true,
+      repaidAmount: amount,
+      remainingDebt: state.debt,
+      cleared: true,
       modal: {
         title: '借金完済 ― 正規ショップ認可',
         story: getStoryBeat('debt_cleared'),
@@ -105,7 +114,13 @@ export function repayDebt(
   }
 
   appendLog(state, `借金返済: −${formatCr(amount)} CR（残債 ${formatCr(state.debt)} CR）`, 'sys');
-  return { ok: true, toast: `借金を ${formatCr(amount)} CR 返済しました` };
+  return {
+    ok: true,
+    toast: `借金を ${formatCr(amount)} CR 返済しました`,
+    repaidAmount: amount,
+    remainingDebt: state.debt,
+    cleared: false,
+  };
 }
 
 function consumeGatePartsFromStorageFirst(
@@ -141,7 +156,7 @@ export function payGateRepairCredits(
   state: GameState,
   amountOrPayAll: number | boolean = true,
   isRunning = false
-): ActionResult {
+): GatePaymentActionResult {
   if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
@@ -183,6 +198,9 @@ export function payGateRepairCredits(
       nextRemaining > 0
         ? `修復費用 ${formatCr(payAmount)} CR を支払いました（残り ${formatCr(nextRemaining)} CR）`
         : `修復費用（計 ${formatCr(progress.requiredCredits)} CR）を完納しました`,
+    paidAmount: payAmount,
+    remainingCredits: nextRemaining,
+    completed: nextRemaining === 0,
   };
 }
 
@@ -190,7 +208,7 @@ export function deliverGateRepairPart(
   state: GameState,
   partIndex: number,
   isRunning = false
-): ActionResult {
+): GateDeliverActionResult {
   if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
   if (!Number.isInteger(partIndex) || partIndex < 0) return { ok: false };
   const progress = getGateRepairProgress(state);
@@ -222,7 +240,16 @@ export function deliverGateRepairPart(
     nextDelivered >= partStatus.required
       ? `${partStatus.label} の納品が完了しました（${nextDelivered}/${partStatus.required}）`
       : `${partStatus.label} を ${deliverQty}個 納品しました（${nextDelivered}/${partStatus.required}）`;
-  return { ok: true, toast };
+  return {
+    ok: true,
+    toast,
+    partIndex,
+    partLabel: partStatus.label,
+    deliveredQty: deliverQty,
+    deliveredTotal: nextDelivered,
+    requiredQty: partStatus.required,
+    completed: nextDelivered >= partStatus.required,
+  };
 }
 
 export function repairGateStage(state: GameState, isRunning = false): ActionResult {

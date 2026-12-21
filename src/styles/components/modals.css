@@ -294,6 +294,13 @@
     min-width: 0;
   }
 
+  .gate-req-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
   .gate-req-title {
     font-size: 12.5px;
     font-weight: 700;
@@ -302,12 +309,163 @@
     overflow-wrap: break-word;
   }
 
+  .gate-req-delta {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--accent-border-strong);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .gate-req-delta.is-complete {
+    border-color: var(--warn-border-strong);
+    background: var(--warn-soft);
+    color: var(--warn-text);
+  }
+
   .gate-req-meta {
     font-size: 11.5px;
     color: var(--text-dim);
     line-height: 1.4;
     margin-top: 2px;
     overflow-wrap: break-word;
+  }
+
+  .gate-req-bar {
+    margin-top: 5px;
+    height: 4px;
+    width: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--surface-well);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+
+  .gate-req-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, rgba(77, 226, 197, 0.55), var(--accent));
+    transition: width 0.25s ease-out;
+  }
+
+  .gate-req-row.is-done .gate-req-bar > i {
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(77, 226, 197, 0.45);
+  }
+
+  .gate-debt-gauge {
+    position: relative;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+  }
+
+  .gate-req-row.is-just-updated,
+  .gate-debt-gauge.is-just-updated {
+    border-color: rgba(77, 226, 197, 0.55);
+  }
+
+  .gate-req-row.is-just-completed {
+    border-color: var(--warn-border-strong);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gate-req-bar > i {
+      transition: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .gate-req-row.is-just-updated,
+    .gate-debt-gauge.is-just-updated {
+      animation: gate-row-update 680ms ease-out 1;
+    }
+    .gate-req-row.is-just-completed {
+      animation: gate-row-complete 820ms ease-out 1;
+    }
+    .gate-req-delta {
+      animation-name: gate-delta-pop, gate-delta-fade;
+      animation-duration: 380ms, 220ms;
+      animation-timing-function: ease-out, ease-out;
+      animation-timing-function: linear(0, 0.55 20%, 1.06 48%, 0.99 75%, 1), ease-out;
+      animation-iteration-count: 1, 1;
+      animation-fill-mode: both, both;
+    }
+    [data-action="repair-gate"].is-ready-pulse {
+      animation: gate-ready-pulse 860ms ease-out 1;
+    }
+  }
+
+  @keyframes gate-row-update {
+    0% {
+      border-color: var(--accent);
+      background-color: var(--accent-bg-soft);
+      box-shadow: 0 0 0 0 rgba(77, 226, 197, 0.25);
+    }
+    38% {
+      border-color: var(--accent);
+      background-color: var(--accent-bg-active);
+      box-shadow: 0 0 14px 2px rgba(77, 226, 197, 0.32);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(77, 226, 197, 0);
+    }
+  }
+
+  @keyframes gate-row-complete {
+    0% {
+      border-color: var(--warn);
+      background-color: var(--warn-soft);
+      box-shadow: 0 0 0 0 rgba(245, 197, 66, 0.3);
+    }
+    38% {
+      border-color: var(--warn-text);
+      background-color: var(--accent-bg-active);
+      box-shadow: 0 0 18px 3px rgba(77, 226, 197, 0.4), inset 0 0 12px rgba(245, 197, 66, 0.22);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(77, 226, 197, 0);
+    }
+  }
+
+  @keyframes gate-delta-pop {
+    0% {
+      transform: scale(0.82) translateY(2px);
+    }
+    100% {
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes gate-delta-fade {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes gate-ready-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(77, 226, 197, 0.35);
+      transform: scale(0.98);
+    }
+    40% {
+      box-shadow: 0 0 20px 4px rgba(77, 226, 197, 0.52), 0 0 12px 2px rgba(245, 197, 66, 0.28);
+      transform: scale(1.015);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(77, 226, 197, 0);
+      transform: scale(1);
+    }
   }
 
   .gate-req-actions {

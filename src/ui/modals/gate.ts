@@ -35,7 +35,19 @@ function getTopSoldItemSummary(state: GameState): string {
   return bestQty > 0 ? `${bestName}（${formatNumber(bestQty)}個）` : 'なし';
 }
 
-export function renderGateContentHtml(state: GameState, isRunning: boolean): string {
+export interface GateDialogFeedback {
+  readonly kind: 'credits' | 'part' | 'debt';
+  readonly partIndex?: number;
+  readonly badgeText: string;
+  readonly completed: boolean;
+  readonly stageReadyNow?: boolean;
+}
+
+export function renderGateContentHtml(
+  state: GameState,
+  isRunning: boolean,
+  feedback?: GateDialogFeedback
+): string {
   const progress = getGateRepairProgress(state);
   const disc = getDiscoveredCount(state);
 
@@ -44,6 +56,10 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
     const interestCap = formatNumber(debt.overdueInterestCap);
     const canPartial = !isRunning && debt.canPartial;
     const canAll = !isRunning && debt.canFull;
+    const debtUpdated = feedback?.kind === 'debt';
+    const debtDeltaHtml = debtUpdated
+      ? ` <span class="gate-req-delta">${escapeHtml(feedback.badgeText)}</span>`
+      : '';
     const deadlineRow: StatRow = debt.isOverdue
       ? {
           label: '返済期日',
@@ -62,9 +78,11 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
 
     return `${renderDetailSection(
       '借金返済 ― 正規ショップ認可',
-      `${renderGauge(debt.paid, debt.total, '#4de2c5', `返済済 ${formatNumber(debt.paid)} / ${formatNumber(debt.total)} CR`)}
+      `<div class="gate-debt-gauge${debtUpdated ? ' is-just-updated' : ''}">
+        ${renderGauge(debt.paid, debt.total, '#4de2c5', `返済済 ${formatNumber(debt.paid)} / ${formatNumber(debt.total)} CR`)}
+      </div>
       ${renderStatList([
-        { label: '残り借金', value: `${formatNumber(debt.debt)} CR`, mono: true },
+        { label: '残り借金', valueHtml: `${formatNumber(debt.debt)} CR${debtDeltaHtml}`, mono: true },
         { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
         deadlineRow,
       ])}
@@ -134,10 +152,25 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
       : `<div class="gate-req-actions">
           <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(progress.remainingCredits)} CR)</button>
         </div>`;
-  const creditsRowHtml = `<div class="gate-req-row${progress.creditsPaid ? ' is-done' : ''}">
+  const creditsPct =
+    nextStage.cost > 0 ? Math.min(100, (progress.creditsPaidAmount / nextStage.cost) * 100) : 100;
+  const creditsUpdated = feedback?.kind === 'credits';
+  const creditsRowClasses = [
+    'gate-req-row',
+    progress.creditsPaid ? 'is-done' : '',
+    creditsUpdated ? 'is-just-updated' : '',
+    creditsUpdated && feedback.completed ? 'is-just-completed' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const creditsDeltaHtml = creditsUpdated
+    ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+    : '';
+  const creditsRowHtml = `<div class="${creditsRowClasses}">
     <div class="gate-req-info">
-      <div class="gate-req-title">修復費用</div>
+      <div class="gate-req-title-row"><div class="gate-req-title">修復費用</div>${creditsDeltaHtml}</div>
       <div class="gate-req-meta">${creditsMetaHtml}</div>
+      <div class="gate-req-bar" aria-hidden="true"><i style="width:${creditsPct}%"></i></div>
     </div>
     ${creditsActionHtml}
   </div>`;
@@ -150,10 +183,25 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
       const partActionHtml = part.deliveredComplete
         ? '<span class="status-chip is-accent">✓ 納品済</span>'
         : `<button type="button" class="btn-pri gate-req-btn" data-action="deliver-gate-part" data-part-index="${part.index}"${!isRunning && part.deliverable > 0 ? '' : ' disabled'}>${part.deliverable > 0 ? `納品 +${formatNumber(part.deliverable)}` : '納品'}</button>`;
-      return `<div class="gate-req-row${part.deliveredComplete ? ' is-done' : ''}">
+      const partPct =
+        part.required > 0 ? Math.min(100, (part.delivered / part.required) * 100) : 100;
+      const partUpdated = feedback?.kind === 'part' && feedback.partIndex === part.index;
+      const partRowClasses = [
+        'gate-req-row',
+        part.deliveredComplete ? 'is-done' : '',
+        partUpdated ? 'is-just-updated' : '',
+        partUpdated && feedback.completed ? 'is-just-completed' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const partDeltaHtml = partUpdated
+        ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+        : '';
+      return `<div class="${partRowClasses}">
         <div class="gate-req-info">
-          <div class="gate-req-title">${escapeHtml(part.label)}</div>
+          <div class="gate-req-title-row"><div class="gate-req-title">${escapeHtml(part.label)}</div>${partDeltaHtml}</div>
           <div class="gate-req-meta">${partMetaHtml}</div>
+          <div class="gate-req-bar" aria-hidden="true"><i style="width:${partPct}%"></i></div>
         </div>
         ${partActionHtml}
       </div>`;
@@ -166,6 +214,7 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
     nextStage.stage === 5
       ? `🚀 星間ゲート再起動${costSuffix}`
       : `🔧 ${nextStage.name} を修復${costSuffix}`;
+  const repairBtnClass = `${nextStage.stage === 5 ? 'btn-warn' : 'btn-pri'} btn-full${feedback?.stageReadyNow ? ' is-ready-pulse' : ''}`;
 
   return `${renderDetailSection(
     `ゲート修復進捗: ${progress.pct}% → ${nextStage.repairPercent}%`,
@@ -187,14 +236,15 @@ export function renderGateContentHtml(state: GameState, isRunning: boolean): str
   )}
   ${isRunning ? '<small class="hint">※ 営業中はゲート修復手続きを行えません</small>' : ''}
   <div class="dialog-actions">
-    <button type="button" class="${nextStage.stage === 5 ? 'btn-warn' : 'btn-pri'} btn-full" data-action="repair-gate"${canRepair ? '' : ' disabled'}>${escapeHtml(actionLabel)}</button>
+    <button type="button" class="${repairBtnClass}" data-action="repair-gate"${canRepair ? '' : ' disabled'}>${escapeHtml(actionLabel)}</button>
   </div>`;
 }
 
 export function openGateDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
-  isRunning: boolean
+  isRunning: boolean,
+  feedback?: GateDialogFeedback
 ): void {
   const progress = getGateRepairProgress(state);
   const title =
@@ -206,7 +256,7 @@ export function openGateDialog(
 
   openModal(dialogEl, {
     titleHtml: escapeHtml(title),
-    bodyHtml: renderGateContentHtml(state, isRunning),
+    bodyHtml: renderGateContentHtml(state, isRunning, feedback),
     onBeforeShow: () => {
       if (dialogEl.dataset) {
         dialogEl.dataset.gateModal = '1';

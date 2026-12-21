@@ -871,3 +871,55 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   );
   assert.ok(dockScavenge.lines?.includes('ゴミ回収: 変質医療アンプル ×3（一時保管ドックへ）'));
 });
+
+test('ゲート修復・借金返済フィードバックUI: 進捗ミニバー・デルタバッジ・行ハイライト・修復準備パルスを検証', () => {
+  const dialog = createMockDialog();
+
+  // 1) 借金返済フィードバック
+  const debtState = createDefaultState();
+  debtState.cr = 20000;
+  repayDebt(debtState, false);
+  openGateDialog(dialog as unknown as HTMLDialogElement, debtState, false, {
+    kind: 'debt',
+    badgeText: '−1,000 CR',
+    completed: false,
+  });
+  assert.match(dialog.innerHTML, /class="gate-debt-gauge is-just-updated"/);
+  assert.match(dialog.innerHTML, /<span class="gate-req-delta">−1,000 CR<\/span>/);
+
+  // 2) ゲート修復費用の一部支払いフィードバック（進捗ミニバー＆通常更新）
+  const gateState = createDefaultState();
+  gateState.debt = 0;
+  gateState.debtCleared = true;
+  gateState.gateStage = 0;
+  gateState.cr = 50000;
+  payGateRepairCredits(gateState, false); // 2,000 / 20,000 = 10%
+  openGateDialog(dialog as unknown as HTMLDialogElement, gateState, false, {
+    kind: 'credits',
+    badgeText: '−2,000 CR',
+    completed: false,
+    stageReadyNow: false,
+  });
+  assert.match(dialog.innerHTML, /class="gate-req-row is-just-updated"/);
+  assert.match(dialog.innerHTML, /<span class="gate-req-delta">−2,000 CR<\/span>/);
+  assert.match(dialog.innerHTML, /<div class="gate-req-bar" aria-hidden="true"><i style="width:10%"><\/i><\/div>/);
+  assert.doesNotMatch(dialog.innerHTML, /is-ready-pulse/);
+
+  // 3) パーツ納品完了＆段階準備完了パルス
+  payGateRepairCredits(gateState, true);
+  gateState.inv.food_r1_mid = 5;
+  gateState.inv.gad_r1_mid = 5;
+  deliverGateRepairPart(gateState, 0);
+  deliverGateRepairPart(gateState, 1);
+  openGateDialog(dialog as unknown as HTMLDialogElement, gateState, false, {
+    kind: 'part',
+    partIndex: 1,
+    badgeText: '✓ 納品完了',
+    completed: true,
+    stageReadyNow: true,
+  });
+  assert.match(dialog.innerHTML, /class="gate-req-row is-done is-just-updated is-just-completed"/);
+  assert.match(dialog.innerHTML, /<span class="gate-req-delta is-complete">✓ 納品完了<\/span>/);
+  assert.match(dialog.innerHTML, /<div class="gate-req-bar" aria-hidden="true"><i style="width:100%"><\/i><\/div>/);
+  assert.match(dialog.innerHTML, /class="btn-pri btn-full is-ready-pulse" data-action="repair-gate"/);
+});

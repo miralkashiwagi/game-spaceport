@@ -19,8 +19,10 @@ export const FX_TIMING_CONFIG = Object.freeze({
   mutationBurstCooldownMs: 1200,
 });
 
+export type ToastTone = 'default' | 'unlock' | 'mutation';
+
 export interface FxController {
-  showToast(message: string, tone?: 'default' | 'unlock'): void;
+  showToast(message: string, tone?: ToastTone): void;
   showUnlockNotice(notice: ItemUnlockNotice): void;
   triggerMutationFlash(kind: MutationKind, itemId: string, slotIndex?: number): void;
   spawnGateCelebrationFx(isEnding: boolean): void;
@@ -43,6 +45,38 @@ export function getDominantMutationKind(kinds?: readonly MutationKind[]): Mutati
   return 'profit';
 }
 
+function showTopLayerPopover(el: HTMLElement | null | undefined): void {
+  if (!el) return;
+  const popoverEl = el as HTMLElement & {
+    showPopover?: () => void;
+    hidePopover?: () => void;
+  };
+  if (typeof popoverEl.showPopover !== 'function') return;
+  try {
+    if (typeof el.matches === 'function' && el.matches(':popover-open')) {
+      popoverEl.hidePopover?.();
+    }
+    popoverEl.showPopover();
+  } catch {
+    // Top Layer API非対応・未接続要素等の例外は無視する
+  }
+}
+
+function hideTopLayerPopover(el: HTMLElement | null | undefined): void {
+  if (!el) return;
+  const popoverEl = el as HTMLElement & {
+    hidePopover?: () => void;
+  };
+  if (typeof popoverEl.hidePopover !== 'function') return;
+  try {
+    if (typeof el.matches !== 'function' || el.matches(':popover-open')) {
+      popoverEl.hidePopover();
+    }
+  } catch {
+    // Top Layer API非対応・未クローズ状態の例外は無視する
+  }
+}
+
 function mountTransientFxElement(
   fxLayer: HTMLElement,
   el: HTMLElement,
@@ -60,6 +94,7 @@ function mountTransientFxElement(
       transientTimers.delete(timerId);
       timerId = null;
     }
+    hideTopLayerPopover(el);
     el.remove();
   };
   el.addEventListener('animationend', cleanup, { once: true });
@@ -73,7 +108,7 @@ function applyTransientFlashClass(
   transientTimers: Set<ReturnType<typeof setTimeout>>,
   ms = 780
 ): void {
-  if (!el) return;
+  if (!el || !el.classList) return;
   el.classList.remove('fx-flash-profit', 'fx-flash-use', 'fx-flash-key');
   void el.offsetWidth;
   el.classList.add(className);
@@ -93,17 +128,23 @@ export function createFxController(ctx: AppContext): FxController {
   const saleFlashCooldownUntil: Record<number, number> = {};
   let lastMutationBurstAt = -Infinity;
 
-  function showToast(message: string, tone: 'default' | 'unlock' = 'default'): void {
+  function showToast(message: string, tone: ToastTone = 'default'): void {
     if (!message) return;
     ctx.dom.toast.classList.toggle('is-unlock', tone === 'unlock');
+    ctx.dom.toast.classList.toggle('is-mutation', tone === 'mutation');
     ctx.dom.toast.textContent = message;
+    showTopLayerPopover(ctx.dom.toast);
     if (toastTimer !== null) clearTimeout(toastTimer);
     const duration =
-      tone === 'unlock' ? UI_CONFIG.unlockToastDurationMs : UI_CONFIG.toastDurationMs;
+      tone === 'unlock' || tone === 'mutation'
+        ? UI_CONFIG.unlockToastDurationMs
+        : UI_CONFIG.toastDurationMs;
     toastTimer = setTimeout(() => {
       toastTimer = null;
       ctx.dom.toast.textContent = '';
       ctx.dom.toast.classList.remove('is-unlock');
+      ctx.dom.toast.classList.remove('is-mutation');
+      hideTopLayerPopover(ctx.dom.toast);
     }, duration);
   }
 
@@ -125,12 +166,7 @@ export function createFxController(ctx: AppContext): FxController {
     const flashClass = `fx-flash-${kind}`;
 
     if (ctx.dom.infoDialog.open) {
-      applyTransientFlashClass(
-        ctx.dom.infoDialog.querySelector<HTMLElement>('.dialog-inner'),
-        flashClass,
-        transientTimers,
-        850
-      );
+      applyTransientFlashClass(ctx.dom.infoDialog, flashClass, transientTimers, 900);
     }
     if (typeof document !== 'undefined') {
       if (slotIndex !== undefined) {
@@ -155,12 +191,22 @@ export function createFxController(ctx: AppContext): FxController {
         lastMutationBurstAt = now;
         const burst = document.createElement('div');
         burst.className = `fx-mutation-burst is-${kind}`;
+        const dialogOpen = Boolean(ctx.dom.infoDialog.open);
+        if (dialogOpen) {
+          burst.setAttribute?.('popover', 'manual');
+        }
         mountTransientFxElement(
           ctx.dom.fxLayer,
           burst,
           FX_TIMING_CONFIG.mutationBurstCleanupMs,
           transientTimers
         );
+        if (dialogOpen) {
+          showTopLayerPopover(burst);
+          if (ctx.dom.toast.textContent) {
+            showTopLayerPopover(ctx.dom.toast);
+          }
+        }
       }
     }
   }
@@ -332,6 +378,9 @@ export function createFxController(ctx: AppContext): FxController {
     }
     ctx.dom.toast.textContent = '';
     ctx.dom.toast.classList.remove('is-unlock');
+    ctx.dom.toast.classList.remove('is-mutation');
+    hideTopLayerPopover(ctx.dom.toast);
+    ctx.dom.infoDialog?.classList?.remove?.('fx-flash-profit', 'fx-flash-use', 'fx-flash-key');
     if (flashClearTimer !== null) {
       clearTimeout(flashClearTimer);
       flashClearTimer = null;

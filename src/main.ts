@@ -131,14 +131,14 @@ const ctx: AppContext = {
   scrollToTop,
   handleActionResult(
     result: ActionResult | null | undefined,
-    options?: { replaceModal?: boolean }
+    options?: { replaceModal?: boolean; toastTone?: 'default' | 'unlock' | 'mutation' }
   ): void {
     if (result && !result.ok) {
       fx.showToast(
         result.toast || '実行できません。必要条件・所持数・資金・倉庫の空きを確認してください'
       );
     } else if (result?.toast) {
-      fx.showToast(result.toast);
+      fx.showToast(result.toast, options?.toastTone ?? 'default');
     }
     if (result?.ok) {
       ctx.persistState();

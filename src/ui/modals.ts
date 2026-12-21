@@ -16,6 +16,7 @@ export {
   openGateDialog,
   openTpUpgradeDialog,
   renderGateContentHtml,
+  type GateDialogFeedback,
 } from './modals/gate.ts';
 export {
   openDexDetailDialog,

@@ -133,7 +133,7 @@
   }
 
   button:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translateY(1px) scale(0.98);
   }
 
   button:focus-visible,

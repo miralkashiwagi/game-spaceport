@@ -93,7 +93,7 @@ function renderFacilityView(
       <div class="pane-head">
         <h2 class="pane-title">${escapeHtml(rightTitle)}</h2>
       </div>
-      ${renderGateContentHtml(state, isRunning)}
+      <div id="facility-gate-body">${renderGateContentHtml(state, isRunning)}</div>
     </section>
   </div>`;
 }

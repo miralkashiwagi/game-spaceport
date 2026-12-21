@@ -46,6 +46,7 @@ import {
 import {
   canReturnShelfSlotToStorage,
   getAutoShelfOverride,
+  getGateRepairProgress,
   getInventoryCount,
   hasStorageSlot,
 } from '../engine/selectors.ts';
@@ -69,8 +70,14 @@ import type {
   ShopId,
   TpUpgradeId,
 } from '../types.ts';
+import { formatNumber } from '../ui/format.ts';
 import { openDroneProtectDialog } from '../ui/modals/drone.ts';
-import { openGateDialog, openTpUpgradeDialog } from '../ui/modals/gate.ts';
+import {
+  openGateDialog,
+  openTpUpgradeDialog,
+  renderGateContentHtml,
+  type GateDialogFeedback,
+} from '../ui/modals/gate.ts';
 import {
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
@@ -86,7 +93,10 @@ import { renderDrawer } from '../ui/renderDrawer.ts';
 import { enterMarketTab } from '../ui/renderMarket.ts';
 import { renderMain } from '../ui/renderMain.ts';
 import {
+  playDeliverSound,
+  playGateReadySound,
   playMutationSound,
+  playPaymentSound,
   playRebuildFailSound,
   playRebuildSound,
   playUnlockSound,
@@ -152,14 +162,17 @@ function handleRebuildAction(
     count,
     ctx.runtime.running
   );
-  ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
+  const mutCount = res.mutationCount ?? 0;
+  ctx.handleActionResult(res, {
+    replaceModal: Boolean(res.modal),
+    toastTone: mutCount > 0 ? 'mutation' : 'default',
+  });
   if (!res.ok) return;
 
   if (options?.syncModal && !res.modal) {
     void modals.syncOpenInfoDialog();
   }
 
-  const mutCount = res.mutationCount ?? 0;
   const normCount = res.normalCount ?? 0;
   const failCount = res.failCount ?? 0;
 
@@ -975,12 +988,33 @@ function handleFacilityAndGateAction(
       if (res.ok && res.modal) {
         fx.spawnGateCelebrationFx(false);
       } else if (res.ok) {
-        void modals.syncOpenInfoDialog();
+        playPaymentSound(false);
+        const feedback: GateDialogFeedback = {
+          kind: 'debt',
+          badgeText: `−${formatNumber(res.repaidAmount ?? 0)} CR`,
+          completed: false,
+        };
+        if (ctx.dom.infoDialog.open) {
+          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
+        } else {
+          const inlineGateBody =
+            typeof document !== 'undefined'
+              ? document.getElementById('facility-gate-body')
+              : null;
+          if (inlineGateBody) {
+            inlineGateBody.innerHTML = renderGateContentHtml(
+              ctx.state,
+              ctx.runtime.running,
+              feedback
+            );
+          }
+        }
       }
       return true;
     }
 
     case 'pay-gate-credits': {
+      const wasReady = getGateRepairProgress(ctx.state).ready;
       const res = payGateRepairCredits(
         ctx.state,
         btn.dataset.all !== '0',
@@ -988,7 +1022,33 @@ function handleFacilityAndGateAction(
       );
       ctx.handleActionResult(res);
       if (res.ok) {
-        void modals.syncOpenInfoDialog();
+        const isReadyNow = !wasReady && getGateRepairProgress(ctx.state).ready;
+        if (isReadyNow) {
+          playGateReadySound();
+        } else {
+          playPaymentSound(Boolean(res.completed));
+        }
+        const feedback: GateDialogFeedback = {
+          kind: 'credits',
+          badgeText: res.completed ? '✓ 完納！' : `−${formatNumber(res.paidAmount ?? 0)} CR`,
+          completed: Boolean(res.completed),
+          stageReadyNow: isReadyNow,
+        };
+        if (ctx.dom.infoDialog.open) {
+          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
+        } else {
+          const inlineGateBody =
+            typeof document !== 'undefined'
+              ? document.getElementById('facility-gate-body')
+              : null;
+          if (inlineGateBody) {
+            inlineGateBody.innerHTML = renderGateContentHtml(
+              ctx.state,
+              ctx.runtime.running,
+              feedback
+            );
+          }
+        }
       }
       return true;
     }
@@ -999,6 +1059,7 @@ function handleFacilityAndGateAction(
         rawPartIndex !== undefined && rawPartIndex !== ''
           ? Number(rawPartIndex)
           : Number.NaN;
+      const wasReady = getGateRepairProgress(ctx.state).ready;
       const res = deliverGateRepairPart(
         ctx.state,
         partIndex,
@@ -1006,7 +1067,34 @@ function handleFacilityAndGateAction(
       );
       ctx.handleActionResult(res);
       if (res.ok) {
-        void modals.syncOpenInfoDialog();
+        const isReadyNow = !wasReady && getGateRepairProgress(ctx.state).ready;
+        if (isReadyNow) {
+          playGateReadySound();
+        } else {
+          playDeliverSound(Boolean(res.completed));
+        }
+        const feedback: GateDialogFeedback = {
+          kind: 'part',
+          partIndex,
+          badgeText: res.completed ? '✓ 納品完了' : `+${formatNumber(res.deliveredQty ?? 0)} 納品`,
+          completed: Boolean(res.completed),
+          stageReadyNow: isReadyNow,
+        };
+        if (ctx.dom.infoDialog.open) {
+          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
+        } else {
+          const inlineGateBody =
+            typeof document !== 'undefined'
+              ? document.getElementById('facility-gate-body')
+              : null;
+          if (inlineGateBody) {
+            inlineGateBody.innerHTML = renderGateContentHtml(
+              ctx.state,
+              ctx.runtime.running,
+              feedback
+            );
+          }
+        }
       }
       return true;
     }

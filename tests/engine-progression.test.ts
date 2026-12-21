@@ -728,3 +728,51 @@ test('collectPendingPostDayStories: first_day_end不発火・first_trader_visit/
   assert.deepEqual(collectPendingPostDayStories(state), []);
 });
 
+test('構造化返却値: repayDebt / payGateRepairCredits / deliverGateRepairPart の進捗メタデータ', () => {
+  const state = createDefaultState();
+  state.cr = 100000;
+
+  const partialDebtRes = repayDebt(state, false);
+  assert.equal(partialDebtRes.ok, true);
+  assert.equal(partialDebtRes.repaidAmount, DEBT_CONFIG.partialRepayStep);
+  assert.equal(partialDebtRes.remainingDebt, DEBT_CONFIG.total - DEBT_CONFIG.partialRepayStep);
+  assert.equal(partialDebtRes.cleared, false);
+
+  const fullDebtRes = repayDebt(state, true);
+  assert.equal(fullDebtRes.ok, true);
+  assert.equal(fullDebtRes.repaidAmount, DEBT_CONFIG.total - DEBT_CONFIG.partialRepayStep);
+  assert.equal(fullDebtRes.remainingDebt, 0);
+  assert.equal(fullDebtRes.cleared, true);
+
+  const partialCreditsRes = payGateRepairCredits(state, false);
+  assert.equal(partialCreditsRes.ok, true);
+  assert.equal(partialCreditsRes.paidAmount, 2000);
+  assert.equal(partialCreditsRes.remainingCredits, GATE_STAGES[0].cost - 2000);
+  assert.equal(partialCreditsRes.completed, false);
+
+  const fullCreditsRes = payGateRepairCredits(state, true);
+  assert.equal(fullCreditsRes.ok, true);
+  assert.equal(fullCreditsRes.paidAmount, GATE_STAGES[0].cost - 2000);
+  assert.equal(fullCreditsRes.remainingCredits, 0);
+  assert.equal(fullCreditsRes.completed, true);
+
+  state.inv.food_r1_mid = 2;
+  const partialDeliverRes = deliverGateRepairPart(state, 0);
+  assert.equal(partialDeliverRes.ok, true);
+  assert.equal(partialDeliverRes.partIndex, 0);
+  assert.ok(partialDeliverRes.partLabel);
+  assert.equal(partialDeliverRes.deliveredQty, 2);
+  assert.equal(partialDeliverRes.deliveredTotal, 2);
+  assert.equal(partialDeliverRes.requiredQty, 5);
+  assert.equal(partialDeliverRes.completed, false);
+
+  state.inv.food_r1_mid = 4;
+  const completeDeliverRes = deliverGateRepairPart(state, 0);
+  assert.equal(completeDeliverRes.ok, true);
+  assert.equal(completeDeliverRes.partIndex, 0);
+  assert.equal(completeDeliverRes.deliveredQty, 3);
+  assert.equal(completeDeliverRes.deliveredTotal, 5);
+  assert.equal(completeDeliverRes.requiredQty, 5);
+  assert.equal(completeDeliverRes.completed, true);
+});
+

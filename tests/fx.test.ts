@@ -349,3 +349,94 @@ test('CSS検証: shop.css と fx.css に光過敏症対策の緩和設定が含�
   assert.match(fxCss, /\.fx-mutation-burst\s*\{\s*animation:\s*fx-burst-fade 900ms ease-in-out forwards;/);
   assert.match(fxCss, /@keyframes fx-burst-fade\s*\{[\s\S]*?38%\s*\{\s*opacity:\s*1;/);
 });
+
+// ===========================================================================
+// 6. Top Layer (popover="manual") & 開いているダイアログ本体への変異フラッシュ
+// ===========================================================================
+test('Top Layer対応: infoDialog.open時は本体フラッシュ＋popoverバースト＋mutationトースト前面化とclearFx解除が行われること', () => {
+  withMockFxGlobals({ reducedMotion: false, initialNow: 3000 }, ({ registerFx }) => {
+    const { ctx, fxLayer } = createMockFxContext();
+    const popoverEvents: string[] = [];
+
+    // toast へ Popover API モックを付与
+    let toastPopoverOpen = false;
+    const toastMock = ctx.dom.toast as unknown as {
+      classList: ReturnType<typeof createMockClassListTarget>['classList'];
+      textContent: string;
+      matches: (sel: string) => boolean;
+      showPopover: () => void;
+      hidePopover: () => void;
+    };
+    toastMock.matches = (sel: string) => sel === ':popover-open' && toastPopoverOpen;
+    toastMock.showPopover = () => {
+      toastPopoverOpen = true;
+      popoverEvents.push('toast:show');
+    };
+    toastMock.hidePopover = () => {
+      toastPopoverOpen = false;
+      popoverEvents.push('toast:hide');
+    };
+
+    // infoDialog へ classList と open=true を付与
+    const dialogClasses = createMockClassListTarget();
+    Object.assign(ctx.dom.infoDialog, {
+      open: true,
+      classList: dialogClasses.classList,
+    });
+
+    // document.createElement の返却要素へ setAttribute / Popover API モックを付与
+    const prevCreateElement = document.createElement.bind(document);
+    let burstPopoverOpen = false;
+    const burstAttrs = new Map<string, string>();
+    (document as unknown as { createElement: (tag: string) => unknown }).createElement = (
+      tag: string
+    ) => {
+      const el = prevCreateElement(tag) as unknown as Record<string, unknown>;
+      el.setAttribute = (k: string, v: string) => {
+        burstAttrs.set(k, v);
+      };
+      el.matches = (sel: string) => sel === ':popover-open' && burstPopoverOpen;
+      el.showPopover = () => {
+        burstPopoverOpen = true;
+        popoverEvents.push('burst:show');
+      };
+      el.hidePopover = () => {
+        burstPopoverOpen = false;
+        popoverEvents.push('burst:hide');
+      };
+      return el;
+    };
+
+    const fx = createFxController(ctx);
+    registerFx(fx);
+
+    // 1) mutation トースト表示: is-mutation 付与 + showPopover
+    fx.showToast('変異発生！', 'mutation');
+    assert.equal(toastMock.classList.contains('is-mutation'), true);
+    assert.equal(toastPopoverOpen, true);
+    assert.deepEqual(popoverEvents, ['toast:show']);
+
+    // 2) infoDialog.open = true で triggerMutationFlash:
+    //    infoDialog 本体に fx-flash-key が付与され、burst に popover="manual" と showPopover()、
+    //    さらに表示中トーストを前面に戻すため toast.hidePopover() -> toast.showPopover() が呼ばれる
+    fx.triggerMutationFlash('key', 'food_f3_base');
+    assert.equal(dialogClasses.classList.contains('fx-flash-key'), true);
+    assert.equal(fxLayer.children.length, 1);
+    assert.equal(burstAttrs.get('popover'), 'manual');
+    assert.equal(burstPopoverOpen, true);
+    assert.deepEqual(popoverEvents, [
+      'toast:show',
+      'burst:show',
+      'toast:hide',
+      'toast:show',
+    ]);
+
+    // 3) clearFx() で is-mutation 除去 + hidePopover + infoDialog の fx-flash-* 除去
+    fx.clearFx();
+    assert.equal(toastMock.classList.contains('is-mutation'), false);
+    assert.equal(toastPopoverOpen, false);
+    assert.equal(dialogClasses.classList.contains('fx-flash-key'), false);
+    assert.equal(popoverEvents.at(-1), 'toast:hide');
+  });
+});
+

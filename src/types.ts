@@ -389,6 +389,27 @@ export interface RebuildActionResult extends ActionResult {
   readonly dockedCount?: number;
 }
 
+export interface DebtRepayActionResult extends ActionResult {
+  readonly repaidAmount?: number;
+  readonly remainingDebt?: number;
+  readonly cleared?: boolean;
+}
+
+export interface GatePaymentActionResult extends ActionResult {
+  readonly paidAmount?: number;
+  readonly remainingCredits?: number;
+  readonly completed?: boolean;
+}
+
+export interface GateDeliverActionResult extends ActionResult {
+  readonly partIndex?: number;
+  readonly partLabel?: string;
+  readonly deliveredQty?: number;
+  readonly deliveredTotal?: number;
+  readonly requiredQty?: number;
+  readonly completed?: boolean;
+}
+
 export type DayEndReason = 'time' | 'soldOut';
 
 export interface MorningAutoOrderNotice {

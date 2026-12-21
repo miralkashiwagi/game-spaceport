@@ -82,11 +82,14 @@ export function createMockClassListTarget() {
         else classes.delete(name);
         return force;
       },
+      add(...names: string[]) {
+        for (const name of names) classes.add(name);
+      },
       contains(name: string) {
         return classes.has(name);
       },
-      remove(name: string) {
-        classes.delete(name);
+      remove(...names: string[]) {
+        for (const name of names) classes.delete(name);
       },
     },
     setAttribute(k: string, v: string) {
