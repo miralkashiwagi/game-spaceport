@@ -3,7 +3,13 @@
  */
 import { SALVAGE_CONFIG } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
-import type { GameState, ItemDef, SalvagePolicy, SalvageZoneId } from '../../types.ts';
+import type {
+  GameState,
+  ItemDef,
+  SalvageMission,
+  SalvagePolicy,
+  SalvageZoneId,
+} from '../../types.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
 
 export interface SalvageLevelProgress {
@@ -192,4 +198,23 @@ export function getSalvageDurationDays(state: GameState, zoneId: SalvageZoneId):
   return zoneId === 'f3' && state.gateStage >= 4
     ? SALVAGE_CONFIG.gateStage4F3DurationDays
     : zone.durationDays;
+}
+
+export function canCancelSalvageMission(
+  state: GameState,
+  mission: SalvageMission,
+  isRunning = false
+): boolean {
+  return !isRunning && !mission.departed && mission.launchedDay === state.day;
+}
+
+export function getSalvageCancelRefund(state: GameState, mission: SalvageMission): number {
+  if (
+    typeof mission.dispatchCost === 'number' &&
+    Number.isFinite(mission.dispatchCost) &&
+    mission.dispatchCost >= 0
+  ) {
+    return Math.round(mission.dispatchCost);
+  }
+  return getCurrentSalvageDispatchCost(state, mission.zoneId);
 }

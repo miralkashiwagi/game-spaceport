@@ -37,8 +37,17 @@
     font-weight: 700;
   }
 
-  .salvage-mission-eta {
+  .salvage-mission-meta {
     margin-inline-start: auto;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .salvage-mission-eta {
+    margin-inline-start: 0;
     color: var(--text);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -332,6 +341,34 @@
 
   .salvage-zone-list .salvage-auto-toggle .seg-toggle-opt {
     min-width: 44px;
+  }
+
+  .salvage-cancel-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(77, 226, 197, 0.28);
+  }
+
+  .salvage-cancel-row .hint {
+    flex: 1 1 140px;
+    min-inline-size: 0;
+    margin-top: 0;
+  }
+
+  .salvage-cancel-btn {
+    white-space: nowrap;
+  }
+
+  @media (pointer: coarse) {
+    .salvage-cancel-btn {
+      min-block-size: 44px;
+      padding-inline: 12px;
+    }
   }
 
   @media (max-width: 1000px) {

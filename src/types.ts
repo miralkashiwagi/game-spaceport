@@ -261,6 +261,8 @@ export interface SalvageMission {
   readonly autoDispatch: boolean;
   readonly launchedDay: number;
   readonly arrivalDay: number;
+  readonly dispatchCost?: number;
+  readonly departed?: boolean;
   readonly rewardResolved: boolean;
   readonly rewardItemId: string | null;
   readonly rewardQty?: number;

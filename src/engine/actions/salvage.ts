@@ -3,6 +3,7 @@
  */
 import type { ActionResult, GameState, SalvagePolicy, SalvageZoneId } from '../../types.ts';
 import {
+  cancelSalvageMission,
   dispatchSalvageMission,
   setSalvagePolicy,
   setSalvageTarget,
@@ -17,6 +18,14 @@ export function dispatchSalvage(
   options?: { targetItemId?: string | null; autoDispatch?: boolean }
 ): ActionResult {
   return dispatchSalvageMission(state, zoneId, policy, isRunning, options);
+}
+
+export function cancelSalvage(
+  state: GameState,
+  missionId: string,
+  isRunning = false
+): ActionResult {
+  return cancelSalvageMission(state, missionId, isRunning);
 }
 
 export function changeSalvagePolicy(

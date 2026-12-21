@@ -640,6 +640,12 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
         : null;
     const targetItemId =
       rawTargetId && isValidSalvageTargetItem(zoneId, rawTargetId) ? rawTargetId : null;
+    const rawDispatchCost = mission.dispatchCost;
+    const hasValidDispatchCost =
+      typeof rawDispatchCost === 'number' &&
+      Number.isFinite(rawDispatchCost) &&
+      rawDispatchCost >= 0;
+    const departed = Boolean(mission.departed) || Number(mission.launchedDay) < state.day;
     return {
       id: resolvedIds[idx] ?? allocateMissionId(),
       zoneId,
@@ -648,6 +654,8 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
       autoDispatch: Boolean(mission.autoDispatch),
       launchedDay: Number(mission.launchedDay),
       arrivalDay: Number(mission.arrivalDay),
+      ...(hasValidDispatchCost ? { dispatchCost: Math.round(rawDispatchCost) } : {}),
+      ...(departed ? { departed: true } : {}),
       rewardResolved: Boolean(resolvedId),
       rewardItemId: resolvedId,
       rewardQty,

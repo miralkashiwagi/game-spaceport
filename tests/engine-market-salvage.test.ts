@@ -20,6 +20,7 @@ import {
   buyItem,
   buyTraderItem,
   buyWholesaleItem,
+  cancelSalvage,
   changeSalvagePolicy,
   changeSalvageTarget,
   dispatchSalvage,
@@ -42,12 +43,14 @@ import {
 import {
   canBuyFromMarket,
   canBuyFromTrader,
+  canCancelSalvageMission,
   getAutoProducerMaxCount,
   getAutoProducerPrice,
   getBaseCustomerCount,
   getBoomDaysLeft,
   getBustle,
   getCurrentPrice,
+  getCurrentSalvageDispatchCost,
   getCurrentTraderPrice,
   getMarketDailyStock,
   getMarketStock,
@@ -55,6 +58,7 @@ import {
   getNewsDemandMultiplier,
   getRebuildEnergyCost,
   getSalvageBaseItemCount,
+  getSalvageCancelRefund,
   getSalvageLevel,
   getSalvageMaxSlots,
   getSalvageQtyMultiplier,
@@ -74,6 +78,7 @@ import {
   createRuntimeState,
   finishBusinessDay,
   processCustomer,
+  startBusinessDay,
   stepBusinessTick,
 } from '../src/engine/simulation.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
@@ -801,6 +806,171 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
   assert.ok(
     fullSlotState.log.some((entry) => entry.t === 'サルベージ自動再派遣見送り: 近宙域（派遣枠満杯）')
   );
+});
+
+test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍率込)・朝イチ自動再派遣キャンセル・営業開始後/翌日不可・正規化', () => {
+  // 1) ニュース倍率込みの派遣費用保存とキャンセル時の全額返金・dayExp/salvageCounts減算・再派遣
+  const state = createDefaultState();
+  state.cr = 5000;
+  state.lv.probe = 1; // 2枠
+  state.news = 'debris_storm';
+  state.newsPhase = 'active';
+  const discountedCost = getCurrentSalvageDispatchCost(state, 'f1');
+  assert.equal(discountedCost, 105);
+
+  assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true);
+  assert.equal(state.cr, 5000 - 105);
+  assert.equal(state.dayExp, 105);
+  assert.equal(state.salvageCounts.f1, 1);
+  assert.equal(state.salvageMissions.length, 1);
+  const m1 = state.salvageMissions[0];
+  assert.equal(m1.dispatchCost, 105);
+  assert.equal(canCancelSalvageMission(state, m1), true);
+  assert.equal(getSalvageCancelRefund(state, m1), 105);
+
+  // ニュースが変わった後でも派遣時に支払った金額(105 CR)が返金され、2機目には影響しない
+  state.news = NEWS_CONFIG.calmNewsId;
+  state.newsPhase = 'calm';
+  assert.equal(dispatchSalvage(state, 'f1', 'deep').ok, true);
+  const m2 = state.salvageMissions[1];
+  assert.equal(m2.dispatchCost, SALVAGE_CONFIG.zones.f1.dispatchCost);
+  assert.equal(state.cr, 5000 - 105 - 150);
+  assert.equal(state.dayExp, 105 + 150);
+  assert.equal(state.salvageCounts.f1, 2);
+
+  // 存在しないID・営業中(isRunning = true)はキャンセル不可
+  const missingRes = cancelSalvage(state, 'missing');
+  assert.equal(missingRes.ok, false);
+  assert.equal(missingRes.toast, '対象の探査機が見つかりません');
+
+  const runningRes = cancelSalvage(state, m1.id, true);
+  assert.equal(runningRes.ok, false);
+  assert.equal(runningRes.toast, '営業開始後は探査機の派遣をキャンセルできません');
+
+  // m1のみキャンセル成功
+  const cancelRes = cancelSalvage(state, m1.id);
+  assert.equal(cancelRes.ok, true);
+  assert.equal(cancelRes.toast, '近宙域への派遣をキャンセルしました（+105 CR 返金）');
+  assert.equal(state.cr, 5000 - 150);
+  assert.equal(state.dayExp, 150);
+  assert.equal(state.salvageCounts.f1, 1);
+  assert.equal(state.salvageMissions.length, 1);
+  assert.equal(state.salvageMissions[0].id, m2.id);
+  assert.ok(
+    state.log.some((entry) => entry.t === 'サルベージ派遣キャンセル: 近宙域（+105 CR 返金）')
+  );
+
+  // 空いた枠へ再派遣可能
+  assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, true);
+  assert.equal(state.salvageMissions.length, 2);
+
+  // 2) startBusinessDay 実行後は departed = true となりキャンセル不可
+  const runtime = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtime, () => 0.5), true);
+  assert.equal(state.salvageMissions.every((m) => m.departed === true), true);
+  assert.equal(canCancelSalvageMission(state, state.salvageMissions[0], false), false);
+  runtime.running = false;
+  const departedRes = cancelSalvage(state, state.salvageMissions[0].id, false);
+  assert.equal(departedRes.ok, false);
+  assert.equal(departedRes.toast, 'すでに航行中の探査機はキャンセルできません');
+
+  // 3) 朝イチ自動再派遣されたミッションは翌朝の営業開始前ならキャンセル可能
+  const autoState = createDefaultState();
+  autoState.cr = 5000;
+  autoState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2 (2日) 解放
+  assert.equal(dispatchSalvage(autoState, 'f1', 'normal').ok, true);
+  assert.equal(toggleSalvageAutoDispatch(autoState, autoState.salvageMissions[0].id).ok, true);
+  finishBusinessDay(autoState, createRuntimeState(), () => 0.0);
+  assert.equal(autoState.day, 2);
+  assert.equal(autoState.salvageMissions.length, 1);
+  const autoMission = autoState.salvageMissions[0];
+  assert.equal(autoMission.autoDispatch, true);
+  assert.equal(autoMission.launchedDay, 2);
+  assert.equal(autoMission.departed, undefined);
+  assert.equal(canCancelSalvageMission(autoState, autoMission), true);
+
+  const crBeforeAutoCancel = autoState.cr;
+  assert.equal(cancelSalvage(autoState, autoMission.id).ok, true);
+  assert.equal(autoState.cr, crBeforeAutoCancel + SALVAGE_CONFIG.zones.f1.dispatchCost);
+  assert.equal(autoState.salvageMissions.length, 0);
+
+  // 4) launchedDay < state.day (翌日以降) のミッションはキャンセル不可
+  const prevDayState = createDefaultState();
+  prevDayState.day = 3;
+  prevDayState.salvageMissions.push({
+    id: 'm1',
+    zoneId: 'f2',
+    policy: 'normal',
+    targetItemId: null,
+    autoDispatch: false,
+    launchedDay: 2,
+    arrivalDay: 4,
+    dispatchCost: 500,
+    rewardResolved: false,
+    rewardItemId: null,
+  });
+  assert.equal(canCancelSalvageMission(prevDayState, prevDayState.salvageMissions[0]), false);
+  const prevDayRes = cancelSalvage(prevDayState, 'm1');
+  assert.equal(prevDayRes.ok, false);
+  assert.equal(prevDayRes.toast, 'すでに航行中の探査機はキャンセルできません');
+
+  // 5) normalizeState: dispatchCost と departed（launchedDay < state.day 自動付与含む）
+  const normalized = normalizeState({
+    day: 5,
+    lv: { probe: 2 },
+    salvageMissions: [
+      {
+        id: 'm1',
+        zoneId: 'f1',
+        policy: 'normal',
+        targetItemId: null,
+        autoDispatch: false,
+        launchedDay: 5,
+        arrivalDay: 6,
+        dispatchCost: 105.6,
+        departed: false,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+      {
+        id: 'm2',
+        zoneId: 'f1',
+        policy: 'deep',
+        targetItemId: null,
+        autoDispatch: false,
+        launchedDay: 5,
+        arrivalDay: 6,
+        dispatchCost: -10,
+        departed: true,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+      {
+        id: 'm3',
+        zoneId: 'f2',
+        policy: 'normal',
+        targetItemId: null,
+        autoDispatch: false,
+        launchedDay: 4,
+        arrivalDay: 6,
+        rewardResolved: false,
+        rewardItemId: null,
+      },
+    ],
+  });
+  assert.equal(normalized.salvageMissions.length, 3);
+  assert.equal(normalized.salvageMissions[0].dispatchCost, 106);
+  assert.equal(normalized.salvageMissions[0].departed, undefined);
+  assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[0]), true);
+
+  assert.equal('dispatchCost' in normalized.salvageMissions[1], false);
+  assert.equal(normalized.salvageMissions[1].departed, true);
+  assert.equal(getSalvageCancelRefund(normalized, normalized.salvageMissions[1]), SALVAGE_CONFIG.zones.f1.dispatchCost);
+  assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[1]), false);
+
+  assert.equal('dispatchCost' in normalized.salvageMissions[2], false);
+  assert.equal(normalized.salvageMissions[2].departed, true);
+  assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[2]), false);
 });
 
 // ===========================================================================

@@ -4,9 +4,11 @@
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import {
+  canCancelSalvageMission,
   getCurrentSalvageDispatchCost,
   getDiscoveredSalvageBaseItems,
   getSalvageBaseItemCount,
+  getSalvageCancelRefund,
   getSalvageDurationDays,
   getSalvageLevelProgress,
   getSalvageMaxSlots,
@@ -52,12 +54,23 @@ function renderSalvageLevelStatusHtml(state: GameState): string {
 
 function renderSalvageMissionsPaneHtml(state: GameState): string {
   const maxSlots = getSalvageMaxSlots(state);
+  const zoneTotalMap = new Map<SalvageZoneId, number>();
+  for (const mission of state.salvageMissions) {
+    zoneTotalMap.set(mission.zoneId, (zoneTotalMap.get(mission.zoneId) ?? 0) + 1);
+  }
+  const zoneIndexMap = new Map<SalvageZoneId, number>();
+
   const bodyHtml =
     state.salvageMissions.length === 0
       ? renderEmptyHint('現在派遣中の探査機はありません。')
       : `<div class="salvage-missions">${state.salvageMissions
           .map((mission) => {
             const zone = SALVAGE_CONFIG.zones[mission.zoneId];
+            const zoneName = zone?.name ?? mission.zoneId;
+            const zoneTotal = zoneTotalMap.get(mission.zoneId) ?? 1;
+            const zoneIdx = (zoneIndexMap.get(mission.zoneId) ?? 0) + 1;
+            zoneIndexMap.set(mission.zoneId, zoneIdx);
+
             const policyLabel = mission.policy === 'deep' ? '深層スキャン' : '通常回収';
             const targetItem =
               mission.policy === 'normal' && mission.targetItemId
@@ -74,14 +87,24 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
               daysRemaining <= 0
                 ? '翌朝到着'
                 : `Day ${mission.arrivalDay} 帰還予定（あと${daysRemaining}日）`;
+            const cancelAriaLabel =
+              zoneTotal > 1
+                ? `${zoneName} 探査機${zoneIdx} キャンセル`
+                : `${zoneName} キャンセル`;
+            const cancelBtnHtml = canCancelSalvageMission(state, mission)
+              ? `<button type="button" class="btn-sm btn-danger salvage-cancel-btn" data-action="cancel-salvage" data-mission-id="${escapeHtml(mission.id)}" aria-label="${escapeHtml(cancelAriaLabel)}">キャンセル</button>`
+              : '';
             return `<div class="salvage-mission-row">
               <div class="salvage-mission-main">
-                <b>${escapeHtml(zone?.name ?? mission.zoneId)}</b>
+                <b>${escapeHtml(zoneName)}</b>
                 <span class="status-chip${mission.policy === 'deep' ? ' is-warn' : ''}">${policyLabel}</span>
                 ${targetChipHtml}
                 ${autoDispatchChipHtml}
               </div>
-              <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
+              <div class="salvage-mission-meta">
+                <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
+                ${cancelBtnHtml}
+              </div>
             </div>`;
           })
           .join('')}</div>`;
@@ -205,6 +228,20 @@ function renderActiveMissionBannerHtml(
       ? `${zoneName} 探査機${probeIndex + 1} 自動再派遣`
       : `${zoneName} 自動再派遣`;
 
+  const cancelAriaLabel =
+    totalZoneMissions > 1
+      ? `${zoneName} 探査機${probeIndex + 1} 派遣キャンセル`
+      : `${zoneName} 派遣キャンセル`;
+  const cancelRowHtml = canCancelSalvageMission(state, mission)
+    ? (() => {
+        const refundCost = getSalvageCancelRefund(state, mission);
+        return `<div class="salvage-cancel-row">
+          <small class="hint">営業開始前なら取消可（<span class="mono">+${formatNumber(refundCost)} CR</span> 返金）</small>
+          <button type="button" class="btn-sm btn-danger salvage-cancel-btn" data-action="cancel-salvage" data-mission-id="${escapeHtml(mission.id)}" aria-label="${escapeHtml(cancelAriaLabel)}">派遣キャンセル</button>
+        </div>`;
+      })()
+    : '';
+
   return `<div class="salvage-active-status">
     <div class="salvage-active-status-head">
       <span>${headPrefix}<b>${escapeHtml(modeLabel)}</b></span>
@@ -218,6 +255,7 @@ function renderActiveMissionBannerHtml(
       attrs: { 'data-mission-id': mission.id, 'data-zone': mission.zoneId },
       className: 'salvage-auto-toggle',
     })}
+    ${cancelRowHtml}
   </div>`;
 }
 

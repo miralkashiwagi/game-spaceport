@@ -13,7 +13,9 @@ import type {
 } from '../types.ts';
 import { grantItemOrDock } from './inventory.ts';
 import {
+  canCancelSalvageMission,
   getCurrentSalvageDispatchCost,
+  getSalvageCancelRefund,
   getSalvageDurationDays,
   getSalvageLevel,
   getSalvageMaxSlots,
@@ -160,6 +162,7 @@ export function dispatchSalvageMission(
     autoDispatch,
     launchedDay: state.day,
     arrivalDay: state.day + durationDays,
+    dispatchCost,
     rewardResolved: false,
     rewardItemId: null,
     rewardQty: 1,
@@ -179,6 +182,51 @@ export function dispatchSalvageMission(
     'sys'
   );
   return { ok: true };
+}
+
+export function markSalvageMissionsDeparted(state: GameState): void {
+  state.salvageMissions = state.salvageMissions.map((mission) =>
+    mission.departed ? mission : { ...mission, departed: true }
+  );
+}
+
+export function cancelSalvageMission(
+  state: GameState,
+  missionId: string,
+  isRunning = false
+): ActionResult {
+  if (isRunning) {
+    return { ok: false, toast: '営業開始後は探査機の派遣をキャンセルできません' };
+  }
+  const idx = state.salvageMissions.findIndex((mission) => mission.id === missionId);
+  if (idx < 0) {
+    return { ok: false, toast: '対象の探査機が見つかりません' };
+  }
+  const mission = state.salvageMissions[idx];
+  if (!canCancelSalvageMission(state, mission, isRunning)) {
+    return { ok: false, toast: 'すでに航行中の探査機はキャンセルできません' };
+  }
+
+  const refund = getSalvageCancelRefund(state, mission);
+  const zoneName = SALVAGE_CONFIG.zones[mission.zoneId]?.name ?? mission.zoneId;
+
+  state.salvageMissions.splice(idx, 1);
+  state.cr += refund;
+  state.dayExp = Math.max(0, state.dayExp - refund);
+  state.salvageCounts[mission.zoneId] = Math.max(
+    0,
+    (state.salvageCounts[mission.zoneId] || 0) - 1
+  );
+
+  appendLog(
+    state,
+    `サルベージ派遣キャンセル: ${zoneName}（+${refund.toLocaleString()} CR 返金）`,
+    'sys'
+  );
+  return {
+    ok: true,
+    toast: `${zoneName}への派遣をキャンセルしました（+${refund.toLocaleString()} CR 返金）`,
+  };
 }
 
 function resolveDeepScanItemId(

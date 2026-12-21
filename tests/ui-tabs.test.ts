@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { GATE_STAGES, SHOP_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
+import { GATE_STAGES, SALVAGE_CONFIG, SHOP_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
 import { getItem } from '../src/data/registry.ts';
 import {
   DEBT_DRONE_OVERDUE_LINES,
@@ -351,6 +351,109 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   state.gateStage = 4;
   assert.equal(getSalvageDurationDays(state, 'f3'), 2);
   assert.match(renderSalvageViewHtml(state), /<b>深宙域<\/b>[\s\S]*?所要 2日/);
+
+  // 営業開始前の当日派遣キャンセルUI（左ペイン・右ペイン両方、aria-label に可視テキスト含む）
+  const cancelUiState = createDefaultState();
+  cancelUiState.lv.probe = 2;
+  cancelUiState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2解放
+  cancelUiState.day = 5;
+  cancelUiState.salvageMissions = [
+    {
+      id: 'm1',
+      zoneId: 'f1',
+      policy: 'normal',
+      targetItemId: null,
+      autoDispatch: false,
+      launchedDay: 5,
+      arrivalDay: 6,
+      dispatchCost: 105,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+    {
+      id: 'm2',
+      zoneId: 'f1',
+      policy: 'deep',
+      targetItemId: null,
+      autoDispatch: false,
+      launchedDay: 5,
+      arrivalDay: 6,
+      dispatchCost: 150,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+    {
+      id: 'm3',
+      zoneId: 'f2',
+      policy: 'normal',
+      targetItemId: null,
+      autoDispatch: false,
+      launchedDay: 5,
+      arrivalDay: 7,
+      dispatchCost: 500,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+  ];
+  const cancelUiHtml = renderSalvageViewHtml(cancelUiState);
+  assert.match(cancelUiHtml, /営業開始前なら取消可（<span class="mono">\+105 CR<\/span> 返金）/);
+  assert.match(cancelUiHtml, /営業開始前なら取消可（<span class="mono">\+500 CR<\/span> 返金）/);
+  assert.match(
+    cancelUiHtml,
+    /data-action="cancel-salvage" data-mission-id="m1" aria-label="近宙域 探査機1 派遣キャンセル">派遣キャンセル<\/button>/
+  );
+  assert.match(
+    cancelUiHtml,
+    /data-action="cancel-salvage" data-mission-id="m2" aria-label="近宙域 探査機2 派遣キャンセル">派遣キャンセル<\/button>/
+  );
+  assert.match(
+    cancelUiHtml,
+    /data-action="cancel-salvage" data-mission-id="m3" aria-label="中宙域 派遣キャンセル">派遣キャンセル<\/button>/
+  );
+  assert.match(
+    cancelUiHtml,
+    /data-action="cancel-salvage" data-mission-id="m1" aria-label="近宙域 探査機1 キャンセル">キャンセル<\/button>/
+  );
+  assert.match(
+    cancelUiHtml,
+    /data-action="cancel-salvage" data-mission-id="m2" aria-label="近宙域 探査機2 キャンセル">キャンセル<\/button>/
+  );
+  assert.match(
+    cancelUiHtml,
+    /data-action="cancel-salvage" data-mission-id="m3" aria-label="中宙域 キャンセル">キャンセル<\/button>/
+  );
+
+  // departed: true や前日派遣 (launchedDay < state.day) はキャンセルボタン非表示
+  cancelUiState.salvageMissions = [
+    {
+      id: 'm1',
+      zoneId: 'f1',
+      policy: 'normal',
+      targetItemId: null,
+      autoDispatch: false,
+      launchedDay: 5,
+      arrivalDay: 6,
+      dispatchCost: 150,
+      departed: true,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+    {
+      id: 'm2',
+      zoneId: 'f2',
+      policy: 'normal',
+      targetItemId: null,
+      autoDispatch: false,
+      launchedDay: 4,
+      arrivalDay: 6,
+      dispatchCost: 500,
+      rewardResolved: false,
+      rewardItemId: null,
+    },
+  ];
+  const noCancelHtml = renderSalvageViewHtml(cancelUiState);
+  assert.doesNotMatch(noCancelHtml, /data-action="cancel-salvage"/);
+  assert.doesNotMatch(noCancelHtml, /営業開始前なら取消可/);
 });
 
 // ===========================================================================

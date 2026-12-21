@@ -9,6 +9,7 @@ import {
   buyItem,
   buyTraderItem,
   buyWholesaleItem,
+  cancelSalvage,
   changeSalvagePolicy,
   changeSalvageTarget,
   claimAllOverflowDock,
@@ -586,6 +587,14 @@ function handleSalvageAction(
         ctx.handleActionResult(
           dispatchSalvage(ctx.state, zoneId, undefined, ctx.runtime.running)
         );
+      }
+      return true;
+    }
+
+    case 'cancel-salvage': {
+      const missionId = btn.dataset.missionId;
+      if (missionId) {
+        ctx.handleActionResult(cancelSalvage(ctx.state, missionId, ctx.runtime.running));
       }
       return true;
     }

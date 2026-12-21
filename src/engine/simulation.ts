@@ -36,7 +36,11 @@ import {
 } from './actions.ts';
 import { grantItemOrDock } from './inventory.ts';
 import { tryMorningAutoScavenge } from './recycling.ts';
-import { resolveArrivingSalvage, runMorningAutoSalvageDispatch } from './salvage.ts';
+import {
+  markSalvageMissionsDeparted,
+  resolveArrivingSalvage,
+  runMorningAutoSalvageDispatch,
+} from './salvage.ts';
 import {
   getBaseCustomerCount,
   getBoomDaysLeft,
@@ -97,6 +101,7 @@ export function startBusinessDay(
     BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
   runtime.dayItemRevenue = {};
   runtime.dayItemQty = {};
+  markSalvageMissionsDeparted(state);
 
   appendLog(state, `▶ Day ${state.day} 営業開始`, 'sys');
   return true;
