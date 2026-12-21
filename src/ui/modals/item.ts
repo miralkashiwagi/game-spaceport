@@ -595,29 +595,29 @@ function openItemMenuDialog(
     const reasonsLabel = reasons.map(formatAutoShelfProtectReasonLabel).join('・');
     const shelfLockHint =
       override === 'lock'
-        ? '全体設定に関わらずドローンの自動棚出しから除外します'
+        ? 'ルールに関わらずドローンで自動陳列しません'
         : override === 'allow'
-          ? '自動保護の対象でも例外としてドローンで棚出しします'
+          ? 'ルール対象でも例外としてドローンで自動陳列します'
           : reasons.length > 0
-            ? `現在は自動保護中（${reasonsLabel}）`
-            : 'ドローンの自動保護設定に従います';
+            ? `現在はルールにより自動陳列しません（${reasonsLabel}）`
+            : 'ドローン陳列ルールに従います';
     const overrideGroupHtml = renderSegmentGroup({
-      ariaLabel: 'ドローン自動棚出し',
+      ariaLabel: 'ドローン自動陳列',
       className: 'warehouse-shelf-override-seg',
       options: [
         {
-          label: '自動',
+          label: 'ルール',
           active: override === null,
           attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'auto' },
         },
         {
-          label: '保護',
+          label: 'しない',
           active: override === 'lock',
           tone: 'lock',
           attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'lock' },
         },
         {
-          label: '例外',
+          label: 'OK',
           active: override === 'allow',
           tone: 'allow',
           attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'allow' },
@@ -626,7 +626,7 @@ function openItemMenuDialog(
     });
     shelfLockHtml = `<div class="warehouse-shelf-lock-box">
         <div class="seg-toggle-row warehouse-shelf-lock-toggle">
-          <span class="seg-toggle-label">ドローン自動棚出し<small class="hint">${escapeHtml(shelfLockHint)}</small></span>
+          <span class="seg-toggle-label">ドローン自動陳列<small class="hint">${escapeHtml(shelfLockHint)}</small></span>
           ${overrideGroupHtml}
         </div>
       </div>`;

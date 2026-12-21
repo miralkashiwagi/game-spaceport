@@ -1,5 +1,5 @@
 /**
- * 自動陳列ドローン保護設定ダイアログ。
+ * 自動陳列ドローン陳列ルール設定ダイアログ。
  */
 import { SUPPLY_CONFIG } from '../../config/balance.ts';
 import { ITEMS } from '../../data/registry.ts';
@@ -95,14 +95,14 @@ export function openDroneProtectDialog(
         <div class="drone-rule-title">未納品のゲート改修パーツ</div>
         ${gatePartsSegHtml}
       </div>
-      <small class="hint drone-rule-desc">現在フェーズでまだ納品完了していないゲートパーツを保護します</small>
+      <small class="hint drone-rule-desc">現在フェーズでまだ納品完了していないゲートパーツを自動陳列しません</small>
     </div>
     <div class="drone-rule-row">
       <div class="drone-rule-head">
         <div class="drone-rule-title">リビルド可能なアイテム全般</div>
         ${rebuildableSegHtml}
       </div>
-      <small class="hint drone-rule-desc">リビルド先があるアイテム全般を保護（解放済: 販売${unlockSold}個〜 / 効率化済: 販売${efficientSold}個〜）</small>
+      <small class="hint drone-rule-desc">リビルド先があるアイテム全般を自動陳列しません（解放済: 販売${unlockSold}個〜 / 効率化済: 販売${efficientSold}個〜）</small>
     </div>
   </div>`;
 
@@ -131,12 +131,12 @@ export function openDroneProtectDialog(
                   ${renderItemLabel(id, { small: true })}
                   <div class="drone-item-chips">${reasonsHtml}</div>
                 </div>
-                <button type="button" class="btn-sm drone-item-action" data-action="set-auto-shelf-override" data-id="${escapeHtml(id)}" data-mode="allow">例外にする</button>
+                <button type="button" class="btn-sm drone-item-action" data-action="set-auto-shelf-override" data-id="${escapeHtml(id)}" data-mode="allow">陳列OKにする</button>
               </div>`;
             })
             .join('')}
         </div>`
-      : renderEmptyHint('現在、倉庫で自動保護されている在庫はありません。');
+      : renderEmptyHint('現在、倉庫でルールにより自動陳列しない在庫はありません。');
 
   const overrideItems = ITEMS.filter((item) => getAutoShelfOverride(state, item.id) !== null);
   const overrideBodyHtml =
@@ -147,25 +147,25 @@ export function openDroneProtectDialog(
               const ov = getAutoShelfOverride(state, item.id);
               const chipHtml =
                 ov === 'lock'
-                  ? '<span class="status-chip is-shelf-lock">🔒 自動棚出し除外</span>'
-                  : '<span class="status-chip is-shelf-allow">🔓 保護例外</span>';
+                  ? '<span class="status-chip is-shelf-lock">🔒 自動陳列しない（個別）</span>'
+                  : '<span class="status-chip is-shelf-allow">🔓 自動陳列OK</span>';
               return `<div class="drone-item-row">
                 <div class="drone-item-main">
                   ${renderItemLabel(item.id, { small: true })}
                   <div class="drone-item-chips">${chipHtml}</div>
                 </div>
-                <button type="button" class="btn-sm drone-item-action" data-action="set-auto-shelf-override" data-id="${escapeHtml(item.id)}" data-mode="auto">自動に戻す</button>
+                <button type="button" class="btn-sm drone-item-action" data-action="set-auto-shelf-override" data-id="${escapeHtml(item.id)}" data-mode="auto">ルールに戻す</button>
               </div>`;
             })
             .join('')}
         </div>`
-      : renderEmptyHint('個別に保護・例外設定しているアイテムはありません。');
+      : renderEmptyHint('個別に設定しているアイテムはありません。');
 
   openModal(dialogEl, {
-    titleHtml: '⚙ ドローン自動保護設定',
+    titleHtml: '⚙ ドローン陳列ルール設定',
     bodyHtml: `
-      ${renderDetailSection('自動保護ルール', rulesHtml)}
-      ${renderDetailSection(`現在の倉庫で自動保護中（${protectedIds.length}種）`, previewBodyHtml)}
+      ${renderDetailSection('自動陳列しないルール', rulesHtml)}
+      ${renderDetailSection(`現在ルールで自動陳列しない在庫（${protectedIds.length}種）`, previewBodyHtml)}
       ${renderDetailSection(`個別設定中のアイテム（${overrideItems.length}種）`, overrideBodyHtml)}
     `,
     onBeforeShow: () => {

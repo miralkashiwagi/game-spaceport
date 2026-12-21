@@ -532,7 +532,7 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   richClearedState.autoShelfOverride = { food_r1_base: 'lock' };
   const droneOffFacHtml = renderFacilityListHtml(richClearedState);
   assert.match(droneOffFacHtml, /data-action="open-drone-protect-modal"/);
-  assert.match(droneOffFacHtml, /自動保護OFF ・ 個別1件/);
+  assert.match(droneOffFacHtml, /ルールなし ・ 個別1件/);
 
   const prodHtml = renderAutoProducerListHtml(state);
   for (const name of [

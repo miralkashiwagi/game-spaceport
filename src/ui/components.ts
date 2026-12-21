@@ -387,7 +387,7 @@ export function formatDroneProtectSummary(state: GameState): string {
     rules.push('リビルド(効率化済)');
   }
 
-  const ruleSummary = rules.length > 0 ? rules.join(' / ') : '自動保護OFF';
+  const ruleSummary = rules.length > 0 ? rules.join(' / ') : 'ルールなし';
   const overrideCount = Object.keys(state.autoShelfOverride ?? {}).filter(
     (id) => getAutoShelfOverride(state, id) !== null
   ).length;
@@ -402,7 +402,7 @@ export function renderDroneProtectButton(state: GameState, className?: string): 
   return `<div class="${escapeHtml(cls)}">
     <button type="button" class="drone-protect-trigger" data-action="open-drone-protect-modal">
       <span class="drone-protect-trigger-main">
-        <span class="drone-protect-trigger-title">⚙ 自動保護設定</span>
+        <span class="drone-protect-trigger-title">⚙ ドローン陳列ルール設定</span>
         <span class="drone-protect-trigger-summary">${escapeHtml(summary)}</span>
       </span>
       <span class="drone-protect-trigger-action" aria-hidden="true">変更 ›</span>

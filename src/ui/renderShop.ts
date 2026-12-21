@@ -424,11 +424,11 @@ export function renderWarehouseBodyHtml(
     const warehouseChips = getAutoSupplyChips(state, item.id);
     const override = getAutoShelfOverride(state, item.id);
     if (override === 'lock') {
-      warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動棚出し除外</span>');
+      warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動陳列しない（個別）</span>');
     } else if (override === 'allow') {
-      warehouseChips.push('<span class="status-chip is-shelf-allow">🔓 保護例外</span>');
+      warehouseChips.push('<span class="status-chip is-shelf-allow">🔓 自動陳列OK</span>');
     } else if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id)) {
-      warehouseChips.push('<span class="status-chip is-auto-protect">🛡 自動保護</span>');
+      warehouseChips.push('<span class="status-chip is-auto-protect">🔒 自動陳列しない</span>');
     }
     const autoChipsHtml =
       warehouseChips.length > 0 ? `<div class="slot-auto-chips">${warehouseChips.join('')}</div>` : '';

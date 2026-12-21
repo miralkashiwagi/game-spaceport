@@ -267,12 +267,12 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   assert.match(dialog.innerHTML, /解放済み/);
   assert.match(dialog.innerHTML, /変異なし/);
 
-  // 自動陳列ドローン説明文: 保護方針のみ示し f3 アイテムIDを出さない
+  // 自動陳列ドローン説明文: 陳列ルール方針のみ示し f3 アイテムIDを出さない
   const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
-  assert.match(droneDescription, /保護設定から対象ルールとアイテム別の保護／例外を指定可/);
+  assert.match(droneDescription, /陳列ルール設定から対象ルールとアイテム別の個別設定を指定可/);
   assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
 
-  // Lv0時は保護設定ダイアログを開かず、Lv1時も未所持アイテムをプレビューへ先出ししない
+  // Lv0時はルール設定ダイアログを開かず、Lv1時も未所持アイテムをプレビューへ先出ししない
   const lv0DroneDialog = createMockDialog();
   const lv0State = createDefaultState();
   lv0State.debt = 0;
@@ -292,7 +292,7 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
 
   lv0State.sold.gad_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold; // 100個で共通リビルド保護
   openDroneProtectDialog(lv0DroneDialog as unknown as HTMLDialogElement, lv0State);
-  assert.match(lv0DroneDialog.innerHTML, /data-id="gad_r1_base"[^>]*>例外にする/);
+  assert.match(lv0DroneDialog.innerHTML, /data-id="gad_r1_base"[^>]*>陳列OKにする/);
   assert.match(lv0DroneDialog.innerHTML, /リビルド対象/);
 
   // 店主ヒントバナー: 未発見基礎素材の入手店舗のみ示し、未登録アイテム名は先出ししない
