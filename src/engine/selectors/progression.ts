@@ -8,6 +8,7 @@ import {
   GATE_STAGES,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
+  TRADER_CONFIG,
 } from '../../config/balance.ts';
 import {
   AUTO_PRODUCERS,
@@ -27,7 +28,8 @@ import type {
   TraderRoute,
 } from '../../types.ts';
 import { getDiscoveredCount, getTotalOwnedCount } from './inventory.ts';
-import { getTraderRouteLabel } from './market.ts';
+import { getTraderRouteLabel, isShopUnlocked } from './market.ts';
+import { isSalvageZoneUnlocked } from './salvage.ts';
 
 export interface GatePartStatus {
   readonly index: number;
@@ -475,18 +477,59 @@ function getGatePartRootSourceLabel(item: ItemDef): string {
   return 'リビルド';
 }
 
-export function getUndiscoveredGatePartSourceHints(state: GameState): string[] {
+export interface GatePartSourceHint {
+  readonly partName: string;
+  readonly source: string;
+}
+
+function isGatePartRootSourceUnlocked(state: GameState, rootItem: ItemDef): boolean {
+  if (rootItem.source === 'shop') {
+    return rootItem.shopId !== null && isShopUnlocked(state, rootItem.shopId);
+  }
+  if (rootItem.source === 'salvage') {
+    return rootItem.route === 'f1' || rootItem.route === 'f2' || rootItem.route === 'f3'
+      ? isSalvageZoneUnlocked(state, rootItem.route)
+      : true;
+  }
+  if (rootItem.source === 'trader') {
+    return (
+      Boolean(state.traderBeacon) &&
+      (rootItem.route !== 'e2' || state.gateStage >= TRADER_CONFIG.e2UnlockGateStage)
+    );
+  }
+  if (rootItem.source === 'producer') {
+    const producer = AUTO_PRODUCERS.find((entry) => entry.outputItemIds.includes(rootItem.id));
+    return producer ? (state.autoProducers[producer.id] || 0) > 0 : true;
+  }
+  return true;
+}
+
+export function getUndiscoveredGatePartSourceHintEntries(state: GameState): GatePartSourceHint[] {
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate') return [];
 
-  const hints = new Set<string>();
+  const entries: GatePartSourceHint[] = [];
+  const seen = new Set<string>();
   for (const part of progress.parts) {
     if (part.deliveredComplete || part.remaining <= 0) continue;
     for (const itemId of part.matchingItemIds) {
       const rootItem = getRootBaseItemForGatePart(itemId);
-      if (!rootItem || state.disc[rootItem.id]) continue;
-      hints.add(getGatePartRootSourceLabel(rootItem));
+      if (!rootItem) continue;
+      if (Boolean(state.disc[itemId]) && isGatePartRootSourceUnlocked(state, rootItem)) {
+        continue;
+      }
+      const source = getGatePartRootSourceLabel(rootItem);
+      const key = `${part.label}\0${source}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push({ partName: part.label, source });
     }
   }
-  return [...hints];
+  return entries;
+}
+
+export function getUndiscoveredGatePartSourceHints(state: GameState): string[] {
+  return Array.from(
+    new Set(getUndiscoveredGatePartSourceHintEntries(state).map((entry) => entry.source))
+  );
 }

@@ -41,6 +41,7 @@ import {
   getReactorEnergyBonus,
   getRootBaseItemForGatePart,
   getTraderCycleDays,
+  getUndiscoveredGatePartSourceHintEntries,
   getUndiscoveredGatePartSourceHints,
   hasBonusBanquetPriceBuff,
   isAutoProducerUnlocked,
@@ -616,17 +617,24 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
 
   const state = createDefaultState();
   assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
+  assert.deepEqual(getUndiscoveredGatePartSourceHintEntries(state), []);
 
+  // Stage 1: 基礎素材のみ発見しても未発見納品品がある限りヒントは残る
   state.debt = 0;
   state.debtCleared = true;
   state.gateStage = 0;
   assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
   state.disc.food_r1_base = 1;
-  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
   state.disc.gad_r1_base = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
+  state.disc.food_r1_mid = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['辺境ジャンク屋']);
+  state.disc.gad_r1_mid = 1;
   assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
 
+  // Stage 3: 掘り出し物等で基礎素材 med_d1_base を先行発見しても両方のヒントが残る
   state.gateStage = 2;
+  state.disc.med_d1_base = 1;
   assert.deepEqual(getUndiscoveredGatePartSourceHints(state), [
     '軌道軍需払い下げデポ',
     'バイオ・メディカル商会',
@@ -639,7 +647,7 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
         { name: '艦載用サブリアクター', remaining: 7 },
         { name: '医療用ナノマシン液', remaining: 7 },
       ],
-      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
     },
     0
   );
@@ -649,6 +657,40 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   // 未登録アイテム名（ネタバレ）が出ないこと
   assert.doesNotMatch(multiHintLine, /試作ナノ培養液|簡易/);
 
+  // 仮に納品品 med_d1_final 自体を発見済みでも、バイオ未契約ならヒントが残る
+  state.disc.med_d1_final = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), [
+    '軌道軍需払い下げデポ',
+    'バイオ・メディカル商会',
+  ]);
+
+  // バイオ契約済み＆医療用ナノマシン液発見済み（ただし未納品）で艦載用サブリアクターのみ未発見のときは対象パーツ名を明記
+  state.unlockedShops.bio = true;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['軌道軍需払い下げデポ']);
+  assert.deepEqual(getUndiscoveredGatePartSourceHintEntries(state), [
+    { partName: '艦載用サブリアクター', source: '軌道軍需払い下げデポ' },
+  ]);
+  const partialCoveredLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 120000,
+      remainingParts: [
+        { name: '艦載用サブリアクター', remaining: 7 },
+        { name: '医療用ナノマシン液', remaining: 7 },
+      ],
+      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
+    },
+    0
+  );
+  assert.ok(
+    partialCoveredLine.endsWith('艦載用サブリアクターの素材は軌道軍需払い下げデポで手に入りそうだ。')
+  );
+  assert.doesNotMatch(partialCoveredLine, /バイオ・メディカル商会/);
+  assert.doesNotMatch(partialCoveredLine, /試作ナノ培養液|簡易/);
+
+  // 艦載用サブリアクターが 7/7 納品済みで残りパーツが医療用ナノマシン液のみのときは簡潔表記
+  state.unlockedShops.bio = false;
+  delete state.disc.med_d1_final;
   state.gateRepair.partsDelivered = [7, 0];
   assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['バイオ・メディカル商会']);
   const singleHintLine = buildOwnerGateHintLine(
@@ -656,17 +698,62 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
       gateStage: 2,
       remainingCr: 120000,
       remainingParts: [{ name: '医療用ナノマシン液', remaining: 7 }],
-      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
     },
     0
   );
-  assert.match(singleHintLine, /バイオ・メディカル商会/);
+  assert.ok(singleHintLine.endsWith('素材はバイオ・メディカル商会で手に入りそうだ。'));
   assert.doesNotMatch(singleHintLine, /軌道軍需払い下げデポ/);
   assert.doesNotMatch(singleHintLine, /試作ナノ培養液|簡易/);
 
+  // Stage 5: 4変異品すべて発見済みでも深宙域（f3）未解放ならヒントが残る
   state.gateStage = 4;
   state.gateRepair = { creditsPaid: 0, partsDelivered: [] };
+  for (const g of ['food', 'med', 'gad', 'arm'] as const) {
+    state.disc[`${g}_f3_mut`] = 1;
+  }
   assert.deepEqual(getUndiscoveredGatePartSourceHints(state), ['サルベージ（深宙域）']);
+
+  // 深宙域（f3）も解放済みなら空になる
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  state.salvageReturnedCounts.f2 = 1;
+  assert.deepEqual(getUndiscoveredGatePartSourceHints(state), []);
+
+  // formatSourceHintsSuffix: 一部対象で複数入手先、および未納品パーツ0件時はヒント非表示
+  const multiGroupPartialLine = buildOwnerGateHintLine(
+    {
+      gateStage: 4,
+      remainingCr: 0,
+      remainingParts: [
+        { name: '開拓一番船の黄金保存果', remaining: 1 },
+        { name: '星間跳躍・位相保護アンプル', remaining: 1 },
+        { name: '古代星間ゲート主動力コア', remaining: 1 },
+      ],
+      undiscoveredPartSourceHints: [
+        { partName: '開拓一番船の黄金保存果', source: 'サルベージ（深宙域）' },
+        { partName: '星間跳躍・位相保護アンプル', source: '定期行商（深域便）' },
+      ],
+    },
+    0
+  );
+  assert.ok(
+    multiGroupPartialLine.endsWith(
+      '開拓一番船の黄金保存果の素材は「サルベージ（深宙域）」、星間跳躍・位相保護アンプルの素材は「定期行商（深域便）」で手に入りそうだ。'
+    )
+  );
+
+  const noPendingPartsLine = buildOwnerGateHintLine(
+    {
+      gateStage: 2,
+      remainingCr: 50000,
+      remainingParts: [{ name: '艦載用サブリアクター', remaining: 0 }],
+      undiscoveredPartSourceHints: [
+        { partName: '艦載用サブリアクター', source: '軌道軍需払い下げデポ' },
+      ],
+    },
+    0
+  );
+  assert.doesNotMatch(noPendingPartsLine, /軌道軍需払い下げデポ/);
 });
 
 // ===========================================================================

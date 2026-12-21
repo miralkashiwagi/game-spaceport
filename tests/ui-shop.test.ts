@@ -99,9 +99,14 @@ test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置
   assert.doesNotMatch(gateFromShelf, /owner-hint-banner/);
   assert.doesNotMatch(gateFromShelf, /debt-drone-banner/);
 
-  // 前提素材がすべて図鑑登録済みになると入手ルートヒントは出ない
+  // 基礎素材のみ図鑑登録されても、納品パーツ自体が未登録なら入手ルートヒントは残る
   gateState.disc.food_r1_base = 1;
   gateState.disc.gad_r1_base = 1;
+  assert.match(renderShopStatusBannerHtml(gateState), /辺境ジャンク屋/);
+
+  // 納品パーツ自体がすべて図鑑登録済み＆入手先解放済みになると入手ルートヒントは出ない
+  gateState.disc.food_r1_mid = 1;
+  gateState.disc.gad_r1_mid = 1;
   assert.doesNotMatch(renderShopStatusBannerHtml(gateState), /辺境ジャンク屋/);
 });
 

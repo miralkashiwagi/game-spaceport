@@ -300,10 +300,20 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   hintState.debt = 0;
   hintState.debtCleared = true;
   hintState.gateStage = 2;
+  hintState.disc.med_d1_base = 1;
   const bannerHtml = renderShopStatusBannerHtml(hintState);
   assert.match(bannerHtml, /軌道軍需払い下げデポ/);
   assert.match(bannerHtml, /バイオ・メディカル商会/);
   assert.doesNotMatch(bannerHtml, /試作ナノ培養液|簡易/);
+
+  hintState.unlockedShops.bio = true;
+  hintState.disc.med_d1_final = 1;
+  const partialBannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.ok(
+    partialBannerHtml.includes('艦載用サブリアクターの素材は軌道軍需払い下げデポで手に入りそうだ。')
+  );
+  assert.doesNotMatch(partialBannerHtml, /バイオ・メディカル商会/);
+  assert.doesNotMatch(partialBannerHtml, /試作ナノ培養液|簡易/);
 
   // おまけ目標『辺境の星間大宴会』: 解禁前は名称・必要アイテムがUIに出ないこと
   const preBanquetState = createDefaultState();

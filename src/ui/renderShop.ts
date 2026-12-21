@@ -25,7 +25,7 @@ import {
   getStorageCapacity,
   getStorageUsed,
   getTurnover,
-  getUndiscoveredGatePartSourceHints,
+  getUndiscoveredGatePartSourceHintEntries,
   getWarehouseItemIds,
   hasOverflowDockItems,
   hasStorageSlot,
@@ -80,7 +80,7 @@ export function renderShopStatusBannerHtml(state: GameState): string {
       gateStage: state.gateStage,
       remainingCr,
       remainingParts,
-      undiscoveredSourceHints: getUndiscoveredGatePartSourceHints(state),
+      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
     },
     state.day
   );

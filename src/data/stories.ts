@@ -220,6 +220,7 @@ export interface GateHintContext {
   gateStage: number;
   remainingCr?: number;
   remainingParts?: readonly GateRemainingPart[];
+  undiscoveredPartSourceHints?: readonly { readonly partName: string; readonly source: string }[];
   undiscoveredSourceHints?: readonly string[];
 }
 
@@ -246,7 +247,65 @@ function pickHintLine(lines: readonly string[], seed?: number): string {
   return lines[idx] ?? lines[0];
 }
 
-function formatSourceHintsSuffix(undiscoveredSourceHints?: readonly string[]): string {
+function formatSourceHintsSuffix(
+  pendingParts: readonly GateRemainingPart[],
+  undiscoveredPartSourceHints?: readonly { readonly partName: string; readonly source: string }[],
+  undiscoveredSourceHints?: readonly string[],
+  hasRemainingPartsField = true
+): string {
+  if (undiscoveredPartSourceHints !== undefined) {
+    if (pendingParts.length === 0) return '';
+
+    const entries: Array<{ partName: string; source: string }> = [];
+    const seenEntries = new Set<string>();
+    for (const raw of undiscoveredPartSourceHints) {
+      const partName = raw.partName.trim();
+      const source = raw.source.trim();
+      if (!partName || !source) continue;
+      const key = `${partName}\0${source}`;
+      if (seenEntries.has(key)) continue;
+      seenEntries.add(key);
+      entries.push({ partName, source });
+    }
+    if (entries.length === 0) return '';
+
+    const hintedPartNames = new Set(entries.map((e) => e.partName));
+    const uniqueSources = Array.from(new Set(entries.map((e) => e.source)));
+    const coversAllPendingParts =
+      pendingParts.length > 0 && pendingParts.every((part) => hintedPartNames.has(part.name));
+
+    if (coversAllPendingParts) {
+      if (uniqueSources.length === 1) {
+        return `素材は${uniqueSources[0]}で手に入りそうだ。`;
+      }
+      return `素材は${uniqueSources.map((s) => `「${s}」`).join('・')}で手に入りそうだ。`;
+    }
+
+    const groupBySource = new Map<string, string[]>();
+    for (const entry of entries) {
+      const list = groupBySource.get(entry.source);
+      if (list) {
+        if (!list.includes(entry.partName)) {
+          list.push(entry.partName);
+        }
+      } else {
+        groupBySource.set(entry.source, [entry.partName]);
+      }
+    }
+    const groups = Array.from(groupBySource.entries()).map(([source, partNames]) => ({
+      source,
+      partNames,
+    }));
+    if (groups.length === 1) {
+      return `${groups[0].partNames.join('・')}の素材は${groups[0].source}で手に入りそうだ。`;
+    }
+    return `${groups
+      .map((g) => `${g.partNames.join('・')}の素材は「${g.source}」`)
+      .join('、')}で手に入りそうだ。`;
+  }
+
+  if (hasRemainingPartsField && pendingParts.length === 0) return '';
+
   const unique = Array.from(
     new Set((undiscoveredSourceHints ?? []).map((s) => s.trim()).filter(Boolean))
   );
@@ -270,7 +329,12 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
   const partsText = pendingParts
     .map((part) => `${part.name}×${Math.floor(part.remaining)}`)
     .join('・');
-  const sourceSuffix = formatSourceHintsSuffix(ctx.undiscoveredSourceHints);
+  const sourceSuffix = formatSourceHintsSuffix(
+    pendingParts,
+    ctx.undiscoveredPartSourceHints,
+    ctx.undiscoveredSourceHints,
+    ctx.remainingParts !== undefined
+  );
 
   let baseLine: string;
   if (crText && partsText) {
