@@ -20,6 +20,8 @@ export {
 } from './modals/gate.ts';
 export {
   openDexDetailDialog,
+  openDiscardAllDockConfirmDialog,
+  openDiscardDockItemConfirmDialog,
   openDiscardInventoryConfirmDialog,
   openDiscardShelfConfirmDialog,
   openPickDialog,

@@ -321,11 +321,19 @@ export function useItem(
         enCostMultiplier: effect.enCostMultiplier ?? 1,
         guaranteeSuccess: Boolean(effect.guaranteeSuccess),
       };
-      const effectDesc = state.dayMedBuff.guaranteeSuccess
-        ? '当日成功率100%'
-        : state.dayMedBuff.enCostMultiplier < 1
-          ? `消費EN ${Math.round(state.dayMedBuff.enCostMultiplier * 100)}%`
-          : `成功率 +${state.dayMedBuff.successBonus}%`;
+      let effectDesc: string;
+      if (state.dayMedBuff.guaranteeSuccess) {
+        effectDesc = '当日成功率100%';
+      } else {
+        const descParts: string[] = [];
+        if (state.dayMedBuff.successBonus > 0) {
+          descParts.push(`成功率 +${state.dayMedBuff.successBonus}%`);
+        }
+        if (state.dayMedBuff.enCostMultiplier < 1) {
+          descParts.push(`消費EN ${Math.round(state.dayMedBuff.enCostMultiplier * 100)}%`);
+        }
+        effectDesc = descParts.length > 0 ? descParts.join('・') : '成功率 +0%';
+      }
       appendLog(
         state,
         `工房チューニング${hadPrev ? '（上書き）' : ''}: ${item.name}（${effectDesc}）`,

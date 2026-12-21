@@ -69,10 +69,10 @@ export const WAREHOUSE_CONFIG = Object.freeze({
 export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = Object.freeze({
   shelf: Object.freeze([3000, 15000, 80000, 400000] as const),
   store: WAREHOUSE_CONFIG.upgradeCosts,
-  reactor: Object.freeze([2500, 12000, 50000, 200000, 800000] as const),
-  scan: Object.freeze([8000, 30000, 120000, 500000, 2000000] as const),
+  reactor: Object.freeze([2500, 12000, 48000, 160000, 500000] as const),
+  scan: Object.freeze([8000, 28000, 95000, 280000, 750000] as const),
   drone: Object.freeze([20000] as const),
-  mkt: Object.freeze([5000, 25000, 120000, 600000, 2500000] as const),
+  mkt: Object.freeze([5000, 25000, 110000, 400000, 1200000] as const),
   probe: Object.freeze([8000, 60000] as const),
 });
 
@@ -134,7 +134,7 @@ export const TRADER_CONFIG = Object.freeze({
   }),
   bargainCountRange: Object.freeze({ min: 1, max: 2 }),
   bargainStockRange: Object.freeze({ min: 3, max: 7 }),
-  bargainBuyPriceRateRange: Object.freeze({ min: 0.9, max: 1.0 }),
+  bargainBuyPriceRateRange: Object.freeze({ min: 0.7, max: 0.85 }),
   bargainSellPriceRate: 0.7,
 });
 
@@ -270,6 +270,13 @@ export const MARKET_CONFIG = Object.freeze({
   maxBuyProbability: 0.95,
 });
 
+export const SHELF_STREAK_CONFIG = Object.freeze({
+  demandBonusPerDay: 3, // 連続陳列1営業日あたり需要 +3
+  maxEffectiveDemand: 75, // ボーナス込みの上限（元需要75以上は維持）
+  maxStreakDays: 25, // 連続陳列日数上限
+  decayDaysPerMissedDay: 3, // 陳列しなかった営業日ごとの減衰日数
+});
+
 export const NEWS_CONFIG = Object.freeze({
   historySize: 5,
   calmNewsId: 'calm_port',
@@ -318,7 +325,7 @@ export const SUPPLY_CONFIG = Object.freeze({
     5: 4,
   }),
   rebuildMaterialCountMin: 1,
-  rebuildCraftReductionLevels: Object.freeze([15, 30] as const),
+  rebuildCraftReductionLevels: Object.freeze([10, 20] as const),
   rebuildEfficiencyUnlockSold: 100,
   autoRealtimeAndWholesaleUnlockSold: 300,
   normalBuyPriceRate: 0.7, // 売値の70%
@@ -329,28 +336,46 @@ export const SUPPLY_CONFIG = Object.freeze({
   targetQtyPresets: Object.freeze([10, 20, 50] as const),
 });
 
+const USE_EFFECT_ROUTE_BAND = Object.freeze<Record<ItemRoute, 'early' | 'mid' | 'late'>>({
+  g: 'mid',
+  r1: 'early',
+  f1: 'early',
+  p1: 'early',
+  d1: 'mid',
+  e1: 'mid',
+  d2: 'mid',
+  f2: 'mid',
+  r2: 'late',
+  e2: 'late',
+  f3: 'late',
+  p2: 'late',
+});
+
 export const USE_EFFECT_DEFAULTS = Object.freeze({
+  routeBand: USE_EFFECT_ROUTE_BAND,
+  chargeEnRouteBand: USE_EFFECT_ROUTE_BAND,
   chargeEnByBand: Object.freeze({
     early: Object.freeze({ base: 20, mid: 50, final: 90 }),
     mid: Object.freeze({ base: 35, mid: 90, final: 150 }),
-    late: Object.freeze({ base: 50, mid: 120, final: 200 }),
+    late: Object.freeze({ base: 50, mid: 120, final: 300 }),
   }),
-  chargeEnRouteBand: Object.freeze<Record<ItemRoute, 'early' | 'mid' | 'late'>>({
-    g: 'early',
-    r1: 'early',
-    f1: 'early',
-    p1: 'early',
-    d1: 'mid',
-    e1: 'mid',
-    d2: 'mid',
-    f2: 'mid',
-    r2: 'late',
-    e2: 'late',
-    f3: 'late',
-    p2: 'late',
+  boostBuzzByBand: Object.freeze({
+    early: Object.freeze({ mid: 30, final: 40 }),
+    mid: Object.freeze({ mid: 30, final: 65 }),
+    late: Object.freeze({ mid: 30, final: 100 }),
   }),
-  boostBuzz: Object.freeze({ mid: 30, final: 50 }),
-  tuneSuccess: Object.freeze({ base: 10, mid: 20, final: 30 }),
+  tuneSuccessByBand: Object.freeze<
+    Record<
+      'early' | 'mid' | 'late',
+      Readonly<{ base: number; mid: number; final: number; finalEnCostMultiplier?: number }>
+    >
+  >({
+    early: Object.freeze({ base: 10, mid: 20, final: 25 }),
+    mid: Object.freeze({ base: 10, mid: 20, final: 35 }),
+    late: Object.freeze({ base: 10, mid: 20, final: 45, finalEnCostMultiplier: 0.85 }),
+  }),
+  boostBuzz: Object.freeze({ mid: 30, final: 40 }),
+  tuneSuccess: Object.freeze({ base: 10, mid: 20, final: 25 }),
 });
 
 export const ANALYZE_TP_CONFIG = Object.freeze({
@@ -390,7 +415,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
     id: 'scrap' as AutoProducerId,
     name: 'スクラップ回収ドローン',
     description: `毎朝「ジャンク系基礎素材（ランダム）」×3〜5を自動回収（定額・最大${SCRAP_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
-    baseCost: 5000,
+    baseCost: 3000,
     maxCount: SCRAP_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
     outputQtyRange: Object.freeze([3, 5] as const),
@@ -422,10 +447,10 @@ export const TP_UPGRADES: readonly TpUpgradeDef[] = Object.freeze([
   Object.freeze({
     id: 'techCraft' as TpUpgradeId,
     name: '加工技術',
-    description: '全リビルド成功率 +2% / Lv（Lv15・Lv30で必要素材 -1個）',
-    effectPerLevel: 2,
+    description: '全リビルド成功率 +1% / Lv（Lv10・Lv20で必要素材 -1個）',
+    effectPerLevel: 1,
     effectUnit: '%',
-    maxLevel: 50,
+    maxLevel: 30,
     baseCost: 10,
     costStep: 5,
   }),

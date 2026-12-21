@@ -306,6 +306,7 @@ export interface GameState {
   disc: Record<string, 1>;
   sold: Record<string, number>;
   shelf: ShelfSlot[];
+  shelfStreak: Record<string, number>;
   unlockedShops: Record<ShopId, boolean>;
   marketStock: Record<string, number>;
   traderBeacon: boolean;
@@ -357,6 +358,7 @@ export interface RuntimeState {
   dayFactor: number;
   dayItemRevenue: Record<string, number>;
   dayItemQty: Record<string, number>;
+  dayDisplayedItemIds: Record<string, true>;
 }
 
 export interface ModalStatRow {

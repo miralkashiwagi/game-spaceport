@@ -99,10 +99,15 @@ export function getUseActionButtonMeta(
         if (effect?.kind === 'tune_success') {
           if (effect.guaranteeSuccess) {
             detail = '当日成功率100%';
-          } else if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
-            detail = `消費EN ${Math.round(effect.enCostMultiplier * 100)}%`;
           } else {
-            detail = `成功率 +${effect.successBonus ?? 0}%`;
+            const parts: string[] = [];
+            if ((effect.successBonus ?? 0) > 0) {
+              parts.push(`成功率 +${effect.successBonus}%`);
+            }
+            if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
+              parts.push(`消費EN ${Math.round(effect.enCostMultiplier * 100)}%`);
+            }
+            detail = parts.length > 0 ? parts.join('・') : `成功率 +${effect.successBonus ?? 0}%`;
           }
         }
         return {
@@ -114,10 +119,16 @@ export function getUseActionButtonMeta(
       if (effect?.kind === 'tune_success') {
         if (effect.guaranteeSuccess) {
           detail = '調合(成功率100%)';
-        } else if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
-          detail = `調合(消費EN ${Math.round(effect.enCostMultiplier * 100)}%)`;
         } else {
-          detail = `調合(成功率+${effect.successBonus ?? 0}%)`;
+          const parts: string[] = [];
+          if ((effect.successBonus ?? 0) > 0) {
+            parts.push(`成功率+${effect.successBonus}%`);
+          }
+          if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
+            parts.push(`消費EN ${Math.round(effect.enCostMultiplier * 100)}%`);
+          }
+          const inner = parts.length > 0 ? parts.join('・') : `成功率+${effect.successBonus ?? 0}%`;
+          detail = `調合(${inner})`;
         }
       }
       return { label: `🧪 ${detail}`, disabledReason: null };
@@ -160,11 +171,22 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
         break;
       }
       case 'tune_success': {
-        const desc = effect.guaranteeSuccess
-          ? '当日のリビルド成功率を100%にする'
-          : effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1
-            ? `当日のリビルド消費ENを ${Math.round(effect.enCostMultiplier * 100)}% に軽減`
-            : `当日のリビルド成功率 +${effect.successBonus ?? 0}%`;
+        let desc: string;
+        if (effect.guaranteeSuccess) {
+          desc = '当日のリビルド成功率を100%にする';
+        } else {
+          const parts: string[] = [];
+          if ((effect.successBonus ?? 0) > 0) {
+            parts.push(`当日のリビルド成功率 +${effect.successBonus}%`);
+          }
+          if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
+            parts.push(`当日のリビルド消費ENを ${Math.round(effect.enCostMultiplier * 100)}% に軽減`);
+          }
+          desc =
+            parts.length > 0
+              ? parts.join('・')
+              : `当日のリビルド成功率 +${effect.successBonus ?? 0}%`;
+        }
         lines.push(`🧪 工房チューニング: ${desc}（上書き可）`);
         break;
       }

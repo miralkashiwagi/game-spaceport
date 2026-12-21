@@ -157,6 +157,11 @@ test('販売マイルストーン（25/50/100/300）: 朝補充・リビルド�
 test('リビルド成功率の境界テスト（clamp 20..100）', () => {
   const state = createDefaultState();
 
+  const techCraftDef = getTpUpgrade('techCraft');
+  assert.equal(techCraftDef?.effectPerLevel, 1);
+  assert.equal(techCraftDef?.maxLevel, 30);
+  assert.match(techCraftDef?.description ?? '', /Lv10・Lv20/);
+
   assert.equal(getRebuildSuccessRate(state, 'food_g_base'), 95);
   assert.equal(getRebuildSuccessRate(state, 'food_r1_base'), 85);
   assert.equal(getRebuildSuccessRate(state, 'food_r1_mid'), 75);
@@ -171,10 +176,13 @@ test('リビルド成功率の境界テスト（clamp 20..100）', () => {
     enCostMultiplier: 1,
     guaranteeSuccess: false,
   };
-  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 95);
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 85);
 
-  state.tpLv.techCraft = 50;
+  state.tpLv.techCraft = 30;
   assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 100);
+  state.dayMedBuff = null;
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 85);
+  assert.equal(getRebuildSuccessRate(state, 'food_g_base'), 100);
   assert.equal(REBUILD_CONFIG.minSuccessRate, 20);
   assert.equal(REBUILD_CONFIG.maxSuccessRate, 100);
 });
@@ -347,7 +355,7 @@ test('1段階短縮ライン（gad_f1 / gad_e1）と mut からの再リビル�
 // ===========================================================================
 // 3. 必要素材数軽減・熟練TPボーナス
 // ===========================================================================
-test('リビルド必要素材数: 難度別基礎個数・販売数(100/300)・加工技術(Lv15/30)・最小1個クランプ', () => {
+test('リビルド必要素材数: 難度別基礎個数・販売数(100/300)・加工技術(Lv10/20)・最小1個クランプ', () => {
   const state = createDefaultState();
 
   assert.equal(getRebuildCost(state, 'food_g_base'), 2); // 難度1
@@ -356,16 +364,16 @@ test('リビルド必要素材数: 難度別基礎個数・販売数(100/300)・
   assert.equal(getRebuildCost(state, 'food_r2_base'), 3); // 難度4
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 4); // 難度5
 
-  // 難度5 (基礎4個): 販売100/300 + techCraft Lv15/30 で段階的に 4 -> 3 -> 2 -> 1
+  // 難度5 (基礎4個): 販売100/300 + techCraft Lv10/20 で段階的に 4 -> 3 -> 2 -> 1
   state.sold.med_r2_mid = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 3);
   state.sold.med_r2_mid = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 2);
-  state.tpLv.techCraft = 14;
+  state.tpLv.techCraft = 9;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 2);
-  state.tpLv.techCraft = 15;
+  state.tpLv.techCraft = 10;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 1);
-  state.tpLv.techCraft = 30;
+  state.tpLv.techCraft = 20;
   assert.equal(getRebuildCost(state, 'med_r2_mid'), 1);
 
   // 最小1個クランプ
@@ -377,9 +385,9 @@ test('リビルド必要素材数: 難度別基礎個数・販売数(100/300)・
 
   // techCraft のみでも軽減されること
   state.sold.food_r2_base = 0;
-  state.tpLv.techCraft = 15;
+  state.tpLv.techCraft = 10;
   assert.equal(getRebuildCost(state, 'food_r2_base'), 2);
-  state.tpLv.techCraft = 30;
+  state.tpLv.techCraft = 20;
   assert.equal(getRebuildCost(state, 'food_r2_base'), 1);
 });
 
@@ -397,7 +405,7 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_g_base'), null);
 
   state.sold.food_g_base = 15;
-  state.tpLv.techCraft = 15;
+  state.tpLv.techCraft = 10;
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_g_base'), null);
 
   state.tpLv.techCraft = 0;
@@ -417,9 +425,9 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
   state.sold.food_r2_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
   assert.equal(getNextRebuildCostReductionBySold(state, 'food_r2_base'), null);
 
-  // すでに下限1個（難度1 + techCraft=15）のとき、100/300個到達で素材減少通知を出さない
+  // すでに下限1個（難度1 + techCraft=10）のとき、100/300個到達で素材減少通知を出さない
   const clampedState = createDefaultState();
-  clampedState.tpLv.techCraft = 15;
+  clampedState.tpLv.techCraft = 10;
   clampedState.shelf[0] = { id: 'food_g_base', q: 2 };
   clampedState.sold.food_g_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - 1;
   const noticesAt100: ItemUnlockNotice[] = [];
@@ -592,8 +600,11 @@ test('「使う」4アクション代表挙動＆TP恒久強化・shouldShowTpUp
   assert.equal(useItem(state, 'med_r1_final', 'tune_success').ok, true);
   assert.ok((state.dayMedBuff?.successBonus ?? 0) > 0);
 
-  assert.equal(useItem(state, 'med_e1_mut_b', 'tune_success').ok, true);
+  const medE1MutRes = useItem(state, 'med_e1_mut_b', 'tune_success');
+  assert.equal(medE1MutRes.ok, true);
+  assert.equal(state.dayMedBuff?.successBonus, 20);
   assert.equal(state.dayMedBuff?.enCostMultiplier, 0.5);
+  assert.match(medE1MutRes.toast ?? '', /成功率 \+20%・消費EN 50%/);
   assert.equal(getRebuildEnergyCost(state, 'med_r2_mid'), 15);
 
   assert.equal(useItem(state, 'med_e2_mut_b', 'tune_success').ok, true);
@@ -656,6 +667,88 @@ test('「使う」4アクション代表挙動＆TP恒久強化・shouldShowTpUp
   }
   tpCalloutState.tp = 99999;
   assert.equal(shouldShowTpUpgradeCallout(tpCalloutState), false);
+});
+
+test('「使う」効果の逆転修正と中終盤帯域別スケーリング（g/early/mid/late・併用効果）', () => {
+  // 1) 給電 (charge_en): g系 mid(50) < final(150) < mut(220), 終盤 final = 300
+  assert.deepEqual(getItem('gad_g_mid')?.useEffect, { kind: 'charge_en', enAmount: 50 });
+  assert.deepEqual(getItem('gad_g_final')?.useEffect, { kind: 'charge_en', enAmount: 150 });
+  assert.deepEqual(getItem('gad_g_mut')?.useEffect, { kind: 'charge_en', enAmount: 220 });
+  assert.deepEqual(getItem('gad_r2_final')?.useEffect, { kind: 'charge_en', enAmount: 300 });
+  assert.deepEqual(getItem('gad_e2_final')?.useEffect, { kind: 'charge_en', enAmount: 300 });
+  assert.deepEqual(getItem('gad_f3_final')?.useEffect, { kind: 'charge_en', enAmount: 300 });
+
+  // 2) 振る舞い (boost_buzz): early(40) < mid(65) < food_e1_mut(70) < late(100: 即ブーム)
+  assert.deepEqual(getItem('food_r1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
+  assert.deepEqual(getItem('food_f1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
+  assert.deepEqual(getItem('food_p1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
+  assert.deepEqual(getItem('food_g_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
+  assert.deepEqual(getItem('food_d1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
+  assert.deepEqual(getItem('food_e1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
+  assert.deepEqual(getItem('food_d2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
+  assert.deepEqual(getItem('food_f2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
+  assert.deepEqual(getItem('food_r2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 100 });
+  assert.deepEqual(getItem('food_e2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 100 });
+  assert.deepEqual(getItem('food_f3_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 100 });
+
+  // 3) 調合 (tune_success): f1 final(25) < mut(35), mid(35) < d2_mut(40), late(45 + EN 85%), med_e1_mut_b(20 + EN 50%)
+  assert.deepEqual(getItem('med_r1_final')?.useEffect, { kind: 'tune_success', successBonus: 25 });
+  assert.deepEqual(getItem('med_f1_final')?.useEffect, { kind: 'tune_success', successBonus: 25 });
+  assert.deepEqual(getItem('med_f1_mut')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.deepEqual(getItem('med_g_final')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.deepEqual(getItem('med_d1_final')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.deepEqual(getItem('med_e1_final')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.deepEqual(getItem('med_d2_final')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.deepEqual(getItem('med_f2_final')?.useEffect, { kind: 'tune_success', successBonus: 35 });
+  assert.deepEqual(getItem('med_r2_final')?.useEffect, {
+    kind: 'tune_success',
+    successBonus: 45,
+    enCostMultiplier: 0.85,
+  });
+  assert.deepEqual(getItem('med_e2_final')?.useEffect, {
+    kind: 'tune_success',
+    successBonus: 45,
+    enCostMultiplier: 0.85,
+  });
+  assert.deepEqual(getItem('med_f3_final')?.useEffect, {
+    kind: 'tune_success',
+    successBonus: 45,
+    enCostMultiplier: 0.85,
+  });
+  assert.deepEqual(getItem('med_e1_mut_b')?.useEffect, {
+    kind: 'tune_success',
+    successBonus: 20,
+    enCostMultiplier: 0.5,
+  });
+
+  // useItem 実挙動: late food 即ブーム, late med +45%&消費EN85%, med_e1_mut_b +20%&消費EN50%, gad_g_mut +220EN
+  const state = createDefaultState();
+  state.lv.reactor = 4; // maxEn 400
+  state.en = 0;
+  state.inv.gad_g_mut = 1;
+  assert.equal(useItem(state, 'gad_g_mut', 'charge_en').ok, true);
+  assert.equal(state.en, 220);
+
+  state.bustle = 0;
+  state.boomDaysLeft = 0;
+  state.inv.food_r2_final = 1;
+  assert.equal(useItem(state, 'food_r2_final', 'boost_buzz', false, () => 0.0).ok, true);
+  assert.equal(state.bustle, BUSTLE_CONFIG.bustleMax);
+  assert.ok(state.boomDaysLeft >= BUSTLE_CONFIG.bustleBoomDurationDays[0]);
+
+  state.inv.med_r2_final = 1;
+  const lateMedRes = useItem(state, 'med_r2_final', 'tune_success');
+  assert.equal(lateMedRes.ok, true);
+  assert.match(lateMedRes.toast ?? '', /成功率 \+45%・消費EN 85%/);
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 100);
+  assert.equal(getRebuildEnergyCost(state, 'food_r2_mid'), 26); // ceil(30 * 0.85) = 26
+
+  state.inv.med_e1_mut_b = 1;
+  const e1MutRes = useItem(state, 'med_e1_mut_b', 'tune_success');
+  assert.equal(e1MutRes.ok, true);
+  assert.match(e1MutRes.toast ?? '', /成功率 \+20%・消費EN 50%/);
+  assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 75); // 55 + 20
+  assert.equal(getRebuildEnergyCost(state, 'food_r2_mid'), 15);
 });
 
 test('rebuildItem: 初変異発生時にfirst_mutationを既読化しストーリーモーダルを返し、2回目以降は重複発火しない', () => {

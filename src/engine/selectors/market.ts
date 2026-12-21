@@ -1,10 +1,21 @@
 /**
  * 常設店舗・市場在庫・定期行商に関する派生値計算（DOM非依存）。
  */
-import { MARKET_STOCK_CONFIG, TRADER_CONFIG } from '../../config/balance.ts';
+import { MARKET_STOCK_CONFIG, SHELF_STREAK_CONFIG, TRADER_CONFIG } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import type { GameState, ItemDef, ShopId, TraderRoute } from '../../types.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
+
+export function getEffectiveDemand(state: GameState, itemId: string, baseDemand: number): number {
+  const streak = Math.max(0, Math.floor(state.shelfStreak?.[itemId] || 0));
+  if (streak <= 0 || baseDemand >= SHELF_STREAK_CONFIG.maxEffectiveDemand) {
+    return baseDemand;
+  }
+  return Math.min(
+    SHELF_STREAK_CONFIG.maxEffectiveDemand,
+    baseDemand + streak * SHELF_STREAK_CONFIG.demandBonusPerDay
+  );
+}
 
 export function isShopUnlocked(state: GameState, shopId: ShopId): boolean {
   return shopId === 'junk' || Boolean(state.unlockedShops[shopId]);

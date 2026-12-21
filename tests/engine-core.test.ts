@@ -177,6 +177,7 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal('food_d1_base' in state.marketStock, false);
   assert.equal(state.traderBeacon, false);
   assert.equal(state.newsPhase, 'calm');
+  assert.deepEqual(state.shelfStreak, {});
   assert.equal(INITIAL_STATE_CONFIG.baseCustomers, 12);
 
   // version !== 2 のセーブデータはクリーンスタートへフォールバック

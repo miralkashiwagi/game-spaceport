@@ -62,20 +62,24 @@ function resolveDefaultUseEffect(
   if (isMutation || tier !== 'final') {
     return null;
   }
+  const band = USE_EFFECT_DEFAULTS.routeBand[route];
   if (genre === 'food') {
     return Object.freeze({
       kind: 'boost_buzz',
-      buzzAmount: USE_EFFECT_DEFAULTS.boostBuzz.final,
+      buzzAmount: USE_EFFECT_DEFAULTS.boostBuzzByBand[band].final,
     });
   }
   if (genre === 'med') {
+    const tuneConfig = USE_EFFECT_DEFAULTS.tuneSuccessByBand[band];
     return Object.freeze({
       kind: 'tune_success',
-      successBonus: USE_EFFECT_DEFAULTS.tuneSuccess.final,
+      successBonus: tuneConfig.final,
+      ...(tuneConfig.finalEnCostMultiplier !== undefined
+        ? { enCostMultiplier: tuneConfig.finalEnCostMultiplier }
+        : {}),
     });
   }
   if (genre === 'gad') {
-    const band = USE_EFFECT_DEFAULTS.chargeEnRouteBand[route];
     return Object.freeze({
       kind: 'charge_en',
       enAmount: USE_EFFECT_DEFAULTS.chargeEnByBand[band].final,
@@ -237,7 +241,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     demand: 50,
     isHighlight: true,
     mutationKind: 'use',
-    useEffect: { kind: 'charge_en', enAmount: 100 },
+    useEffect: { kind: 'charge_en', enAmount: 220 },
     rebuild: null,
   }),
   // 武具
@@ -546,7 +550,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 650,
     demand: 45,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', successBonus: 25 },
+    useEffect: { kind: 'tune_success', successBonus: 35 },
     rebuild: null,
   }),
   // 機器
@@ -896,7 +900,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     demand: 45,
     isHighlight: true,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', enCostMultiplier: 0.5 },
+    useEffect: { kind: 'tune_success', successBonus: 20, enCostMultiplier: 0.5 },
     rebuild: null,
   }),
   // 機器

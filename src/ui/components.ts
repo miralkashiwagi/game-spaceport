@@ -5,6 +5,7 @@ import { SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
 import {
   getAutoShelfOverride,
+  getCurrentPrice,
   getScannerMutationSummary,
   type AutoShelfProtectReason,
 } from '../engine/selectors.ts';
@@ -413,7 +414,10 @@ export function renderDroneProtectButton(state: GameState, className?: string): 
 export function formatMutationTargetsText(
   state: GameState,
   item: ItemDef,
-  { includeKindTag = true }: { includeKindTag?: boolean } = {}
+  {
+    includeKindTag = true,
+    includeSellPrice = false,
+  }: { includeKindTag?: boolean; includeSellPrice?: boolean } = {}
 ): string {
   const mutIds = item.rebuild?.mutationIds;
   if (!mutIds || mutIds.length === 0) {
@@ -425,16 +429,18 @@ export function formatMutationTargetsText(
       if (!mutItem || !state.disc[mutItem.id]) {
         return '？？？';
       }
-      if (!includeKindTag || !mutItem.mutationKind) {
-        return mutItem.name;
-      }
       const tag =
-        mutItem.mutationKind === 'profit'
-          ? '[利]'
-          : mutItem.mutationKind === 'use'
-            ? '[使]'
-            : '[鍵]';
-      return `${tag} ${mutItem.name}`;
+        !includeKindTag || !mutItem.mutationKind
+          ? ''
+          : mutItem.mutationKind === 'profit'
+            ? '[利] '
+            : mutItem.mutationKind === 'use'
+              ? '[使] '
+              : '[鍵] ';
+      const priceSuffix = includeSellPrice
+        ? `（売値 ${formatNumber(getCurrentPrice(state, mutItem.id))} CR）`
+        : '';
+      return `${tag}${mutItem.name}${priceSuffix}`;
     })
     .join(' / ');
 }

@@ -285,8 +285,8 @@ test('固定構成で序盤・中盤・終盤の日商レンジが破綻なく�
     303
   );
   assert.ok(
-    lateAvg >= 1500000 && lateAvg <= 1700000,
-    `終盤固定loadout平均日商 ${lateAvg.toFixed(1)} CR が想定レンジ (1,500,000..1,700,000) 外`
+    lateAvg >= 1500000 && lateAvg <= 1950000,
+    `終盤固定loadout平均日商 ${lateAvg.toFixed(1)} CR が想定レンジ (1,500,000..1,950,000) 外`
   );
   assert.ok(earlyAvg < midAvg && midAvg < lateAvg);
 });

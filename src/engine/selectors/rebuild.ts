@@ -126,7 +126,7 @@ export function getRebuildSuccessRate(state: GameState, itemId: string): number 
   if (state.dayMedBuff?.guaranteeSuccess) {
     return REBUILD_CONFIG.maxSuccessRate;
   }
-  const craftBonusPerLv = getTpUpgrade('techCraft')?.effectPerLevel ?? 2;
+  const craftBonusPerLv = getTpUpgrade('techCraft')?.effectPerLevel ?? 1;
   const raw =
     REBUILD_CONFIG.baseSuccessRateAtDifficulty1 -
     (item.rebuild.difficulty - 1) * REBUILD_CONFIG.successRatePenaltyPerDifficulty +

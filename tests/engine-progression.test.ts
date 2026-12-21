@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   DEBT_CONFIG,
+  FACILITY_COSTS,
   GATE_CONFIG,
   GATE_STAGES,
   SALVAGE_CONFIG,
@@ -688,6 +689,10 @@ test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100, 最大50
   assert.match(reactorDesc, /EN/);
   assert.match(reactorDesc, /100/);
   assert.match(reactorDesc, /500/);
+
+  assert.deepEqual(FACILITY_COSTS.reactor, [2500, 12000, 48000, 160000, 500000]);
+  assert.deepEqual(FACILITY_COSTS.scan, [8000, 28000, 95000, 280000, 750000]);
+  assert.deepEqual(FACILITY_COSTS.mkt, [5000, 25000, 110000, 400000, 1200000]);
 });
 
 // ===========================================================================

@@ -493,6 +493,8 @@
   }
 
   .overflow-dock-actions {
+    justify-content: space-between;
+    gap: 12px;
     margin-bottom: 8px;
   }
 
@@ -500,6 +502,17 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .overflow-dock-list .salvage-dock-row .row-actions {
+    gap: 10px;
+  }
+
+  @media (max-width: 440px) {
+    .overflow-dock-list .salvage-dock-row .row-actions {
+      width: 100%;
+      justify-content: space-between;
+    }
   }
 
   .warehouse-status-bar {

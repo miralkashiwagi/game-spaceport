@@ -246,12 +246,8 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
   const autoRealtimeItems = ITEMS.filter(
     (item) => state.disc[item.id] && isRealtimeAutoUnlocked(state, item.id)
   );
-  const morningAllOn =
-    autoMorningItems.length > 0 &&
-    autoMorningItems.every((item) => Boolean(state.autoMorning[item.id]));
-  const realtimeAllOn =
-    autoRealtimeItems.length > 0 &&
-    autoRealtimeItems.every((item) => Boolean(state.autoRealtime[item.id]));
+  const morningAnyOn = autoMorningItems.some((item) => Boolean(state.autoMorning[item.id]));
+  const realtimeAnyOn = autoRealtimeItems.some((item) => Boolean(state.autoRealtime[item.id]));
 
   let html = `<section class="pane" aria-label="商品図鑑・卸発注">
     <div class="pane-head dex-pane-head">
@@ -260,9 +256,15 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
     </div>
     <div class="bulk-auto-controls">
       <span class="hint">自動補充の一括設定</span>
-      ${autoMorningItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="${morningAllOn ? '0' : '1'}">朝補充を全${morningAllOn ? 'OFF' : 'ON'}</button>` : ''}
-      ${autoRealtimeItems.length ? `<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="${realtimeAllOn ? '0' : '1'}">随時補充を全${realtimeAllOn ? 'OFF' : 'ON'}</button>` : ''}
-      ${!autoMorningItems.length && !autoRealtimeItems.length ? `<small class="hint">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>` : ''}
+      ${morningAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="0">朝補充を全OFF</button>' : ''}
+      ${realtimeAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="0">随時補充を全OFF</button>' : ''}
+      ${
+        !autoMorningItems.length && !autoRealtimeItems.length
+          ? `<small class="hint">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>`
+          : !morningAnyOn && !realtimeAnyOn
+            ? '<small class="hint">現在ONの自動補充はありません（各商品の詳細・棚/倉庫メニューからONにできます）</small>'
+            : ''
+      }
     </div>`;
 
   html += renderFilterBar({

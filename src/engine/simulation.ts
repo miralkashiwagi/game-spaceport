@@ -8,6 +8,7 @@ import {
   DEBT_CONFIG,
   MARKET_CONFIG,
   NEWS_CONFIG,
+  SHELF_STREAK_CONFIG,
   SUPPLY_CONFIG,
 } from '../config/balance.ts';
 import { ITEMS, getItem, getNews } from '../data/registry.ts';
@@ -48,6 +49,7 @@ import {
   getBustleBuyProbBonus,
   getCurrentPrice,
   getDailyEnergyMax,
+  getEffectiveDemand,
   getEligibleNewsEvents,
   getMaxPurchaseQty,
   getNewsDemandMultiplier,
@@ -58,6 +60,8 @@ import {
 import { refreshMarketStockForDay, refreshTraderForDay } from './shops.ts';
 import { appendLog } from './state.ts';
 import { formatClock, formatCr } from '../shared/format.ts';
+
+export { getEffectiveDemand };
 
 function rollDuration(range: readonly [number, number], rng: RngFn): number {
   const [minDays, maxDays] = range;
@@ -84,6 +88,7 @@ export function createRuntimeState(): RuntimeState {
     dayFactor: 1,
     dayItemRevenue: {},
     dayItemQty: {},
+    dayDisplayedItemIds: {},
   };
 }
 
@@ -101,6 +106,12 @@ export function startBusinessDay(
     BUSINESS_DAY_CONFIG.customerVarianceMin + rng() * BUSINESS_DAY_CONFIG.customerVarianceRange;
   runtime.dayItemRevenue = {};
   runtime.dayItemQty = {};
+  runtime.dayDisplayedItemIds = {};
+  for (const slot of state.shelf) {
+    if (slot.id !== null && slot.q > 0) {
+      runtime.dayDisplayedItemIds[slot.id] = true;
+    }
+  }
   markSalvageMissionsDeparted(state);
 
   appendLog(state, `▶ Day ${state.day} 営業開始`, 'sys');
@@ -112,7 +123,8 @@ export function processCustomer(
   rng: RngFn = Math.random,
   onUnlock?: (notice: ItemUnlockNotice) => void,
   onSale?: (sale: SaleEvent) => void,
-  onBoomStart?: () => void
+  onBoomStart?: () => void,
+  runtime?: RuntimeState
 ): boolean {
   const activeSlots = state.shelf.filter(
     (slot): slot is ShelfSlot & { id: string } => slot.id !== null && slot.q > 0
@@ -122,7 +134,8 @@ export function processCustomer(
   const weights = activeSlots.map((slot) => {
     const item = getItem(slot.id);
     if (!item) return 0;
-    return Math.max(0.01, item.demand * getNewsDemandMultiplier(state, item.genre));
+    const effectiveDemand = getEffectiveDemand(state, item.id, item.demand);
+    return Math.max(0.01, effectiveDemand * getNewsDemandMultiplier(state, item.genre));
   });
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
   if (totalWeight <= 0) return false;
@@ -140,8 +153,9 @@ export function processCustomer(
   const item = getItem(chosenSlot.id);
   if (!item) return false;
 
+  const effectiveDemand = getEffectiveDemand(state, item.id, item.demand);
   const rawProb =
-    (item.demand / 100) *
+    (effectiveDemand / 100) *
     (1 + getBustleBuyProbBonus(state)) *
     getNewsDemandMultiplier(state, item.genre);
   const buyProb = Math.max(
@@ -167,6 +181,10 @@ export function processCustomer(
   state.total += revenue;
   state.dayRev += revenue;
   state.sold[item.id] = nextSold;
+  if (runtime) {
+    runtime.dayDisplayedItemIds ??= {};
+    runtime.dayDisplayedItemIds[item.id] = true;
+  }
   const nextCost = item.rebuild ? getRebuildCost(state, item.id) : 0;
 
   const isBulk = qty >= BUSINESS_DAY_CONFIG.bulkSaleHighlightQty;
@@ -447,6 +465,39 @@ export function finishBusinessDay(
   }
   state.daySoldGenres = [];
 
+  const displayedIds = new Set<string>(Object.keys(runtime.dayDisplayedItemIds ?? {}));
+  for (const [itemId, qty] of Object.entries(runtime.dayItemQty ?? {})) {
+    if (qty > 0) {
+      displayedIds.add(itemId);
+    }
+  }
+  for (const slot of state.shelf) {
+    if (slot.id !== null && slot.q > 0) {
+      displayedIds.add(slot.id);
+    }
+  }
+  runtime.dayDisplayedItemIds = {};
+
+  if (!state.shelfStreak) {
+    state.shelfStreak = {};
+  }
+  for (const itemId of Object.keys(state.shelfStreak)) {
+    if (!displayedIds.has(itemId)) {
+      const next = state.shelfStreak[itemId] - SHELF_STREAK_CONFIG.decayDaysPerMissedDay;
+      if (next > 0) {
+        state.shelfStreak[itemId] = next;
+      } else {
+        delete state.shelfStreak[itemId];
+      }
+    }
+  }
+  for (const itemId of displayedIds) {
+    state.shelfStreak[itemId] = Math.min(
+      SHELF_STREAK_CONFIG.maxStreakDays,
+      (state.shelfStreak[itemId] || 0) + 1
+    );
+  }
+
   const finishedDay = state.day;
   const revenue = state.dayRev;
   const profit = revenue - state.dayExp;
@@ -589,6 +640,13 @@ export function stepBusinessTick(
 ): TickStepResult {
   if (!runtime.running) return { ended: false };
 
+  runtime.dayDisplayedItemIds ??= {};
+  for (const slot of state.shelf) {
+    if (slot.id !== null && slot.q > 0) {
+      runtime.dayDisplayedItemIds[slot.id] = true;
+    }
+  }
+
   runtime.tick += 1;
   const expectedDailyCustomers = getBaseCustomerCount(state) * runtime.dayFactor;
   const ratePerTick = expectedDailyCustomers / BUSINESS_DAY_CONFIG.totalTicks;
@@ -608,10 +666,12 @@ export function stepBusinessTick(
         runtime.dayItemRevenue[sale.itemId] =
           (runtime.dayItemRevenue[sale.itemId] || 0) + sale.revenue;
         runtime.dayItemQty[sale.itemId] = (runtime.dayItemQty[sale.itemId] || 0) + sale.qty;
+        runtime.dayDisplayedItemIds[sale.itemId] = true;
       },
       () => {
         boomStarted = true;
-      }
+      },
+      runtime
     );
   }
 

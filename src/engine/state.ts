@@ -9,6 +9,7 @@ import {
   NEWS_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SCHEMA_VERSION,
+  SHELF_STREAK_CONFIG,
   SHOP_CONFIG,
   STORAGE_KEY,
   SUPPLY_CONFIG,
@@ -108,6 +109,7 @@ export function createDefaultState(): GameState {
     disc: {},
     sold: {},
     shelf,
+    shelfStreak: {},
     unlockedShops,
     marketStock: {},
     traderBeacon: false,
@@ -511,6 +513,15 @@ function normalizeInventoryMaps(r: Record<string, unknown>, state: GameState): v
   state.autoShelfOverride = normalizeItemRecord<AutoShelfOverride>(
     r.autoShelfOverride,
     (v) => (v === 'lock' || v === 'allow' ? v : undefined)
+  );
+  state.shelfStreak = normalizeItemRecord<number>(
+    r.shelfStreak,
+    (v) => {
+      const floored = parseCoercedInt(v);
+      if (floored === undefined || floored <= 0) return undefined;
+      return Math.min(SHELF_STREAK_CONFIG.maxStreakDays, floored);
+    },
+    maxNum
   );
 }
 

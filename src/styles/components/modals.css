@@ -626,6 +626,8 @@
   dialog.app-drawer::backdrop {
     background: rgba(2, 5, 10, 0);
     backdrop-filter: blur(3px);
+    overflow: hidden;
+    overscroll-behavior: contain;
     transition-property: background-color, display, overlay;
     transition-duration: 0.22s;
     transition-timing-function: ease-out;

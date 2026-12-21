@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { createClickActionDispatcher, type ActionDeps } from '../src/app/actionHandlers.ts';
+import type { AppContext } from '../src/app/context.ts';
 import { SUPPLY_CONFIG } from '../src/config/balance.ts';
 import { getItem, hasFinalMutation, isFinalMutationItem } from '../src/data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../src/data/stories.ts';
@@ -12,6 +14,7 @@ import {
 } from '../src/engine/actions.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
+import type { ActionResult } from '../src/types.ts';
 import { renderSegmentToggle } from '../src/ui/components.ts';
 import {
   openDexDetailDialog,
@@ -211,8 +214,8 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   const dockHtml = renderOverflowDockHtml(state, false);
   assert.match(dockHtml, /overflow-dock-bar/);
   assert.match(dockHtml, /一時保管ドック（1種 \/ 3個）/);
-  assert.match(dockHtml, /data-action="claim-all-dock"/);
-  assert.match(dockHtml, /data-action="discard-all-dock"/);
+  assert.match(dockHtml, /data-action="claim-all-dock"[^>]*>倉庫へ一括回収<\/button>/);
+  assert.match(dockHtml, /data-action="discard-all-dock"[^>]*>すべて破棄<\/button>/);
   assert.match(dockHtml, /data-action="claim-dock-item"/);
   assert.match(dockHtml, /data-action="discard-dock-item"/);
 
@@ -259,19 +262,19 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.doesNotMatch(dialog.innerHTML, /data-action="use-item"/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 店頭振る舞いに使う \(賑わい \+50%\)<\/button>/);
+  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 店頭振る舞いに使う \(賑わい \+40%\)<\/button>/);
   assert.match(dialog.innerHTML, /現在の賑わい/);
   assert.match(dialog.innerHTML, /37%/);
   assert.doesNotMatch(dialog.innerHTML, /本日済/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r1_final', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="tune_success"[^>]*>🧪 工房チューニングに使う \(成功率 \+30%\)<\/button>/);
+  assert.match(dialog.innerHTML, /data-use-kind="tune_success"[^>]*>🧪 工房チューニングに使う \(成功率 \+25%\)<\/button>/);
   assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="analyze_tp"[^>]*>🔬 技術解析する \(\+\d+ TP\)<\/button>/);
 
-  // 特殊効果バリアント
+  // 特殊効果バリアント（併用tune_success含む）
   state.inv.gad_r2_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r2_mut_b', false, false);
   assert.match(dialog.innerHTML, /EN全回復 \+ 翌日上限\+50/);
@@ -283,10 +286,31 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dialog.innerHTML, /賑わいMAX/);
   state.inv.med_e1_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e1_mut_b', false, false);
-  assert.match(dialog.innerHTML, /消費EN 50%/);
+  assert.match(dialog.innerHTML, /成功率 \+20%・消費EN 50%/);
+  state.inv.med_r2_final = 1;
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r2_final', false, false);
+  assert.match(dialog.innerHTML, /成功率 \+45%・消費EN 85%/);
   state.inv.med_e2_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e2_mut_b', false, false);
   assert.match(dialog.innerHTML, /当日成功率100%/);
+
+  const combinedWarehouseHtml = renderWarehouseBodyHtml(
+    {
+      ...state,
+      dayMedBuff: {
+        itemId: 'med_e1_mut_b',
+        itemName: '試験薬',
+        successBonus: 20,
+        enCostMultiplier: 0.5,
+        guaranteeSuccess: false,
+      },
+    },
+    createUiState(),
+    false
+  );
+  assert.match(combinedWarehouseHtml, /🧪 成功率\+20%・消費EN50%/);
+  assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+20%・消費EN 50%\)/);
+  assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+45%・消費EN 85%\)/);
 
   state.boomDaysLeft = 2;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
@@ -306,6 +330,10 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.deepEqual(getItemUseEffectDescriptions(getItem('arm_r1_base')!), []);
   assert.deepEqual(getItemUseEffectDescriptions(getItem('food_r1_mut')!), []);
   assert.equal(getItemUseEffectDescriptions(getItem('gad_d2_mut_b')!).length, 1);
+  assert.match(
+    getItemUseEffectDescriptions(getItem('med_e1_mut_b')!)[0] ?? '',
+    /当日のリビルド成功率 \+20%・当日のリビルド消費ENを 50% に軽減/
+  );
 
   // TP「強化可能」ツールチップ（条件充足＆準備中のみ表示）
   state.tp = 150;
@@ -753,4 +781,113 @@ test('モーダル再描画時のdialog-innerスクロール維持とドロワ�
   assert.doesNotMatch(drawer.innerHTML, /aria-label="メニューを閉じる"[^>]*autofocus/);
   assert.match(drawer.innerHTML, /aria-label="メニューを閉じる"/);
   assert.match(drawer.innerHTML, /is-armed[^>]*data-action="reset"/);
+});
+
+test('U-2: 一時保管ドックの一括破棄・個別破棄で確認ダイアログが開き即破棄されないこと', () => {
+  const infoDialog = createMockDialog();
+  const state = createDefaultState();
+  state.overflowDock = { food_g_base: 2, med_g_base: 3 };
+  const runtime = createRuntimeState();
+  const results: ActionResult[] = [];
+
+  const ctx = {
+    dom: {
+      headerTop: createMockClassListTarget(),
+      newsTicker: createMockClassListTarget(),
+      prepTabs: createMockClassListTarget(),
+      appMain: createMockClassListTarget(),
+      opsDock: createMockClassListTarget(),
+      opsBox: createMockClassListTarget(),
+      navDrawer: createMockDialog(),
+      infoDialog,
+      pickDialog: createMockDialog(),
+      fxLayer: createMockClassListTarget(),
+      toast: createMockClassListTarget(),
+      saveFile: {},
+    },
+    debugSession: { enabled: false, memoryOnly: false },
+    state,
+    runtime,
+    uiState: createUiState(),
+    pendingImportState: null,
+    persistState() {},
+    activateDebugMemoryMode() {},
+    syncBodyClasses() {},
+    renderAll() {},
+    renderTickFrame() {},
+    syncHeaderOnDrawerChange() {},
+    scrollToTop() {},
+    handleActionResult(res: ActionResult | null | undefined) {
+      if (res) results.push(res);
+    },
+  } as unknown as AppContext;
+
+  const dispatch = createClickActionDispatcher({
+    ctx,
+    fx: { showToast() {}, triggerMutationFlash() {}, spawnGateCelebrationFx() {} },
+    modals: {
+      showInfoDialog() {},
+      maybeShowOpeningStory() {},
+      async openLazyDebugDialog() {},
+      async syncOpenInfoDialog() {},
+      refreshOpenAutoDialog() {},
+      isShelfMenuOpen: () => false,
+      bindDialogListeners() {},
+    },
+    gameLoop: {
+      beginStartBusinessDayFlow() {},
+      startBusinessDayNow() {},
+      togglePauseBusinessDay() {},
+      setGameSpeed() {},
+      skipCurrentBusinessDay() {},
+    },
+    save: {
+      exportSave() {},
+      triggerImportSave() {},
+      confirmImportSave() {},
+      handleReset() {},
+    },
+  } as unknown as ActionDeps);
+
+  // 1) 個別破棄: discard-dock-item では即破棄されず確認モーダルが開く
+  dispatch({ dataset: { action: 'discard-dock-item', id: 'food_g_base', qty: '2' } } as unknown as HTMLButtonElement);
+  assert.equal(infoDialog.open, true);
+  assert.deepEqual(state.overflowDock, { food_g_base: 2, med_g_base: 3 });
+  assert.equal(results.length, 0);
+  const foodName = getItem('food_g_base')!.name;
+  assert.ok(
+    infoDialog.innerHTML.includes(
+      `一時保管ドックの『${foodName} ×2』を破棄しますか？破棄したアイテムは元に戻せません。`
+    )
+  );
+  assert.match(
+    infoDialog.innerHTML,
+    /data-action="confirm-discard-dock-item" data-id="food_g_base" data-qty="2"/
+  );
+
+  // 確認OKで初めて破棄実行される
+  dispatch({
+    dataset: { action: 'confirm-discard-dock-item', id: 'food_g_base', qty: '2' },
+  } as unknown as HTMLButtonElement);
+  assert.equal(infoDialog.open, false);
+  assert.deepEqual(state.overflowDock, { med_g_base: 3 });
+  assert.equal(results.at(-1)?.ok, true);
+
+  // 2) 一括破棄: discard-all-dock では即破棄されず確認モーダルが開く
+  state.overflowDock = { food_g_base: 2, med_g_base: 3 };
+  dispatch({ dataset: { action: 'discard-all-dock' } } as unknown as HTMLButtonElement);
+  assert.equal(infoDialog.open, true);
+  assert.deepEqual(state.overflowDock, { food_g_base: 2, med_g_base: 3 });
+  assert.ok(
+    infoDialog.innerHTML.includes(
+      '一時保管ドックの未回収品（2種 / 計5個）をすべて破棄しますか？破棄したアイテムは元に戻せません。'
+    )
+  );
+  assert.match(infoDialog.innerHTML, /data-action="confirm-discard-all-dock"/);
+
+  // 確認OKで一括破棄実行される
+  dispatch({ dataset: { action: 'confirm-discard-all-dock' } } as unknown as HTMLButtonElement);
+  assert.equal(infoDialog.open, false);
+  assert.deepEqual(state.overflowDock, {});
+  assert.equal(results.at(-1)?.ok, true);
 });

@@ -8,7 +8,7 @@ import { SUPPLY_CONFIG } from '../src/config/balance.ts';
 import { FACILITIES, ITEMS, getItem, getItemIconUrl } from '../src/data/registry.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
-import { getStartDayShelfWarnings } from '../src/engine/selectors.ts';
+import { getCurrentPrice, getStartDayShelfWarnings } from '../src/engine/selectors.ts';
 import { formatMutationTargetsText } from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
 import {
@@ -224,14 +224,35 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'med_d1_mid', false);
   assert.equal(dialog.open, false);
 
-  // リビルド詳細: 未発見の通常成果物・変異先を「？？？」でマスク
+  // リビルド詳細: 未発見の通常成果物・変異先を「？？？」でマスク（発見済みのみ現在売値を表示）
   state.disc.med_d1_mid = 1;
   state.inv.med_d1_mid = 3;
+  const mutAPrice = formatNumber(getCurrentPrice(state, 'med_d1_mut_a'));
   openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_d1_mid', false);
   assert.equal(dialog.open, true);
   assert.match(dialog.innerHTML, /通常成果物/);
-  assert.match(dialog.innerHTML, /？？？ ×1/);
-  assert.match(dialog.innerHTML, /\[利\] 細胞再生エリクサー \/ ？？？/);
+  assert.match(dialog.innerHTML, /<b>？？？ ×1<\/b>/);
+  assert.ok(
+    dialog.innerHTML.includes(`[利] 細胞再生エリクサー（売値 ${mutAPrice} CR） / ？？？`)
+  );
+
+  // 通常成果物発見後は現在売値（ニュース変動込み）を併記し、消費素材売値合計は出さない
+  const medD1Target = getItem(getItem('med_d1_mid')!.rebuild!.to)!;
+  state.disc[medD1Target.id] = 1;
+  state.news = 'interstellar_virus';
+  state.newsPhase = 'active';
+  const expectedNormalPrice = formatNumber(getCurrentPrice(state, medD1Target.id));
+  const expectedMutAPrice = formatNumber(getCurrentPrice(state, 'med_d1_mut_a'));
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_d1_mid', false);
+  assert.ok(
+    dialog.innerHTML.includes(`${medD1Target.name} ×1（売値 ${expectedNormalPrice} CR）`)
+  );
+  assert.ok(
+    dialog.innerHTML.includes(`[利] 細胞再生エリクサー（売値 ${expectedMutAPrice} CR） / ？？？`)
+  );
+  assert.doesNotMatch(dialog.innerHTML, /消費素材売値|素材売値合計/);
+  state.news = 'calm_port';
+  state.newsPhase = 'calm';
 
   // tier: 'mut' の再リビルド詳細（通常成果物マスク＋変異なし）
   state.disc.med_p1_sp_mut = 1;
@@ -239,7 +260,7 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   state.inv.med_p1_sp_mut = 3;
   openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'med_p1_sp_mut', false);
   assert.equal(dialog.open, true);
-  assert.match(dialog.innerHTML, /？？？ ×1/);
+  assert.match(dialog.innerHTML, /<b>？？？ ×1<\/b>/);
   assert.match(dialog.innerHTML, /変異なし/);
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'med_p1_sp_mut', false);
   assert.equal(dialog.open, true);

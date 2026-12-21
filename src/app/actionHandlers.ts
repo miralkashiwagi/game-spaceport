@@ -48,6 +48,7 @@ import {
   getAutoShelfOverride,
   getGateRepairProgress,
   getInventoryCount,
+  hasOverflowDockItems,
   hasStorageSlot,
 } from '../engine/selectors.ts';
 import { hasAnyShelfStock } from '../engine/simulation.ts';
@@ -80,6 +81,8 @@ import {
 } from '../ui/modals/gate.ts';
 import {
   openDexDetailDialog,
+  openDiscardAllDockConfirmDialog,
+  openDiscardDockItemConfirmDialog,
   openDiscardInventoryConfirmDialog,
   openDiscardShelfConfirmDialog,
   openPickDialog,
@@ -643,6 +646,18 @@ function handleShopAndInventoryAction(
       return true;
 
     case 'discard-all-dock':
+      if (ctx.runtime.running) return true;
+      if (!hasOverflowDockItems(ctx.state)) {
+        ctx.handleActionResult(discardAllOverflowDock(ctx.state, ctx.runtime.running));
+      } else {
+        openDiscardAllDockConfirmDialog(ctx.dom.infoDialog, ctx.state);
+      }
+      return true;
+
+    case 'confirm-discard-all-dock':
+      if (ctx.dom.infoDialog.open) {
+        ctx.dom.infoDialog.close();
+      }
       ctx.handleActionResult(discardAllOverflowDock(ctx.state, ctx.runtime.running));
       return true;
 
@@ -650,7 +665,20 @@ function handleShopAndInventoryAction(
       handleDockItemAction(deps, btn, claimOverflowDockItem);
       return true;
 
-    case 'discard-dock-item':
+    case 'discard-dock-item': {
+      if (ctx.runtime.running) return true;
+      const id = btn.dataset.id;
+      if (!id) return true;
+      const rawQty = btn.dataset.qty !== undefined ? Number(btn.dataset.qty) : undefined;
+      const qty = rawQty !== undefined && Number.isFinite(rawQty) ? rawQty : undefined;
+      openDiscardDockItemConfirmDialog(ctx.dom.infoDialog, ctx.state, id, qty);
+      return true;
+    }
+
+    case 'confirm-discard-dock-item':
+      if (ctx.dom.infoDialog.open) {
+        ctx.dom.infoDialog.close();
+      }
       handleDockItemAction(deps, btn, discardOverflowDockItem);
       return true;
 

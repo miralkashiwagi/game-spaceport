@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { GATE_STAGES, SALVAGE_CONFIG, SHOP_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
+import { GATE_STAGES, SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG, TP_UPGRADES } from '../src/config/balance.ts';
 import { getItem } from '../src/data/registry.ts';
 import {
   DEBT_DRONE_OVERDUE_LINES,
@@ -654,6 +654,26 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲ�
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
   assert.match(dialog.innerHTML, /解析進捗（25 \/ 300）/);
 
+  // 図鑑の一括設定（U-1: 全ONボタン廃止、ON中がある場合のみ全OFFを表示）
+  const bulkState = createDefaultState();
+  bulkState.disc.food_r1_base = 1;
+  bulkState.sold.food_r1_base = 300;
+  const bulkOffHtml = renderDexViewHtml(bulkState, createUiState({ prepTab: 'dex' }));
+  assert.doesNotMatch(bulkOffHtml, /朝補充を全ON|随時補充を全ON|data-enabled="1"/);
+  assert.doesNotMatch(bulkOffHtml, /data-action="bulk-auto-morning"|data-action="bulk-auto-realtime"/);
+  assert.match(bulkOffHtml, /現在ONの自動補充はありません/);
+
+  bulkState.autoMorning.food_r1_base = true;
+  const bulkMorningOnHtml = renderDexViewHtml(bulkState, createUiState({ prepTab: 'dex' }));
+  assert.match(bulkMorningOnHtml, /data-action="bulk-auto-morning" data-enabled="0">朝補充を全OFF/);
+  assert.doesNotMatch(bulkMorningOnHtml, /data-action="bulk-auto-realtime"/);
+
+  bulkState.autoRealtime.food_r1_base = true;
+  const bulkBothOnHtml = renderDexViewHtml(bulkState, createUiState({ prepTab: 'dex' }));
+  assert.match(bulkBothOnHtml, /data-action="bulk-auto-morning" data-enabled="0">朝補充を全OFF/);
+  assert.match(bulkBothOnHtml, /data-action="bulk-auto-realtime" data-enabled="0">随時補充を全OFF/);
+  assert.doesNotMatch(bulkBothOnHtml, /全ON|data-enabled="1"/);
+
   // TP強化モーダル
   state.tp = 100;
   openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
@@ -663,7 +683,10 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲ�
     /武具の完成品や解析系の変異品を「解析」するとTPを獲得できます（リビルド5回ごとにも\+1 TP）。/
   );
   assert.doesNotMatch(dialog.innerHTML, /武具・機器/);
-  assert.match(dialog.innerHTML, /Lv15・Lv30で必要素材 -1個/);
+  assert.match(
+    dialog.innerHTML,
+    new RegExp(`Lv${SUPPLY_CONFIG.rebuildCraftReductionLevels.join('・Lv')}で必要素材 -1個`)
+  );
   for (const upg of TP_UPGRADES) {
     assert.match(dialog.innerHTML, new RegExp(`data-action="upgrade-tp" data-id="${upg.id}"`));
   }

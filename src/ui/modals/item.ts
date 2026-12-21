@@ -17,6 +17,7 @@ import {
   getItemUseActions,
   getMutationProbability,
   getNextRebuildCostReductionBySold,
+  getOverflowDockCount,
   getOwnedStockForRebuild,
   getRebuildCost,
   getRebuildEnergyCost,
@@ -120,12 +121,15 @@ export function openRebuildDialog(
 
   const normal = ITEMS.find((candidate) => candidate.id === item.rebuild!.to);
   const normalKnown = Boolean(normal && state.disc[normal.id]);
-  const normalText = normalKnown && normal ? normal.name : '？？？';
+  const normalValue =
+    normalKnown && normal
+      ? `${normal.name} ×1（売値 ${formatNumber(getCurrentPrice(state, normal.id))} CR）`
+      : '？？？ ×1';
 
   const mutIds = item.rebuild.mutationIds ?? [];
   const hasMutation = mutIds.length > 0;
   const mutationRate = hasMutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
-  const mutTargetsText = formatMutationTargetsText(state, item);
+  const mutTargetsText = formatMutationTargetsText(state, item, { includeSellPrice: true });
 
   const topStats: StatRow[] = [
     { label: '現在所持数', value: `${formatNumber(count)} 個`, mono: true },
@@ -157,7 +161,7 @@ export function openRebuildDialog(
     topStats.push({ label: '当日薬品バフ', value: state.dayMedBuff.itemName, wrap: true });
   }
 
-  const previewRows: StatRow[] = [{ label: '通常成果物', value: `${normalText} ×1` }];
+  const previewRows: StatRow[] = [{ label: '通常成果物', value: normalValue }];
   if (hasMutation) {
     previewRows.push(
       { label: '変異枠', value: mutTargetsText, wrap: true },
@@ -755,5 +759,60 @@ export function openDiscardShelfConfirmDialog(
     confirmAttrs: { 'data-slot': slotIndex },
     variant: 'danger',
     returnMenu,
+  });
+}
+
+export function openDiscardAllDockConfirmDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState
+): void {
+  const entries = Object.entries(state.overflowDock).filter(([, qty]) => qty > 0);
+  if (entries.length === 0) return;
+  const totalQty = getOverflowDockCount(state);
+
+  openConfirmDialog(dialogEl, {
+    title: '一時保管ドックをすべて破棄しますか？',
+    lines: [
+      `一時保管ドックの未回収品（${entries.length}種 / 計${formatNumber(totalQty)}個）をすべて破棄しますか？破棄したアイテムは元に戻せません。`,
+    ],
+    stats: [
+      {
+        label: '破棄対象',
+        value: `${entries.length}種 / 計${formatNumber(totalQty)}個`,
+        mono: true,
+      },
+    ],
+    confirmLabel: 'すべて破棄する',
+    confirmAction: 'confirm-discard-all-dock',
+    variant: 'danger',
+  });
+}
+
+export function openDiscardDockItemConfirmDialog(
+  dialogEl: HTMLDialogElement,
+  state: GameState,
+  itemId: string,
+  qty?: number
+): void {
+  const item = getItem(itemId);
+  const available = state.overflowDock[itemId] || 0;
+  const amount = qty === undefined ? available : Math.floor(qty);
+  if (!item || available <= 0 || !Number.isFinite(amount) || amount <= 0 || amount > available) {
+    return;
+  }
+
+  openConfirmDialog(dialogEl, {
+    title: '一時保管ドックのアイテムを破棄しますか？',
+    lines: [
+      `一時保管ドックの『${item.name} ×${formatNumber(amount)}』を破棄しますか？破棄したアイテムは元に戻せません。`,
+    ],
+    stats: [
+      { label: '対象商品', valueHtml: renderItemLabel(item.id, { small: true }) },
+      { label: '破棄する数量', value: `${formatNumber(amount)} 個`, mono: true },
+    ],
+    confirmLabel: '破棄する',
+    confirmAction: 'confirm-discard-dock-item',
+    confirmAttrs: { 'data-id': itemId, 'data-qty': amount },
+    variant: 'danger',
   });
 }

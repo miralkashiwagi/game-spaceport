@@ -342,7 +342,7 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
       <small class="hint overflow-dock-hint">倉庫満杯時の受取品を一時保管中（未回収の間は新規商品の仕入れがロックされます）</small>
       <div class="row-actions overflow-dock-actions">
         <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-all-dock"${isRunning ? ' disabled' : ''}>倉庫へ一括回収</button>
-        <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-all-dock"${isRunning ? ' disabled' : ''}>破棄</button>
+        <button type="button" class="btn-sm btn-danger lock-run" data-action="discard-all-dock"${isRunning ? ' disabled' : ''}>すべて破棄</button>
       </div>
       <div class="overflow-dock-list">${rowsHtml}</div>
     </div>
@@ -352,11 +352,19 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
 function formatMedBuffChip(state: GameState): string {
   const buff = state.dayMedBuff;
   if (!buff) return '';
-  const desc = buff.guaranteeSuccess
-    ? '成功率100%'
-    : buff.enCostMultiplier < 1
-      ? `消費EN${Math.round(buff.enCostMultiplier * 100)}%`
-      : `成功率+${buff.successBonus}%`;
+  let desc: string;
+  if (buff.guaranteeSuccess) {
+    desc = '成功率100%';
+  } else {
+    const parts: string[] = [];
+    if (buff.successBonus > 0) {
+      parts.push(`成功率+${buff.successBonus}%`);
+    }
+    if (buff.enCostMultiplier < 1) {
+      parts.push(`消費EN${Math.round(buff.enCostMultiplier * 100)}%`);
+    }
+    desc = parts.length > 0 ? parts.join('・') : `成功率+${buff.successBonus}%`;
+  }
   return `<span class="status-chip is-accent" title="${escapeHtml(buff.itemName)}">🧪 ${escapeHtml(desc)}</span>`;
 }
 

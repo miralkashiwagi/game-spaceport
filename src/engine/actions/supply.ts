@@ -11,6 +11,7 @@ import {
   getEffectiveAutoBuyPrice,
   getMorningAutoTargetQty,
   getRealtimeAutoTargetQty,
+  hasStorageSlot,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -161,7 +162,7 @@ export function tryMorningAutoOrderStorageItem(
   itemId: string
 ): MorningAutoOrderNotice | null {
   if (isOnShelf(state, itemId)) return null;
-  if (!state.autoMorning[itemId] || !canStoreItem(state, itemId)) return null;
+  if (!state.autoMorning[itemId] || !hasStorageSlot(state, itemId)) return null;
   const currentQty = state.inv[itemId] || 0;
   return applyMorningAutoOrder(state, itemId, currentQty, (qty) => {
     grantItemWithDestination(state, itemId, qty);

@@ -10,6 +10,7 @@ import {
   NEWS_CONFIG,
   SALVAGE_CONFIG,
   SCRAP_PRODUCER_MAX_COUNT,
+  SHELF_STREAK_CONFIG,
   SHOP_CONFIG,
   SUPPLY_CONFIG,
   TRADER_CONFIG,
@@ -25,11 +26,14 @@ import {
   changeSalvageTarget,
   dispatchSalvage,
   installTraderBeacon,
+  removeShelfSlot,
   repairGateStage,
   repayDebt,
+  setShelfSlot,
   toggleAutoProducer,
   toggleSalvageAutoDispatch,
   tryMorningAutoOrderSlot,
+  tryMorningAutoOrderStorageItem,
   tryRealtimeAutoOrderSlot,
   unlockShop,
   upgradeFacility,
@@ -52,6 +56,7 @@ import {
   getCurrentPrice,
   getCurrentSalvageDispatchCost,
   getCurrentTraderPrice,
+  getEffectiveDemand,
   getMarketDailyStock,
   getMarketStock,
   getNewsCustomerMultiplier,
@@ -193,8 +198,9 @@ test('店舗契約・定期行商: 契約と入荷、ビーコン周期短縮、
   assert.equal(repairGateStage(noBeacon).ok, true);
   assert.equal(noBeacon.trader.nextArrivalDay, 0);
 
-  // 掘り出し物在庫(3..7)＆価格上限保証
+  // 掘り出し物在庫(3..7)＆割引価格レンジ(70..85%)保証
   assert.deepEqual(TRADER_CONFIG.bargainStockRange, { min: 3, max: 7 });
+  assert.deepEqual(TRADER_CONFIG.bargainBuyPriceRateRange, { min: 0.7, max: 0.85 });
   for (const roll of [0, 0.5, 0.9999]) {
     const bargainState = createDefaultState();
     bargainState.debt = 0;
@@ -214,8 +220,13 @@ test('店舗契約・定期行商: 契約と入荷、ビーコン周期短縮、
         item.buyPrice > 0
           ? item.buyPrice
           : Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate));
+      const minExpectedPrice = Math.min(baseBuyPrice, Math.max(1, Math.round(baseBuyPrice * 0.7)));
+      const maxExpectedPrice = Math.min(baseBuyPrice, Math.max(1, Math.round(baseBuyPrice * 0.85)));
       assert.ok(stock >= 3 && stock <= 7, `bargain stock ${stock} out of [3, 7]`);
-      assert.ok(price >= 1 && price <= baseBuyPrice, `bargain price ${price} > baseBuyPrice ${baseBuyPrice}`);
+      assert.ok(
+        price >= minExpectedPrice && price <= maxExpectedPrice,
+        `bargain price ${price} out of [${minExpectedPrice}, ${maxExpectedPrice}]`
+      );
     }
   }
 
@@ -345,6 +356,24 @@ test('常設市場の日次在庫: 定数・単調増加・正値、消費/売�
   assert.equal(tryRealtimeAutoOrderSlot(state, state.shelf[0]), true);
   assert.equal(state.shelf[0].q, 30);
   assert.equal(state.marketStock.food_r1_base, 0);
+
+  // U-1: 倉庫に枠が存在しない過去商品は朝補充ONでも倉庫/空き棚へ自動購入されない
+  const pastItemState = createDefaultState();
+  pastItemState.cr = 50000;
+  pastItemState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  pastItemState.autoMorning.med_r1_base = true;
+  pastItemState.autoMorningQty.med_r1_base = 10;
+  assert.equal(tryMorningAutoOrderStorageItem(pastItemState, 'med_r1_base'), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(pastItemState.inv, 'med_r1_base'), false);
+  assert.equal(pastItemState.shelf.some((slot) => slot.id === 'med_r1_base'), false);
+  assert.equal(pastItemState.cr, 50000);
+
+  // 倉庫に枠（0個でも）がある場合は朝補充対象になる
+  pastItemState.inv.med_r1_base = 0;
+  const existingSlotOrder = tryMorningAutoOrderStorageItem(pastItemState, 'med_r1_base');
+  assert.ok(existingSlotOrder);
+  assert.equal(existingSlotOrder.qty, 10);
+  assert.equal(pastItemState.inv.med_r1_base, 10);
 
   // 5) normalizeState: 0保持、不正キー除外、欠落キー補完
   const normalized = normalizeState({
@@ -987,6 +1016,8 @@ test('自動生産ユニット: 定額＆上限・個別抽選＆好調判定・
 
   const scrap = getAutoProducer('scrap')!;
   assert.equal(scrap.maxCount, SCRAP_PRODUCER_MAX_COUNT);
+  assert.equal(scrap.baseCost, 3000);
+  assert.equal(getAutoProducerPrice('scrap', 0), 3000);
 
   // 借金返済中は hydroponic / solar が最大2台上限
   assert.equal(getAutoProducerMaxCount(state, 'hydroponic'), AUTO_PRODUCER_DEBT_MAX_COUNT);
@@ -1222,7 +1253,7 @@ test('店の賑わい: 通常加算と90%持ち越し、100%ブーム発動・�
   // boost_buzz 100%即発動とブーム中拒否
   const buzzState = createDefaultState();
   buzzState.inv.food_r1_final = 3;
-  buzzState.bustle = 55;
+  buzzState.bustle = 60;
   const triggerRes = useItem(buzzState, 'food_r1_final', 'boost_buzz', false, () => 0.0);
   assert.equal(triggerRes.ok, true);
   assert.equal(buzzState.inv.food_r1_final, 2);
@@ -1232,4 +1263,107 @@ test('店の賑わい: 通常加算と90%持ち越し、100%ブーム発動・�
   const blockedRes = useItem(buzzState, 'food_r1_final', 'boost_buzz', false, () => 0.5);
   assert.deepEqual(blockedRes, { ok: false, toast: 'すでにブーム中です' });
   assert.equal(buzzState.inv.food_r1_final, 2);
+});
+
+// ===========================================================================
+// 6. 棚の連続陳列日数による需要上昇 (shelfStreak)
+// ===========================================================================
+test('shelfStreak: 連続陳列で需要上昇(上限75/元75以上不変)・1日内の外し/売り切れ耐性・欠勤-3日減衰・正規化', () => {
+  assert.equal(SHELF_STREAK_CONFIG.demandBonusPerDay, 3);
+  assert.equal(SHELF_STREAK_CONFIG.maxEffectiveDemand, 75);
+  assert.equal(SHELF_STREAK_CONFIG.maxStreakDays, 25);
+  assert.equal(SHELF_STREAK_CONFIG.decayDaysPerMissedDay, 3);
+
+  // 1) getEffectiveDemand: 0日不変、元75以上不変、75未満は+3/日で75上限
+  const demandState = createDefaultState();
+  assert.equal(getEffectiveDemand(demandState, 'arm_r1_final', 25), 25);
+  assert.equal(getEffectiveDemand(demandState, 'food_g_base', 90), 90);
+  assert.equal(getEffectiveDemand(demandState, 'med_g_base', 75), 75);
+
+  demandState.shelfStreak = {
+    arm_r1_final: 5,
+    arm_f3_mut: 25,
+    food_g_base: 10,
+    med_g_base: 10,
+  };
+  assert.equal(getEffectiveDemand(demandState, 'arm_r1_final', 25), 40); // 25 + 5*3
+  assert.equal(getEffectiveDemand(demandState, 'arm_f3_mut', 8), 75); // min(75, 8 + 75)
+  assert.equal(getEffectiveDemand(demandState, 'food_g_base', 90), 90);
+  assert.equal(getEffectiveDemand(demandState, 'med_g_base', 75), 75);
+
+  // processCustomer の購入確率計算にも getEffectiveDemand が反映される
+  const probState = createDefaultState();
+  probState.shelf[0] = { id: 'arm_f3_mut', q: 10 }; // base demand = 8
+  // streak=0 -> buyProb=0.08 -> rng=0.5 では購入されない
+  assert.equal(processCustomer(probState, createSequenceRng([0.0, 0.5])), false);
+  // streak=25 -> effectiveDemand=75 -> buyProb=0.75 -> rng=0.5 で購入される
+  probState.shelfStreak.arm_f3_mut = 25;
+  assert.equal(processCustomer(probState, createSequenceRng([0.0, 0.5, 0.0])), true);
+
+  // 2) 連続陳列の加算 + 準備フェーズの一時外し・並び替え耐性 + 営業中の売り切れ耐性
+  const state = createDefaultState();
+  state.cr = 100000;
+  state.inv = { arm_r1_final: 20, gad_r1_base: 10 };
+  assert.equal(setShelfSlot(state, 0, 'arm_r1_final').ok, true);
+
+  // Day 1: 営業開始時点で陳列 -> 終了時に売り切れて q=0 でも streak=1 になる
+  const runtime1 = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtime1, () => 0.5), true);
+  state.shelf[0].q = 0;
+  finishBusinessDay(state, runtime1, () => 0.5);
+  assert.equal(state.shelfStreak.arm_r1_final, 1);
+
+  // Day 2: 準備フェーズで一時的に外して並び替え、再度陳列して営業開始 -> streak=2 へ継続
+  assert.equal(removeShelfSlot(state, 0, true).ok, true);
+  assert.equal(state.shelfStreak.arm_r1_final, 1);
+  state.inv.arm_r1_final = 5;
+  assert.equal(setShelfSlot(state, 1, 'arm_r1_final', true).ok, true);
+  const runtime2 = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtime2, () => 0.5), true);
+  finishBusinessDay(state, runtime2, () => 0.5);
+  assert.equal(state.shelfStreak.arm_r1_final, 2);
+
+  // startBusinessDay を経由しないフォールバックでも棚に在庫があれば加算される
+  const runtimeFallback = createRuntimeState();
+  finishBusinessDay(state, runtimeFallback, () => 0.5);
+  assert.equal(state.shelfStreak.arm_r1_final, 3);
+
+  // 3) 1営業日まるごと陳列しなかった場合は -3日減衰、0以下でキー削除
+  state.shelfStreak.arm_f3_mut = 7;
+  assert.equal(removeShelfSlot(state, 1, true).ok, true);
+  // 棚がすべて空・q=0 で1日経過
+  const runtimeMissed1 = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtimeMissed1, () => 0.5), true);
+  finishBusinessDay(state, runtimeMissed1, () => 0.5);
+  assert.equal('arm_r1_final' in state.shelfStreak, false); // 3 - 3 = 0 -> 削除
+  assert.equal(state.shelfStreak.arm_f3_mut, 4); // 7 - 3 = 4
+
+  // もう一度欠勤 -> 4 - 3 = 1
+  const runtimeMissed2 = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtimeMissed2, () => 0.5), true);
+  finishBusinessDay(state, runtimeMissed2, () => 0.5);
+  assert.equal(state.shelfStreak.arm_f3_mut, 1);
+
+  // 上限25日クランプ
+  state.shelfStreak.gad_r1_base = 25;
+  assert.equal(setShelfSlot(state, 0, 'gad_r1_base', true).ok, true);
+  const runtimeCap = createRuntimeState();
+  assert.equal(startBusinessDay(state, runtimeCap, () => 0.5), true);
+  finishBusinessDay(state, runtimeCap, () => 0.5);
+  assert.equal(state.shelfStreak.gad_r1_base, 25);
+
+  // 4) normalizeState の正規化
+  const normalized = normalizeState({
+    shelfStreak: {
+      arm_r1_final: 5.9,
+      arm_f3_mut: 99,
+      food_g_base: 0,
+      med_g_base: -2,
+      unknown_item: 10,
+    },
+  });
+  assert.deepEqual(normalized.shelfStreak, {
+    arm_r1_final: 5,
+    arm_f3_mut: 25,
+  });
 });
