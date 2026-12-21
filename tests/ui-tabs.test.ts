@@ -215,8 +215,23 @@ test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契�
   assert.match(junkSoldOutHtml, /data-action="buy" data-id="food_r1_base" data-qty="1" disabled/);
   state.marketStock.food_r1_base = 15;
 
-  // ビーコン稼働中カウントダウン
+  // ビーコン設置直後（初回翌朝入港待ち）
   state.traderBeacon = true;
+  state.trader.arrivalCount = 0;
+  state.day = 2;
+  state.trader.nextArrivalDay = 3;
+  const firstPendingLobbyHtml = renderMarketViewHtml(state, uiState);
+  assert.match(firstPendingLobbyHtml, /定期行商ビーコン稼働中/);
+  assert.match(firstPendingLobbyHtml, /初回は翌朝に入港予定（2回目以降は/);
+  assert.match(firstPendingLobbyHtml, /初回 翌朝入港/);
+  assert.doesNotMatch(firstPendingLobbyHtml, /次回あと1日/);
+  const firstPendingDetailHtml = renderMarketViewHtml(
+    state,
+    createUiState({ prepTab: 'market', marketVenue: 'trader' })
+  );
+  assert.match(firstPendingDetailHtml, /初回は翌朝に入港予定です。（2回目以降は/);
+
+  // ビーコン稼働中カウントダウン（通常）
   state.trader.nextArrivalDay = 5;
   state.day = 2;
   const countdownHtml = renderMarketViewHtml(state, uiState);
@@ -326,7 +341,9 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   assert.match(dispatchedHtml, /探査機2：<b>深層スキャン/);
   assert.match(dispatchedHtml, /狙い: 漂流非常食缶/);
   assert.match(dispatchedHtml, /自動再派遣ON/);
-  assert.match(dispatchedHtml, /（次回派遣用）/);
+  assert.doesNotMatch(dispatchedHtml, /（次回派遣用）/);
+  assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"/);
+  assert.match(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"/);
   assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
   assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"[^>]*disabled/);
   assert.match(
@@ -352,7 +369,7 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   assert.equal(getSalvageDurationDays(state, 'f3'), 2);
   assert.match(renderSalvageViewHtml(state), /<b>深宙域<\/b>[\s\S]*?所要 2日/);
 
-  // 営業開始前の当日派遣キャンセルUI（左ペイン・右ペイン両方、aria-label に可視テキスト含む）
+  // 枠満杯 (3/3機) では探索方針・狙うアイテムを非表示、営業開始前の手動・自動再派遣は待機中表記
   const cancelUiState = createDefaultState();
   cancelUiState.lv.probe = 2;
   cancelUiState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2解放
@@ -375,7 +392,8 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
       zoneId: 'f1',
       policy: 'deep',
       targetItemId: null,
-      autoDispatch: false,
+      autoDispatch: true,
+      autoRequeued: true,
       launchedDay: 5,
       arrivalDay: 6,
       dispatchCost: 150,
@@ -396,8 +414,14 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
     },
   ];
   const cancelUiHtml = renderSalvageViewHtml(cancelUiState);
-  assert.match(cancelUiHtml, /営業開始前なら取消可（<span class="mono">\+105 CR<\/span> 返金）/);
-  assert.match(cancelUiHtml, /営業開始前なら取消可（<span class="mono">\+500 CR<\/span> 返金）/);
+  assert.doesNotMatch(cancelUiHtml, /data-action="set-salvage-policy"/);
+  assert.doesNotMatch(cancelUiHtml, /data-action="set-salvage-target"/);
+  assert.doesNotMatch(cancelUiHtml, /salvage-policy-row|salvage-target-box/);
+  assert.match(cancelUiHtml, /salvage-active-status is-standby/);
+  assert.match(cancelUiHtml, /<span class="status-chip is-warn">出発待機中<\/span>/);
+  assert.match(cancelUiHtml, /<span class="status-chip is-warn">自動再派遣・出発待機中<\/span>/);
+  assert.match(cancelUiHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+105 CR<\/span> 返金）/);
+  assert.match(cancelUiHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+500 CR<\/span> 返金）/);
   assert.match(
     cancelUiHtml,
     /data-action="cancel-salvage" data-mission-id="m1" aria-label="近宙域 探査機1 派遣キャンセル">派遣キャンセル<\/button>/
@@ -423,7 +447,7 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
     /data-action="cancel-salvage" data-mission-id="m3" aria-label="中宙域 キャンセル">キャンセル<\/button>/
   );
 
-  // departed: true や前日派遣 (launchedDay < state.day) はキャンセルボタン非表示
+  // departed: true や前日派遣 (launchedDay < state.day) は「探索中」表示・待機中/キャンセルボタン非表示
   cancelUiState.salvageMissions = [
     {
       id: 'm1',
@@ -452,8 +476,11 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
     },
   ];
   const noCancelHtml = renderSalvageViewHtml(cancelUiState);
+  assert.match(noCancelHtml, /<span class="status-chip is-accent">探索中<\/span>/);
+  assert.doesNotMatch(noCancelHtml, /出発待機中/);
+  assert.doesNotMatch(noCancelHtml, /salvage-active-status is-standby/);
   assert.doesNotMatch(noCancelHtml, /data-action="cancel-salvage"/);
-  assert.doesNotMatch(noCancelHtml, /営業開始前なら取消可/);
+  assert.doesNotMatch(noCancelHtml, /営業開始で発進・開始前なら取消可/);
 });
 
 // ===========================================================================

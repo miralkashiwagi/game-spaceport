@@ -113,7 +113,7 @@ export function dispatchSalvageMission(
   zoneId: SalvageZoneId,
   policy?: SalvagePolicy,
   isRunning = false,
-  options?: { targetItemId?: string | null; autoDispatch?: boolean }
+  options?: { targetItemId?: string | null; autoDispatch?: boolean; autoRequeued?: boolean }
 ): ActionResult {
   if (isRunning) return { ok: false };
   const zone = SALVAGE_CONFIG.zones[zoneId];
@@ -160,6 +160,7 @@ export function dispatchSalvageMission(
     policy: resolvedPolicy,
     targetItemId,
     autoDispatch,
+    ...(options?.autoRequeued ? { autoRequeued: true } : {}),
     launchedDay: state.day,
     arrivalDay: state.day + durationDays,
     dispatchCost,
@@ -386,6 +387,7 @@ export function runMorningAutoSalvageDispatch(
     const res = dispatchSalvageMission(state, mission.zoneId, mission.policy, false, {
       targetItemId: mission.targetItemId,
       autoDispatch: true,
+      autoRequeued: true,
     });
     if (res.ok) {
       dispatchedCount += 1;

@@ -78,6 +78,15 @@ function isTraderArrived(state: GameState): boolean {
   return state.traderBeacon && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
 }
 
+function isTraderFirstArrivalPending(state: GameState): boolean {
+  return (
+    state.traderBeacon &&
+    !isTraderArrived(state) &&
+    state.trader.arrivalCount === 0 &&
+    state.trader.nextArrivalDay === state.day + 1
+  );
+}
+
 export function getUnlockedMarketVenues(state: GameState): readonly ActiveMarketVenue[] {
   return MARKET_VENUES.filter((venue) => isVenueUnlocked(state, venue.id)).map((venue) => venue.id);
 }
@@ -131,6 +140,15 @@ function renderTraderBannerHtml(state: GameState): string {
       bodyHtml: `<div class="info-banner-text">「${escapeHtml(greeting)}」</div>`,
       actionHtml:
         '<button type="button" class="btn-warn" data-action="enter-venue" data-venue="trader">行商を見る ▸</button>',
+    });
+  }
+
+  if (isTraderFirstArrivalPending(state)) {
+    return renderInfoBanner({
+      tone: 'accent',
+      titleHtml: '📡 定期行商ビーコン稼働中',
+      bodyHtml: `<small class="hint info-banner-hint">初回は翌朝に入港予定（2回目以降は <b class="mono">${cycleDays}</b>日周期）</small>`,
+      actionHtml: '<span class="venue-badge mono">初回 翌朝入港</span>',
     });
   }
 
@@ -240,8 +258,11 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
       return renderEmptyHint('定期行商ビーコンを設置すると、行商船が定期的に入港します。');
     }
     if (!isTraderArrived(state)) {
-      const days = Math.max(1, state.trader.nextArrivalDay - state.day);
       const cycleDays = getTraderCycleDays(state);
+      if (isTraderFirstArrivalPending(state)) {
+        return renderEmptyHint(`初回は翌朝に入港予定です。（2回目以降は ${cycleDays}日周期で寄港）`);
+      }
+      const days = Math.max(1, state.trader.nextArrivalDay - state.day);
       return renderEmptyHint(`次回入港まであと${days}日です。（現在 ${cycleDays}日周期で寄港）`);
     }
 
@@ -369,7 +390,9 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       .join(' ');
     const badgeText = arrived
       ? '★ 入港中'
-      : `次回あと${Math.max(1, state.trader.nextArrivalDay - state.day)}日`;
+      : isTraderFirstArrivalPending(state)
+        ? '初回 翌朝入港'
+        : `次回あと${Math.max(1, state.trader.nextArrivalDay - state.day)}日`;
     const badgeClass = arrived ? 'venue-badge is-highlight mono' : 'venue-badge mono';
     return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="trader">
       <span class="venue-card-top">

@@ -663,6 +663,7 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
       policy,
       targetItemId,
       autoDispatch: Boolean(mission.autoDispatch),
+      ...(mission.autoRequeued ? { autoRequeued: true } : {}),
       launchedDay: Number(mission.launchedDay),
       arrivalDay: Number(mission.arrivalDay),
       ...(hasValidDispatchCost ? { dispatchCost: Math.round(rawDispatchCost) } : {}),

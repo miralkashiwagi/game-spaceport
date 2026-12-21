@@ -259,6 +259,7 @@ export interface SalvageMission {
   readonly policy: SalvagePolicy;
   readonly targetItemId: string | null;
   readonly autoDispatch: boolean;
+  readonly autoRequeued?: boolean;
   readonly launchedDay: number;
   readonly arrivalDay: number;
   readonly dispatchCost?: number;

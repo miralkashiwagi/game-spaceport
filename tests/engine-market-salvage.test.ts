@@ -854,6 +854,7 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   assert.equal(state.salvageMissions.length, 1);
   const m1 = state.salvageMissions[0];
   assert.equal(m1.dispatchCost, 105);
+  assert.equal(m1.autoRequeued, undefined);
   assert.equal(canCancelSalvageMission(state, m1), true);
   assert.equal(getSalvageCancelRefund(state, m1), 105);
 
@@ -863,6 +864,7 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   assert.equal(dispatchSalvage(state, 'f1', 'deep').ok, true);
   const m2 = state.salvageMissions[1];
   assert.equal(m2.dispatchCost, SALVAGE_CONFIG.zones.f1.dispatchCost);
+  assert.equal(m2.autoRequeued, undefined);
   assert.equal(state.cr, 5000 - 105 - 150);
   assert.equal(state.dayExp, 105 + 150);
   assert.equal(state.salvageCounts.f1, 2);
@@ -903,17 +905,19 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   assert.equal(departedRes.ok, false);
   assert.equal(departedRes.toast, 'すでに航行中の探査機はキャンセルできません');
 
-  // 3) 朝イチ自動再派遣されたミッションは翌朝の営業開始前ならキャンセル可能
+  // 3) 朝イチ自動再派遣されたミッションは autoRequeued: true が付与され翌朝の営業開始前ならキャンセル可能
   const autoState = createDefaultState();
   autoState.cr = 5000;
   autoState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2 (2日) 解放
   assert.equal(dispatchSalvage(autoState, 'f1', 'normal').ok, true);
+  assert.equal(autoState.salvageMissions[0].autoRequeued, undefined);
   assert.equal(toggleSalvageAutoDispatch(autoState, autoState.salvageMissions[0].id).ok, true);
   finishBusinessDay(autoState, createRuntimeState(), () => 0.0);
   assert.equal(autoState.day, 2);
   assert.equal(autoState.salvageMissions.length, 1);
   const autoMission = autoState.salvageMissions[0];
   assert.equal(autoMission.autoDispatch, true);
+  assert.equal(autoMission.autoRequeued, true);
   assert.equal(autoMission.launchedDay, 2);
   assert.equal(autoMission.departed, undefined);
   assert.equal(canCancelSalvageMission(autoState, autoMission), true);
@@ -943,7 +947,7 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   assert.equal(prevDayRes.ok, false);
   assert.equal(prevDayRes.toast, 'すでに航行中の探査機はキャンセルできません');
 
-  // 5) normalizeState: dispatchCost と departed（launchedDay < state.day 自動付与含む）
+  // 5) normalizeState: dispatchCost・autoRequeued・departed（launchedDay < state.day 自動付与含む）
   const normalized = normalizeState({
     day: 5,
     lv: { probe: 2 },
@@ -953,7 +957,8 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
         zoneId: 'f1',
         policy: 'normal',
         targetItemId: null,
-        autoDispatch: false,
+        autoDispatch: true,
+        autoRequeued: true,
         launchedDay: 5,
         arrivalDay: 6,
         dispatchCost: 105.6,
@@ -967,6 +972,7 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
         policy: 'deep',
         targetItemId: null,
         autoDispatch: false,
+        autoRequeued: false,
         launchedDay: 5,
         arrivalDay: 6,
         dispatchCost: -10,
@@ -989,15 +995,18 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   });
   assert.equal(normalized.salvageMissions.length, 3);
   assert.equal(normalized.salvageMissions[0].dispatchCost, 106);
+  assert.equal(normalized.salvageMissions[0].autoRequeued, true);
   assert.equal(normalized.salvageMissions[0].departed, undefined);
   assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[0]), true);
 
   assert.equal('dispatchCost' in normalized.salvageMissions[1], false);
+  assert.equal('autoRequeued' in normalized.salvageMissions[1], false);
   assert.equal(normalized.salvageMissions[1].departed, true);
   assert.equal(getSalvageCancelRefund(normalized, normalized.salvageMissions[1]), SALVAGE_CONFIG.zones.f1.dispatchCost);
   assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[1]), false);
 
   assert.equal('dispatchCost' in normalized.salvageMissions[2], false);
+  assert.equal('autoRequeued' in normalized.salvageMissions[2], false);
   assert.equal(normalized.salvageMissions[2].departed, true);
   assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[2]), false);
 });
