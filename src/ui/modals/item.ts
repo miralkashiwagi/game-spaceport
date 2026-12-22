@@ -21,7 +21,7 @@ import {
   getOwnedStockForRebuild,
   getRebuildCost,
   getRebuildEnergyCost,
-  getRebuildSuccessRate,
+  getRebuildSuccessBreakdown,
   getSoldCount,
   getTotalOwnedCount,
   getWarehouseItemIds,
@@ -51,6 +51,7 @@ import {
 } from '../components.ts';
 import { escapeHtml, formatNumber } from '../format.ts';
 import {
+  formatRebuildSuccessRateText,
   getItemUseEffectDescriptions,
   getUseActionButtonMeta,
   renderRebuildActionBlockHtml,
@@ -116,7 +117,8 @@ export function openRebuildDialog(
   const count = getOwnedStockForRebuild(state, itemId);
   const cost = getRebuildCost(state, itemId);
   const energy = getRebuildEnergyCost(state, itemId);
-  const successRate = getRebuildSuccessRate(state, itemId);
+  const breakdown = getRebuildSuccessBreakdown(state, itemId);
+  const { successRate, greatSuccessRate } = breakdown;
   const isEnReduced = isRebuildEnergyReduced(state);
   const nextReduction = getNextRebuildCostReductionBySold(state, itemId);
 
@@ -153,16 +155,29 @@ export function openRebuildDialog(
     { label: '現在の残EN', value: `${state.en} EN`, mono: true },
     {
       label: 'リビルド成功率',
-      value: `${successRate}%`,
+      value: formatRebuildSuccessRateText(breakdown),
       mono: true,
       color: successRate >= 90 ? 'var(--accent)' : successRate < 50 ? 'var(--warn)' : undefined,
+      wrap: greatSuccessRate > 0,
     }
   );
   if (state.dayMedBuff) {
-    topStats.push({ label: '当日薬品バフ', value: state.dayMedBuff.itemName, wrap: true });
+    topStats.push({
+      label: '当日薬品バフ',
+      value: `${state.dayMedBuff.itemName}（成功率 +${state.dayMedBuff.successBonus}%）`,
+      wrap: true,
+    });
   }
 
   const previewRows: StatRow[] = [{ label: '通常成果物', value: normalValue }];
+  if (greatSuccessRate > 0) {
+    previewRows.push({
+      label: '大成功ボーナス',
+      value: `発生率 ${greatSuccessRate}%（通常成果物 +1個追加）`,
+      mono: false,
+      wrap: true,
+    });
+  }
   if (hasMutation) {
     previewRows.push(
       { label: '変異枠', value: mutTargetsText, wrap: true },
@@ -395,9 +410,15 @@ export function openDexDetailDialog(
       { label: '加工難度', value: `Lv.${item.rebuild.difficulty}`, mono: true },
     ];
     if (rebuildUnlocked) {
+      const breakdown = getRebuildSuccessBreakdown(state, itemId);
       rebuildRows.push(
         { label: '消費個数', value: `${formatNumber(getRebuildCost(state, itemId))} 個`, mono: true },
-        { label: '現在成功率', value: `${getRebuildSuccessRate(state, itemId)}%`, mono: true }
+        {
+          label: '現在成功率',
+          value: formatRebuildSuccessRateText(breakdown),
+          mono: true,
+          wrap: breakdown.greatSuccessRate > 0,
+        }
       );
     }
     rebuildRows.push(

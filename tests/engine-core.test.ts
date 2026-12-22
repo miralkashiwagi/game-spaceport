@@ -13,8 +13,8 @@ import {
   SCRAP_PRODUCER_MAX_COUNT,
   STORAGE_KEY,
   SUPPLY_CONFIG,
-  TP_UPGRADES,
   WAREHOUSE_CONFIG,
+  WORKSHOP_LEVEL_CONFIG,
 } from '../src/config/balance.ts';
 import {
   FACILITIES,
@@ -102,7 +102,7 @@ test('マスターデータ整合性: 174アイテム・エラー0・全10ルー
   assert.equal(FACILITIES.length, 7);
   assert.equal(AUTO_PRODUCERS.length, 5);
   assert.equal(AUTO_PRODUCER_MAX_COUNT, 5);
-  assert.equal(TP_UPGRADES.length, 4);
+  assert.equal(WORKSHOP_LEVEL_CONFIG.growthBagKeys.length, 4);
   assert.equal(GATE_STAGES.length, 5);
 
   const routes: readonly ItemRoute[] = ['g', 'r1', 'f1', 'd1', 'e1', 'd2', 'f2', 'r2', 'e2', 'f3'];
@@ -189,6 +189,16 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(state.newsPhase, 'calm');
   assert.deepEqual(state.shelfStreak, {});
   assert.equal(INITIAL_STATE_CONFIG.baseCustomers, 12);
+  assert.equal(state.workshopLevel, 0);
+  assert.equal(state.workshopExp, 0);
+  assert.equal(state.dayWorkshopTp, 0);
+  assert.deepEqual(state.workshopGrowthCounts, {
+    enEfficiency: 0,
+    successRate: 0,
+    mutationRate: 0,
+    reputation: 0,
+  });
+  assert.deepEqual(state.workshopGrowthBag, []);
 
   // version !== 2 のセーブデータはクリーンスタートへフォールバック
   const storage = createMemoryStorage({
@@ -198,6 +208,31 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(loaded.version, 2);
   assert.equal(loaded.cr, 3000);
   assert.equal(loaded.day, 1);
+
+  // normalizeState: 工房レベル成長フィールドの正規化
+  const wsNormalized = normalizeState({
+    workshopLevel: 5,
+    workshopExp: 12,
+    dayWorkshopTp: 7,
+    workshopGrowthCounts: { enEfficiency: 2, successRate: -1, mutationRate: 1, reputation: 2 },
+    workshopGrowthBag: ['reputation', 'invalid', 'reputation', 'enEfficiency'],
+    dayMedBuff: { itemId: 'med_r1_final', itemName: 'テスト薬', successBonus: 25 },
+  });
+  assert.equal(wsNormalized.workshopLevel, 5);
+  assert.equal(wsNormalized.workshopExp, 12);
+  assert.equal(wsNormalized.dayWorkshopTp, 7);
+  assert.deepEqual(wsNormalized.workshopGrowthCounts, {
+    enEfficiency: 2,
+    successRate: 0,
+    mutationRate: 1,
+    reputation: 2,
+  });
+  assert.deepEqual(wsNormalized.workshopGrowthBag, ['reputation', 'enEfficiency']);
+  assert.deepEqual(wsNormalized.dayMedBuff, {
+    itemId: 'med_r1_final',
+    itemName: 'テスト薬',
+    successBonus: 25,
+  });
 });
 
 // ===========================================================================

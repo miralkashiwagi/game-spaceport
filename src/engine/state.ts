@@ -15,13 +15,13 @@ import {
   STORAGE_KEY,
   SUPPLY_CONFIG,
   UI_CONFIG,
+  WORKSHOP_LEVEL_CONFIG,
 } from '../config/balance.ts';
 import {
   AUTO_PRODUCERS,
   FACILITIES,
   GENRES,
   ITEMS,
-  TP_UPGRADES,
   getGenre,
   getItem,
   getNews,
@@ -47,8 +47,8 @@ import type {
   ShopId,
   StorageLike,
   StoryBeatId,
-  TpUpgradeId,
   TraderRoute,
+  WorkshopGrowthKey,
 } from '../types.ts';
 import {
   getDailyEnergyMax,
@@ -62,6 +62,9 @@ import {
 const VALID_LOG_TONES: ReadonlySet<string> = new Set(['', 'sys', 'unl', 'mut', 'news']);
 const VALID_NEWS_PHASES: ReadonlySet<string> = new Set(['calm', 'rumor', 'active', 'surprise']);
 const VALID_SALVAGE_ZONES: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
+const VALID_WORKSHOP_GROWTH_KEY_SET: ReadonlySet<string> = new Set(
+  WORKSHOP_LEVEL_CONFIG.growthBagKeys
+);
 
 export function createDefaultState(): GameState {
   const unlockedShops = {} as Record<ShopId, boolean>;
@@ -79,11 +82,6 @@ export function createDefaultState(): GameState {
   for (const producer of AUTO_PRODUCERS) {
     autoProducers[producer.id] = 0;
     autoProducerEnabled[producer.id] = true;
-  }
-
-  const tpLv = {} as Record<TpUpgradeId, number>;
-  for (const upgrade of TP_UPGRADES) {
-    tpLv[upgrade.id] = 0;
   }
 
   const shelf: ShelfSlot[] = Array.from(
@@ -118,8 +116,16 @@ export function createDefaultState(): GameState {
     lv,
     autoProducers,
     autoProducerEnabled,
-    tp: 0,
-    tpLv,
+    workshopLevel: 0,
+    workshopExp: 0,
+    dayWorkshopTp: 0,
+    workshopGrowthCounts: {
+      enEfficiency: 0,
+      successRate: 0,
+      mutationRate: 0,
+      reputation: 0,
+    },
+    workshopGrowthBag: [],
     en: REBUILD_ENERGY_CONFIG.baseMaxEn,
     nextDayMaxEnBonus: 0,
     dayMedBuff: null,
@@ -272,18 +278,10 @@ function normalizeDayMedBuff(raw: unknown): DayMedBuff | null {
     typeof r.successBonus === 'number' && Number.isFinite(r.successBonus)
       ? Math.max(0, r.successBonus)
       : 0;
-  const enCostMultiplier =
-    typeof r.enCostMultiplier === 'number' &&
-    Number.isFinite(r.enCostMultiplier) &&
-    r.enCostMultiplier > 0
-      ? r.enCostMultiplier
-      : 1;
   return {
     itemId: r.itemId,
     itemName: r.itemName,
     successBonus,
-    enCostMultiplier,
-    guaranteeSuccess: Boolean(r.guaranteeSuccess),
   };
 }
 
@@ -427,10 +425,28 @@ function normalizeMarketAndFacilities(
     state.autoProducerEnabled[producer.id] = typeof enabled === 'boolean' ? enabled : true;
   }
 
-  // TP恒久強化
-  const rawTpLv = asRecord(r.tpLv);
-  for (const upgrade of TP_UPGRADES) {
-    state.tpLv[upgrade.id] = toClampedInt(rawTpLv?.[upgrade.id], 0, upgrade.maxLevel, 0, true);
+  // 工房レベル成長
+  const rawGrowthCounts = asRecord(r.workshopGrowthCounts);
+  for (const key of WORKSHOP_LEVEL_CONFIG.growthBagKeys) {
+    state.workshopGrowthCounts[key] = toNonNegInt(rawGrowthCounts?.[key], 0);
+  }
+  if (Array.isArray(r.workshopGrowthBag)) {
+    const seenKeys = new Set<WorkshopGrowthKey>();
+    const bag: WorkshopGrowthKey[] = [];
+    for (const entry of r.workshopGrowthBag) {
+      if (
+        typeof entry === 'string' &&
+        VALID_WORKSHOP_GROWTH_KEY_SET.has(entry) &&
+        !seenKeys.has(entry as WorkshopGrowthKey)
+      ) {
+        const key = entry as WorkshopGrowthKey;
+        seenKeys.add(key);
+        bag.push(key);
+      }
+    }
+    state.workshopGrowthBag = bag;
+  } else {
+    state.workshopGrowthBag = [];
   }
 
   // ENクランプ
@@ -832,7 +848,9 @@ export function normalizeState(raw: unknown): GameState {
     total: toNonNegRounded(r.total, base.total),
     totalRebuilds: toNonNegInt(r.totalRebuilds, 0),
     traderBeacon: Boolean(r.traderBeacon),
-    tp: toNonNegInt(r.tp, 0),
+    workshopLevel: toNonNegInt(r.workshopLevel, 0),
+    workshopExp: toNonNegInt(r.workshopExp, 0),
+    dayWorkshopTp: toNonNegInt(r.dayWorkshopTp, 0),
     nextDayMaxEnBonus: toNonNegInt(r.nextDayMaxEnBonus, 0),
     dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
     mutOff: Boolean(r.mutOff),

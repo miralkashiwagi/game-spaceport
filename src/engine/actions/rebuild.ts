@@ -1,8 +1,8 @@
 /**
- * リビルド・「使う」4アクション・賑わいブーム・TP恒久強化アクション（DOM非依存）。
+ * リビルド・「使う」4アクション・賑わいブーム・工房レベル成長アクション（DOM非依存）。
  */
-import { BUSTLE_CONFIG, REBUILD_CONFIG } from '../../config/balance.ts';
-import { getItem, getTpUpgrade } from '../../data/registry.ts';
+import { BUSTLE_CONFIG, REBUILD_CONFIG, WORKSHOP_LEVEL_CONFIG } from '../../config/balance.ts';
+import { getItem } from '../../data/registry.ts';
 import type {
   ActionResult,
   GameState,
@@ -11,7 +11,8 @@ import type {
   MutationKind,
   RebuildActionResult,
   RngFn,
-  TpUpgradeId,
+  WorkshopGrowthKey,
+  WorkshopGrowthResult,
 } from '../../types.ts';
 import { cleanupZeroInventory, consumeItemStock, grantItemOrDock } from '../inventory.ts';
 import { generateFailureByproduct } from '../recycling.ts';
@@ -21,18 +22,82 @@ import {
   getItemAnalyzeTp,
   getItemUseActions,
   getMutationProbability,
+  getNeedWorkshopTp,
   getRebuildCost,
   getRebuildEnergyCost,
-  getRebuildSuccessRate,
+  getRebuildSuccessBreakdown,
   getShelfSlotByItemId,
   getTotalOwnedCount,
-  getTpUpgradeCost,
   isBustleBoomActive,
   isRebuildUnlocked,
 } from '../selectors.ts';
 import { appendLog } from '../state.ts';
 import { createStoryModalPayload, hasSeenStory, markStorySeen } from '../stories.ts';
 import { tryRealtimeAutoOrderSlot, tryRealtimeAutoOrderStorageItem } from './supply.ts';
+
+export function addWorkshopTp(
+  state: GameState,
+  amount: number,
+  rng: RngFn = Math.random
+): WorkshopGrowthResult {
+  const tpGained = Math.max(0, Math.floor(amount || 0));
+  const prevLevel = state.workshopLevel || 0;
+  const gainedCounts: Record<WorkshopGrowthKey, number> = {
+    enEfficiency: 0,
+    successRate: 0,
+    mutationRate: 0,
+    reputation: 0,
+  };
+  const unlockedMilestones: number[] = [];
+
+  if (tpGained > 0) {
+    state.workshopLevel = prevLevel;
+    state.workshopExp = (state.workshopExp || 0) + tpGained;
+    state.workshopGrowthCounts ??= {
+      enEfficiency: 0,
+      successRate: 0,
+      mutationRate: 0,
+      reputation: 0,
+    };
+    state.workshopGrowthBag ??= [];
+
+    while (state.workshopExp >= getNeedWorkshopTp(state.workshopLevel)) {
+      state.workshopExp -= getNeedWorkshopTp(state.workshopLevel);
+      state.workshopLevel += 1;
+
+      if (!state.workshopGrowthBag || state.workshopGrowthBag.length === 0) {
+        const bag: WorkshopGrowthKey[] = [...WORKSHOP_LEVEL_CONFIG.growthBagKeys];
+        for (let i = bag.length - 1; i > 0; i -= 1) {
+          const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
+          const j = Math.floor(clampedRoll * (i + 1));
+          const tmp = bag[i];
+          bag[i] = bag[j];
+          bag[j] = tmp;
+        }
+        state.workshopGrowthBag = bag;
+      }
+
+      const key = state.workshopGrowthBag.pop();
+      if (key) {
+        state.workshopGrowthCounts[key] = (state.workshopGrowthCounts[key] || 0) + 1;
+        gainedCounts[key] += 1;
+      }
+
+      if ((WORKSHOP_LEVEL_CONFIG.materialDiscountLevels as readonly number[]).includes(state.workshopLevel)) {
+        unlockedMilestones.push(state.workshopLevel);
+      }
+    }
+  }
+
+  return {
+    tpGained,
+    prevLevel,
+    newLevel: state.workshopLevel,
+    levelsGained: state.workshopLevel - prevLevel,
+    gainedCounts,
+    unlockedMilestones,
+  };
+}
 
 export function rebuildItem(
   state: GameState,
@@ -51,7 +116,7 @@ export function rebuildItem(
   const k = getRebuildCost(state, itemId);
   const maxIterations = count === 'all' ? 9999 : Math.max(1, Math.floor(Number(count) || 1));
   const energyCost = getRebuildEnergyCost(state, itemId);
-  const successRate = getRebuildSuccessRate(state, itemId);
+  const { successRate, greatSuccessRate } = getRebuildSuccessBreakdown(state, itemId);
   const mutationProb = getMutationProbability(state, itemId);
 
   const shelfSlot = getShelfSlotByItemId(state, itemId);
@@ -65,8 +130,10 @@ export function rebuildItem(
   }
 
   const prevRebuilds = state.totalRebuilds;
+  let normalAttempts = 0;
   let normalCount = 0;
   let mutationCount = 0;
+  let greatSuccessCount = 0;
   let failCount = 0;
   let byproductCount = 0;
   let dockedCount = 0;
@@ -119,11 +186,22 @@ export function rebuildItem(
         if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
       }
     } else {
+      normalAttempts += 1;
       const grant = grantItemOrDock(state, recipe.to, 1);
       if (grant.ok) {
         normalCount += 1;
         if (grant.destination === 'dock') dockedCount += 1;
         if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
+      }
+    }
+
+    if (greatSuccessRate > 0 && rng() * 100 < greatSuccessRate) {
+      const extraGrant = grantItemOrDock(state, recipe.to, 1);
+      if (extraGrant.ok) {
+        greatSuccessCount += 1;
+        normalCount += 1;
+        if (extraGrant.destination === 'dock') dockedCount += 1;
+        if (extraGrant.destination === 'shelf_new') placedOnEmptyShelf = true;
       }
     }
   }
@@ -145,11 +223,19 @@ export function rebuildItem(
     }
   }
   if (normalCount > 0 && targetItem) {
-    appendLog(
-      state,
-      `リビルド: ${item.name} ×${k * normalCount} → ${targetItem.name} ×${normalCount}${shelfSuffix}`,
-      'sys'
-    );
+    if (normalAttempts > 0) {
+      appendLog(
+        state,
+        `リビルド: ${item.name} ×${k * normalAttempts} → ${targetItem.name} ×${normalCount}${greatSuccessCount > 0 ? `（大成功 +${greatSuccessCount}）` : ''}${shelfSuffix}`,
+        'sys'
+      );
+    } else {
+      appendLog(
+        state,
+        `大成功ボーナス: ${targetItem.name} ×${normalCount}${shelfSuffix}`,
+        'sys'
+      );
+    }
   }
   if (failCount > 0) {
     appendLog(state, `リビルド失敗: ${failCount}回（副産物 ${byproductCount}個回収）`, 'sys');
@@ -162,10 +248,10 @@ export function rebuildItem(
       : 0;
   const tpGain = Math.max(0, rewardCount) * REBUILD_CONFIG.tpRewardAmount;
   if (tpGain > 0) {
-    state.tp += tpGain;
+    state.dayWorkshopTp += tpGain;
     appendLog(
       state,
-      `リビルド熟練ボーナス: TP +${tpGain}（累計リビルド ${state.totalRebuilds.toLocaleString()}回 / 所持 ${state.tp} TP）`,
+      `リビルド熟練ボーナス: 工房EXP +${tpGain} TP（本日獲得予定 ${state.dayWorkshopTp} TP / 営業終了時に集計）`,
       'unl'
     );
   }
@@ -175,14 +261,18 @@ export function rebuildItem(
 
   const parts: string[] = [];
   if (mutationCount > 0) parts.push(`変異 ×${mutationCount}`);
-  if (normalCount > 0) parts.push(`成功 ×${normalCount}`);
+  if (normalCount > 0) {
+    parts.push(
+      `成功 ×${normalCount}${greatSuccessCount > 0 ? `（大成功 +${greatSuccessCount}）` : ''}`
+    );
+  }
   if (failCount > 0) parts.push(`失敗 ×${failCount}`);
   const summaryPrefix = parts.length > 0 ? `${parts.join(' / ')} ` : '';
   let toast = stoppedByEnergy
     ? `${summaryPrefix}EN不足で停止（EN −${energySpent}）`
     : `${summaryPrefix}EN −${energySpent}`;
   if (tpGain > 0) {
-    toast += ` / TP +${tpGain}`;
+    toast += ` / 工房EXP +${tpGain} TP`;
   }
   if (dockedCount > 0) {
     toast += `（${dockedCount}個を一時保管ドックへ収容）`;
@@ -200,6 +290,7 @@ export function rebuildItem(
     ok: true,
     normalCount,
     mutationCount,
+    greatSuccessCount,
     failCount,
     mutationKinds,
     byproductCount,
@@ -318,22 +409,8 @@ export function useItem(
         itemId: item.id,
         itemName: item.name,
         successBonus: effect.successBonus ?? 0,
-        enCostMultiplier: effect.enCostMultiplier ?? 1,
-        guaranteeSuccess: Boolean(effect.guaranteeSuccess),
       };
-      let effectDesc: string;
-      if (state.dayMedBuff.guaranteeSuccess) {
-        effectDesc = '当日成功率100%';
-      } else {
-        const descParts: string[] = [];
-        if (state.dayMedBuff.successBonus > 0) {
-          descParts.push(`成功率 +${state.dayMedBuff.successBonus}%`);
-        }
-        if (state.dayMedBuff.enCostMultiplier < 1) {
-          descParts.push(`消費EN ${Math.round(state.dayMedBuff.enCostMultiplier * 100)}%`);
-        }
-        effectDesc = descParts.length > 0 ? descParts.join('・') : '成功率 +0%';
-      }
+      const effectDesc = `成功率 +${state.dayMedBuff.successBonus}%`;
       appendLog(
         state,
         `工房チューニング${hadPrev ? '（上書き）' : ''}: ${item.name}（${effectDesc}）`,
@@ -347,40 +424,13 @@ export function useItem(
         return { ok: false, toast: '在庫がありません' };
       }
       const tpGain = getItemAnalyzeTp(itemId);
-      state.tp += tpGain;
-      appendLog(state, `技術解析: ${item.name} → TP +${tpGain}（累計 ${state.tp} TP）`, 'unl');
-      return { ok: true, toast: `技術解析: TP +${tpGain}（所持 ${state.tp} TP）` };
+      state.dayWorkshopTp += tpGain;
+      appendLog(
+        state,
+        `技術解析: ${item.name} → 工房EXP +${tpGain} TP（本日累計 ${state.dayWorkshopTp} TP・営業終了時に集計）`,
+        'unl'
+      );
+      return { ok: true, toast: `技術解析: 工房EXP +${tpGain} TP（営業終了時に集計）` };
     }
   }
-}
-
-export function upgradeTpStat(
-  state: GameState,
-  id: TpUpgradeId,
-  isRunning = false
-): ActionResult {
-  if (isRunning) return { ok: false };
-  const def = getTpUpgrade(id);
-  if (!def) return { ok: false };
-
-  const currentLv = state.tpLv[id] || 0;
-  if (currentLv >= def.maxLevel) {
-    return { ok: false, toast: 'すでに最大レベルです' };
-  }
-
-  const cost = getTpUpgradeCost(id, currentLv);
-  if (state.tp < cost) {
-    return { ok: false, toast: `TPが不足しています（必要: ${cost} TP）` };
-  }
-
-  state.tp -= cost;
-  state.tpLv[id] = currentLv + 1;
-
-  if (id === 'techEnergy') {
-    const nextMaxEn = getDailyEnergyMax(state);
-    state.en = Math.min(nextMaxEn, state.en + def.effectPerLevel);
-  }
-
-  appendLog(state, `TP強化: ${def.name} Lv${state.tpLv[id]}（−${cost} TP）`, 'unl');
-  return { ok: true, toast: `${def.name} Lv${state.tpLv[id]} に強化しました` };
 }

@@ -1,7 +1,7 @@
 /**
  * ストーリーカード・情報モーダル・日次リザルト・営業/店舗日誌・開始/読込確認ダイアログ。
  */
-import { BUSTLE_CONFIG } from '../../config/balance.ts';
+import { BUSTLE_CONFIG, WORKSHOP_LEVEL_CONFIG } from '../../config/balance.ts';
 import {
   DEBT_DRONE_OVERDUE_LINES,
   OWNER_SCAVENGE_LINES,
@@ -9,6 +9,7 @@ import {
   getStorySpeaker,
 } from '../../data/stories.ts';
 import {
+  getNeedWorkshopTp,
   getTraderRouteLabel,
   type StartDayShelfWarnings,
 } from '../../engine/selectors.ts';
@@ -19,6 +20,7 @@ import type {
   ModalStatRow,
   StoryBeatDef,
   StorySpeakerId,
+  WorkshopGrowthKey,
 } from '../../types.ts';
 import {
   renderEmptyHint,
@@ -187,6 +189,38 @@ export function createDayResultModalPayload(
     lines.push(`ブームが去りました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}% から再スタート）`);
   } else if (summary.boomDaysRemaining && summary.boomDaysRemaining > 0) {
     lines.push(`🔥 ブーム継続中！（あと${summary.boomDaysRemaining}日・賑わい100%維持）`);
+  }
+  if (summary.workshopGrowth && summary.workshopGrowth.tpGained > 0) {
+    const wg = summary.workshopGrowth;
+    const growthLabels: Record<WorkshopGrowthKey, string> = {
+      enEfficiency: '消費EN効率',
+      successRate: '基礎成功率',
+      mutationRate: '基礎変異率',
+      reputation: '工房の評判（来客数アップ）',
+    };
+    if (wg.levelsGained > 0) {
+      stats.push({
+        label: '工房レベル',
+        value: `Lv${wg.prevLevel} → Lv${wg.newLevel}（+${formatNumber(wg.tpGained)} TP）`,
+        color: 'var(--accent)',
+        wrap: true,
+      });
+      const statParts = (Object.entries(wg.gainedCounts) as [WorkshopGrowthKey, number][])
+        .filter(([, count]) => count > 0)
+        .map(([key, count]) => `${growthLabels[key]} +${count}`);
+      const milestoneParts = wg.unlockedMilestones.map((lv) => {
+        const idx = (WORKSHOP_LEVEL_CONFIG.materialDiscountLevels as readonly number[]).indexOf(lv);
+        return idx >= 0 ? `必要素材 -${idx + 1}個解放` : `Lv${lv}到達`;
+      });
+      const parts = [...statParts, ...milestoneParts];
+      lines.push(
+        `★ 工房Lv ${wg.prevLevel} → ${wg.newLevel} UP！${parts.length > 0 ? `（${parts.join('・')}）` : ''}`
+      );
+    } else {
+      lines.push(
+        `工房EXP集計: +${formatNumber(wg.tpGained)} TP（工房Lv${state.workshopLevel} / ${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} TP）`
+      );
+    }
   }
 
   const hasOverduePenaltyWithDebt =

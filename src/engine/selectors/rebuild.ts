@@ -1,14 +1,15 @@
 /**
- * リビルド・EN・「使う」効果・TP恒久強化に関する派生値計算（DOM非依存）。
+ * リビルド・EN・「使う」効果・工房レベル成長に関する派生値計算（DOM非依存）。
  */
 import {
   ANALYZE_TP_CONFIG,
   REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SUPPLY_CONFIG,
+  WORKSHOP_LEVEL_CONFIG,
 } from '../../config/balance.ts';
-import { TP_UPGRADES, getItem, getTpUpgrade } from '../../data/registry.ts';
-import type { GameState, ItemUseKind, TpUpgradeId } from '../../types.ts';
+import { getItem } from '../../data/registry.ts';
+import type { GameState, ItemUseKind } from '../../types.ts';
 import { getSoldCount } from './inventory.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
 
@@ -22,6 +23,64 @@ export interface ScannerMutationSummary {
   readonly enabled: boolean;
   readonly basePct: number;
   readonly totalPct: number;
+}
+
+export interface RebuildSuccessBreakdown {
+  readonly rawRate: number;
+  readonly successRate: number;
+  readonly greatSuccessRate: number;
+}
+
+export function calcSoftCapStat(
+  count: number,
+  linearCount: number,
+  step: number,
+  cap: number,
+  decay: number
+): number {
+  if (count <= 0) return 0;
+  if (count <= linearCount) return count * step;
+  const remaining = cap - linearCount * step;
+  return cap - remaining * Math.pow(decay, count - linearCount);
+}
+
+export function getNeedWorkshopTp(level: number): number {
+  return (
+    WORKSHOP_LEVEL_CONFIG.needTpBase +
+    Math.max(0, Math.floor(level || 0)) * WORKSHOP_LEVEL_CONFIG.needTpStep
+  );
+}
+
+export function getWorkshopEnReductionPercent(state: GameState): number {
+  const params = WORKSHOP_LEVEL_CONFIG.growthParams.enEfficiency;
+  const count = Math.max(0, Math.floor(state.workshopGrowthCounts?.enEfficiency || 0));
+  return calcSoftCapStat(count, params.linearCount, params.step, params.cap, params.decay);
+}
+
+export function getWorkshopSuccessBonus(state: GameState): number {
+  const params = WORKSHOP_LEVEL_CONFIG.growthParams.successRate;
+  const count = Math.max(0, Math.floor(state.workshopGrowthCounts?.successRate || 0));
+  return calcSoftCapStat(count, params.linearCount, params.step, params.cap, params.decay);
+}
+
+export function getWorkshopMutationBonus(state: GameState): number {
+  const params = WORKSHOP_LEVEL_CONFIG.growthParams.mutationRate;
+  const count = Math.max(0, Math.floor(state.workshopGrowthCounts?.mutationRate || 0));
+  return calcSoftCapStat(count, params.linearCount, params.step, params.cap, params.decay);
+}
+
+export function getWorkshopReputationBonus(state: GameState): number {
+  const count = Math.max(0, Math.floor(state.workshopGrowthCounts?.reputation || 0));
+  return count * WORKSHOP_LEVEL_CONFIG.growthParams.reputation.step;
+}
+
+export function getWorkshopMaterialDiscount(state: GameState): number {
+  const level = state.workshopLevel || 0;
+  let discount = 0;
+  for (const threshold of WORKSHOP_LEVEL_CONFIG.materialDiscountLevels) {
+    if (level >= threshold) discount += 1;
+  }
+  return discount;
 }
 
 export function isRebuildUnlocked(state: GameState, itemId: string): boolean {
@@ -42,14 +101,11 @@ export function getRebuildCost(state: GameState, itemId: string): number {
     ? SUPPLY_CONFIG.rebuildMaterialCountByDifficulty[item.rebuild.difficulty]
     : SUPPLY_CONFIG.rebuildMaterialCountBase;
   const sold = getSoldCount(state, itemId);
-  const craftLv = state.tpLv.techCraft || 0;
 
   let reduction = 0;
   if (sold >= SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) reduction += 1;
   if (sold >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold) reduction += 1;
-  for (const threshold of SUPPLY_CONFIG.rebuildCraftReductionLevels) {
-    if (craftLv >= threshold) reduction += 1;
-  }
+  reduction += getWorkshopMaterialDiscount(state);
 
   return Math.max(SUPPLY_CONFIG.rebuildMaterialCountMin, baseCost - reduction);
 }
@@ -92,12 +148,9 @@ export function getReactorEnergyBonus(reactorLv: number): number {
 }
 
 export function getDailyEnergyMax(state: GameState): number {
-  const techEnergyBonus =
-    (state.tpLv.techEnergy || 0) * (getTpUpgrade('techEnergy')?.effectPerLevel ?? 10);
   return (
     REBUILD_ENERGY_CONFIG.baseMaxEn +
     getReactorEnergyBonus(state.lv.reactor || 0) +
-    techEnergyBonus +
     (state.nextDayMaxEnBonus || 0)
   );
 }
@@ -109,30 +162,43 @@ export function getRebuildEnergyCost(state: GameState, itemId: string): number {
   const newsMult = isNewsEffectActive(state)
     ? (getCurrentNews(state).rebuildEnergyMultiplier ?? 1)
     : 1;
-  const buffMult = state.dayMedBuff?.enCostMultiplier ?? 1;
-  return Math.max(1, Math.ceil(baseCost * newsMult * buffMult));
+  const workshopEnMult = 1 - getWorkshopEnReductionPercent(state) / 100;
+  return Math.max(1, Math.round(baseCost * newsMult * workshopEnMult));
 }
 
 export function isRebuildEnergyReduced(state: GameState): boolean {
-  const newsReduced =
-    isNewsEffectActive(state) && (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
-  const buffReduced = (state.dayMedBuff?.enCostMultiplier ?? 1) < 1;
-  return newsReduced || buffReduced;
+  return isNewsEffectActive(state) && (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
+}
+
+export function getRebuildSuccessBreakdown(
+  state: GameState,
+  itemId: string
+): RebuildSuccessBreakdown {
+  const item = getItem(itemId);
+  if (!item?.rebuild) {
+    return { rawRate: 0, successRate: 0, greatSuccessRate: 0 };
+  }
+  const rawRate =
+    REBUILD_CONFIG.baseSuccessRateAtDifficulty1 -
+    (item.rebuild.difficulty - 1) * REBUILD_CONFIG.successRatePenaltyPerDifficulty +
+    getWorkshopSuccessBonus(state) +
+    (state.dayMedBuff?.successBonus ?? 0);
+  const successRate = Math.max(
+    REBUILD_CONFIG.minSuccessRate,
+    Math.min(REBUILD_CONFIG.maxSuccessRate, rawRate)
+  );
+  const greatSuccessRate = Math.max(
+    0,
+    Math.min(
+      REBUILD_CONFIG.greatSuccessMaxRate,
+      Math.floor(Math.max(0, rawRate - 100) * REBUILD_CONFIG.greatSuccessOvercapRatio)
+    )
+  );
+  return { rawRate, successRate, greatSuccessRate };
 }
 
 export function getRebuildSuccessRate(state: GameState, itemId: string): number {
-  const item = getItem(itemId);
-  if (!item?.rebuild) return 0;
-  if (state.dayMedBuff?.guaranteeSuccess) {
-    return REBUILD_CONFIG.maxSuccessRate;
-  }
-  const craftBonusPerLv = getTpUpgrade('techCraft')?.effectPerLevel ?? 1;
-  const raw =
-    REBUILD_CONFIG.baseSuccessRateAtDifficulty1 -
-    (item.rebuild.difficulty - 1) * REBUILD_CONFIG.successRatePenaltyPerDifficulty +
-    (state.tpLv.techCraft || 0) * craftBonusPerLv +
-    (state.dayMedBuff?.successBonus ?? 0);
-  return Math.max(REBUILD_CONFIG.minSuccessRate, Math.min(REBUILD_CONFIG.maxSuccessRate, raw));
+  return getRebuildSuccessBreakdown(state, itemId).successRate;
 }
 
 export function getMutationProbability(state: GameState, itemId: string): number {
@@ -140,14 +206,13 @@ export function getMutationProbability(state: GameState, itemId: string): number
   if (!item?.rebuild?.mutationIds?.length) return 0;
   if (state.mutOff) return REBUILD_CONFIG.baseMutationRate;
   const baseRate = item.rebuild.mutationBaseRate ?? REBUILD_CONFIG.baseMutationRate;
-  const mutationPerLv = getTpUpgrade('techMutation')?.effectPerLevel ?? 0.01;
   const newsBonus = isNewsEffectActive(state)
     ? (getCurrentNews(state).mutationBonus[item.genre] ?? 0)
     : 0;
   const raw =
     baseRate +
     (state.lv.scan || 0) * REBUILD_CONFIG.scannerBonusPerLevel +
-    (state.tpLv.techMutation || 0) * mutationPerLv +
+    getWorkshopMutationBonus(state) / 100 +
     newsBonus;
   return Math.max(0, Math.min(1, raw));
 }
@@ -155,16 +220,20 @@ export function getMutationProbability(state: GameState, itemId: string): number
 export function getScannerMutationSummary(state: GameState): ScannerMutationSummary {
   const scanLv = Math.max(0, Math.floor(state.lv.scan || 0));
   const enabled = !state.mutOff;
-  const tpStep = getTpUpgrade('techMutation')?.effectPerLevel ?? 0.01;
-  const tpBonus = (state.tpLv.techMutation || 0) * tpStep;
-  const rawBasePct = Math.round(REBUILD_CONFIG.baseMutationRate * 100);
-  const enabledBasePct = Math.round((REBUILD_CONFIG.baseMutationRate + tpBonus) * 100);
-  const scanBonusPct = Math.round(scanLv * REBUILD_CONFIG.scannerBonusPerLevel * 100);
+  const basePct = Math.round(REBUILD_CONFIG.baseMutationRate * 100);
+  const totalPct = enabled
+    ? Math.round(
+        (REBUILD_CONFIG.baseMutationRate * 100 +
+          getWorkshopMutationBonus(state) +
+          scanLv * REBUILD_CONFIG.scannerBonusPerLevel * 100) *
+          10
+      ) / 10
+    : basePct;
   return {
     scanLv,
     enabled,
-    basePct: rawBasePct,
-    totalPct: enabled ? enabledBasePct + scanBonusPct : rawBasePct,
+    basePct,
+    totalPct,
   };
 }
 
@@ -185,27 +254,4 @@ export function getItemAnalyzeTp(itemId: string): number {
     item.analyzeTpMultiplier ??
     (item.isMutation ? ANALYZE_TP_CONFIG.mutationMultiplier : 1);
   return Math.max(ANALYZE_TP_CONFIG.minTp, Math.round(baseTp * mult));
-}
-
-export function getTpUpgradeCost(id: TpUpgradeId, currentLv: number): number {
-  const upgrade = getTpUpgrade(id);
-  if (!upgrade) return 0;
-  const lv = Math.max(0, Math.floor(currentLv));
-  return upgrade.baseCost + lv * upgrade.costStep;
-}
-
-export function shouldShowTpUpgradeCallout(state: GameState): boolean {
-  let maxRequiredTp = 0;
-  let hasUnmaxed = false;
-  for (const upgrade of TP_UPGRADES) {
-    const lv = state.tpLv[upgrade.id] || 0;
-    if (lv >= upgrade.maxLevel) continue;
-    hasUnmaxed = true;
-    const cost = getTpUpgradeCost(upgrade.id, lv);
-    if (cost > maxRequiredTp) {
-      maxRequiredTp = cost;
-    }
-  }
-  if (!hasUnmaxed) return false;
-  return state.tp >= maxRequiredTp * 5;
 }

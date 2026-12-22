@@ -5,6 +5,7 @@ import { DEBUG_PRESETS } from '../../debug/presets.ts';
 import {
   getBustle,
   getDailyEnergyMax,
+  getNeedWorkshopTp,
   isBustleBoomActive,
 } from '../../engine/selectors.ts';
 import type { GameState } from '../../types.ts';
@@ -36,7 +37,12 @@ export function openDebugDialog(
 
   const currentStatsHtml = renderStatList([
     { label: '進行状況', value: `Day ${formatNumber(state.day)} / ${phaseLabel}`, wrap: true },
-    { label: '所持CR / TP', value: `${formatNumber(state.cr)} CR / ${formatNumber(state.tp)} TP`, mono: true },
+    {
+      label: '所持CR / 工房Lv',
+      value: `${formatNumber(state.cr)} CR / Lv${state.workshopLevel} (${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} TP)`,
+      mono: true,
+      wrap: true,
+    },
     {
       label: 'EN / 賑わい',
       value: `${state.en}/${maxEn} EN / ${bustle}%${isBustleBoomActive(state) ? ` (ブーム残${state.boomDaysLeft}日)` : ''}`,

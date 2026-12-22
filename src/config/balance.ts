@@ -15,9 +15,8 @@ import type {
   SalvageZoneId,
   ShopId,
   StoryBeatId,
-  TpUpgradeDef,
-  TpUpgradeId,
   TraderRoute,
+  WorkshopGrowthKey,
 } from '../types.ts';
 
 export const STORAGE_KEY = 'starport_rebuilder_v2';
@@ -306,8 +305,28 @@ export const REBUILD_CONFIG = Object.freeze({
   shortBranchMutationBaseRate: 0.20, // 1段階短縮分岐 med_r1_base 用の基礎変異率 20%
   scannerBonusPerLevel: 0.05, // +5%/Lv
   failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
+  greatSuccessOvercapRatio: 0.75,
+  greatSuccessMaxRate: 50,
   tpRewardEveryRebuilds: 5,
   tpRewardAmount: 1,
+});
+
+export const WORKSHOP_LEVEL_CONFIG = Object.freeze({
+  needTpBase: 30,
+  needTpStep: 20,
+  materialDiscountLevels: Object.freeze([10, 20] as const),
+  growthBagKeys: Object.freeze([
+    'enEfficiency',
+    'successRate',
+    'mutationRate',
+    'reputation',
+  ] as const satisfies readonly WorkshopGrowthKey[]),
+  growthParams: Object.freeze({
+    enEfficiency: Object.freeze({ linearCount: 6, step: 5, cap: 50, decay: 0.8 }),
+    successRate: Object.freeze({ linearCount: 6, step: 2, cap: 20, decay: 0.8 }),
+    mutationRate: Object.freeze({ linearCount: 6, step: 1.5, cap: 15, decay: 0.8 }),
+    reputation: Object.freeze({ step: 2 }),
+  }),
 });
 
 export const SCAVENGE_CONFIG = Object.freeze({
@@ -327,7 +346,7 @@ export const SUPPLY_CONFIG = Object.freeze({
     5: 4,
   }),
   rebuildMaterialCountMin: 1,
-  rebuildCraftReductionLevels: Object.freeze([10, 20] as const),
+  rebuildCraftReductionLevels: WORKSHOP_LEVEL_CONFIG.materialDiscountLevels,
   rebuildEfficiencyUnlockSold: 100,
   autoRealtimeAndWholesaleUnlockSold: 300,
   normalBuyPriceRate: 0.7, // 売値の70%
@@ -367,14 +386,11 @@ export const USE_EFFECT_DEFAULTS = Object.freeze({
     late: Object.freeze({ mid: 30, final: 100 }),
   }),
   tuneSuccessByBand: Object.freeze<
-    Record<
-      'early' | 'mid' | 'late',
-      Readonly<{ base: number; mid: number; final: number; finalEnCostMultiplier?: number }>
-    >
+    Record<'early' | 'mid' | 'late', Readonly<{ base: number; mid: number; final: number }>>
   >({
     early: Object.freeze({ base: 10, mid: 20, final: 25 }),
     mid: Object.freeze({ base: 10, mid: 20, final: 35 }),
-    late: Object.freeze({ base: 10, mid: 20, final: 45, finalEnCostMultiplier: 0.85 }),
+    late: Object.freeze({ base: 10, mid: 20, final: 45 }),
   }),
   boostBuzz: Object.freeze({ mid: 30, final: 40 }),
   tuneSuccess: Object.freeze({ base: 10, mid: 20, final: 25 }),
@@ -442,49 +458,6 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
     requiredGateStage: 3,
     outputQtyRange: Object.freeze([2, 4] as const),
     outputItemIds: Object.freeze(['arm_p2_base']),
-  }),
-]);
-
-export const TP_UPGRADES: readonly TpUpgradeDef[] = Object.freeze([
-  Object.freeze({
-    id: 'techCraft' as TpUpgradeId,
-    name: '加工技術',
-    description: '全リビルド成功率 +1% / Lv（Lv10・Lv20で必要素材 -1個）',
-    effectPerLevel: 1,
-    effectUnit: '%',
-    maxLevel: 30,
-    baseCost: 10,
-    costStep: 5,
-  }),
-  Object.freeze({
-    id: 'techEnergy' as TpUpgradeId,
-    name: 'リアクター最適化',
-    description: '最大EN +10 / Lv',
-    effectPerLevel: 10,
-    effectUnit: 'EN',
-    maxLevel: 20,
-    baseCost: 15,
-    costStep: 10,
-  }),
-  Object.freeze({
-    id: 'techReputation' as TpUpgradeId,
-    name: '工房の評判',
-    description: '基礎来客数 +1人 / Lv',
-    effectPerLevel: 1,
-    effectUnit: '人',
-    maxLevel: 15,
-    baseCost: 20,
-    costStep: 15,
-  }),
-  Object.freeze({
-    id: 'techMutation' as TpUpgradeId,
-    name: '変異解析',
-    description: '変異発生率 +1% / Lv',
-    effectPerLevel: 0.01,
-    effectUnit: '%',
-    maxLevel: 10,
-    baseCost: 30,
-    costStep: 20,
   }),
 ]);
 

@@ -10,6 +10,7 @@ import {
   NEWS_CONFIG,
   SHELF_STREAK_CONFIG,
   SUPPLY_CONFIG,
+  WORKSHOP_LEVEL_CONFIG,
 } from '../config/balance.ts';
 import { ITEMS, getItem, getNews } from '../data/registry.ts';
 import type {
@@ -26,8 +27,11 @@ import type {
   SalvageMission,
   ShelfSlot,
   TickStepResult,
+  WorkshopGrowthKey,
+  WorkshopGrowthResult,
 } from '../types.ts';
 import {
+  addWorkshopTp,
   completeDebtRepayment,
   tryDroneRestockSlot,
   tryMorningAutoOrderSlot,
@@ -52,6 +56,7 @@ import {
   getEffectiveDemand,
   getEligibleNewsEvents,
   getMaxPurchaseQty,
+  getNeedWorkshopTp,
   getNewsDemandMultiplier,
   getRebuildCost,
   getSoldCount,
@@ -568,6 +573,42 @@ export function finishBusinessDay(
     }
   }
 
+  let workshopGrowth: WorkshopGrowthResult | undefined;
+  if (state.dayWorkshopTp > 0) {
+    const pendingTp = state.dayWorkshopTp;
+    state.dayWorkshopTp = 0;
+    workshopGrowth = addWorkshopTp(state, pendingTp, rng);
+    if (workshopGrowth.levelsGained > 0) {
+      const statLabels: Record<WorkshopGrowthKey, string> = {
+        enEfficiency: '消費EN効率',
+        successRate: '基礎成功率',
+        mutationRate: '基礎変異率',
+        reputation: '工房の評判',
+      };
+      const statParts = (
+        Object.entries(workshopGrowth.gainedCounts) as [WorkshopGrowthKey, number][]
+      )
+        .filter(([, count]) => count > 0)
+        .map(([key, count]) => `${statLabels[key]}+${count}`);
+      const milestoneParts = workshopGrowth.unlockedMilestones.map((lv) => {
+        const idx = (WORKSHOP_LEVEL_CONFIG.materialDiscountLevels as readonly number[]).indexOf(lv);
+        return idx >= 0 ? `必要素材 -${idx + 1}個解放` : `Lv${lv}到達`;
+      });
+      const detail = [...statParts, ...milestoneParts].join('・');
+      appendLog(
+        state,
+        `工房Lvアップ！ Lv${workshopGrowth.prevLevel} → Lv${workshopGrowth.newLevel}${detail ? `（${detail}）` : ''}`,
+        'unl'
+      );
+    } else {
+      appendLog(
+        state,
+        `工房EXP集計: +${pendingTp} TP（工房Lv${state.workshopLevel} / ${state.workshopExp}/${getNeedWorkshopTp(state.workshopLevel)} TP）`,
+        'sys'
+      );
+    }
+  }
+
   state.day += 1;
   state.dayRev = 0;
   state.dayExp = 0;
@@ -629,6 +670,7 @@ export function finishBusinessDay(
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
     ...(boomEnded ? { boomEnded: true } : {}),
     ...(boomDaysRemaining > 0 ? { boomDaysRemaining } : {}),
+    ...(workshopGrowth ? { workshopGrowth } : {}),
   };
 }
 

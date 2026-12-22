@@ -21,8 +21,8 @@ import {
   openRebuildDialog,
   openShelfMenuDialog,
   openStartDayConfirmDialog,
-  openTpUpgradeDialog,
   openWarehouseMenuDialog,
+  openWorkshopStatusDialog,
   renderGateContentHtml,
 } from '../src/ui/modals.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
@@ -62,8 +62,8 @@ test('全174件のitem.iconに対応する.svgがpublic/assets/icons/items/に�
 // ===========================================================================
 // 2. システム内部数値のUI非露出チェック
 // ===========================================================================
-test('システム内部数値（基準来客数・1回購入上限・市場日次在庫枠）がUIに露出していないこと', () => {
-  const forbidden = /(基準来客数|1回購入上限|市場日次在庫枠)/;
+test('システム内部数値（基準来客数・1回購入上限・市場日次在庫枠・来客人数実数）がUIに露出していないこと', () => {
+  const forbidden = /(基準来客数|基礎来客数|1回購入上限|市場日次在庫枠|\+\d+人)/;
   const state = createDefaultState();
   state.disc.food_r1_base = 1;
   state.inv.food_r1_base = 5;
@@ -75,6 +75,15 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   state.trader.route = 'e1';
   state.trader.activeRoutes = ['e1'];
   state.trader.stock = { food_e1_base: 5 };
+  state.workshopLevel = 4;
+  state.workshopExp = 25;
+  state.dayWorkshopTp = 12;
+  state.workshopGrowthCounts = {
+    enEfficiency: 1,
+    successRate: 1,
+    mutationRate: 1,
+    reputation: 1,
+  };
 
   const uiState = createUiState();
   const runtime = createRuntimeState();
@@ -107,7 +116,7 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   const dialog = createMockDialog();
   openGateDialog(dialog as unknown as HTMLDialogElement, state, false);
   fragments.push(dialog.innerHTML);
-  openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
+  openWorkshopStatusDialog(dialog as unknown as HTMLDialogElement, state);
   fragments.push(dialog.innerHTML);
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   fragments.push(dialog.innerHTML);
@@ -139,6 +148,19 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
       profit: 500,
       endReason: 'time',
       endTick: 120,
+      workshopGrowth: {
+        tpGained: 120,
+        prevLevel: 2,
+        newLevel: 4,
+        levelsGained: 2,
+        gainedCounts: {
+          enEfficiency: 0,
+          successRate: 1,
+          mutationRate: 0,
+          reputation: 1,
+        },
+        unlockedMilestones: [],
+      },
     },
     state
   );

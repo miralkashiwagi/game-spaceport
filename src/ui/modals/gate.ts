@@ -1,7 +1,7 @@
 /**
- * 借金返済・星間ゲート修復・TP恒久強化モーダル。
+ * 借金返済・星間ゲート修復・工房ステータスモーダル。
  */
-import { BONUS_BANQUET_CONFIG, GATE_STAGES, TP_UPGRADES } from '../../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, GATE_STAGES } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import { getStoryBeat } from '../../data/stories.ts';
 import {
@@ -10,7 +10,11 @@ import {
   getDiscoveredCount,
   getGatePartialPayStep,
   getGateRepairProgress,
-  getTpUpgradeCost,
+  getNeedWorkshopTp,
+  getWorkshopEnReductionPercent,
+  getWorkshopMaterialDiscount,
+  getWorkshopMutationBonus,
+  getWorkshopSuccessBonus,
 } from '../../engine/selectors.ts';
 import type { GameState } from '../../types.ts';
 import {
@@ -18,7 +22,6 @@ import {
   renderGauge,
   renderItemLabel,
   renderStatList,
-  renderUpgradeRow,
   type StatRow,
 } from '../components.ts';
 import { escapeHtml, formatNumber } from '../format.ts';
@@ -379,49 +382,71 @@ export function openGateDialog(
   });
 }
 
-export function openTpUpgradeDialog(
+export function openWorkshopStatusDialog(
   dialogEl: HTMLDialogElement,
-  state: GameState,
-  isRunning: boolean
+  state: GameState
 ): void {
-  const rowsHtml = TP_UPGRADES.map((upgrade) => {
-    const lv = state.tpLv[upgrade.id] || 0;
-    const isMax = lv >= upgrade.maxLevel;
-    const cost = getTpUpgradeCost(upgrade.id, lv);
-    const canUpgrade = !isRunning && !isMax && state.tp >= cost;
-    const currentBonusVal =
-      upgrade.id === 'techMutation'
-        ? Math.round(lv * upgrade.effectPerLevel * 100)
-        : lv * upgrade.effectPerLevel;
-    const buttonLabel = isMax ? 'MAX' : `強化 ${formatNumber(cost)} TP`;
+  const needTp = getNeedWorkshopTp(state.workshopLevel);
+  const counts = state.workshopGrowthCounts;
+  const discount = getWorkshopMaterialDiscount(state);
+  const discountText =
+    discount === 0
+      ? '未解放（Lv10で -1個 / Lv20で -2個）'
+      : discount === 1
+        ? '-1個（Lv20で -2個）'
+        : '-2個（解放済）';
 
-    return renderUpgradeRow({
-      title: upgrade.name,
-      levelText: `Lv${lv}/${upgrade.maxLevel}`,
-      description: `${upgrade.description}（現在 +${currentBonusVal}${upgrade.effectUnit}）`,
-      affordable: canUpgrade,
-      actionHtml: `<span class="lock-run">
-        <button type="button" class="btn-pri" data-action="upgrade-tp" data-id="${escapeHtml(upgrade.id)}"${canUpgrade ? '' : ' disabled'}>${buttonLabel}</button>
-      </span>`,
-    });
-  }).join('');
+  const topStatsHtml = renderStatList([
+    {
+      label: '現在の工房レベル',
+      value: `Lv${state.workshopLevel}`,
+      mono: true,
+      className: 'qty-accent',
+    },
+    {
+      label: '本日獲得予定（営業終了時に集計）',
+      value: `+${formatNumber(state.dayWorkshopTp)} TP`,
+      mono: true,
+    },
+  ]);
+
+  const bonusStatsHtml = renderStatList([
+    {
+      label: '消費EN効率',
+      value: `-${getWorkshopEnReductionPercent(state).toFixed(1)}%（${counts.enEfficiency}回）`,
+      mono: true,
+    },
+    {
+      label: '基礎成功率',
+      value: `+${getWorkshopSuccessBonus(state).toFixed(1)}%（${counts.successRate}回）`,
+      mono: true,
+    },
+    {
+      label: '基礎変異率',
+      value: `+${getWorkshopMutationBonus(state).toFixed(1)}%（${counts.mutationRate}回）`,
+      mono: true,
+    },
+    {
+      label: '工房の評判',
+      value: `Lv${counts.reputation}（来客数アップ）`,
+      wrap: true,
+    },
+    {
+      label: '必要素材軽減',
+      value: discountText,
+      wrap: true,
+    },
+  ]);
 
   openModal(dialogEl, {
-    titleHtml: 'TP恒久強化（技術ポイント）',
-    bodyHtml: `${renderStatList([
-      {
-        label: '現在の所持TP',
-        value: `${formatNumber(state.tp)} TP`,
-        mono: true,
-        className: 'qty-accent',
-      },
-    ])}
-    <small class="hint tp-upgrade-hint">武具の完成品や解析系の変異品を「解析」するとTPを獲得できます（リビルド5回ごとにも+1 TP）。</small>
-    <div class="tp-upgrade-list">${rowsHtml}</div>
-    ${isRunning ? '<small class="hint modal-lock-note">※ 営業中は強化を行えません</small>' : ''}`,
+    titleHtml: `工房ステータス（Lv${state.workshopLevel}）`,
+    bodyHtml: `${renderGauge(state.workshopExp, needTp, '#4de2c5', `次の工房Lvまで ${formatNumber(state.workshopExp)} / ${formatNumber(needTp)} TP`)}
+    ${topStatsHtml}
+    ${renderDetailSection('現在の自動成長ボーナス', bonusStatsHtml)}
+    <small class="hint workshop-status-hint">武具の完成品や解析系の変異品を「解析」するか、リビルド5回ごと・借金早期完済で工房EXP（TP）を獲得できます。獲得分は営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長します。</small>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
-        dialogEl.dataset.tpModal = '1';
+        dialogEl.dataset.workshopModal = '1';
       }
     },
   });

@@ -199,10 +199,11 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzz無効・�
 // ===========================================================================
 // 3. 一時保管ドック・倉庫本体・使うボタン・TP強化コールアウト・EN軽減・ロック
 // ===========================================================================
-test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表示、TP強化コールアウト、EN軽減表示を検証', () => {
+test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表示、工房Lv＆大成功表示、EN軽減表示を検証', () => {
   const state = createDefaultState();
   state.en = 50;
-  state.tp = 42;
+  state.workshopLevel = 3;
+  state.dayWorkshopTp = 0;
   state.inv = {
     food_r1_base: 2,
     food_r1_mid: 2,
@@ -226,9 +227,9 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
 
   const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
   assert.match(warehouseHtml, /枠 8\/8/);
-  assert.match(warehouseHtml, /data-action="open-tp-modal"/);
-  assert.match(warehouseHtml, /TP[\s\S]*?42/);
-  assert.doesNotMatch(warehouseHtml, /tp-upgrade-callout/);
+  assert.match(warehouseHtml, /data-action="open-workshop-modal"/);
+  assert.match(warehouseHtml, /工房Lv[\s\S]*?3/);
+  assert.doesNotMatch(warehouseHtml, /workshop-pending-tp/);
 
   // 「使う」ボタンは対象品にのみ出力される
   assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_base"/);
@@ -241,6 +242,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.doesNotMatch(warehouseHtml, /残\d|本日上限/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"/);
   assert.match(warehouseHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
+  assert.doesNotMatch(warehouseHtml, /大成功/);
 
   // 変異カードと非変異カードの判別（インラインCSS直書きには依存しない）
   const mutationState = createDefaultState();
@@ -279,7 +281,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="analyze_tp"[^>]*>🔬 技術解析する \(\+\d+ TP\)<\/button>/);
 
-  // 特殊効果バリアント（併用tune_success含む）
+  // 特殊効果バリアント（薬品成功率+統一後）
   state.inv.gad_r2_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r2_mut_b', false, false);
   assert.match(dialog.innerHTML, /EN全回復 \+ 翌日上限\+50/);
@@ -291,31 +293,35 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dialog.innerHTML, /賑わいMAX/);
   state.inv.med_e1_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e1_mut_b', false, false);
-  assert.match(dialog.innerHTML, /成功率 \+20%・消費EN 50%/);
+  assert.match(dialog.innerHTML, /成功率 \+45%/);
   state.inv.med_r2_final = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_r2_final', false, false);
-  assert.match(dialog.innerHTML, /成功率 \+45%・消費EN 85%/);
+  assert.match(dialog.innerHTML, /成功率 \+45%/);
   state.inv.med_e2_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e2_mut_b', false, false);
-  assert.match(dialog.innerHTML, /当日成功率100%/);
+  assert.match(dialog.innerHTML, /成功率 \+60%/);
 
-  const combinedWarehouseHtml = renderWarehouseBodyHtml(
-    {
-      ...state,
-      dayMedBuff: {
-        itemId: 'med_e1_mut_b',
-        itemName: '試験薬',
-        successBonus: 20,
-        enCostMultiplier: 0.5,
-        guaranteeSuccess: false,
-      },
+  const buffedState = {
+    ...state,
+    dayMedBuff: {
+      itemId: 'med_e1_mut_b',
+      itemName: '試験薬',
+      successBonus: 45,
     },
-    createUiState(),
-    false
-  );
-  assert.match(combinedWarehouseHtml, /🧪 成功率\+20%・消費EN50%/);
-  assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+20%・消費EN 50%\)/);
-  assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+45%・消費EN 85%\)/);
+  };
+  const combinedWarehouseHtml = renderWarehouseBodyHtml(buffedState, createUiState(), false);
+  assert.match(combinedWarehouseHtml, /🧪 成功率\+45%/);
+  assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+45%\)/);
+  assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+60%\)/);
+  // food_r1_base (85%) + 45% = 130% -> 大成功 22%
+  assert.match(combinedWarehouseHtml, /（大成功 <span class="mono">22%<\/span>）/);
+
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  assert.doesNotMatch(dialog.innerHTML, /大成功/);
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, buffedState, 'food_r1_base', false);
+  assert.match(dialog.innerHTML, /100%（大成功 22%）/);
+  assert.match(dialog.innerHTML, /大成功ボーナス/);
+  assert.match(dialog.innerHTML, /発生率 22%/);
 
   state.boomDaysLeft = 2;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
@@ -337,16 +343,14 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.equal(getItemUseEffectDescriptions(getItem('gad_d2_mut_b')!).length, 1);
   assert.match(
     getItemUseEffectDescriptions(getItem('med_e1_mut_b')!)[0] ?? '',
-    /当日のリビルド成功率 \+20%・当日のリビルド消費ENを 50% に軽減/
+    /当日のリビルド成功率 \+45%（100%超過分は大成功確率に変換・上書き可）/
   );
 
-  // TP「強化可能」ツールチップ（条件充足＆準備中のみ表示）
-  state.tp = 150;
-  const readyTpHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(readyTpHtml, /data-action="open-tp-modal"/);
-  assert.match(readyTpHtml, /tp-upgrade-callout/);
-  assert.match(readyTpHtml, /aria-label="強化可能"/);
-  assert.doesNotMatch(renderWarehouseBodyHtml(state, createUiState(), true), /tp-upgrade-callout/);
+  // 工房Lvボタンの本日獲得予定(+X)表示
+  state.dayWorkshopTp = 42;
+  const pendingTpHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  assert.match(pendingTpHtml, /data-action="open-workshop-modal"/);
+  assert.match(pendingTpHtml, /workshop-pending-tp[^>]*>\+42/);
 
   // リビルド消費EN軽減ハイライト（power_grid_surplus の rumor では付かず active で付く）
   const enNewsState = createDefaultState();
@@ -624,7 +628,7 @@ test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓�
   assert.match(dialog.innerHTML, /消費1個化まで/);
   assert.match(dialog.innerHTML, /あと 200 個販売/);
 
-  state.tpLv.techCraft = 15;
+  state.workshopLevel = 10;
   const minWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
   assert.match(minWarehouseHtml, /消費 1個/);
   assert.doesNotMatch(minWarehouseHtml, /販売で消費/);

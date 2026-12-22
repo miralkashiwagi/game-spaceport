@@ -121,8 +121,10 @@
     margin: 6px 0;
   }
 
-  .tp-upgrade-hint {
-    margin-bottom: 8px;
+  .workshop-status-hint {
+    display: block;
+    margin-top: 8px;
+    margin-bottom: 4px;
   }
 
   .modal-lock-note {
@@ -878,16 +880,6 @@
     .story-text {
       font-size: 12.5px;
     }
-  }
-
-  .tp-upgrade-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .tp-upgrade-list .row {
-    align-items: center;
   }
 
   .story-dialogue-sequence {

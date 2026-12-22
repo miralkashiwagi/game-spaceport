@@ -11,6 +11,7 @@ import {
   getDebtDeadlineStatus,
   getDiscoveredCount,
   getGateRepairProgress,
+  getNeedWorkshopTp,
   getShopSignName,
   getStorageCapacity,
   getStorageUsed,
@@ -91,10 +92,16 @@ export function renderDrawer(
       wrap: true,
     });
   }
+  const needWorkshopTp = getNeedWorkshopTp(state.workshopLevel);
   drawerStats.push(
     { label: '累計売上', value: `${formatNumber(state.total)} CR`, mono: true },
     { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
-    { label: '技術ポイント', value: `${formatNumber(state.tp)} TP`, mono: true },
+    {
+      label: '工房レベル',
+      value: `Lv${state.workshopLevel}（${formatNumber(state.workshopExp)}/${formatNumber(needWorkshopTp)} TP${state.dayWorkshopTp > 0 ? `・本日+${formatNumber(state.dayWorkshopTp)}` : ''}）`,
+      mono: true,
+      wrap: true,
+    },
     { label: '工房エネルギー', value: `${state.en} / ${energyMax}`, mono: true },
     { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠`, mono: true },
     { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠`, mono: true },
@@ -117,7 +124,7 @@ export function renderDrawer(
       ${renderStatList(drawerStats)}
       <div class="drawer-actions-col">
         <button type="button" class="btn-sm btn-full btn-pri" data-action="open-gate-modal">${gateProgress.mode === 'debt' ? '借金返済・正規認可を確認' : '星間ゲート修復状況を確認'}</button>
-        <button type="button" class="btn-sm btn-full" data-action="open-tp-modal">TP恒久強化（${formatNumber(state.tp)} TP）</button>
+        <button type="button" class="btn-sm btn-full" data-action="open-workshop-modal">工房ステータス（Lv${state.workshopLevel}）</button>
         <button type="button" class="btn-sm btn-full" data-action="open-log-modal">営業ログを確認</button>
         <button type="button" class="btn-sm btn-full" data-action="open-story-log">店舗日誌を読む（${state.seenStories.length}件）</button>
       </div>

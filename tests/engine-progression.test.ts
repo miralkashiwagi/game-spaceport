@@ -121,15 +121,17 @@ test('借金返済: 分割返済・早期完済ボーナス(残日数ティア�
   day20State.cr = 10000;
   const day20Res = repayDebt(day20State, true);
   assert.equal(day20Res.ok, true);
-  assert.equal(day20State.tp, 50);
+  assert.equal(day20State.dayWorkshopTp, 50);
+  assert.equal(day20State.workshopLevel, 0);
   assert.equal(day20Res.modal?.dialogue?.text, getDebtDroneEarlyClearLine(50));
   assert.ok(day20Res.modal?.lines?.[0]?.includes('+50 TP'));
+  assert.ok(day20Res.modal?.lines?.[0]?.includes('営業終了時に工房レベルへ集計'));
 
   // Day 30 期日当日完済 & 二重付与防止
   const onTimeState = createDefaultState();
   onTimeState.day = 30;
   onTimeState.cr = 30000;
-  onTimeState.tp = 10;
+  onTimeState.dayWorkshopTp = 10;
   assert.equal(getDebtDeadlineStatus(onTimeState).isOverdue, false);
   assert.equal(getDebtDeadlineStatus(onTimeState).daysRemaining, 0);
 
@@ -137,27 +139,28 @@ test('借金返済: 分割返済・早期完済ボーナス(残日数ティア�
   assert.equal(onTimeRes.ok, true);
   assert.equal(onTimeState.debtRepaidOnDay, 30);
   assert.equal(onTimeState.debtEarlyBonusClaimed, true);
-  assert.equal(onTimeState.tp, 30);
+  assert.equal(onTimeState.dayWorkshopTp, 30);
+  assert.equal(onTimeState.workshopLevel, 0);
   assert.equal(onTimeRes.modal?.dialogue?.speaker, 'debtDrone');
   assert.equal(onTimeRes.modal?.dialogue?.text, getDebtDroneEarlyClearLine(20));
 
   const secondCall = completeDebtRepayment(onTimeState, 30);
   assert.equal(secondCall.earlyBonusGranted, false);
   assert.equal(secondCall.bonusTp, 0);
-  assert.equal(onTimeState.tp, 30);
+  assert.equal(onTimeState.dayWorkshopTp, 30);
 
   // Day 31 期日超過後完済（ボーナスなし）
   const overdueState = createDefaultState();
   overdueState.day = 31;
   overdueState.cr = 30000;
-  overdueState.tp = 10;
+  overdueState.dayWorkshopTp = 10;
   assert.equal(getDebtDeadlineStatus(overdueState).isOverdue, true);
 
   const overdueRes = repayDebt(overdueState, true);
   assert.equal(overdueRes.ok, true);
   assert.equal(overdueState.debtRepaidOnDay, 31);
   assert.equal(overdueState.debtEarlyBonusClaimed, false);
-  assert.equal(overdueState.tp, 10);
+  assert.equal(overdueState.dayWorkshopTp, 10);
   assert.equal(overdueRes.modal?.dialogue, undefined);
   assert.equal(
     overdueRes.modal?.lines?.some((line) => line.includes('早期完済ボーナス')),
@@ -228,7 +231,7 @@ test('借金延滞ペナルティ: Day 30は発生せず、Day 31以降は5%切�
   clearByOverdue.day = 32;
   clearByOverdue.cr = 5000;
   clearByOverdue.debt = 80;
-  clearByOverdue.tp = 15;
+  clearByOverdue.dayWorkshopTp = 15;
   clearByOverdue.dayRev = 2000;
   const clearSummary = finishBusinessDay(clearByOverdue, createRuntimeState(), () => 0.5);
   assert.equal(clearSummary.overdueDebtDeducted, 80);
@@ -237,7 +240,9 @@ test('借金延滞ペナルティ: Day 30は発生せず、Day 31以降は5%切�
   assert.equal(clearByOverdue.debt, 0);
   assert.equal(clearByOverdue.debtCleared, true);
   assert.equal(clearByOverdue.debtEarlyBonusClaimed, false);
-  assert.equal(clearByOverdue.tp, 15);
+  assert.equal(clearByOverdue.dayWorkshopTp, 0);
+  assert.equal(clearSummary.workshopGrowth?.tpGained, 15);
+  assert.equal(clearByOverdue.workshopExp, 15);
   assert.equal(hasSeenStory(clearByOverdue, 'debt_cleared'), true);
 });
 

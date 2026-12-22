@@ -1,8 +1,9 @@
 /**
  * デバッグ用フェーズプリセット・進行ショートカット・リソース操作（DOM非依存・v2）。
  */
-import { BUSTLE_CONFIG, GATE_STAGES } from '../config/balance.ts';
+import { BUSTLE_CONFIG, GATE_STAGES, WORKSHOP_LEVEL_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
+import { addWorkshopTp } from '../engine/actions.ts';
 import {
   getDailyEnergyMax,
   getGatePartRequirementStatus,
@@ -16,7 +17,6 @@ import type {
   GameState,
   GateStage,
   ShopId,
-  TpUpgradeId,
 } from '../types.ts';
 import {
   DEBUG_PRESETS,
@@ -75,12 +75,20 @@ export function createDebugPresetState(presetId: DebugPresetId): GameState {
     }
   }
 
-  raw.tp = spec.tp;
-  for (const [tpId, lv] of Object.entries(spec.tpLv)) {
-    if (typeof lv === 'number') {
-      raw.tpLv[tpId as TpUpgradeId] = lv;
-    }
+  raw.workshopLevel = spec.workshopLevel;
+  raw.workshopExp = spec.workshopExp ?? 0;
+  raw.dayWorkshopTp = 0;
+  const bagKeys = WORKSHOP_LEVEL_CONFIG.growthBagKeys;
+  const bagSize = bagKeys.length;
+  const fullCycles = Math.floor(spec.workshopLevel / bagSize);
+  const remainder = spec.workshopLevel % bagSize;
+  for (const key of bagKeys) {
+    raw.workshopGrowthCounts[key] = fullCycles;
   }
+  for (let i = 0; i < remainder; i += 1) {
+    raw.workshopGrowthCounts[bagKeys[i]] += 1;
+  }
+  raw.workshopGrowthBag = remainder === 0 ? [] : [...bagKeys.slice(remainder)];
   raw.en = Number.MAX_SAFE_INTEGER;
   raw.salvageExp = spec.salvageExp;
   raw.salvageCounts = { ...spec.salvageCounts };
@@ -231,9 +239,16 @@ export function debugAddTp(state: GameState, amount: number): ActionResult {
   if (!Number.isFinite(amount) || add <= 0) {
     return { ok: false, toast: '[DEBUG] 加算するTPが不正です' };
   }
-  state.tp += add;
-  appendLog(state, `[DEBUG] TP付与: +${add.toLocaleString()} TP`, 'sys');
-  return { ok: true, toast: `[DEBUG] +${add.toLocaleString()} TP を付与しました` };
+  const growth = addWorkshopTp(state, add);
+  const lvLabel =
+    growth.levelsGained > 0
+      ? `工房Lv${growth.prevLevel}→${growth.newLevel}`
+      : `工房Lv${state.workshopLevel}`;
+  appendLog(state, `[DEBUG] 工房EXP付与: +${add.toLocaleString()} TP（${lvLabel}）`, 'sys');
+  return {
+    ok: true,
+    toast: `[DEBUG] +${add.toLocaleString()} TP を付与しました（${lvLabel}）`,
+  };
 }
 
 export function debugRestoreEnergy(state: GameState): ActionResult {

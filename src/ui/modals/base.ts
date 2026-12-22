@@ -23,7 +23,7 @@ export function clearDialogContext(dialogEl: HTMLDialogElement): void {
   delete dialogEl.dataset.rebuildItemId;
   delete dialogEl.dataset.returnMenu;
   delete dialogEl.dataset.gateModal;
-  delete dialogEl.dataset.tpModal;
+  delete dialogEl.dataset.workshopModal;
   delete dialogEl.dataset.droneProtectModal;
   delete dialogEl.dataset.debugModal;
 }
@@ -95,7 +95,7 @@ function getModalIdentityKey(dialogEl: HTMLDialogElement): string | null {
     ds.dexItemId ?? '',
     ds.rebuildItemId ?? '',
     ds.gateModal ?? '',
-    ds.tpModal ?? '',
+    ds.workshopModal ?? '',
     ds.droneProtectModal ?? '',
     ds.debugModal ?? '',
   ];

@@ -197,7 +197,13 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   assert.equal(gate3.gateStage, 3);
   assert.equal(gate3.unlockedShops.deepSpace, true);
   assert.equal(isSalvageZoneUnlocked(gate3, 'f3'), true);
-  assert.ok((gate3.tpLv.techCraft ?? 0) > 0);
+  assert.equal(gate3.workshopLevel, 12);
+  assert.deepEqual(gate3.workshopGrowthCounts, {
+    enEfficiency: 3,
+    successRate: 3,
+    mutationRate: 3,
+    reputation: 3,
+  });
   assert.ok(gate3.seenStories.includes('gate_stage_3'));
 
   const gate4 = createDebugPresetState('gate_4');
@@ -297,8 +303,18 @@ test('デバッグリソース操作: CR加算・TP加算・EN全回復・賑わ
   assert.equal(state.cr, 53000);
   assert.equal(debugAddCredits(state, 0).ok, false);
 
-  assert.equal(debugAddTp(state, 250).ok, true);
-  assert.equal(state.tp, 250);
+  const tpRes = debugAddTp(state, 250);
+  assert.equal(tpRes.ok, true);
+  assert.equal(state.dayWorkshopTp, 0);
+  assert.equal(state.workshopLevel, 4);
+  assert.equal(state.workshopExp, 10); // 250 - (30 + 50 + 70 + 90) = 10
+  assert.deepEqual(state.workshopGrowthCounts, {
+    enEfficiency: 1,
+    successRate: 1,
+    mutationRate: 1,
+    reputation: 1,
+  });
+  assert.match(tpRes.toast ?? '', /工房Lv0→4/);
   assert.equal(debugAddTp(state, -10).ok, false);
 
   assert.equal(debugRestoreEnergy(state).ok, true);

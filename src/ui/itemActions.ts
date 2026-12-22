@@ -7,10 +7,11 @@ import {
   getNextRebuildCostReductionBySold,
   getRebuildCost,
   getRebuildEnergyCost,
-  getRebuildSuccessRate,
+  getRebuildSuccessBreakdown,
   isBustleBoomActive,
   isRebuildEnergyReduced,
   isRebuildUnlocked,
+  type RebuildSuccessBreakdown,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, ItemUseKind } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -20,6 +21,25 @@ export type UseButtonVariant = 'compact' | 'menu';
 export interface UseActionButtonMeta {
   readonly label: string;
   readonly disabledReason: string | null;
+}
+
+export function formatPercentValue(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function formatRebuildSuccessRateText(breakdown: RebuildSuccessBreakdown): string {
+  const base = `${formatPercentValue(breakdown.successRate)}%`;
+  return breakdown.greatSuccessRate > 0
+    ? `${base}（大成功 ${breakdown.greatSuccessRate}%）`
+    : base;
+}
+
+export function formatRebuildSuccessRateHtml(breakdown: RebuildSuccessBreakdown): string {
+  const base = `<span class="mono">${formatPercentValue(breakdown.successRate)}%</span>`;
+  return breakdown.greatSuccessRate > 0
+    ? `${base}（大成功 <span class="mono">${breakdown.greatSuccessRate}%</span>）`
+    : base;
 }
 
 /** アイテムの「使う」ボタンラベルと無効化理由を返す（倉庫カード/メニューモーダル共通）。 */
@@ -94,44 +114,14 @@ export function getUseActionButtonMeta(
       return { label: `🍽 ${detail}`, disabledReason: null };
     }
     case 'tune_success': {
+      const bonus = effect?.kind === 'tune_success' ? effect.successBonus : 0;
       if (variant === 'menu') {
-        let detail = '';
-        if (effect?.kind === 'tune_success') {
-          if (effect.guaranteeSuccess) {
-            detail = '当日成功率100%';
-          } else {
-            const parts: string[] = [];
-            if ((effect.successBonus ?? 0) > 0) {
-              parts.push(`成功率 +${effect.successBonus}%`);
-            }
-            if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
-              parts.push(`消費EN ${Math.round(effect.enCostMultiplier * 100)}%`);
-            }
-            detail = parts.length > 0 ? parts.join('・') : `成功率 +${effect.successBonus ?? 0}%`;
-          }
-        }
         return {
-          label: detail ? `🧪 工房チューニングに使う (${detail})` : '🧪 工房チューニングに使う',
+          label: `🧪 工房チューニングに使う (成功率 +${bonus}%)`,
           disabledReason: null,
         };
       }
-      let detail = '調合';
-      if (effect?.kind === 'tune_success') {
-        if (effect.guaranteeSuccess) {
-          detail = '調合(成功率100%)';
-        } else {
-          const parts: string[] = [];
-          if ((effect.successBonus ?? 0) > 0) {
-            parts.push(`成功率+${effect.successBonus}%`);
-          }
-          if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
-            parts.push(`消費EN ${Math.round(effect.enCostMultiplier * 100)}%`);
-          }
-          const inner = parts.length > 0 ? parts.join('・') : `成功率+${effect.successBonus ?? 0}%`;
-          detail = `調合(${inner})`;
-        }
-      }
-      return { label: `🧪 ${detail}`, disabledReason: null };
+      return { label: `🧪 調合(成功率+${bonus}%)`, disabledReason: null };
     }
     case 'analyze_tp': {
       const tp = getItemAnalyzeTp(item.id);
@@ -171,27 +161,15 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
         break;
       }
       case 'tune_success': {
-        let desc: string;
-        if (effect.guaranteeSuccess) {
-          desc = '当日のリビルド成功率を100%にする';
-        } else {
-          const parts: string[] = [];
-          if ((effect.successBonus ?? 0) > 0) {
-            parts.push(`当日のリビルド成功率 +${effect.successBonus}%`);
-          }
-          if (effect.enCostMultiplier !== undefined && effect.enCostMultiplier < 1) {
-            parts.push(`当日のリビルド消費ENを ${Math.round(effect.enCostMultiplier * 100)}% に軽減`);
-          }
-          desc =
-            parts.length > 0
-              ? parts.join('・')
-              : `当日のリビルド成功率 +${effect.successBonus ?? 0}%`;
-        }
-        lines.push(`🧪 工房チューニング: ${desc}（上書き可）`);
+        lines.push(
+          `🧪 工房チューニング: 当日のリビルド成功率 +${effect.successBonus}%（100%超過分は大成功確率に変換・上書き可）`
+        );
         break;
       }
       case 'analyze_tp': {
-        lines.push(`🔬 技術解析: ${getItemAnalyzeTp(item.id)} TP を獲得`);
+        lines.push(
+          `🔬 技術解析: 工房EXP +${getItemAnalyzeTp(item.id)} TP を獲得（営業終了時に集計）`
+        );
         break;
       }
     }
@@ -225,7 +203,7 @@ export function renderRebuildActionBlockHtml(
     !state.disc[item.rebuild.to] || mutIds.some((mutId) => !state.disc[mutId]);
   const cost = getRebuildCost(state, item.id);
   const energy = getRebuildEnergyCost(state, item.id);
-  const successRate = getRebuildSuccessRate(state, item.id);
+  const breakdown = getRebuildSuccessBreakdown(state, item.id);
   const isEnReduced = isRebuildEnergyReduced(state);
   const nextReduction = getNextRebuildCostReductionBySold(state, item.id);
   const remainingText = nextReduction
@@ -243,7 +221,7 @@ export function renderRebuildActionBlockHtml(
   if (showCurrentEn) {
     metaParts.push(`残EN <span class="mono">${state.en}</span>`);
   }
-  metaParts.push(`成功率 <span class="mono">${successRate}%</span>`);
+  metaParts.push(`成功率 ${formatRebuildSuccessRateHtml(breakdown)}`);
 
   return `<div class="rebuild-controls">
     <span class="lock-run row-actions">

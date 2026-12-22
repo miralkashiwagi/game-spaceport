@@ -1155,7 +1155,7 @@ test('銀河ニュース4ステート遷移: calm→rumor/surprise→active→ca
   assert.equal(state.newsPhase, 'calm');
   assert.ok(NEWS_EVENTS.some((n) => n.id === surprise.id));
 
-  // power_grid_surplus 時の isRebuildEnergyReduced（rumorではfalse、activeまたは薬品バフ中でtrue）
+  // power_grid_surplus 時の isRebuildEnergyReduced（activeのみtrue、薬品バフ・工房EN効率のみではfalse）
   const enState = createDefaultState();
   enState.news = 'power_grid_surplus';
   enState.newsPhase = 'rumor';
@@ -1170,12 +1170,14 @@ test('銀河ニュース4ステート遷移: calm→rumor/surprise→active→ca
   enState.dayMedBuff = {
     itemId: 'med_e1_mut_b',
     itemName: '試験薬',
-    successBonus: 0,
-    enCostMultiplier: 0.5,
-    guaranteeSuccess: false,
+    successBonus: 45,
   };
-  assert.equal(isRebuildEnergyReduced(enState), true);
-  assert.equal(getRebuildEnergyCost(enState, 'med_r2_mid'), 15);
+  assert.equal(isRebuildEnergyReduced(enState), false);
+  assert.equal(getRebuildEnergyCost(enState, 'med_r2_mid'), 30);
+
+  enState.workshopGrowthCounts.enEfficiency = 2; // -10%
+  assert.equal(isRebuildEnergyReduced(enState), false);
+  assert.equal(getRebuildEnergyCost(enState, 'med_r2_mid'), 27);
 });
 
 // ===========================================================================

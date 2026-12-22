@@ -9,7 +9,7 @@ import { createStoryModalPayload, hasSeenStory, markStorySeen } from '../engine/
 import type { InfoModalPayload } from '../types.ts';
 import { clearDialogContext } from '../ui/modals/base.ts';
 import { openDroneProtectDialog } from '../ui/modals/drone.ts';
-import { openGateDialog, openTpUpgradeDialog } from '../ui/modals/gate.ts';
+import { openGateDialog, openWorkshopStatusDialog } from '../ui/modals/gate.ts';
 import {
   openDexDetailDialog,
   openRebuildDialog,
@@ -23,7 +23,7 @@ import type { FxController } from './fx.ts';
 
 export type ActiveInfoModal =
   | { readonly kind: 'gate' }
-  | { readonly kind: 'tp' }
+  | { readonly kind: 'workshop' }
   | { readonly kind: 'droneProtect' }
   | { readonly kind: 'debug' }
   | { readonly kind: 'rebuild'; readonly itemId: string; readonly returnMenu?: string }
@@ -35,7 +35,7 @@ export function getActiveInfoModal(dialogEl: HTMLDialogElement): ActiveInfoModal
   const ds = dialogEl.dataset;
   if (!ds) return null;
   if (ds.gateModal === '1') return { kind: 'gate' };
-  if (ds.tpModal === '1') return { kind: 'tp' };
+  if (ds.workshopModal === '1') return { kind: 'workshop' };
   if (ds.droneProtectModal === '1') return { kind: 'droneProtect' };
   if (ds.debugModal === '1') return { kind: 'debug' };
   if (ds.rebuildItemId) {
@@ -131,8 +131,8 @@ export function createModalController(
       case 'gate':
         openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running);
         break;
-      case 'tp':
-        openTpUpgradeDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running);
+      case 'workshop':
+        openWorkshopStatusDialog(ctx.dom.infoDialog, ctx.state);
         break;
       case 'droneProtect':
         if ((ctx.state.lv.drone || 0) > 0) {

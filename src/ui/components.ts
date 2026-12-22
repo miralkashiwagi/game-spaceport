@@ -11,6 +11,7 @@ import {
 } from '../engine/selectors.ts';
 import type { GameState, GenreId, ItemDef, MutationKind, NewsPhase } from '../types.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { formatPercentValue } from './itemActions.ts';
 
 export const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
   calm: '【通常】',
@@ -321,7 +322,7 @@ export function renderScannerSegmentToggle(state: GameState, className?: string)
   const summary = getScannerMutationSummary(state);
   if (summary.scanLv <= 0) return '';
   const label = summary.enabled
-    ? `スキャナ（基礎変異率${summary.totalPct}%）`
+    ? `スキャナ（基礎変異率${formatPercentValue(summary.totalPct)}%）`
     : `スキャナ（基本${summary.basePct}%）`;
   return renderSegmentToggle({
     labelHtml: escapeHtml(label),

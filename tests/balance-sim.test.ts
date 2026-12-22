@@ -5,7 +5,6 @@ import {
   AUTO_PRODUCERS,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
-  TP_UPGRADES,
 } from '../src/config/balance.ts';
 import { FACILITIES, GENRES, ITEMS, getItem, validateMasterData } from '../src/data/registry.ts';
 import {
@@ -26,7 +25,6 @@ import {
   setShelfSlot,
   unlockShop,
   upgradeFacility,
-  upgradeTpStat,
   useItem,
 } from '../src/engine/actions.ts';
 import {
@@ -47,7 +45,6 @@ import {
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
-  getTpUpgradeCost,
   getTraderStock,
   hasOverflowDockItems,
   isProtectedFromAutoShelf,
@@ -270,7 +267,7 @@ test('固定構成で序盤・中盤・終盤の日商レンジが破綻なく�
       state.gateStage = 4;
       state.lv.shelf = 4;
       state.lv.mkt = 5;
-      state.tpLv.techReputation = 15;
+      state.workshopGrowthCounts.reputation = 8;
       assert.equal(getMaxPurchaseQty(state), 8);
       state.shelf = [
         { id: 'food_r2_mut', q: 500 },
@@ -430,10 +427,14 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     }
   }
 
-  // 5. 自動生産ユニット・設備投資・TP強化（借金完済までは最低限に抑えて返済優先）
+  // 5. 自動生産ユニット・設備投資（借金完済までは最低限に抑えて返済優先、Stage 0序盤の低コスト投資は許容）
   const reserve = state.debtCleared ? 600 : 1200;
   for (const prod of AUTO_PRODUCERS) {
-    if (savingForGate || !state.debtCleared) continue;
+    const allowEarlyStage0Prod =
+      state.gateStage === 0 &&
+      (prod.id === 'hydroponic' || prod.id === 'solar') &&
+      state.cr < 10000;
+    if ((savingForGate && !allowEarlyStage0Prod) || !state.debtCleared) continue;
     if (!isAutoProducerUnlocked(state, prod.id)) continue;
     const count = state.autoProducers[prod.id] || 0;
     const targetCount = Math.min(prod.maxCount, state.gateStage >= 2 ? 5 : 2);
@@ -455,7 +456,12 @@ function runPrepStep(state: GameState, rng: RngFn): void {
         { id: 'drone', maxLv: 1 },
       ]
     : [];
-  for (const step of savingForGate ? [] : facPlan) {
+  const activeFacPlan = savingForGate
+    ? state.gateStage === 0 && state.cr < 10000
+      ? facPlan.filter((s) => s.id === 'shelf' && (state.lv.shelf || 0) < 1)
+      : []
+    : facPlan;
+  for (const step of activeFacPlan) {
     const fac = FACILITIES.find((f) => f.id === step.id)!;
     const lv = state.lv[step.id] || 0;
     if (lv >= step.maxLv || lv >= fac.costs.length) continue;
@@ -466,19 +472,13 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     }
   }
 
-  // 武具などを解析してTP獲得＆TP強化
+  // 武具などを解析して工房EXP獲得（営業終了時に自動成長）
   for (const item of ITEMS) {
     if (gateTargets.has(item.id)) continue;
     if (item.genre === 'arm' && (state.inv[item.id] || 0) > 5) {
       if (getItemUseActions(state, item.id).includes('analyze_tp')) {
         useItem(state, item.id, 'analyze_tp');
       }
-    }
-  }
-  for (const upg of TP_UPGRADES) {
-    const lv = state.tpLv[upg.id] || 0;
-    if (lv < upg.maxLevel && state.tp >= getTpUpgradeCost(upg.id, lv)) {
-      upgradeTpStat(state, upg.id);
     }
   }
 
@@ -594,7 +594,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     const foodBuzz = ['food_g_final', 'food_r1_final'].find(
       (id) => (state.inv[id] || 0) > 6 && !gateTargets.has(id)
     );
-    if (foodBuzz) useItem(state, foodBuzz, 'boost_buzz');
+    if (foodBuzz) useItem(state, foodBuzz, 'boost_buzz', false, rng);
   }
 
   // 10. 棚配置（在庫0整理＋高売価/未解放品優先、空枠またはより高スコア品へ入替）

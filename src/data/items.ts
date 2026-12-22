@@ -74,9 +74,6 @@ function resolveDefaultUseEffect(
     return Object.freeze({
       kind: 'tune_success',
       successBonus: tuneConfig.final,
-      ...(tuneConfig.finalEnCostMultiplier !== undefined
-        ? { enCostMultiplier: tuneConfig.finalEnCostMultiplier }
-        : {}),
     });
   }
   if (genre === 'gad') {
@@ -721,7 +718,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     demand: 40,
     isHighlight: true,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', successBonus: 35 },
+    useEffect: { kind: 'tune_success', successBonus: 40 },
     rebuild: null,
   }),
   // 機器
@@ -900,7 +897,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     demand: 45,
     isHighlight: true,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', successBonus: 20, enCostMultiplier: 0.5 },
+    useEffect: { kind: 'tune_success', successBonus: 45 },
     rebuild: null,
   }),
   // 機器
@@ -1043,7 +1040,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 1350,
     demand: 40,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', successBonus: 40 },
+    useEffect: { kind: 'tune_success', successBonus: 45 },
     rebuild: null,
   }),
   // 機器 ★
@@ -1447,7 +1444,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 2600,
     demand: 40,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', successBonus: 45 },
+    useEffect: { kind: 'tune_success', successBonus: 55 },
     rebuild: null,
   }),
   // 機器 ★
@@ -1654,7 +1651,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     demand: 40,
     isHighlight: true,
     mutationKind: 'use',
-    useEffect: { kind: 'tune_success', guaranteeSuccess: true },
+    useEffect: { kind: 'tune_success', successBonus: 60 },
     rebuild: null,
   }),
   // 機器

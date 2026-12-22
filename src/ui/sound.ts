@@ -183,6 +183,15 @@ export function playRebuildSound(): void {
   ]);
 }
 
+export function playGreatSuccessSound(): void {
+  playSequence([
+    { freq: 587.33, delay: 0, duration: 0.06, type: 'triangle', gain: 0.07 },
+    { freq: 880, delay: 0.05, duration: 0.065, type: 'triangle', gain: 0.075 },
+    { freq: 1174.66, delay: 0.1, duration: 0.14, type: 'sine', gain: 0.085 },
+    { freq: 1760, delay: 0.1, duration: 0.13, type: 'sine', gain: 0.035 },
+  ]);
+}
+
 export function playRebuildFailSound(): void {
   playSequence([
     { freq: 349.23, delay: 0, duration: 0.08, type: 'triangle', gain: 0.055, slideTo: 293.66 },

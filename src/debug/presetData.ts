@@ -11,7 +11,6 @@ import type {
   ShelfSlot,
   ShopId,
   StoryBeatId,
-  TpUpgradeId,
 } from '../types.ts';
 
 export type DebugPresetId =
@@ -49,8 +48,8 @@ export interface PresetSpec {
   readonly unlockedShops: Partial<Record<ShopId, boolean>>;
   readonly lv: Partial<Record<FacilityId, number>>;
   readonly autoProducers: Partial<Record<AutoProducerId, number>>;
-  readonly tp: number;
-  readonly tpLv: Partial<Record<TpUpgradeId, number>>;
+  readonly workshopLevel: number;
+  readonly workshopExp?: number;
   readonly salvageExp: number;
   readonly salvageCounts: { f1: number; f2: number; f3: number };
   readonly salvageDiscovered?: readonly string[];
@@ -79,7 +78,6 @@ function extendPreset(base: PresetSpec, patch: PresetPatch): PresetSpec {
     autoProducers: patch.autoProducers
       ? { ...base.autoProducers, ...patch.autoProducers }
       : base.autoProducers,
-    tpLv: patch.tpLv ? { ...base.tpLv, ...patch.tpLv } : base.tpLv,
     seenStories: patch.seenStories
       ? patch.seenStories
       : appendStories
@@ -146,7 +144,7 @@ export const DEBUG_PRESETS: readonly DebugPresetMeta[] = Object.freeze([
   Object.freeze({
     id: 'gate_5_clear',
     label: 'クリア後（100%）',
-    summary: 'Day 305 / 全設備・自動生産・TP強化MAX / [鍵]変異4種',
+    summary: 'Day 305 / 全設備・自動生産・工房Lv28 / [鍵]変異4種',
   }),
 ]);
 
@@ -166,8 +164,7 @@ const debtMid: PresetSpec = {
   unlockedShops: { junk: true },
   lv: { store: 1 },
   autoProducers: { hydroponic: 2 },
-  tp: 10,
-  tpLv: { techCraft: 1 },
+  workshopLevel: 1,
   salvageExp: 14,
   salvageCounts: { f1: 15, f2: 0, f3: 0 },
   salvageDiscovered: F1_SALVAGE_DISCOVERED,
@@ -210,7 +207,6 @@ const debtOverdue = extendPreset(debtMid, {
   bustle: 45,
   lv: { shelf: 1, store: 2 },
   autoProducers: { solar: 1 },
-  tp: 15,
   salvageExp: 19,
   salvageCounts: { f1: 19, f2: 0, f3: 0 },
   shelf: [
@@ -251,8 +247,7 @@ const debtCleared = extendPreset(debtOverdue, {
   bustle: 70,
   traderBeacon: true,
   lv: { reactor: 1 },
-  tp: 40,
-  tpLv: { techCraft: 2 },
+  workshopLevel: 2,
   salvageExp: 20,
   salvageCounts: { f1: 21, f2: 0, f3: 0 },
   shelf: [
@@ -299,8 +294,7 @@ const gate1 = extendPreset(debtCleared, {
   unlockedShops: { bio: true },
   lv: { mkt: 1, probe: 1 },
   autoProducers: { hydroponic: 5, solar: 5, scrap: 1 },
-  tp: 35,
-  tpLv: { techCraft: 7 },
+  workshopLevel: 4,
   salvageExp: 80,
   salvageCounts: { f1: 52, f2: 5, f3: 7 },
   salvageDiscovered: ALL_SALVAGE_BASE_DISCOVERED,
@@ -356,8 +350,7 @@ const gate2 = extendPreset(gate1, {
   unlockedShops: { defense: true },
   lv: { shelf: 2, store: 4, reactor: 2, scan: 1, drone: 1 },
   autoProducers: { scrap: SCRAP_PRODUCER_MAX_COUNT, nano: 2 },
-  tp: 44,
-  tpLv: { techCraft: 11, techReputation: 1 },
+  workshopLevel: 8,
   salvageExp: 161,
   salvageCounts: { f1: 62, f2: 15, f3: 22 },
   shelf: [
@@ -423,8 +416,7 @@ const gate3 = extendPreset(gate2, {
   bustle: 85,
   unlockedShops: { deepSpace: true },
   lv: { reactor: 3, scan: 2, mkt: 2 },
-  tp: 48,
-  tpLv: { techCraft: 12, techEnergy: 2, techReputation: 4 },
+  workshopLevel: 12,
   salvageExp: 219,
   salvageCounts: { f1: 64, f2: 32, f3: 32 },
   shelf: [
@@ -493,8 +485,7 @@ const gate4 = extendPreset(gate3, {
     nano: AUTO_PRODUCER_MAX_COUNT,
     debris: AUTO_PRODUCER_MAX_COUNT,
   },
-  tp: 250,
-  tpLv: { techCraft: 14, techEnergy: 6, techMutation: 3 },
+  workshopLevel: 18,
   salvageExp: 352,
   salvageCounts: { f1: 99, f2: 57, f3: 47 },
   shelf: [
@@ -582,8 +573,7 @@ const gate5Clear = extendPreset(gate4, {
   bustle: 100,
   boomDaysLeft: 2,
   lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 2, mkt: 5 },
-  tp: 12000,
-  tpLv: { techCraft: 50, techEnergy: 20, techReputation: 15, techMutation: 10 },
+  workshopLevel: 28,
   salvageExp: 686,
   salvageCounts: { f1: 200, f2: 110, f3: 80 },
   shelf: [

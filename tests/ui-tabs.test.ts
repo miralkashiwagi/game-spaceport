@@ -6,8 +6,7 @@ import {
   GATE_STAGES,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
-  SUPPLY_CONFIG,
-  TP_UPGRADES,
+  WORKSHOP_LEVEL_CONFIG,
 } from '../src/config/balance.ts';
 import { getItem } from '../src/data/registry.ts';
 import {
@@ -31,7 +30,7 @@ import {
   openDexDetailDialog,
   openGateDialog,
   openInfoDialog,
-  openTpUpgradeDialog,
+  openWorkshopStatusDialog,
   renderGateContentHtml,
 } from '../src/ui/modals.ts';
 import { renderDexViewHtml, renderItemSource } from '../src/ui/renderDex.ts';
@@ -714,22 +713,31 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲ�
   assert.match(bulkBothOnHtml, /data-action="bulk-auto-realtime" data-enabled="0">随時補充を全OFF/);
   assert.doesNotMatch(bulkBothOnHtml, /全ON|data-enabled="1"/);
 
-  // TP強化モーダル
-  state.tp = 100;
-  openTpUpgradeDialog(dialog as unknown as HTMLDialogElement, state, false);
-  assert.match(dialog.innerHTML, /TP恒久強化（技術ポイント）/);
-  assert.match(
-    dialog.innerHTML,
-    /武具の完成品や解析系の変異品を「解析」するとTPを獲得できます（リビルド5回ごとにも\+1 TP）。/
-  );
-  assert.doesNotMatch(dialog.innerHTML, /武具・機器/);
-  assert.match(
-    dialog.innerHTML,
-    new RegExp(`Lv${SUPPLY_CONFIG.rebuildCraftReductionLevels.join('・Lv')}で必要素材 -1個`)
-  );
-  for (const upg of TP_UPGRADES) {
-    assert.match(dialog.innerHTML, new RegExp(`data-action="upgrade-tp" data-id="${upg.id}"`));
-  }
+  // 工房ステータスモーダル
+  state.workshopLevel = 12;
+  state.workshopExp = 40;
+  state.dayWorkshopTp = 15;
+  state.workshopGrowthCounts = {
+    enEfficiency: 3,
+    successRate: 3,
+    mutationRate: 3,
+    reputation: 3,
+  };
+  assert.deepEqual(WORKSHOP_LEVEL_CONFIG.materialDiscountLevels, [10, 20]);
+  openWorkshopStatusDialog(dialog as unknown as HTMLDialogElement, state);
+  assert.equal(dialog.dataset.workshopModal, '1');
+  assert.match(dialog.innerHTML, /工房ステータス（Lv12）/);
+  assert.match(dialog.innerHTML, /次の工房Lvまで 40 \/ 270 TP/);
+  assert.match(dialog.innerHTML, /現在の工房レベル/);
+  assert.match(dialog.innerHTML, /本日獲得予定（営業終了時に集計）/);
+  assert.match(dialog.innerHTML, /\+15 TP/);
+  assert.match(dialog.innerHTML, /消費EN効率[\s\S]*?-15\.0%（3回）/);
+  assert.match(dialog.innerHTML, /基礎成功率[\s\S]*?\+6\.0%（3回）/);
+  assert.match(dialog.innerHTML, /基礎変異率[\s\S]*?\+4\.5%（3回）/);
+  assert.match(dialog.innerHTML, /工房の評判[\s\S]*?Lv3（来客数アップ）/);
+  assert.match(dialog.innerHTML, /必要素材軽減[\s\S]*?-1個（Lv20で -2個）/);
+  assert.match(dialog.innerHTML, /営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長/);
+  assert.doesNotMatch(dialog.innerHTML, /基準来客数|基礎来客数|\+\d+人/);
 
   // ゲート修復モーダル & Stage 5 記念カード
   state.debt = 0;
@@ -786,7 +794,10 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   assert.equal(clearRes.ok, true);
   openInfoDialog(dialog as unknown as HTMLDialogElement, clearRes.modal!);
   assert.ok(dialog.innerHTML.includes(getDebtDroneEarlyClearLine(50)));
-  assert.match(dialog.innerHTML, /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：\+50 TP/);
+  assert.match(
+    dialog.innerHTML,
+    /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：工房EXP \+50 TP を獲得しました！（営業終了時に工房レベルへ集計）/
+  );
 
   // 延滞自動天引き＋延滞利息リザルト
   const summaryState = createDefaultState();
@@ -813,6 +824,64 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   );
   assert.doesNotMatch(dialog.innerHTML, /延滞自動返済/);
   assert.match(dialog.innerHTML, /延滞利息：\+50 CR（残債 5,050 CR）/);
+
+  // 工房EXP集計リザルト（レベルアップ＋マイルストーン＆評判成長／レベルアップなし）
+  const growthLevelUpPayload = createDayResultModalPayload(
+    {
+      finishedDay: 12,
+      revenue: 8000,
+      profit: 3000,
+      endReason: 'time',
+      endTick: 120,
+      workshopGrowth: {
+        tpGained: 450,
+        prevLevel: 8,
+        newLevel: 10,
+        levelsGained: 2,
+        gainedCounts: {
+          enEfficiency: 1,
+          successRate: 0,
+          mutationRate: 0,
+          reputation: 1,
+        },
+        unlockedMilestones: [10],
+      },
+    },
+    clearState
+  );
+  assert.ok(
+    growthLevelUpPayload.stats?.some(
+      (s) => s.label === '工房レベル' && s.value === 'Lv8 → Lv10（+450 TP）'
+    )
+  );
+  const lvUpLine = growthLevelUpPayload.lines?.find((l) => l.includes('工房Lv 8 → 10 UP')) ?? '';
+  assert.match(lvUpLine, /消費EN効率 \+1/);
+  assert.match(lvUpLine, /工房の評判（来客数アップ） \+1/);
+  assert.match(lvUpLine, /必要素材 -1個解放/);
+  assert.doesNotMatch(lvUpLine, /基準来客数|基礎来客数|\+\d+人/);
+
+  const expOnlyState = createDefaultState();
+  expOnlyState.workshopLevel = 1;
+  expOnlyState.workshopExp = 20;
+  const expOnlyPayload = createDayResultModalPayload(
+    {
+      finishedDay: 13,
+      revenue: 2000,
+      profit: 800,
+      endReason: 'time',
+      endTick: 120,
+      workshopGrowth: {
+        tpGained: 15,
+        prevLevel: 1,
+        newLevel: 1,
+        levelsGained: 0,
+        gainedCounts: { enEfficiency: 0, successRate: 0, mutationRate: 0, reputation: 0 },
+        unlockedMilestones: [],
+      },
+    },
+    expOnlyState
+  );
+  assert.ok(expOnlyPayload.lines?.includes('工房EXP集計: +15 TP（工房Lv1 / 20/50 TP）'));
 
   // ブーム継続・ブーム終了・自動生産リザルト
   const boomContinuePayload = createDayResultModalPayload(

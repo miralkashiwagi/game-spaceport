@@ -6,7 +6,6 @@ import {
   AUTO_PRODUCERS,
   GATE_STAGES,
   NEWS_CONFIG,
-  TP_UPGRADES,
   UI_CONFIG,
 } from '../config/balance.ts';
 import type {
@@ -18,8 +17,6 @@ import type {
   GenreId,
   ItemDef,
   NewsEventDef,
-  TpUpgradeDef,
-  TpUpgradeId,
 } from '../types.ts';
 import { FACILITIES } from './facilities.ts';
 import { GENRES } from './genres.ts';
@@ -43,7 +40,6 @@ const facilityMap = new Map<FacilityId, FacilityDef>(FACILITIES.map((f) => [f.id
 const autoProducerMap = new Map<AutoProducerId, AutoProducerDef>(
   AUTO_PRODUCERS.map((p) => [p.id, p])
 );
-const tpUpgradeMap = new Map<TpUpgradeId, TpUpgradeDef>(TP_UPGRADES.map((t) => [t.id, t]));
 export const newsMap = new Map<string, NewsEventDef>(NEWS_EVENTS.map((n) => [n.id, n]));
 
 export function getGenre(genreId: GenreId): GenreDef | null {
@@ -68,10 +64,6 @@ export function getFacility(facilityId: FacilityId): FacilityDef | null {
 
 export function getAutoProducer(producerId: AutoProducerId): AutoProducerDef | null {
   return autoProducerMap.get(producerId) ?? null;
-}
-
-export function getTpUpgrade(upgradeId: TpUpgradeId): TpUpgradeDef | null {
-  return tpUpgradeMap.get(upgradeId) ?? null;
 }
 
 export function getNews(newsId: string): NewsEventDef {
@@ -270,7 +262,6 @@ export {
   ITEMS,
   FACILITIES,
   AUTO_PRODUCERS,
-  TP_UPGRADES,
   GATE_STAGES,
   NEWS_EVENTS,
   STORY_BEATS,

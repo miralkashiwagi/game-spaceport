@@ -23,7 +23,16 @@ export type FacilityId = 'shelf' | 'store' | 'reactor' | 'scan' | 'drone' | 'mkt
 
 export type AutoProducerId = 'hydroponic' | 'solar' | 'scrap' | 'nano' | 'debris';
 
-export type TpUpgradeId = 'techCraft' | 'techEnergy' | 'techReputation' | 'techMutation';
+export type WorkshopGrowthKey = 'enEfficiency' | 'successRate' | 'mutationRate' | 'reputation';
+
+export interface WorkshopGrowthResult {
+  readonly tpGained: number;
+  readonly prevLevel: number;
+  readonly newLevel: number;
+  readonly levelsGained: number;
+  readonly gainedCounts: Readonly<Record<WorkshopGrowthKey, number>>;
+  readonly unlockedMilestones: readonly number[];
+}
 
 export type ItemUseKind = 'charge_en' | 'boost_buzz' | 'tune_success' | 'analyze_tp';
 
@@ -126,9 +135,7 @@ export type ItemUseEffect =
     }
   | {
       readonly kind: 'tune_success';
-      readonly successBonus?: number;
-      readonly enCostMultiplier?: number;
-      readonly guaranteeSuccess?: boolean;
+      readonly successBonus: number;
     }
   | {
       readonly kind: 'analyze_tp';
@@ -181,17 +188,6 @@ export interface AutoProducerDef {
   readonly requiredGateStage: GateStage;
   readonly outputQtyRange: readonly [number, number];
   readonly outputItemIds: readonly string[];
-}
-
-export interface TpUpgradeDef {
-  readonly id: TpUpgradeId;
-  readonly name: string;
-  readonly description: string;
-  readonly effectPerLevel: number;
-  readonly effectUnit: string;
-  readonly maxLevel: number;
-  readonly baseCost: number;
-  readonly costStep: number;
 }
 
 export type GatePartRequirement =
@@ -275,8 +271,6 @@ export interface DayMedBuff {
   readonly itemId: string;
   readonly itemName: string;
   readonly successBonus: number;
-  readonly enCostMultiplier: number;
-  readonly guaranteeSuccess: boolean;
 }
 
 export interface GateRepairDeposit {
@@ -326,8 +320,11 @@ export interface GameState {
   lv: Record<FacilityId, number>;
   autoProducers: Record<AutoProducerId, number>;
   autoProducerEnabled: Record<AutoProducerId, boolean>;
-  tp: number;
-  tpLv: Record<TpUpgradeId, number>;
+  workshopLevel: number;
+  workshopExp: number;
+  dayWorkshopTp: number;
+  workshopGrowthCounts: Record<WorkshopGrowthKey, number>;
+  workshopGrowthBag: WorkshopGrowthKey[];
   en: number;
   nextDayMaxEnBonus: number;
   dayMedBuff: DayMedBuff | null;
@@ -399,6 +396,7 @@ export interface ActionResult {
 export interface RebuildActionResult extends ActionResult {
   readonly normalCount?: number;
   readonly mutationCount?: number;
+  readonly greatSuccessCount?: number;
   readonly failCount?: number;
   readonly mutationKinds?: readonly MutationKind[];
   readonly byproductCount?: number;
@@ -489,6 +487,7 @@ export interface DaySummary {
   readonly overdueDebtCleared?: boolean;
   readonly boomEnded?: boolean;
   readonly boomDaysRemaining?: number;
+  readonly workshopGrowth?: WorkshopGrowthResult;
 }
 
 export interface ItemUnlockNotice {

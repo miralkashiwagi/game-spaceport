@@ -42,7 +42,6 @@ import {
   toggleSalvageAutoDispatch,
   unlockShop,
   upgradeFacility,
-  upgradeTpStat,
   useItem,
 } from '../engine/actions.ts';
 import {
@@ -78,13 +77,12 @@ import type {
   SalvagePolicy,
   SalvageZoneId,
   ShopId,
-  TpUpgradeId,
 } from '../types.ts';
 import { formatNumber } from '../ui/format.ts';
 import { openDroneProtectDialog } from '../ui/modals/drone.ts';
 import {
   openGateDialog,
-  openTpUpgradeDialog,
+  openWorkshopStatusDialog,
   renderGateContentHtml,
   type GateDialogFeedback,
 } from '../ui/modals/gate.ts';
@@ -107,6 +105,7 @@ import { renderMain } from '../ui/renderMain.ts';
 import {
   playDeliverSound,
   playGateReadySound,
+  playGreatSuccessSound,
   playMutationSound,
   playPaymentSound,
   playRebuildFailSound,
@@ -186,16 +185,17 @@ function handleRebuildAction(
   }
 
   const normCount = res.normalCount ?? 0;
+  const greatCount = res.greatSuccessCount ?? 0;
   const failCount = res.failCount ?? 0;
 
-  if (mutCount > 0) {
+  if (mutCount > 0 && hasFinalMutation(itemId)) {
     const kind = getDominantMutationKind(res.mutationKinds);
-    if (hasFinalMutation(itemId)) {
-      playMutationSound(kind);
-      fx.triggerMutationFlash(kind, itemId, options?.slotIndex);
-    } else {
-      playRebuildSound();
-    }
+    playMutationSound(kind);
+    fx.triggerMutationFlash(kind, itemId, options?.slotIndex);
+  } else if (greatCount > 0) {
+    playGreatSuccessSound();
+  } else if (mutCount > 0) {
+    playRebuildSound();
   } else if (normCount === 0 && failCount > 0) {
     playRebuildFailSound();
   } else {
@@ -407,9 +407,9 @@ function handleNavigationAction(
       );
       return true;
 
-    case 'open-tp-modal':
+    case 'open-workshop-modal':
       openModalFromDrawer(ctx, () =>
-        openTpUpgradeDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running)
+        openWorkshopStatusDialog(ctx.dom.infoDialog, ctx.state)
       );
       return true;
 
@@ -958,19 +958,6 @@ function handleFacilityAndGateAction(
 ): boolean {
   const { ctx, fx, modals } = deps;
   switch (action) {
-    case 'upgrade-tp': {
-      const id = btn.dataset.id as TpUpgradeId | undefined;
-      if (id) {
-        const res = upgradeTpStat(ctx.state, id, ctx.runtime.running);
-        ctx.handleActionResult(res);
-        if (res.ok) {
-          playUnlockSound();
-          void modals.syncOpenInfoDialog();
-        }
-      }
-      return true;
-    }
-
     case 'upgrade-facility': {
       const id = btn.dataset.id as FacilityId | undefined;
       if (id) {

@@ -2,8 +2,9 @@
  * 銀河ニュース・店の賑わい・営業シミュレーション・看板名称の派生値計算（DOM非依存）。
  */
 import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, MARKET_CONFIG } from '../../config/balance.ts';
-import { GENRES, NEWS_EVENTS, getItem, getNews, getTpUpgrade } from '../../data/registry.ts';
+import { GENRES, NEWS_EVENTS, getItem, getNews } from '../../data/registry.ts';
 import type { GameState, GenreId, ItemDef, NewsEventDef } from '../../types.ts';
+import { getWorkshopReputationBonus } from './rebuild.ts';
 
 export function getCurrentNews(state: GameState): NewsEventDef {
   return getNews(state.news);
@@ -113,8 +114,7 @@ export function getBustleBuyProbBonus(state: GameState): number {
 }
 
 export function getBaseCustomerCount(state: GameState): number {
-  const repBonus =
-    (state.tpLv.techReputation || 0) * (getTpUpgrade('techReputation')?.effectPerLevel ?? 1);
+  const repBonus = getWorkshopReputationBonus(state);
   const base = MARKET_CONFIG.baseCustomers + repBonus;
   const mktMult = 1 + (state.lv.mkt || 0) * MARKET_CONFIG.marketingCustomerBonusPerLv;
   const gateMult = state.gateStage >= 1 ? 1 + MARKET_CONFIG.gateStage1CustomerBonus : 1;

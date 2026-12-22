@@ -14,7 +14,7 @@ export {
 } from './modals/story.ts';
 export {
   openGateDialog,
-  openTpUpgradeDialog,
+  openWorkshopStatusDialog,
   renderGateContentHtml,
   type GateDialogFeedback,
 } from './modals/gate.ts';

@@ -33,7 +33,6 @@ import {
   isAutoProtectedFromAutoShelf,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
-  shouldShowTpUpgradeCallout,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
 import {
@@ -352,20 +351,7 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
 function formatMedBuffChip(state: GameState): string {
   const buff = state.dayMedBuff;
   if (!buff) return '';
-  let desc: string;
-  if (buff.guaranteeSuccess) {
-    desc = '成功率100%';
-  } else {
-    const parts: string[] = [];
-    if (buff.successBonus > 0) {
-      parts.push(`成功率+${buff.successBonus}%`);
-    }
-    if (buff.enCostMultiplier < 1) {
-      parts.push(`消費EN${Math.round(buff.enCostMultiplier * 100)}%`);
-    }
-    desc = parts.length > 0 ? parts.join('・') : `成功率+${buff.successBonus}%`;
-  }
-  return `<span class="status-chip is-accent" title="${escapeHtml(buff.itemName)}">🧪 ${escapeHtml(desc)}</span>`;
+  return `<span class="status-chip is-accent" title="${escapeHtml(buff.itemName)}">🧪 成功率+${buff.successBonus}%</span>`;
 }
 
 export function renderWarehouseBodyHtml(
@@ -377,7 +363,6 @@ export function renderWarehouseBodyHtml(
   const used = getStorageUsed(state);
   const cap = getStorageCapacity(state);
   const warehouseIds = getWarehouseItemIds(state);
-  const showTpCallout = shouldShowTpUpgradeCallout(state) && !isRunning;
 
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
   const droneProtectToggleHtml = renderDroneProtectButton(
@@ -390,10 +375,7 @@ export function renderWarehouseBodyHtml(
       <span class="status-chip mono">枠 ${used}/${cap}</span>
       ${formatMedBuffChip(state)}
     </div>
-    <span class="tp-upgrade-btn-wrap">
-      <button type="button" class="btn-sm btn-pri" data-action="open-tp-modal" title="技術ポイント(TP)で恒久強化">TP <span class="mono">${formatNumber(state.tp)}</span></button>
-      ${showTpCallout ? '<span class="rank-callout is-subtle tp-upgrade-callout" aria-label="強化可能">強化可能</span>' : ''}
-    </span>
+    <button type="button" class="btn-sm btn-pri" data-action="open-workshop-modal" title="工房レベル・自動成長ボーナスを確認">工房Lv <span class="mono">${state.workshopLevel}</span>${state.dayWorkshopTp > 0 ? ` <span class="mono workshop-pending-tp">+${formatNumber(state.dayWorkshopTp)}</span>` : ''}</button>
   </div>`;
 
   let invBody =
