@@ -663,7 +663,7 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
 // ===========================================================================
 // 5. 図鑑・モーダル・営業終了リザルト
 // ===========================================================================
-test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲート修復＆Stage5記念カードを検証', () => {
+test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステータス・ゲート修復＆Stage5記念カードを検証', () => {
   const state = createDefaultState();
 
   assert.match(renderSoldProgress(0), /販売[\s\S]*?0\/300/);
@@ -727,10 +727,10 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・TP強化・ゲ�
   openWorkshopStatusDialog(dialog as unknown as HTMLDialogElement, state);
   assert.equal(dialog.dataset.workshopModal, '1');
   assert.match(dialog.innerHTML, /工房ステータス（Lv12）/);
-  assert.match(dialog.innerHTML, /次の工房Lvまで 40 \/ 270 TP/);
+  assert.match(dialog.innerHTML, /次の工房Lvまで 40 \/ 270 EXP/);
   assert.match(dialog.innerHTML, /現在の工房レベル/);
   assert.match(dialog.innerHTML, /本日獲得予定（営業終了時に集計）/);
-  assert.match(dialog.innerHTML, /\+15 TP/);
+  assert.match(dialog.innerHTML, /\+15 EXP/);
   assert.match(dialog.innerHTML, /消費EN効率[\s\S]*?-15\.0%（3回）/);
   assert.match(dialog.innerHTML, /基礎成功率[\s\S]*?\+6\.0%（3回）/);
   assert.match(dialog.innerHTML, /基礎変異率[\s\S]*?\+4\.5%（3回）/);
@@ -770,8 +770,8 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   onTimeState.day = 2;
   const onTimeGateHtml = renderGateContentHtml(onTimeState, false);
   assert.match(onTimeGateHtml, /返済期日[\s\S]*?Day 30（残り28日）/);
-  assert.match(onTimeGateHtml, /早期完済ボーナス（\+50 TP）/);
-  assert.match(onTimeGateHtml, /10日以上前で最大 \+50 TP/);
+  assert.match(onTimeGateHtml, /早期完済ボーナス（\+50 工房EXP）/);
+  assert.match(onTimeGateHtml, /10日以上前で最大 \+50 工房EXP/);
 
   const overdueState = createDefaultState();
   overdueState.day = 31;
@@ -796,7 +796,7 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   assert.ok(dialog.innerHTML.includes(getDebtDroneEarlyClearLine(50)));
   assert.match(
     dialog.innerHTML,
-    /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：工房EXP \+50 TP を獲得しました！（営業終了時に工房レベルへ集計）/
+    /早期完済ボーナス達成（Day 20 \/ 期日 Day 30）：工房EXP \+50 を獲得しました！（営業終了時に工房レベルへ集計）/
   );
 
   // 延滞自動天引き＋延滞利息リザルト
@@ -851,7 +851,7 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   );
   assert.ok(
     growthLevelUpPayload.stats?.some(
-      (s) => s.label === '工房レベル' && s.value === 'Lv8 → Lv10（+450 TP）'
+      (s) => s.label === '工房レベル' && s.value === 'Lv8 → Lv10（+450 EXP）'
     )
   );
   const lvUpLine = growthLevelUpPayload.lines?.find((l) => l.includes('工房Lv 8 → 10 UP')) ?? '';
@@ -881,7 +881,7 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
     },
     expOnlyState
   );
-  assert.ok(expOnlyPayload.lines?.includes('工房EXP集計: +15 TP（工房Lv1 / 20/50 TP）'));
+  assert.ok(expOnlyPayload.lines?.includes('工房EXP集計: +15 EXP（工房Lv1 / 20/50 EXP）'));
 
   // ブーム継続・ブーム終了・自動生産リザルト
   const boomContinuePayload = createDayResultModalPayload(

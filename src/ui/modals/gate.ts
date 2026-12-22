@@ -80,7 +80,7 @@ export function renderGateContentHtml(
         };
     const hintText = debt.isOverdue
       ? `期日超過中：日次売上の${debt.overdueDeductionPct}%（1の位切り上げ）を自動天引きし、残債に毎日${debt.overdueInterestPct}%（上限${interestCap} CR）の延滞利息が加算されます。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
-      : `返済期日：Day ${debt.dueDay}（残り${debt.daysRemaining}日）。本日完済すると早期完済ボーナス（+${debt.todayEarlyBonusTp} TP）を獲得できます（早く完済するほどボーナスが増えます／10日以上前で最大 +${debt.maxEarlyBonusTp} TP）。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
+      : `返済期日：Day ${debt.dueDay}（残り${debt.daysRemaining}日）。本日完済すると早期完済ボーナス（+${debt.todayEarlyBonusTp} 工房EXP）を獲得できます（早く完済するほどボーナスが増えます／10日以上前で最大 +${debt.maxEarlyBonusTp} 工房EXP）。完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`;
 
     return `${renderDetailSection(
       '借金返済 ― 正規ショップ認可',
@@ -405,7 +405,7 @@ export function openWorkshopStatusDialog(
     },
     {
       label: '本日獲得予定（営業終了時に集計）',
-      value: `+${formatNumber(state.dayWorkshopTp)} TP`,
+      value: `+${formatNumber(state.dayWorkshopTp)} EXP`,
       mono: true,
     },
   ]);
@@ -440,10 +440,10 @@ export function openWorkshopStatusDialog(
 
   openModal(dialogEl, {
     titleHtml: `工房ステータス（Lv${state.workshopLevel}）`,
-    bodyHtml: `${renderGauge(state.workshopExp, needTp, '#4de2c5', `次の工房Lvまで ${formatNumber(state.workshopExp)} / ${formatNumber(needTp)} TP`)}
+    bodyHtml: `${renderGauge(state.workshopExp, needTp, '#4de2c5', `次の工房Lvまで ${formatNumber(state.workshopExp)} / ${formatNumber(needTp)} EXP`)}
     ${topStatsHtml}
     ${renderDetailSection('現在の自動成長ボーナス', bonusStatsHtml)}
-    <small class="hint workshop-status-hint">武具の完成品や解析系の変異品を「解析」するか、リビルド5回ごと・借金早期完済で工房EXP（TP）を獲得できます。獲得分は営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長します。</small>`,
+    <small class="hint workshop-status-hint">武具の完成品や解析系の変異品を「解析」するか、リビルド5回ごと・借金早期完済で工房EXPを獲得できます。獲得分は営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長します。</small>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
         dialogEl.dataset.workshopModal = '1';

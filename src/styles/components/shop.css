@@ -541,12 +541,6 @@
     box-shadow: 0 0 8px rgba(77, 226, 197, 0.16);
   }
 
-  .workshop-pending-tp {
-    color: var(--warn-text);
-    font-size: var(--text-xs);
-    font-weight: 700;
-  }
-
   .use-actions {
     display: flex;
     flex-wrap: wrap;

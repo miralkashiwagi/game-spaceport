@@ -201,7 +201,7 @@ export function createDayResultModalPayload(
     if (wg.levelsGained > 0) {
       stats.push({
         label: '工房レベル',
-        value: `Lv${wg.prevLevel} → Lv${wg.newLevel}（+${formatNumber(wg.tpGained)} TP）`,
+        value: `Lv${wg.prevLevel} → Lv${wg.newLevel}（+${formatNumber(wg.tpGained)} EXP）`,
         color: 'var(--accent)',
         wrap: true,
       });
@@ -218,7 +218,7 @@ export function createDayResultModalPayload(
       );
     } else {
       lines.push(
-        `工房EXP集計: +${formatNumber(wg.tpGained)} TP（工房Lv${state.workshopLevel} / ${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} TP）`
+        `工房EXP集計: +${formatNumber(wg.tpGained)} EXP（工房Lv${state.workshopLevel} / ${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} EXP）`
       );
     }
   }

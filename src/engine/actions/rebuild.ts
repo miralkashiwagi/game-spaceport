@@ -251,7 +251,7 @@ export function rebuildItem(
     state.dayWorkshopTp += tpGain;
     appendLog(
       state,
-      `リビルド熟練ボーナス: 工房EXP +${tpGain} TP（本日獲得予定 ${state.dayWorkshopTp} TP / 営業終了時に集計）`,
+      `リビルド熟練ボーナス: 工房EXP +${tpGain}（本日獲得予定 ${state.dayWorkshopTp} EXP / 営業終了時に集計）`,
       'unl'
     );
   }
@@ -272,7 +272,7 @@ export function rebuildItem(
     ? `${summaryPrefix}EN不足で停止（EN −${energySpent}）`
     : `${summaryPrefix}EN −${energySpent}`;
   if (tpGain > 0) {
-    toast += ` / 工房EXP +${tpGain} TP`;
+    toast += ` / 工房EXP +${tpGain}`;
   }
   if (dockedCount > 0) {
     toast += `（${dockedCount}個を一時保管ドックへ収容）`;
@@ -427,10 +427,10 @@ export function useItem(
       state.dayWorkshopTp += tpGain;
       appendLog(
         state,
-        `技術解析: ${item.name} → 工房EXP +${tpGain} TP（本日累計 ${state.dayWorkshopTp} TP・営業終了時に集計）`,
+        `技術解析: ${item.name} → 工房EXP +${tpGain}（本日累計 ${state.dayWorkshopTp} EXP・営業終了時に集計）`,
         'unl'
       );
-      return { ok: true, toast: `技術解析: 工房EXP +${tpGain} TP（営業終了時に集計）` };
+      return { ok: true, toast: `技術解析: 工房EXP +${tpGain}（営業終了時に集計）` };
     }
   }
 }

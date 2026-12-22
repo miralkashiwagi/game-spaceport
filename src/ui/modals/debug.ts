@@ -39,7 +39,7 @@ export function openDebugDialog(
     { label: '進行状況', value: `Day ${formatNumber(state.day)} / ${phaseLabel}`, wrap: true },
     {
       label: '所持CR / 工房Lv',
-      value: `${formatNumber(state.cr)} CR / Lv${state.workshopLevel} (${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} TP)`,
+      value: `${formatNumber(state.cr)} CR / Lv${state.workshopLevel} (${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} EXP)`,
       mono: true,
       wrap: true,
     },
@@ -88,8 +88,8 @@ export function openDebugDialog(
         <button type="button" class="btn-sm" data-action="debug-add-cr" data-amount="10000">+10,000 CR</button>
         <button type="button" class="btn-sm" data-action="debug-add-cr" data-amount="100000">+100,000 CR</button>
         <button type="button" class="btn-sm" data-action="debug-add-cr" data-amount="1000000">+1,000,000 CR</button>
-        <button type="button" class="btn-sm" data-action="debug-add-tp" data-amount="100">+100 TP</button>
-        <button type="button" class="btn-sm" data-action="debug-add-tp" data-amount="1000">+1,000 TP</button>
+        <button type="button" class="btn-sm" data-action="debug-add-tp" data-amount="100">+100 EXP</button>
+        <button type="button" class="btn-sm" data-action="debug-add-tp" data-amount="1000">+1,000 EXP</button>
         <button type="button" class="btn-sm" data-action="debug-restore-en">EN全回復</button>
         <button type="button" class="btn-sm btn-warn" data-action="debug-max-bustle">賑わいMAX</button>
       </div>`,

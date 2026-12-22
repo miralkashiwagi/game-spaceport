@@ -78,7 +78,7 @@ export interface UpgradeRowOptions {
   readonly actionHtml: string;
 }
 
-/** 設備・自動生産・TP強化の共通行を描画する。 */
+/** 設備・自動生産の共通行を描画する。 */
 export function renderUpgradeRow(options: UpgradeRowOptions): string {
   const rowCls = [
     'row',

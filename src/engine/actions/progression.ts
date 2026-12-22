@@ -52,7 +52,7 @@ export function completeDebtRepayment(
       earlyBonusGranted = true;
       appendLog(
         state,
-        `早期完済ボーナス！ Day ${repaidDay} 完済により工房EXP +${bonusTp} TP を獲得（営業終了時に集計）`,
+        `早期完済ボーナス！ Day ${repaidDay} 完済により工房EXP +${bonusTp} を獲得（営業終了時に集計）`,
         'unl'
       );
     }
@@ -90,7 +90,7 @@ export function repayDebt(
     const lines = [
       ...(earlyBonusGranted
         ? [
-            `早期完済ボーナス達成（Day ${state.day} / 期日 Day ${state.debtDueDay}）：工房EXP +${bonusTp} TP を獲得しました！（営業終了時に工房レベルへ集計）`,
+            `早期完済ボーナス達成（Day ${state.day} / 期日 Day ${state.debtDueDay}）：工房EXP +${bonusTp} を獲得しました！（営業終了時に工房レベルへ集計）`,
           ]
         : []),
       '「星間ゲート修復プロジェクト」が解禁されました。',

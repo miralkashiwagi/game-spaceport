@@ -98,7 +98,7 @@ export function renderDrawer(
     { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
     {
       label: '工房レベル',
-      value: `Lv${state.workshopLevel}（${formatNumber(state.workshopExp)}/${formatNumber(needWorkshopTp)} TP${state.dayWorkshopTp > 0 ? `・本日+${formatNumber(state.dayWorkshopTp)}` : ''}）`,
+      value: `Lv${state.workshopLevel}（${formatNumber(state.workshopExp)}/${formatNumber(needWorkshopTp)} EXP${state.dayWorkshopTp > 0 ? `・本日+${formatNumber(state.dayWorkshopTp)} EXP` : ''}）`,
       mono: true,
       wrap: true,
     },

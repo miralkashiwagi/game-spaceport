@@ -237,17 +237,17 @@ export function debugAddCredits(state: GameState, amount: number): ActionResult 
 export function debugAddTp(state: GameState, amount: number): ActionResult {
   const add = Math.floor(amount);
   if (!Number.isFinite(amount) || add <= 0) {
-    return { ok: false, toast: '[DEBUG] 加算するTPが不正です' };
+    return { ok: false, toast: '[DEBUG] 加算するEXPが不正です' };
   }
   const growth = addWorkshopTp(state, add);
   const lvLabel =
     growth.levelsGained > 0
       ? `工房Lv${growth.prevLevel}→${growth.newLevel}`
       : `工房Lv${state.workshopLevel}`;
-  appendLog(state, `[DEBUG] 工房EXP付与: +${add.toLocaleString()} TP（${lvLabel}）`, 'sys');
+  appendLog(state, `[DEBUG] 工房EXP付与: +${add.toLocaleString()} EXP（${lvLabel}）`, 'sys');
   return {
     ok: true,
-    toast: `[DEBUG] +${add.toLocaleString()} TP を付与しました（${lvLabel}）`,
+    toast: `[DEBUG] 工房EXP +${add.toLocaleString()} を付与しました（${lvLabel}）`,
   };
 }
 

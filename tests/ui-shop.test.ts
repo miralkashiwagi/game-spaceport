@@ -25,6 +25,7 @@ import {
   openRebuildDialog,
   openShelfMenuDialog,
   openWarehouseMenuDialog,
+  openWorkshopStatusDialog,
 } from '../src/ui/modals.ts';
 import { getItemUseEffectDescriptions, renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
@@ -197,7 +198,7 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzz無効・�
 });
 
 // ===========================================================================
-// 3. 一時保管ドック・倉庫本体・使うボタン・TP強化コールアウト・EN軽減・ロック
+// 3. 一時保管ドック・倉庫本体・使うボタン・工房Lvボタン・EN軽減・ロック
 // ===========================================================================
 test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表示、工房Lv＆大成功表示、EN軽減表示を検証', () => {
   const state = createDefaultState();
@@ -240,7 +241,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(warehouseHtml, /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success"/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"[^>]*>⚡ 給電\(\+35EN\)<\/button>/);
   assert.doesNotMatch(warehouseHtml, /残\d|本日上限/);
-  assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"[^>]*>🔬 解析\(\+\d+EXP\)<\/button>/);
   assert.match(warehouseHtml, /data-action="rebuild" data-id="food_r1_base" data-count="1"/);
   assert.doesNotMatch(warehouseHtml, /大成功/);
 
@@ -279,7 +280,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="analyze_tp"[^>]*>🔬 技術解析する \(\+\d+ TP\)<\/button>/);
+  assert.match(dialog.innerHTML, /data-use-kind="analyze_tp"[^>]*>🔬 技術解析する \(\+\d+ 工房EXP\)<\/button>/);
 
   // 特殊効果バリアント（薬品成功率+統一後）
   state.inv.gad_r2_mut_b = 1;
@@ -346,11 +347,21 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
     /当日のリビルド成功率 \+45%（100%超過分は大成功確率に変換・上書き可）/
   );
 
-  // 工房Lvボタンの本日獲得予定(+X)表示
+  // 工房Lvボタンは「工房Lv X」のみ表示し、本日獲得予定(+X EXP)は工房モーダル・ドロワー内で表示
   state.dayWorkshopTp = 42;
   const pendingTpHtml = renderWarehouseBodyHtml(state, createUiState(), false);
-  assert.match(pendingTpHtml, /data-action="open-workshop-modal"/);
-  assert.match(pendingTpHtml, /workshop-pending-tp[^>]*>\+42/);
+  assert.match(
+    pendingTpHtml,
+    /<button[^>]*data-action="open-workshop-modal"[^>]*>工房Lv <span class="mono">3<\/span><\/button>/
+  );
+  assert.doesNotMatch(pendingTpHtml, /workshop-pending-tp/);
+
+  openWorkshopStatusDialog(dialog as unknown as HTMLDialogElement, state);
+  assert.match(dialog.innerHTML, /\+42 EXP/);
+
+  const drawer = createMockDialog();
+  renderDrawer(drawer as unknown as HTMLDialogElement, state, createUiState());
+  assert.match(drawer.innerHTML, /本日\+42 EXP/);
 
   // リビルド消費EN軽減ハイライト（power_grid_surplus の rumor では付かず active で付く）
   const enNewsState = createDefaultState();

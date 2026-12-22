@@ -105,7 +105,7 @@ export const SHOP_CONFIG: readonly ShopConfig[] = Object.freeze([
     route: 'd2',
     name: '軌道軍需払い下げデポ',
     unlockCost: 20000,
-    description: '機器（高容量セル）・武具（高TP）の専門卸',
+    description: '機器（高容量セル）・武具（高EXP）の専門卸',
   }),
   Object.freeze({
     id: 'deepSpace',

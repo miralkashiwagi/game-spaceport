@@ -375,7 +375,7 @@ export function renderWarehouseBodyHtml(
       <span class="status-chip mono">枠 ${used}/${cap}</span>
       ${formatMedBuffChip(state)}
     </div>
-    <button type="button" class="btn-sm btn-pri" data-action="open-workshop-modal" title="工房レベル・自動成長ボーナスを確認">工房Lv <span class="mono">${state.workshopLevel}</span>${state.dayWorkshopTp > 0 ? ` <span class="mono workshop-pending-tp">+${formatNumber(state.dayWorkshopTp)}</span>` : ''}</button>
+    <button type="button" class="btn-sm btn-pri" data-action="open-workshop-modal" title="工房レベル・自動成長ボーナスを確認">工房Lv <span class="mono">${state.workshopLevel}</span></button>
   </div>`;
 
   let invBody =

@@ -603,7 +603,7 @@ export function finishBusinessDay(
     } else {
       appendLog(
         state,
-        `工房EXP集計: +${pendingTp} TP（工房Lv${state.workshopLevel} / ${state.workshopExp}/${getNeedWorkshopTp(state.workshopLevel)} TP）`,
+        `工房EXP集計: +${pendingTp} EXP（工房Lv${state.workshopLevel} / ${state.workshopExp}/${getNeedWorkshopTp(state.workshopLevel)} EXP）`,
         'sys'
       );
     }

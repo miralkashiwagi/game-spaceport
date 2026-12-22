@@ -66,8 +66,10 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   const forbidden = /(基準来客数|基礎来客数|1回購入上限|市場日次在庫枠|\+\d+人)/;
   const state = createDefaultState();
   state.disc.food_r1_base = 1;
+  state.disc.arm_r1_final = 1;
   state.inv.food_r1_base = 5;
   state.inv.med_r1_base = 5;
+  state.inv.arm_r1_final = 2;
   state.shelf[0] = { id: 'food_r1_base', q: 5 };
   state.sold.food_r1_base = 60;
   state.overflowDock = { food_g_base: 2 };
@@ -120,9 +122,13 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   fragments.push(dialog.innerHTML);
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   fragments.push(dialog.innerHTML);
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false);
+  fragments.push(dialog.innerHTML);
   openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   fragments.push(dialog.innerHTML);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  fragments.push(dialog.innerHTML);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false);
   fragments.push(dialog.innerHTML);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
   fragments.push(dialog.innerHTML);
@@ -169,6 +175,7 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
 
   for (const html of fragments) {
     assert.doesNotMatch(html, forbidden);
+    assert.doesNotMatch(html, /\bTP\b|技術ポイント/);
   }
   assert.equal(SUPPLY_CONFIG.autoMorningUnlockSold, 25);
   assert.equal(formatNumber(1000), '1,000');

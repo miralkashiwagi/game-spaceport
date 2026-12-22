@@ -291,9 +291,9 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
 });
 
 // ===========================================================================
-// 4. リソース操作（CR/TP加算、EN全回復、賑わいMAX）
+// 4. リソース操作（CR/EXP加算、EN全回復、賑わいMAX）
 // ===========================================================================
-test('デバッグリソース操作: CR加算・TP加算・EN全回復・賑わいMAX', () => {
+test('デバッグリソース操作: CR加算・EXP加算・EN全回復・賑わいMAX', () => {
   const state = createDefaultState();
   state.lv.reactor = 2;
   state.en = 5;
@@ -314,7 +314,7 @@ test('デバッグリソース操作: CR加算・TP加算・EN全回復・賑わ
     mutationRate: 1,
     reputation: 1,
   });
-  assert.match(tpRes.toast ?? '', /工房Lv0→4/);
+  assert.match(tpRes.toast ?? '', /工房EXP \+250 を付与しました（工房Lv0→4）/);
   assert.equal(debugAddTp(state, -10).ok, false);
 
   assert.equal(debugRestoreEnergy(state).ok, true);
@@ -365,7 +365,8 @@ test('デバッグUI: debugEnabled に応じたヘッダー・ドロワー・モ
   }
   assert.match(dialogEl.innerHTML, /data-action="debug-prepare-milestone"/);
   assert.match(dialogEl.innerHTML, /data-action="debug-add-cr"/);
-  assert.match(dialogEl.innerHTML, /data-action="debug-add-tp"/);
+  assert.match(dialogEl.innerHTML, /data-action="debug-add-tp"[^>]*>\+100 EXP/);
+  assert.match(dialogEl.innerHTML, /data-action="debug-add-tp"[^>]*>\+1,000 EXP/);
   assert.match(dialogEl.innerHTML, /data-action="debug-restore-en"/);
   assert.match(dialogEl.innerHTML, /data-action="debug-max-bustle"/);
 });

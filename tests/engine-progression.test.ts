@@ -124,7 +124,7 @@ test('借金返済: 分割返済・早期完済ボーナス(残日数ティア�
   assert.equal(day20State.dayWorkshopTp, 50);
   assert.equal(day20State.workshopLevel, 0);
   assert.equal(day20Res.modal?.dialogue?.text, getDebtDroneEarlyClearLine(50));
-  assert.ok(day20Res.modal?.lines?.[0]?.includes('+50 TP'));
+  assert.ok(day20Res.modal?.lines?.[0]?.includes('工房EXP +50'));
   assert.ok(day20Res.modal?.lines?.[0]?.includes('営業終了時に工房レベルへ集計'));
 
   // Day 30 期日当日完済 & 二重付与防止

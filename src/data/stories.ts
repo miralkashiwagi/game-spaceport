@@ -197,7 +197,7 @@ export const DEBT_DRONE_MORNING_LINES: readonly string[] = Object.freeze([
   'ピピッ。本日の営業を開始する前に、残債の返済計画を確認してください。',
   '仮営業テナント審査期間は Day 30 までです。残債は自動監視されています。',
   '残債は 1,000 CR 単位での分割返済、または一括返済が可能です。',
-  '期日内の完済が確認された場合、規定に基づき早期完済ボーナス（TP）を付与します。',
+  '期日内の完済が確認された場合、規定に基づき早期完済ボーナス（工房EXP）を付与します。',
   '本日の督促ログを更新しました。計画的な返済を推奨します。',
 ]);
 
@@ -208,7 +208,7 @@ export const DEBT_DRONE_OVERDUE_LINES: readonly string[] = Object.freeze([
 ]);
 
 export function getDebtDroneEarlyClearLine(bonusTp: number): string {
-  return `ピピッ。期日内の完済を確認しました。優良債務者として評価し、早期完済ボーナス（+${bonusTp} TP）を付与します。`;
+  return `ピピッ。期日内の完済を確認しました。優良債務者として評価し、早期完済ボーナス（+${bonusTp} 工房EXP）を付与します。`;
 }
 
 export interface GateRemainingPart {

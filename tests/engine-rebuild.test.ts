@@ -455,7 +455,7 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
   );
 });
 
-test('リビルド熟練ボーナス: 累計リビルド5回ごとにdayWorkshopTpへ+1 TP蓄積（日中Lvアップなし・まとめ買い対応）', () => {
+test('リビルド熟練ボーナス: 累計リビルド5回ごとにdayWorkshopTpへ+1 EXP蓄積（日中Lvアップなし・まとめ買い対応）', () => {
   const state = createDefaultState();
   state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
   state.en = 500;
@@ -479,23 +479,23 @@ test('リビルド熟練ボーナス: 累計リビルド5回ごとにdayWorkshop
   assert.equal(state.totalRebuilds, 10);
   assert.equal(state.dayWorkshopTp, 6);
   assert.equal(state.workshopLevel, 0);
-  assert.match(r10.toast ?? '', /工房EXP \+1 TP/);
+  assert.match(r10.toast ?? '', /工房EXP \+1$/);
   assert.ok(
-    state.log.some((entry) => entry.t.includes('リビルド熟練ボーナス: 工房EXP +1 TP（本日獲得予定 6 TP'))
+    state.log.some((entry) => entry.t.includes('リビルド熟練ボーナス: 工房EXP +1（本日獲得予定 6 EXP'))
   );
 
   const rBatch1 = rebuildItem(state, 'food_r1_base', 15, false, () => 0.0);
   assert.equal(rBatch1.ok, true);
   assert.equal(state.totalRebuilds, 25);
   assert.equal(state.dayWorkshopTp, 9);
-  assert.match(rBatch1.toast ?? '', /工房EXP \+3 TP/);
+  assert.match(rBatch1.toast ?? '', /工房EXP \+3$/);
 
   const rBatch2 = rebuildItem(state, 'food_r1_base', 16, false, () => 0.0);
   assert.equal(rBatch2.ok, true);
   assert.equal(state.totalRebuilds, 41);
   assert.equal(state.dayWorkshopTp, 12);
   assert.equal(state.workshopLevel, 0);
-  assert.match(rBatch2.toast ?? '', /工房EXP \+3 TP/);
+  assert.match(rBatch2.toast ?? '', /工房EXP \+3$/);
 });
 
 // ===========================================================================

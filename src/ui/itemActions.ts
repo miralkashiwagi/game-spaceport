@@ -126,7 +126,7 @@ export function getUseActionButtonMeta(
     case 'analyze_tp': {
       const tp = getItemAnalyzeTp(item.id);
       return {
-        label: variant === 'menu' ? `🔬 技術解析する (+${tp} TP)` : `🔬 解析(+${tp}TP)`,
+        label: variant === 'menu' ? `🔬 技術解析する (+${tp} 工房EXP)` : `🔬 解析(+${tp}EXP)`,
         disabledReason: null,
       };
     }
@@ -168,7 +168,7 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
       }
       case 'analyze_tp': {
         lines.push(
-          `🔬 技術解析: 工房EXP +${getItemAnalyzeTp(item.id)} TP を獲得（営業終了時に集計）`
+          `🔬 技術解析: 工房EXP +${getItemAnalyzeTp(item.id)} を獲得（営業終了時に集計）`
         );
         break;
       }
