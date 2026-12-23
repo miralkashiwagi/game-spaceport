@@ -42,6 +42,10 @@ export interface AppContext {
   scrollToTop(): void;
   handleActionResult(
     result: ActionResult | null | undefined,
-    options?: { replaceModal?: boolean; toastTone?: 'default' | 'unlock' | 'mutation' }
+    options?: {
+      replaceModal?: boolean;
+      toastTone?: 'default' | 'unlock' | 'mutation';
+      deferModal?: boolean;
+    }
   ): void;
 }

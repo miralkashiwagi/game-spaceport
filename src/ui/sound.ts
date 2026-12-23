@@ -249,6 +249,52 @@ export function playFanfareSound(): void {
   ]);
 }
 
+export function playGateStageFanfareSound(): void {
+  playSequence([
+    // 低音の起動パルス（グォン）
+    { freq: 110, delay: 0, duration: 0.22, type: 'sawtooth', gain: 0.065, slideTo: 196 },
+    { freq: 130.81, delay: 0, duration: 0.18, type: 'triangle', gain: 0.07, slideTo: 261.63 },
+    // アタック強めの上昇ファンファーレ
+    { freq: 523.25, delay: 0.08, duration: 0.1, type: 'triangle', gain: 0.085 },
+    { freq: 659.25, delay: 0.16, duration: 0.1, type: 'triangle', gain: 0.085 },
+    { freq: 783.99, delay: 0.24, duration: 0.12, type: 'triangle', gain: 0.09 },
+    { freq: 1046.5, delay: 0.33, duration: 0.38, type: 'triangle', gain: 0.1 },
+    { freq: 523.25, delay: 0.33, duration: 0.36, type: 'sine', gain: 0.065 },
+    { freq: 783.99, delay: 0.33, duration: 0.36, type: 'sine', gain: 0.06 },
+    // 高音キラキラ倍音（計 約0.92秒）
+    { freq: 1318.51, delay: 0.42, duration: 0.18, type: 'sine', gain: 0.05 },
+    { freq: 1567.98, delay: 0.5, duration: 0.22, type: 'sine', gain: 0.05 },
+    { freq: 2093.0, delay: 0.58, duration: 0.34, type: 'sine', gain: 0.055 },
+  ]);
+}
+
+export function playGateEndingFanfareSound(): void {
+  playSequence([
+    // 1. 0.00s〜0.42s: エネルギー収束のチャージ上昇音
+    { freq: 130.81, delay: 0, duration: 0.42, type: 'sawtooth', gain: 0.055, slideTo: 523.25 },
+    { freq: 261.63, delay: 0, duration: 0.42, type: 'triangle', gain: 0.06, slideTo: 1046.5 },
+    { freq: 392.0, delay: 0.1, duration: 0.32, type: 'sine', gain: 0.045, slideTo: 1567.98 },
+    // 2. 0.42s: 起動インパクト（重低音ベース＋華やかな和音）
+    { freq: 98.0, delay: 0.42, duration: 0.48, type: 'sawtooth', gain: 0.075, slideTo: 65.41 },
+    { freq: 130.81, delay: 0.42, duration: 0.45, type: 'triangle', gain: 0.085 },
+    { freq: 523.25, delay: 0.42, duration: 0.3, type: 'triangle', gain: 0.09 },
+    { freq: 659.25, delay: 0.42, duration: 0.3, type: 'sine', gain: 0.07 },
+    { freq: 783.99, delay: 0.42, duration: 0.3, type: 'sine', gain: 0.07 },
+    // 3. 0.50s〜1.55s: 上昇アルペジオ → フィニッシュ和音＋高音スパークル残響
+    { freq: 523.25, delay: 0.5, duration: 0.12, type: 'triangle', gain: 0.085 },
+    { freq: 659.25, delay: 0.6, duration: 0.12, type: 'triangle', gain: 0.085 },
+    { freq: 783.99, delay: 0.7, duration: 0.12, type: 'triangle', gain: 0.09 },
+    { freq: 987.77, delay: 0.8, duration: 0.12, type: 'sine', gain: 0.085 },
+    { freq: 1046.5, delay: 0.9, duration: 0.62, type: 'triangle', gain: 0.105 },
+    { freq: 523.25, delay: 0.9, duration: 0.6, type: 'sine', gain: 0.07 },
+    { freq: 783.99, delay: 0.9, duration: 0.6, type: 'sine', gain: 0.065 },
+    { freq: 1318.51, delay: 0.9, duration: 0.56, type: 'sine', gain: 0.06 },
+    { freq: 1567.98, delay: 1.02, duration: 0.36, type: 'sine', gain: 0.05 },
+    { freq: 2093.0, delay: 1.12, duration: 0.43, type: 'sine', gain: 0.055 },
+    { freq: 2637.02, delay: 1.24, duration: 0.31, type: 'sine', gain: 0.035 },
+  ]);
+}
+
 export function playSoldOutPauseSound(): void {
   playSequence([
     { freq: 659.25, delay: 0, duration: 0.09, type: 'sine', gain: 0.065 },

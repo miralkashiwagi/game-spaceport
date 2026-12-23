@@ -17,7 +17,12 @@ import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import { renderOpsBox, updateClockDisplay } from './ui/renderOps.ts';
-import { isMuted, playFanfareSound } from './ui/sound.ts';
+import {
+  isMuted,
+  playFanfareSound,
+  playGateEndingFanfareSound,
+  playGateStageFanfareSound,
+} from './ui/sound.ts';
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -133,7 +138,11 @@ const ctx: AppContext = {
   scrollToTop,
   handleActionResult(
     result: ActionResult | null | undefined,
-    options?: { replaceModal?: boolean; toastTone?: 'default' | 'unlock' | 'mutation' }
+    options?: {
+      replaceModal?: boolean;
+      toastTone?: 'default' | 'unlock' | 'mutation';
+      deferModal?: boolean;
+    }
   ): void {
     if (result && !result.ok) {
       fx.showToast(
@@ -147,8 +156,16 @@ const ctx: AppContext = {
       ctx.renderAll();
     }
     if (result?.modal) {
-      playFanfareSound();
-      modals.showInfoDialog(result.modal, { replace: options?.replaceModal });
+      if (result.modal.celebration === 'ending') {
+        playGateEndingFanfareSound();
+      } else if (result.modal.celebration === 'gate') {
+        playGateStageFanfareSound();
+      } else {
+        playFanfareSound();
+      }
+      if (!options?.deferModal) {
+        modals.showInfoDialog(result.modal, { replace: options?.replaceModal });
+      }
     }
   },
 };

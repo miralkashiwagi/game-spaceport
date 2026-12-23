@@ -925,6 +925,36 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   assert.match(completeHtml, /420 回/);
   assert.match(completeHtml, /55,000,000 CR/);
   assert.match(completeHtml, /GATE 100%/);
+
+  // 祝賀モーダル（gate / ending バナー・dataset.celebration・通常モーダル遷移でのクリア）
+  openInfoDialog(dialog as unknown as HTMLDialogElement, {
+    title: '星間ゲート修復 20% ― 外縁ビーコン＆補給処復旧',
+    celebration: 'gate',
+    lines: ['テスト特典'],
+  });
+  assert.equal(dialog.dataset.celebration, 'gate');
+  assert.match(
+    dialog.innerHTML,
+    /<h2[^>]*>星間ゲート修復 20% ― 外縁ビーコン＆補給処復旧<\/h2>\s*<div class="dialog-celebrate-banner is-gate">✦ GATE RESTORATION COMPLETE ✦<\/div>/
+  );
+
+  openInfoDialog(dialog as unknown as HTMLDialogElement, {
+    title: '星間ゲート再起動（100%）― 星間航路コア起動',
+    celebration: 'ending',
+    lines: ['祝賀エンディング'],
+  });
+  assert.equal(dialog.dataset.celebration, 'ending');
+  assert.match(
+    dialog.innerHTML,
+    /<h2[^>]*>星間ゲート再起動（100%）― 星間航路コア起動<\/h2>\s*<div class="dialog-celebrate-banner is-ending">★ INTERSTELLAR GATE ONLINE ★<\/div>/
+  );
+
+  openInfoDialog(dialog as unknown as HTMLDialogElement, {
+    title: '通常の案内',
+    lines: ['通常テキスト'],
+  });
+  assert.equal(dialog.dataset.celebration, undefined);
+  assert.doesNotMatch(dialog.innerHTML, /dialog-celebrate-banner/);
 });
 
 test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終了リザルト(延滞・ブーム・自動生産・ゴミ回収)を検証', () => {

@@ -260,7 +260,9 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
     grantItemToInventory(state, id, 5);
   }
   assert.equal(canRepairGateStage(state), true);
-  assert.equal(repairGateStage(state).ok, true);
+  const s1Res = repairGateStage(state);
+  assert.equal(s1Res.ok, true);
+  assert.equal(s1Res.modal?.celebration, 'gate');
   assert.equal(state.gateStage, 1);
   assert.equal('food_r1_mid' in state.inv, false);
   assert.equal('gad_r1_mid' in state.inv, false);
@@ -271,7 +273,9 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
   state.inv.food_f1_mid = 3;
   state.shelf[0] = { id: 'food_f1_mid', q: 2 };
   state.inv.arm_f1_mid = 5;
-  assert.equal(repairGateStage(state).ok, true);
+  const s2Res = repairGateStage(state);
+  assert.equal(s2Res.ok, true);
+  assert.equal(s2Res.modal?.celebration, 'gate');
   assert.equal(state.gateStage, 2);
   assert.equal('food_f1_mid' in state.inv, false);
   assert.equal('arm_f1_mid' in state.inv, false);
@@ -286,7 +290,9 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
     state.inv[id] = 10;
   }
   assert.equal(getGatePartRequirementStatus(state, 3).every((p) => p.fulfilled), true);
-  assert.equal(repairGateStage(state).ok, true);
+  const s3Res = repairGateStage(state);
+  assert.equal(s3Res.ok, true);
+  assert.equal(s3Res.modal?.celebration, 'gate');
   assert.equal(state.gateStage, 3);
   assert.equal(isAutoProducerUnlocked(state, 'debris'), true);
 
@@ -294,7 +300,9 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
   for (const id of ['med_r2_final', 'arm_r2_final']) {
     state.inv[id] = 10;
   }
-  assert.equal(repairGateStage(state).ok, true);
+  const s4Res = repairGateStage(state);
+  assert.equal(s4Res.ok, true);
+  assert.equal(s4Res.modal?.celebration, 'gate');
   assert.equal(state.gateStage, 4);
   assert.equal(getTraderCycleDays(state), 5);
 
@@ -305,6 +313,7 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
   }
   const s5Res = repairGateStage(state);
   assert.equal(s5Res.ok, true);
+  assert.equal(s5Res.modal?.celebration, 'ending');
   assert.equal(state.gateStage, 5);
   assert.equal(state.end, true);
   assert.equal(state.clearDay, 42);

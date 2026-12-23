@@ -73,6 +73,14 @@ export function renderStoryCardHtml(beat: StoryBeatDef): string {
 }
 
 export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPayload): void {
+  const celebrateBannerHtml = payload.celebration
+    ? `<div class="dialog-celebrate-banner is-${payload.celebration}">${
+        payload.celebration === 'ending'
+          ? '★ INTERSTELLAR GATE ONLINE ★'
+          : '✦ GATE RESTORATION COMPLETE ✦'
+      }</div>`
+    : '';
+
   const storyHtml = payload.story ? renderStoryCardHtml(payload.story) : '';
   const statsHtml = payload.stats?.length
     ? renderStatList(
@@ -94,9 +102,18 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
 
   openModal(dialogEl, {
     titleHtml: escapeHtml(payload.title),
-    bodyHtml: `${storyHtml}${statsHtml}${linesHtml}${dialogueHtml}`,
+    bodyHtml: `${celebrateBannerHtml}${storyHtml}${statsHtml}${linesHtml}${dialogueHtml}`,
     closeClass: 'btn-pri btn-full',
     focusOnReplace: true,
+    ...(payload.celebration
+      ? {
+          onBeforeShow: () => {
+            if (dialogEl.dataset) {
+              dialogEl.dataset.celebration = payload.celebration;
+            }
+          },
+        }
+      : {}),
   });
 }
 

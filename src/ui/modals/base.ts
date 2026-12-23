@@ -26,6 +26,7 @@ export function clearDialogContext(dialogEl: HTMLDialogElement): void {
   delete dialogEl.dataset.workshopModal;
   delete dialogEl.dataset.droneProtectModal;
   delete dialogEl.dataset.debugModal;
+  delete dialogEl.dataset.celebration;
 }
 
 export function renderReturnOrCloseFooterHtml(

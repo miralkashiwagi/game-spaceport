@@ -382,6 +382,7 @@ export interface ModalStatRow {
 
 export interface InfoModalPayload {
   readonly title: string;
+  readonly celebration?: 'gate' | 'ending';
   readonly story?: StoryBeatDef;
   readonly dialogue?: { readonly speaker: StorySpeakerId; readonly text: string };
   readonly stats?: readonly ModalStatRow[];

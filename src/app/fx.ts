@@ -17,6 +17,13 @@ export const FX_TIMING_CONFIG = Object.freeze({
   saleFlashCooldownMs: 220,
   mutationBurstCleanupMs: 1000,
   mutationBurstCooldownMs: 1200,
+  gateStageCleanupMs: 1450,
+  gateEndingCleanupMs: 2200,
+  gateEndingModalDelayMs: 520,
+  gateStageShakeMs: 260,
+  gateEndingShakeMs: 380,
+  gateStageSparkCount: 16,
+  gateEndingSparkCount: 24,
 });
 
 export type ToastTone = 'default' | 'unlock' | 'mutation';
@@ -25,7 +32,10 @@ export interface FxController {
   showToast(message: string, tone?: ToastTone): void;
   showUnlockNotice(notice: ItemUnlockNotice): void;
   triggerMutationFlash(kind: MutationKind, itemId: string, slotIndex?: number): void;
-  spawnGateCelebrationFx(isEnding: boolean): void;
+  spawnGateCelebrationFx(
+    isEnding: boolean,
+    options?: { onRevealModal?: () => void }
+  ): void;
   markSaleFlash(sales: readonly SaleEvent[] | undefined): void;
   spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void;
   scheduleCreditsAnimation(): void;
@@ -119,12 +129,22 @@ function applyTransientFlashClass(
   transientTimers.add(timerId);
 }
 
+function setCssCustomProp(el: HTMLElement, name: string, value: string): void {
+  if (typeof el.style?.setProperty === 'function') {
+    el.style.setProperty(name, value);
+  } else if (el.style) {
+    (el.style as unknown as Record<string, string>)[name] = value;
+  }
+}
+
 export function createFxController(ctx: AppContext): FxController {
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let flashClearTimer: ReturnType<typeof setTimeout> | null = null;
   let flashClearDueAt = Infinity;
   let creditRafId: number | null = null;
   const transientTimers = new Set<ReturnType<typeof setTimeout>>();
+  const transientCleanups = new Set<() => void>();
+  let cleanupActiveGateFx: (() => void) | null = null;
   const saleFlashCooldownUntil: Record<number, number> = {};
   let lastMutationBurstAt = -Infinity;
 
@@ -211,11 +231,190 @@ export function createFxController(ctx: AppContext): FxController {
     }
   }
 
-  function spawnGateCelebrationFx(isEnding: boolean): void {
-    if (prefersReducedMotion()) return;
-    const ring = document.createElement('div');
-    ring.className = isEnding ? 'fx-gate-celebrate is-ending' : 'fx-gate-celebrate';
-    mountTransientFxElement(ctx.dom.fxLayer, ring, 1100, transientTimers);
+  function spawnGateCelebrationFx(
+    isEnding: boolean,
+    options?: { onRevealModal?: () => void }
+  ): void {
+    if (prefersReducedMotion()) {
+      options?.onRevealModal?.();
+      return;
+    }
+    if (typeof document === 'undefined') {
+      options?.onRevealModal?.();
+      return;
+    }
+
+    cleanupActiveGateFx?.();
+
+    const stage = document.createElement('div');
+    stage.className = isEnding ? 'fx-gate-stage is-ending' : 'fx-gate-stage';
+    stage.setAttribute?.('popover', 'manual');
+
+    const flash = document.createElement('div');
+    flash.className = isEnding ? 'fx-gate-flash is-ending' : 'fx-gate-flash';
+    stage.appendChild(flash);
+
+    if (isEnding) {
+      const charge = document.createElement('div');
+      charge.className = 'fx-gate-charge';
+      stage.appendChild(charge);
+
+      const core = document.createElement('div');
+      core.className = 'fx-gate-core';
+      stage.appendChild(core);
+
+      const sunburst = document.createElement('div');
+      sunburst.className = 'fx-gate-sunburst';
+      stage.appendChild(sunburst);
+    }
+
+    for (let i = 1; i <= 3; i += 1) {
+      const ring = document.createElement('div');
+      ring.className = `fx-gate-ring ring-${i}`;
+      stage.appendChild(ring);
+    }
+
+    const sparkCount = isEnding
+      ? FX_TIMING_CONFIG.gateEndingSparkCount
+      : FX_TIMING_CONFIG.gateStageSparkCount;
+    const sparkPalette = isEnding
+      ? ['#f472ff', '#f5c542', '#4de2c5', '#f9a8d4', '#fff1a8', '#22d3ee']
+      : ['#4de2c5', '#f5c542', '#7dd3fc', '#ffe27a'];
+    for (let i = 0; i < sparkCount; i += 1) {
+      const spark = document.createElement('div');
+      spark.className = 'fx-gate-spark';
+      const angleDeg = (360 / sparkCount) * i + (i % 2 === 0 ? -5 : 5);
+      const distPx = isEnding ? 115 + ((i * 37) % 130) : 90 + ((i * 29) % 95);
+      const delayMs = isEnding ? 420 + (i % 4) * 55 : 40 + (i % 4) * 45;
+      const sizePx = isEnding ? 8 + (i % 4) * 3 : 7 + (i % 3) * 3;
+      const rotDeg = (i % 2 === 0 ? 1 : -1) * (90 + (i % 3) * 60);
+      const color = sparkPalette[i % sparkPalette.length];
+
+      setCssCustomProp(spark, '--fx-angle', `${angleDeg.toFixed(1)}deg`);
+      setCssCustomProp(spark, '--fx-dist', `${distPx}px`);
+      setCssCustomProp(spark, '--fx-delay', `${delayMs}ms`);
+      setCssCustomProp(spark, '--fx-size', `${sizePx}px`);
+      setCssCustomProp(spark, '--fx-rot', `${rotDeg}deg`);
+      setCssCustomProp(spark, '--fx-color', color);
+      stage.appendChild(spark);
+    }
+
+    ctx.dom.fxLayer.appendChild(stage);
+    showTopLayerPopover(stage);
+    if (ctx.dom.toast.textContent) {
+      showTopLayerPopover(ctx.dom.toast);
+    }
+
+    let cleanedUp = false;
+    let revealed = false;
+    const localTimers = new Set<ReturnType<typeof setTimeout>>();
+
+    const addLocalTimer = (fn: () => void, ms: number): ReturnType<typeof setTimeout> => {
+      const id = setTimeout(() => {
+        localTimers.delete(id);
+        transientTimers.delete(id);
+        fn();
+      }, ms);
+      localTimers.add(id);
+      transientTimers.add(id);
+      return id;
+    };
+
+    const clearLocalTimer = (id: ReturnType<typeof setTimeout> | null) => {
+      if (id === null) return;
+      clearTimeout(id);
+      localTimers.delete(id);
+      transientTimers.delete(id);
+    };
+
+    const bodyEl = document.body;
+    bodyEl?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
+
+    if (isEnding) {
+      addLocalTimer(() => {
+        if (cleanedUp || !bodyEl?.classList) return;
+        void bodyEl.offsetWidth;
+        bodyEl.classList.add('fx-screen-shake-ending');
+        addLocalTimer(() => {
+          bodyEl.classList.remove('fx-screen-shake-ending');
+        }, FX_TIMING_CONFIG.gateEndingShakeMs);
+      }, 420);
+    } else if (bodyEl?.classList) {
+      void bodyEl.offsetWidth;
+      bodyEl.classList.add('fx-screen-shake');
+      addLocalTimer(() => {
+        bodyEl.classList.remove('fx-screen-shake');
+      }, FX_TIMING_CONFIG.gateStageShakeMs);
+    }
+
+    let revealTimerId: ReturnType<typeof setTimeout> | null = null;
+
+    const onSkipClick = (event: Event) => {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      revealModal();
+    };
+
+    const onSkipKeydown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space') return;
+      event.preventDefault?.();
+      event.stopImmediatePropagation?.();
+      revealModal();
+    };
+
+    const detachRevealListeners = () => {
+      stage.removeEventListener?.('click', onSkipClick as EventListener);
+      document.removeEventListener?.('keydown', onSkipKeydown as EventListener, true);
+    };
+
+    const revealModal = () => {
+      if (revealed || cleanedUp) return;
+      revealed = true;
+      clearLocalTimer(revealTimerId);
+      revealTimerId = null;
+      detachRevealListeners();
+      stage.classList?.remove('is-waiting-reveal');
+      stage.style.pointerEvents = 'none';
+      options?.onRevealModal?.();
+      showTopLayerPopover(stage);
+      if (ctx.dom.toast.textContent) {
+        showTopLayerPopover(ctx.dom.toast);
+      }
+    };
+
+    if (options?.onRevealModal) {
+      stage.classList?.add('is-waiting-reveal');
+      stage.addEventListener?.('click', onSkipClick as EventListener);
+      document.addEventListener?.('keydown', onSkipKeydown as EventListener, true);
+      revealTimerId = addLocalTimer(revealModal, FX_TIMING_CONFIG.gateEndingModalDelayMs);
+    }
+
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      for (const id of localTimers) {
+        clearTimeout(id);
+        transientTimers.delete(id);
+      }
+      localTimers.clear();
+      detachRevealListeners();
+      stage.classList?.remove('is-waiting-reveal');
+      hideTopLayerPopover(stage);
+      stage.remove();
+      bodyEl?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
+      transientCleanups.delete(cleanup);
+      if (cleanupActiveGateFx === cleanup) {
+        cleanupActiveGateFx = null;
+      }
+    };
+
+    cleanupActiveGateFx = cleanup;
+    transientCleanups.add(cleanup);
+    addLocalTimer(
+      cleanup,
+      isEnding ? FX_TIMING_CONFIG.gateEndingCleanupMs : FX_TIMING_CONFIG.gateStageCleanupMs
+    );
   }
 
   function getEarliestSaleFlashExp(): number {
@@ -371,6 +570,14 @@ export function createFxController(ctx: AppContext): FxController {
   }
 
   function clearFx(): void {
+    for (const cleanup of Array.from(transientCleanups)) {
+      cleanup();
+    }
+    transientCleanups.clear();
+    cleanupActiveGateFx = null;
+    if (typeof document !== 'undefined') {
+      document.body?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
+    }
     ctx.dom.fxLayer.innerHTML = '';
     if (toastTimer !== null) {
       clearTimeout(toastTimer);

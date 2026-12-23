@@ -314,6 +314,7 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
       ok: true,
       modal: {
         title: `星間ゲート再起動（100%）― ${nextStage.name}`,
+        celebration: 'ending',
         story: getStoryBeat(storyId),
         stats: [
           { label: '修復完了までの日数', value: `${state.day} 日` },
@@ -342,6 +343,7 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
     ok: true,
     modal: {
       title: `星間ゲート修復 ${nextStage.repairPercent}% ― ${nextStage.name}`,
+      celebration: 'gate',
       story: getStoryBeat(storyId),
       lines: [nextStage.rewardSummary],
     },

@@ -217,7 +217,9 @@ export function createModalController(
 
   function bindDialogListeners(): void {
     ctx.dom.infoDialog.addEventListener('close', () => {
-      clearDialogContext(ctx.dom.infoDialog);
+      if (!ctx.dom.infoDialog.open) {
+        clearDialogContext(ctx.dom.infoDialog);
+      }
       ctx.pendingImportState = null;
 
       const prevInvKeyCount = Object.keys(ctx.state.inv).length;
@@ -227,8 +229,10 @@ export function createModalController(
         ctx.renderAll();
       }
 
-      const next = infoDialogQueue.shift();
-      if (next) openInfoDialog(ctx.dom.infoDialog, next);
+      if (!ctx.dom.infoDialog.open) {
+        const next = infoDialogQueue.shift();
+        if (next) openInfoDialog(ctx.dom.infoDialog, next);
+      }
     });
 
     ctx.dom.navDrawer.addEventListener('close', () => {

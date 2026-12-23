@@ -116,7 +116,11 @@ import {
   toggleMute,
 } from '../ui/sound.ts';
 import type { AppContext } from './context.ts';
-import { getDominantMutationKind, type FxController } from './fx.ts';
+import {
+  getDominantMutationKind,
+  prefersReducedMotion,
+  type FxController,
+} from './fx.ts';
 import type { GameLoopController } from './gameLoop.ts';
 import type { ModalController } from './modalController.ts';
 import type { SaveController } from './saveController.ts';
@@ -1202,9 +1206,20 @@ function handleFacilityAndGateAction(
 
     case 'repair-gate': {
       const res = repairGateStage(ctx.state, ctx.runtime.running);
-      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
-      if (res.ok) {
-        fx.spawnGateCelebrationFx(ctx.state.end);
+      if (res.ok && ctx.state.end && res.modal) {
+        const endingModal = res.modal;
+        ctx.handleActionResult(res, { replaceModal: true, deferModal: true });
+        if (ctx.dom.infoDialog.open && !prefersReducedMotion()) {
+          ctx.dom.infoDialog.close();
+        }
+        fx.spawnGateCelebrationFx(true, {
+          onRevealModal: () => modals.showInfoDialog(endingModal, { replace: true }),
+        });
+      } else {
+        ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
+        if (res.ok) {
+          fx.spawnGateCelebrationFx(false);
+        }
       }
       return true;
     }
