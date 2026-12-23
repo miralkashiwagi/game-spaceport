@@ -404,6 +404,87 @@ test('自動補充ONの倉庫枠維持: 0保持・負数消去・deferZeroCleanu
   assert.equal(hasStorageSlot(toggleState, 'food_r1_base'), false);
 });
 
+test('棚入替・ドローン入替の自動補充0枠維持と撤去・廃棄時の自動補充OFF', () => {
+  // 1) tryDroneRestockSlot: 在庫0の棚入替時、自動補充ONなら満杯倉庫でも0枠が残り、OFFなら残らない
+  const droneState = createDefaultState();
+  droneState.debt = 0;
+  droneState.debtCleared = true;
+  droneState.lv.drone = 1;
+  fillShelfAndStorage(droneState, 'med_r1');
+  assert.equal(getStorageUsed(droneState), getStorageCapacity(droneState));
+
+  droneState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  droneState.autoMorning.med_r1_base = true;
+  droneState.shelf[0] = { id: 'med_r1_base', q: 0 };
+  assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[0]), true);
+  assert.notEqual(droneState.shelf[0].id, 'med_r1_base');
+  assert.equal(hasStorageSlot(droneState, 'med_r1_base'), true);
+  assert.equal(droneState.inv.med_r1_base, 0);
+  assert.equal(getStorageUsed(droneState), getStorageCapacity(droneState));
+
+  droneState.shelf[1] = { id: 'arm_r1_base', q: 0 };
+  droneState.autoMorning.arm_r1_base = false;
+  droneState.autoRealtime.arm_r1_base = false;
+  assert.equal(tryDroneRestockSlot(droneState, droneState.shelf[1]), true);
+  assert.equal(hasStorageSlot(droneState, 'arm_r1_base'), false);
+
+  // 2) setShelfSlot: 在庫0の棚を別商品と入れ替えたとき、元の商品が自動補充ONなら倉庫に0枠が残る
+  const swapState = createDefaultState();
+  swapState.sold.med_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  swapState.autoRealtime.med_r1_base = true;
+  swapState.shelf[0] = { id: 'med_r1_base', q: 0 };
+  swapState.inv.food_r1_base = 4;
+  assert.equal(setShelfSlot(swapState, 0, 'food_r1_base').ok, true);
+  assert.equal(swapState.shelf[0].id, 'food_r1_base');
+  assert.equal(swapState.shelf[0].q, 4);
+  assert.equal(hasStorageSlot(swapState, 'med_r1_base'), true);
+  assert.equal(swapState.inv.med_r1_base, 0);
+
+  // 3) removeShelfSlot(在庫0の撤去)・discardShelfSlot・discardInventoryItem で自動補充ONがOFFになり、
+  //    在庫1以上の removeShelfSlot ではONが維持される
+  const flagState = createDefaultState();
+  flagState.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  flagState.sold.med_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  flagState.sold.arm_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  flagState.sold.gad_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+
+  // 在庫1以上の removeShelfSlot は自動補充ONを維持
+  flagState.autoMorning.food_r1_base = true;
+  flagState.autoRealtime.food_r1_base = true;
+  flagState.shelf[0] = { id: 'food_r1_base', q: 2 };
+  assert.equal(removeShelfSlot(flagState, 0).ok, true);
+  assert.equal(flagState.inv.food_r1_base, 2);
+  assert.equal(flagState.autoMorning.food_r1_base, true);
+  assert.equal(flagState.autoRealtime.food_r1_base, true);
+
+  // 在庫0の removeShelfSlot（撤去）は朝・随時ともにOFF
+  flagState.autoMorning.med_r1_base = true;
+  flagState.autoRealtime.med_r1_base = true;
+  flagState.shelf[0] = { id: 'med_r1_base', q: 0 };
+  assert.equal(removeShelfSlot(flagState, 0).ok, true);
+  assert.equal(flagState.shelf[0].id, null);
+  assert.equal(flagState.autoMorning.med_r1_base, false);
+  assert.equal(flagState.autoRealtime.med_r1_base, false);
+
+  // discardShelfSlot は在庫の有無にかかわらず朝・随時ともにOFF
+  flagState.autoMorning.arm_r1_base = true;
+  flagState.autoRealtime.arm_r1_base = true;
+  flagState.shelf[0] = { id: 'arm_r1_base', q: 3 };
+  assert.equal(discardShelfSlot(flagState, 0).ok, true);
+  assert.equal(flagState.shelf[0].id, null);
+  assert.equal(flagState.autoMorning.arm_r1_base, false);
+  assert.equal(flagState.autoRealtime.arm_r1_base, false);
+
+  // discardInventoryItem は朝・随時ともにOFF
+  flagState.autoMorning.gad_r1_base = true;
+  flagState.autoRealtime.gad_r1_base = true;
+  flagState.inv.gad_r1_base = 5;
+  assert.equal(discardInventoryItem(flagState, 'gad_r1_base').ok, true);
+  assert.equal(hasStorageSlot(flagState, 'gad_r1_base'), false);
+  assert.equal(flagState.autoMorning.gad_r1_base, false);
+  assert.equal(flagState.autoRealtime.gad_r1_base, false);
+});
+
 // ===========================================================================
 // 4. 一時保管ドック
 // ===========================================================================

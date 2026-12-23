@@ -357,23 +357,49 @@ test('常設市場の日次在庫: 定数・単調増加・正値、消費/売�
   assert.equal(state.shelf[0].q, 30);
   assert.equal(state.marketStock.food_r1_base, 0);
 
-  // U-1: 倉庫に枠が存在しない過去商品は朝補充ONでも倉庫/空き棚へ自動購入されない
-  const pastItemState = createDefaultState();
-  pastItemState.cr = 50000;
-  pastItemState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
-  pastItemState.autoMorning.med_r1_base = true;
-  pastItemState.autoMorningQty.med_r1_base = 10;
-  assert.equal(tryMorningAutoOrderStorageItem(pastItemState, 'med_r1_base'), null);
-  assert.equal(Object.prototype.hasOwnProperty.call(pastItemState.inv, 'med_r1_base'), false);
-  assert.equal(pastItemState.shelf.some((slot) => slot.id === 'med_r1_base'), false);
-  assert.equal(pastItemState.cr, 50000);
+  // 倉庫に枠が無くても朝補充ONかつ空き枠があれば補充される
+  const noSlotState = createDefaultState();
+  noSlotState.cr = 50000;
+  noSlotState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  noSlotState.autoMorning.med_r1_base = true;
+  noSlotState.autoMorningQty.med_r1_base = 10;
+  const noSlotOrder = tryMorningAutoOrderStorageItem(noSlotState, 'med_r1_base');
+  assert.ok(noSlotOrder);
+  assert.equal(noSlotOrder.qty, 10);
+  assert.equal(noSlotState.inv.med_r1_base, 10);
 
-  // 倉庫に枠（0個でも）がある場合は朝補充対象になる
-  pastItemState.inv.med_r1_base = 0;
-  const existingSlotOrder = tryMorningAutoOrderStorageItem(pastItemState, 'med_r1_base');
-  assert.ok(existingSlotOrder);
-  assert.equal(existingSlotOrder.qty, 10);
-  assert.equal(pastItemState.inv.med_r1_base, 10);
+  // 倉庫も棚も満杯のときは枠の無い商品の朝補充がスキップされ、CRが減らずスキップログが残る
+  const fullState = createDefaultState();
+  fillShelfAndStorage(fullState, 'med_r1');
+  fullState.cr = 50000;
+  fullState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  fullState.autoMorning.med_r1_base = true;
+  fullState.autoMorningQty.med_r1_base = 10;
+  assert.equal(tryMorningAutoOrderStorageItem(fullState, 'med_r1_base'), null);
+  assert.equal(fullState.cr, 50000);
+  assert.equal(Object.prototype.hasOwnProperty.call(fullState.inv, 'med_r1_base'), false);
+  assert.equal(fullState.log.some((entry) => entry.t.includes('倉庫満杯のため')), true);
+
+  // 一時保管ドックに未回収品があるとき、枠の無い商品はスキップされるが既存倉庫枠あり商品は補充される
+  const dockBlockedState = createDefaultState();
+  dockBlockedState.cr = 50000;
+  dockBlockedState.overflowDock.food_g_base = 2;
+  dockBlockedState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  dockBlockedState.autoMorning.med_r1_base = true;
+  dockBlockedState.autoMorningQty.med_r1_base = 10;
+  assert.equal(tryMorningAutoOrderStorageItem(dockBlockedState, 'med_r1_base'), null);
+  assert.equal(dockBlockedState.cr, 50000);
+  assert.equal(Object.prototype.hasOwnProperty.call(dockBlockedState.inv, 'med_r1_base'), false);
+  assert.equal(
+    dockBlockedState.log.some((entry) => entry.t.includes('一時保管ドック未回収のため')),
+    true
+  );
+
+  dockBlockedState.inv.med_r1_base = 0;
+  const dockAllowedOrder = tryMorningAutoOrderStorageItem(dockBlockedState, 'med_r1_base');
+  assert.ok(dockAllowedOrder);
+  assert.equal(dockAllowedOrder.qty, 10);
+  assert.equal(dockBlockedState.inv.med_r1_base, 10);
 
   // 5) normalizeState: 0保持、不正キー除外、欠落キー補完
   const normalized = normalizeState({

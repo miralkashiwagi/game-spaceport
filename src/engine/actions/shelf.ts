@@ -18,11 +18,17 @@ import {
   getStorageUsed,
   getWarehouseItemIds,
   hasStorageSlot,
+  isAnyAutoEnabled,
   isGenreNewsDebuffed,
   isOnShelf,
   isProtectedFromAutoShelf,
 } from '../selectors.ts';
 import { appendLog } from '../state.ts';
+
+function clearAutoSupplyFlags(state: GameState, itemId: string): void {
+  if (state.autoMorning[itemId]) state.autoMorning[itemId] = false;
+  if (state.autoRealtime[itemId]) state.autoRealtime[itemId] = false;
+}
 
 export function setShelfSlot(
   state: GameState,
@@ -40,8 +46,8 @@ export function setShelfSlot(
   const prevId = slot.id;
   const prevQty = slot.q;
 
-  // 在庫0の棚を戻すときは倉庫に0キーを作らない
-  if (prevId && prevQty > 0) {
+  // 在庫0の棚を戻すときは倉庫に0キーを作らない（ただし自動補充ONなら倉庫に0枠を残す）
+  if (prevId && (prevQty > 0 || isAnyAutoEnabled(state, prevId))) {
     state.inv[prevId] = (state.inv[prevId] || 0) + prevQty;
   }
 
@@ -79,6 +85,7 @@ export function removeShelfSlot(
   if (slot.q <= 0) {
     slot.id = null;
     slot.q = 0;
+    clearAutoSupplyFlags(state, itemId);
     return { ok: true };
   }
 
@@ -103,6 +110,7 @@ export function discardInventoryItem(
   if (!item || !hasStorageSlot(state, itemId)) return { ok: false };
   const qty = state.inv[itemId] || 0;
   delete state.inv[itemId];
+  clearAutoSupplyFlags(state, itemId);
   appendLog(state, `${qty <= 0 ? '撤去' : '廃棄'}: ${item.name}`, 'sys');
   return { ok: true };
 }
@@ -115,11 +123,13 @@ export function discardShelfSlot(
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
   if (!slot || !slot.id) return { ok: false };
-  const item = getItem(slot.id);
-  const itemName = item?.name ?? slot.id;
+  const itemId = slot.id;
+  const item = getItem(itemId);
+  const itemName = item?.name ?? itemId;
   const qty = slot.q;
   slot.id = null;
   slot.q = 0;
+  clearAutoSupplyFlags(state, itemId);
   appendLog(state, `${qty <= 0 ? '撤去' : '廃棄'}: ${itemName}`, 'sys');
   return { ok: true };
 }
@@ -235,6 +245,8 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
 
   if (slot.q > 0) {
     state.inv[currentItem.id] = (state.inv[currentItem.id] || 0) + slot.q;
+  } else if (isAnyAutoEnabled(state, currentItem.id)) {
+    state.inv[currentItem.id] = state.inv[currentItem.id] || 0;
   }
   slot.id = next.id;
   slot.q = state.inv[next.id];

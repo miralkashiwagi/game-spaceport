@@ -12,6 +12,7 @@ import {
   getMorningAutoTargetQty,
   getRealtimeAutoTargetQty,
   hasStorageSlot,
+  isMarketPurchaseBlockedByDock,
   isMorningAutoUnlocked,
   isOnShelf,
   isRealtimeAutoUnlocked,
@@ -162,7 +163,23 @@ export function tryMorningAutoOrderStorageItem(
   itemId: string
 ): MorningAutoOrderNotice | null {
   if (isOnShelf(state, itemId)) return null;
-  if (!state.autoMorning[itemId] || !hasStorageSlot(state, itemId)) return null;
+  if (!state.autoMorning[itemId] || !isMorningAutoUnlocked(state, itemId)) return null;
+  if (!hasStorageSlot(state, itemId)) {
+    if (isMarketPurchaseBlockedByDock(state, itemId)) {
+      const item = getItem(itemId);
+      if (item) {
+        appendLog(state, `朝補充スキップ: ${item.name}（一時保管ドック未回収のため）`, 'sys');
+      }
+      return null;
+    }
+    if (!canStoreItem(state, itemId)) {
+      const item = getItem(itemId);
+      if (item) {
+        appendLog(state, `朝補充スキップ: ${item.name}（倉庫満杯のため）`, 'sys');
+      }
+      return null;
+    }
+  }
   const currentQty = state.inv[itemId] || 0;
   return applyMorningAutoOrder(state, itemId, currentQty, (qty) => {
     grantItemWithDestination(state, itemId, qty);
