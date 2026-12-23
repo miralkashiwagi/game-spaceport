@@ -295,9 +295,21 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   // 未派遣時: 探索方針は操作可能、自動再派遣トグルは表示されない
   assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"[^>]*aria-pressed="true"/);
   assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"[^>]*aria-pressed="false"/);
-  assert.match(html, /data-action="dispatch-salvage" data-zone="f1"/);
+  assert.match(html, /data-action="dispatch-salvage" data-zone="f1"[^>]*>近宙域へ派遣/);
   assert.doesNotMatch(html, /salvage-active-status/);
   assert.doesNotMatch(html, /data-action="toggle-salvage-auto"/);
+
+  // 宙域カード内レイアウト順: 宙域名 → 探索方針 → 狙うアイテム → 該当宙域の派遣ボタン → 次宙域見出し
+  const f1NameIdx = html.indexOf('<b>近宙域</b>');
+  const f1PolicyIdx = html.indexOf('data-action="set-salvage-policy" data-zone="f1"');
+  const f1TargetIdx = html.indexOf('data-action="set-salvage-target" data-zone="f1"');
+  const f1DispatchIdx = html.indexOf('data-action="dispatch-salvage" data-zone="f1"');
+  const f2HeadIdx = html.indexOf('中宙域</b>');
+  assert.ok(f1NameIdx >= 0);
+  assert.ok(f1NameIdx < f1PolicyIdx);
+  assert.ok(f1PolicyIdx < f1TargetIdx);
+  assert.ok(f1TargetIdx < f1DispatchIdx);
+  assert.ok(f1DispatchIdx < f2HeadIdx);
 
   // 発見済みターゲット選択
   state.salvageDiscovered.food_f1_base = 1;

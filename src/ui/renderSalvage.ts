@@ -317,8 +317,8 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
 
     const buttonHtml =
       openSlots <= 0
-        ? '<button type="button" class="btn-sm" disabled>枠満杯</button>'
-        : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''}" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
+        ? '<button type="button" class="btn-sm salvage-dispatch-btn" disabled>枠満杯</button>'
+        : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''} salvage-dispatch-btn" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>${escapeHtml(zone.name)}へ派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
 
     const activeZoneChipHtml = hasActiveMissions
       ? `<span class="status-chip is-accent mono">派遣中 ${zoneMissions.length}機</span>`
@@ -343,26 +343,24 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         <span class="salvage-control-label">探索方針</span>
         ${renderPolicyToggleHtml(zoneId, policy)}
       </div>
+      <small class="salvage-policy-summary">${escapeHtml(policySummary)}</small>
       ${targetChipsHtml}`
         : '';
 
-    return `<div class="card-item">
-      <div class="salvage-zone-row">
-        <div class="salvage-zone-info">
-          <div class="salvage-zone-head">
-            <b>${escapeHtml(zone.name)}</b>
-            <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
-            <span class="status-chip mono">探索EXP +${zone.expReward}</span>
-            <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
-            ${activeZoneChipHtml}
-          </div>
-          <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>
-          <small class="salvage-policy-summary">${escapeHtml(policySummary)}</small>
+    return `<div class="card-item salvage-zone-card">
+      <div class="salvage-zone-info">
+        <div class="salvage-zone-head">
+          <b>${escapeHtml(zone.name)}</b>
+          <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
+          <span class="status-chip mono">探索EXP +${zone.expReward}</span>
+          <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
+          ${activeZoneChipHtml}
         </div>
-        ${buttonHtml}
+        <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>
       </div>
       ${activeBannerHtml}
       ${policyControlsHtml}
+      <div class="salvage-dispatch-footer">${buttonHtml}</div>
     </div>`;
   }).join('');
 

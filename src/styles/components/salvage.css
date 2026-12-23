@@ -11,6 +11,14 @@
     margin-top: 6px;
   }
 
+  .salvage-zone-list .card-item {
+    margin-bottom: 10px;
+  }
+
+  .salvage-zone-list .card-item:last-child {
+    margin-bottom: 0;
+  }
+
   .salvage-mission-row {
     display: flex;
     align-items: center;
@@ -54,19 +62,10 @@
     white-space: nowrap;
   }
 
-  .salvage-zone-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
   .salvage-zone-info {
-    flex: 1;
-    min-width: 180px;
     display: grid;
     gap: 3px;
+    min-width: 0;
   }
 
   .salvage-zone-info small {
@@ -78,8 +77,10 @@
     margin-top: 2px;
   }
 
-  .salvage-zone-info .salvage-policy-summary {
-    margin-top: 3px;
+  .salvage-policy-summary {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
     color: var(--accent);
   }
 
@@ -386,16 +387,42 @@
     white-space: nowrap;
   }
 
+  .salvage-dispatch-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line-subtle);
+  }
+
+  .salvage-dispatch-btn {
+    white-space: nowrap;
+  }
+
   @media (pointer: coarse) {
     .salvage-cancel-btn {
       min-block-size: 44px;
       padding-inline: 12px;
+    }
+
+    .salvage-dispatch-btn {
+      min-block-size: 44px;
+      padding-inline: 14px;
     }
   }
 
   @media (max-width: 1000px) {
     .salvage-side-col {
       display: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .salvage-dispatch-btn {
+      width: 100%;
+      justify-content: center;
     }
   }
 
