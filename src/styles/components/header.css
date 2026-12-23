@@ -218,12 +218,12 @@
   .rank-pill {
     position: relative;
     overflow: visible;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: auto;
-    padding: 5px 9px;
+    min-height: 28px;
+    padding: 4px 9px;
     text-align: left;
     white-space: nowrap;
     background: rgba(10, 20, 34, 0.9);
@@ -240,7 +240,7 @@
   .rank-pill-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     gap: 6px;
     font-size: var(--text-sm);
     line-height: 1.2;
@@ -262,18 +262,33 @@
   }
 
   .rank-callout {
-    position: relative;
+    position: absolute;
+    top: calc(100% + 14px);
+    right: 0;
+    z-index: 2;
     pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 2px 7px;
     border-radius: var(--radius-pill);
     border: 1px solid rgba(255, 232, 150, 0.8);
     background: var(--warn);
     color: #09111d;
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 800;
     line-height: 1.25;
     white-space: nowrap;
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), 0 0 8px rgba(245, 197, 66, 0.45);
+  }
+
+  .rank-callout::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    right: 12px;
+    border: 4px solid transparent;
+    border-bottom-color: var(--warn);
   }
 
   .rank-callout.is-subtle {
@@ -284,48 +299,29 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   }
 
-  .rank-pill .rank-callout {
-    position: static;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    align-self: stretch;
-    padding: 1px 6px;
-    font-size: 10px;
-    line-height: 1.25;
-    box-shadow: none;
+  .rank-callout.is-subtle::before {
+    border-bottom-color: rgba(245, 197, 66, 0.34);
   }
 
-  .rank-mini-bar {
-    display: block;
-    height: 4px;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 2px;
-    overflow: hidden;
-  }
-
-  .rank-mini-fill {
-    display: block;
-    height: 100%;
-    transition: width 0.25s ease-out;
+  .app-header:has(.rank-callout) .news-ticker {
+    padding-inline-end: 78px;
   }
 
   @media (max-width: 440px) {
     .rank-pill {
       padding: 4px 7px;
-      gap: 3px;
     }
     .rank-pill-top {
       font-size: var(--text-xs);
       gap: 4px;
     }
     .rank-callout {
-      font-size: var(--text-2xs);
-      padding: 2px 6px;
-    }
-    .rank-pill .rank-callout {
+      top: calc(100% + 13px);
       font-size: 9.5px;
-      padding: 1px 5px;
+      padding: 1px 6px;
+    }
+    .app-header:has(.rank-callout) .news-ticker {
+      padding-inline-end: 72px;
     }
     .prep-tab {
       font-size: 11.5px;

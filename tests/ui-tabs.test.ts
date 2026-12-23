@@ -70,13 +70,13 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超�
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
   assert.doesNotMatch(headerEl.innerHTML, /完済可能!/);
 
-  // 期日超過中コールアウト（営業中は非表示）＆ゲージ要素確認
+  // 期日超過中コールアウト（営業中は非表示）＆ミニゲージ非表示確認
   const overdueState = createDefaultState();
   overdueState.day = 31;
   overdueState.cr = 2000;
   renderHeaderTop(headerEl as unknown as HTMLElement, overdueState, uiState);
   assert.match(headerEl.innerHTML, /rank-callout[^>]*>期日超過中/);
-  assert.match(headerEl.innerHTML, /rank-mini-fill/);
+  assert.doesNotMatch(headerEl.innerHTML, /rank-mini-bar|rank-mini-fill/);
   renderHeaderTop(headerEl as unknown as HTMLElement, overdueState, uiState, true);
   assert.doesNotMatch(headerEl.innerHTML, /rank-callout/);
 

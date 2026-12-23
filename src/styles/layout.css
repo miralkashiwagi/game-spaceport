@@ -42,6 +42,8 @@
   }
 
   .header-goal {
+    display: flex;
+    align-items: center;
     flex: 0 0 auto;
     min-inline-size: 0;
   }

@@ -8,7 +8,6 @@ import {
   getCurrentNews,
   getCurrentSalvageDispatchCost,
   getDaysUntilNewsUpdate,
-  getDebtDeadlineStatus,
   getGateRepairProgress,
   getShopSignName,
   hasOverflowDockItems,
@@ -22,21 +21,6 @@ import { escapeHtml, formatNumber } from './format.ts';
 
 function renderCompactGoal(state: GameState, isRunning = false): string {
   const progress = getGateRepairProgress(state);
-  const isOverdueDebt = progress.mode === 'debt' && getDebtDeadlineStatus(state).isOverdue;
-  const barColor =
-    progress.mode === 'complete'
-      ? '#f5c542'
-      : progress.mode === 'debt'
-        ? progress.creditsReady
-          ? '#f5c542'
-          : isOverdueDebt
-            ? '#ff6b7a'
-            : progress.ready
-              ? '#f5c542'
-              : '#4de2c5'
-        : progress.ready
-          ? '#f5c542'
-          : '#4de2c5';
   const badgeText =
     progress.mode === 'debt' ? `借金 ${formatNumber(state.debt)}` : progress.badge;
   const visibleCallout = isRunning ? null : progress.callout;
@@ -54,9 +38,6 @@ function renderCompactGoal(state: GameState, isRunning = false): string {
     <span class="rank-pill-top">
       <span class="rank-badge">${escapeHtml(badgeText)}</span>
       <span class="rank-arrow" aria-hidden="true">▸</span>
-    </span>
-    <span class="rank-mini-bar">
-      <span class="rank-mini-fill" style="width:${progress.pct}%;background:${barColor}"></span>
     </span>
     ${calloutHtml}
   </button>`;
