@@ -15,7 +15,6 @@ export function createUiState(overrides: Partial<UiState> = {}): UiState {
     analysisFilter: 'all',
     resetArmed: false,
     displayCredits: 1000,
-    closedSections: {},
     lastDaySummary: null,
     soldFlashUntil: {},
     muted: false,

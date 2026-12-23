@@ -525,7 +525,6 @@ export interface UiState {
   analysisFilter: DexAnalysisFilter;
   resetArmed: boolean;
   displayCredits: number;
-  closedSections: Record<string, boolean>;
   lastDaySummary: DaySummary | null;
   soldFlashUntil: Record<number, number>;
   muted: boolean;

@@ -15,7 +15,7 @@ import {
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import type { ActionResult } from '../src/types.ts';
-import { renderSegmentToggle } from '../src/ui/components.ts';
+import { renderSection, renderSegmentToggle } from '../src/ui/components.ts';
 import {
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
@@ -120,6 +120,17 @@ test('陳列棚: 自動陳列ドローンLv1でも自動編成ボタンを表示
   assert.doesNotMatch(renderShelfSlotsHtml(state, uiState, true), /data-action="auto-arrange-shelves"/);
 });
 
+test('renderSection: details/summary/sec-caretを出力せず非インタラクティブな見出しと#sec-*を出力する', () => {
+  const html = renderSection('shelf', '陳列棚（0/4）', '<p>body</p>');
+  assert.match(html, /<div class="sec" id="sec-shelf">/);
+  assert.match(html, /<h2 class="sec-hd"><span class="sec-title">陳列棚（0\/4）<\/span><\/h2>/);
+  assert.match(html, /<div class="sec-body"><p>body<\/p><\/div>/);
+  assert.doesNotMatch(html, /<details/);
+  assert.doesNotMatch(html, /<summary/);
+  assert.doesNotMatch(html, /sec-caret/);
+  assert.doesNotMatch(html, /data-sec=/);
+});
+
 // ===========================================================================
 // 2. 店の賑わい・ブームUI・港の市場動向
 // ===========================================================================
@@ -221,6 +232,10 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   const dockHtml = renderOverflowDockHtml(state, false);
   assert.match(dockHtml, /overflow-dock-bar/);
   assert.match(dockHtml, /一時保管ドック（1種 \/ 3個）/);
+  assert.match(dockHtml, /未回収あり/);
+  assert.doesNotMatch(dockHtml, /<details/);
+  assert.doesNotMatch(dockHtml, /<summary/);
+  assert.doesNotMatch(dockHtml, /▾/);
   assert.match(dockHtml, /data-action="claim-all-dock"[^>]*>倉庫へ一括回収<\/button>/);
   assert.match(dockHtml, /data-action="discard-all-dock"[^>]*>すべて破棄<\/button>/);
   assert.match(dockHtml, /data-action="claim-dock-item"/);

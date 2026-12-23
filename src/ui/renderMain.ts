@@ -38,21 +38,18 @@ function renderShopView(
   const shelfSection = renderSection(
     'shelf',
     `陳列棚（${filledSlots}/${state.shelf.length}）`,
-    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf)}</div>`,
-    uiState.closedSections
+    `<div id="shelf-body">${renderShelfSlotsHtml(state, uiState, canEditShelf)}</div>`
   );
   const bustleSection = renderSection(
     'bustle',
     '店の賑わい・港の需要',
-    `<div id="bustle-body">${renderBustleHtml(state)}</div>`,
-    uiState.closedSections
+    `<div id="bustle-body">${renderBustleHtml(state)}</div>`
   );
   const overflowDockHtml = `<div id="overflow-dock-body">${renderOverflowDockHtml(state, isRunning)}</div>`;
   const warehouseSection = renderSection(
     'inv',
     `保有倉庫（${used}/${cap}）`,
-    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, uiState, isRunning)}</div>`,
-    uiState.closedSections
+    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, uiState, isRunning)}</div>`
   );
 
   container.innerHTML = `<div class="view-grid-2col view-shop-grid">

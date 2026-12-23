@@ -167,17 +167,12 @@ export function renderItemLabel(itemId: string, { small = false }: { small?: boo
 export function renderSection(
   sectionKey: string,
   title: string,
-  bodyHtml: string,
-  closedSections: Record<string, boolean>
+  bodyHtml: string
 ): string {
-  const openAttr = closedSections[sectionKey] ? '' : ' open';
-  return `<details class="sec" id="sec-${escapeHtml(sectionKey)}" data-sec="${escapeHtml(sectionKey)}"${openAttr}>
-    <summary class="sec-hd">
-      <span class="sec-title">${escapeHtml(title)}</span>
-      <span class="sec-caret" aria-hidden="true">▼</span>
-    </summary>
+  return `<div class="sec" id="sec-${escapeHtml(sectionKey)}">
+    <h2 class="sec-hd"><span class="sec-title">${escapeHtml(title)}</span></h2>
     <div class="sec-body">${bodyHtml}</div>
-  </details>`;
+  </div>`;
 }
 
 export interface StatRow {

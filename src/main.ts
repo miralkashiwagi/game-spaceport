@@ -56,7 +56,6 @@ const uiState: UiState = {
   analysisFilter: 'all',
   resetArmed: false,
   displayCredits: initialState.cr,
-  closedSections: {},
   lastDaySummary: null,
   soldFlashUntil: {},
   muted: isMuted(),
@@ -235,19 +234,6 @@ document.addEventListener('keydown', (event) => {
     }
   }
 });
-
-// <details> の開閉状態を保持（toggleはバブリングしないためcaptureで取得）
-document.addEventListener(
-  'toggle',
-  (event) => {
-    const el = event.target;
-    if (!(el instanceof HTMLDetailsElement)) return;
-    const secKey = el.dataset.sec;
-    if (!secKey) return;
-    uiState.closedSections[secKey] = !el.open;
-  },
-  true
-);
 
 function toggleNewsTicker(): void {
   const expanded = dom.newsTicker.classList.toggle('is-expanded');

@@ -447,28 +447,12 @@
     color: var(--accent);
   }
 
-  .overflow-dock-bar > summary {
-    list-style: none;
-    min-height: 28px;
-    user-select: none;
-  }
-
-  .overflow-dock-bar > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .overflow-dock-bar > summary:focus-visible {
-    outline: 2px solid var(--warn);
-    outline-offset: 2px;
-    border-radius: var(--radius-xs);
-  }
-
   .overflow-dock-bar.info-banner.is-warn {
     background: rgba(36, 28, 12, 0.72);
   }
 
   .overflow-dock-summary {
-    cursor: pointer;
+    min-height: 28px;
     display: flex;
     align-items: center;
     justify-content: space-between;

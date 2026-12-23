@@ -26,28 +26,18 @@
   }
 
   .sec-hd {
-    list-style: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     padding: 6px 8px;
     margin: 0 0 8px;
+    font-size: inherit;
+    font-weight: inherit;
     background: rgba(24, 38, 60, 0.55);
     border: 1px solid var(--line);
     border-left: 3px solid var(--accent);
     border-radius: var(--radius-sm);
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .sec-hd::-webkit-details-marker {
-    display: none;
-  }
-
-  .sec-hd:hover {
-    border-color: var(--line-strong);
-    background: rgba(30, 48, 74, 0.72);
   }
 
   .sec-title {
@@ -58,21 +48,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-
-  .sec-caret {
-    font-size: var(--text-2xs);
-    color: var(--text-dim);
-    transition: transform 0.2s ease;
-  }
-
-  .sec:not([open]) > .sec-hd {
-    margin-bottom: 0;
-    opacity: 0.85;
-  }
-
-  .sec:not([open]) > .sec-hd .sec-caret {
-    transform: rotate(-90deg);
   }
 
   .btn-pri {

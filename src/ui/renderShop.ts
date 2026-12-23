@@ -332,11 +332,11 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
     })
     .join('');
 
-  return `<details class="overflow-dock-bar card-item info-banner is-warn" open>
-    <summary class="overflow-dock-summary">
+  return `<div class="overflow-dock-bar card-item info-banner is-warn">
+    <div class="overflow-dock-summary">
       <span>📦 一時保管ドック（${entries.length}種 / ${formatNumber(totalQty)}個）</span>
-      <span class="overflow-dock-status">未回収あり ▾</span>
-    </summary>
+      <span class="overflow-dock-status">未回収あり</span>
+    </div>
     <div class="overflow-dock-body">
       <small class="hint overflow-dock-hint">倉庫満杯時の受取品を一時保管中（未回収の間は新規商品の仕入れがロックされます）</small>
       <div class="row-actions overflow-dock-actions">
@@ -345,7 +345,7 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
       </div>
       <div class="overflow-dock-list">${rowsHtml}</div>
     </div>
-  </details>`;
+  </div>`;
 }
 
 function formatMedBuffChip(state: GameState): string {
