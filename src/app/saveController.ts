@@ -73,6 +73,7 @@ export function createSaveController(
     ctx.uiState.prepTab = 'shop';
     ctx.uiState.marketVenue = 'lobby';
     ctx.uiState.lastMarketVisitDay = null;
+    ctx.uiState.salvageOpenZone = null;
     ctx.uiState.drawerOpen = false;
     ctx.uiState.lastDaySummary = null;
     ctx.uiState.soldFlashUntil = {};

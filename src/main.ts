@@ -49,6 +49,7 @@ const uiState: UiState = {
   prepTab: 'shop',
   marketVenue: 'lobby',
   lastMarketVisitDay: null,
+  salvageOpenZone: null,
   drawerOpen: false,
   dexFilter: 'all',
   sourceFilter: 'all',

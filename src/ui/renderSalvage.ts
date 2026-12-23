@@ -16,7 +16,7 @@ import {
   getSalvageZoneUnlockRequirementText,
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, SalvagePolicy, SalvageZoneId } from '../types.ts';
+import type { GameState, SalvagePolicy, SalvageZoneId, UiState } from '../types.ts';
 import {
   getCostDiffMeta,
   renderEmptyHint,
@@ -248,7 +248,10 @@ function renderSalvageTargetChipsHtml(
   </div>`;
 }
 
-function renderSalvageDispatchBodyHtml(state: GameState): string {
+function renderSalvageDispatchBodyHtml(
+  state: GameState,
+  openZone: SalvageZoneId | null = null
+): string {
   const maxSlots = getSalvageMaxSlots(state);
   const openSlots = Math.max(0, maxSlots - state.salvageMissions.length);
   const isSlotFull = openSlots <= 0;
@@ -311,19 +314,26 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
       </div>
       ${targetChipsHtml}`;
 
-    return `<div class="card-item salvage-zone-card">
-      <div class="salvage-zone-info">
-        <div class="salvage-zone-head">
-          <b>${escapeHtml(zone.name)}</b>
-          <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
-          <span class="status-chip mono">探索EXP +${zone.expReward}</span>
-          <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
-          ${activeZoneChipHtml}
+    const isExpanded = openZone === zoneId;
+
+    return `<div class="card-item salvage-zone-card${isExpanded ? ' is-expanded' : ''}">
+      <button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="${zoneId}" aria-expanded="${isExpanded}">
+        <div class="salvage-zone-info">
+          <div class="salvage-zone-head">
+            <b>${escapeHtml(zone.name)}</b>
+            <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
+            <span class="status-chip mono">探索EXP +${zone.expReward}</span>
+            <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
+            ${activeZoneChipHtml}
+          </div>
+          <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>
         </div>
-        <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>
+        <span class="salvage-zone-chevron" aria-hidden="true">›</span>
+      </button>
+      <div class="salvage-zone-body">
+        ${policyControlsHtml}
+        <div class="salvage-dispatch-footer">${buttonHtml}</div>
       </div>
-      ${policyControlsHtml}
-      <div class="salvage-dispatch-footer">${buttonHtml}</div>
     </div>`;
   }).join('');
 
@@ -332,14 +342,14 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     <div class="salvage-zone-list">${zoneCardsHtml}</div>`;
 }
 
-export function renderSalvageViewHtml(state: GameState): string {
+export function renderSalvageViewHtml(state: GameState, uiState?: UiState): string {
   return `<div class="view-grid-2col view-salvage-grid">
     <section class="pane" aria-label="宙域サルベージ">
       <div class="pane-head">
         <h2 class="pane-title">宙域サルベージ</h2>
         <small class="hint">探査機を派遣し、各宙域から希少素材を回収します</small>
       </div>
-      ${renderSalvageDispatchBodyHtml(state)}
+      ${renderSalvageDispatchBodyHtml(state, uiState?.salvageOpenZone ?? null)}
     </section>
     <div class="salvage-side-col">
       ${renderSalvageMissionsPaneHtml(state)}
@@ -347,6 +357,6 @@ export function renderSalvageViewHtml(state: GameState): string {
   </div>`;
 }
 
-export function renderSalvageContent(state: GameState): string {
-  return `${renderSalvageDispatchBodyHtml(state)}${renderSalvageMissionsPaneHtml(state)}`;
+export function renderSalvageContent(state: GameState, uiState?: UiState): string {
+  return `${renderSalvageDispatchBodyHtml(state, uiState?.salvageOpenZone ?? null)}${renderSalvageMissionsPaneHtml(state)}`;
 }

@@ -8,6 +8,7 @@ export function createUiState(overrides: Partial<UiState> = {}): UiState {
     prepTab: 'shop',
     marketVenue: 'lobby',
     lastMarketVisitDay: null,
+    salvageOpenZone: null,
     drawerOpen: false,
     dexFilter: 'all',
     sourceFilter: 'all',

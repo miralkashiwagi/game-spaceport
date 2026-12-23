@@ -21,6 +21,7 @@ import {
   payGateRepairCredits,
   repayDebt,
 } from '../src/engine/actions.ts';
+import { createDroneRuleHistory } from '../src/engine/droneRuleHistory.ts';
 import { getSalvageDurationDays } from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
@@ -44,6 +45,8 @@ import {
   renderMarketViewHtml,
   resolveInitialMarketVenue,
 } from '../src/ui/renderMarket.ts';
+import { createClickActionDispatcher } from '../src/app/actionHandlers.ts';
+import type { AppContext } from '../src/app/context.ts';
 import { renderSalvageContent, renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
 import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
 
@@ -535,6 +538,123 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   assert.doesNotMatch(noCancelHtml, /salvage-active-status is-standby/);
   assert.doesNotMatch(noCancelHtml, /data-action="cancel-salvage"/);
   assert.doesNotMatch(noCancelHtml, /営業開始で発進・開始前なら取消可/);
+});
+
+test('探査機: 宙域カードのアコーディオン開閉(aria-expanded / .is-expanded / .salvage-zone-body)・排他切替・満杯自動クローズを検証', () => {
+  const state = createDefaultState();
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f1, f2 解放（f3 はロック中）
+  state.lv.probe = 1; // 同時派遣枠 2機
+  state.cr = 5000;
+
+  // 1) デフォルト (salvageOpenZone: null): 全解放済み宙域が折りたたみ、ロック中はトグルなし
+  const uiState = createUiState({ prepTab: 'salvage', salvageOpenZone: null });
+  const collapsedHtml = renderSalvageViewHtml(state, uiState);
+  assert.match(
+    collapsedHtml,
+    /<div class="card-item salvage-zone-card">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f1" aria-expanded="false">/
+  );
+  assert.match(
+    collapsedHtml,
+    /<div class="card-item salvage-zone-card">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f2" aria-expanded="false">/
+  );
+  assert.doesNotMatch(collapsedHtml, /salvage-zone-card is-expanded/);
+  assert.doesNotMatch(collapsedHtml, /data-action="toggle-salvage-zone" data-zone="f3"/);
+  assert.match(collapsedHtml, /<div class="salvage-zone-body">[\s\S]*?data-action="dispatch-salvage" data-zone="f1"/);
+
+  // 2) f1 展開 -> f2 展開時の排他開閉
+  uiState.salvageOpenZone = 'f1';
+  const f1OpenHtml = renderSalvageContent(state, uiState);
+  assert.match(
+    f1OpenHtml,
+    /<div class="card-item salvage-zone-card is-expanded">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f1" aria-expanded="true">/
+  );
+  assert.match(
+    f1OpenHtml,
+    /<div class="card-item salvage-zone-card">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f2" aria-expanded="false">/
+  );
+
+  uiState.salvageOpenZone = 'f2';
+  const f2OpenHtml = renderSalvageContent(state, uiState);
+  assert.match(
+    f2OpenHtml,
+    /<div class="card-item salvage-zone-card">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f1" aria-expanded="false">/
+  );
+  assert.match(
+    f2OpenHtml,
+    /<div class="card-item salvage-zone-card is-expanded">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f2" aria-expanded="true">/
+  );
+
+  // 3) クリックアクション: 排他切替・再タップクローズ・派遣時(空き枠あり維持 / 枠満杯時クローズ)
+  const appMain = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  const ctx: AppContext = {
+    dom: { appMain: appMain as unknown as HTMLElement } as AppContext['dom'],
+    debugSession: {
+      enabled: false,
+      memoryOnly: false,
+      activateMemoryOnly() {},
+    },
+    state,
+    runtime,
+    uiState: createUiState({ prepTab: 'salvage', salvageOpenZone: null }),
+    droneRuleHistory: createDroneRuleHistory(),
+    pendingImportState: null,
+    persistState() {},
+    activateDebugMemoryMode() {},
+    syncBodyClasses() {},
+    renderAll() {
+      appMain.innerHTML = renderSalvageViewHtml(ctx.state, ctx.uiState);
+    },
+    renderTickFrame() {},
+    syncHeaderOnDrawerChange() {},
+    scrollToTop() {},
+    handleActionResult(result) {
+      if (result?.ok) {
+        ctx.renderAll();
+      }
+    },
+  };
+
+  const dispatchAction = createClickActionDispatcher({
+    ctx,
+    fx: { showToast() {} } as unknown as Parameters<typeof createClickActionDispatcher>[0]['fx'],
+    modals: {} as unknown as Parameters<typeof createClickActionDispatcher>[0]['modals'],
+    gameLoop: {} as unknown as Parameters<typeof createClickActionDispatcher>[0]['gameLoop'],
+    save: {} as unknown as Parameters<typeof createClickActionDispatcher>[0]['save'],
+  });
+
+  const makeBtn = (dataset: Record<string, string>) =>
+    ({ dataset }) as unknown as HTMLButtonElement;
+
+  // f1 タップ -> f1 が開く
+  dispatchAction(makeBtn({ action: 'toggle-salvage-zone', zone: 'f1' }));
+  assert.equal(ctx.uiState.salvageOpenZone, 'f1');
+  assert.match(appMain.innerHTML, /data-zone="f1" aria-expanded="true"/);
+
+  // f2 タップ -> f1 が閉じて f2 が開く
+  dispatchAction(makeBtn({ action: 'toggle-salvage-zone', zone: 'f2' }));
+  assert.equal(ctx.uiState.salvageOpenZone, 'f2');
+  assert.match(appMain.innerHTML, /data-zone="f1" aria-expanded="false"/);
+  assert.match(appMain.innerHTML, /data-zone="f2" aria-expanded="true"/);
+
+  // f2 もう一度タップ -> 閉じる
+  dispatchAction(makeBtn({ action: 'toggle-salvage-zone', zone: 'f2' }));
+  assert.equal(ctx.uiState.salvageOpenZone, null);
+  assert.doesNotMatch(appMain.innerHTML, /is-expanded/);
+
+  // f1 を開いて 1機目を派遣 (1/2機 -> 空き枠ありなので開いたまま)
+  dispatchAction(makeBtn({ action: 'toggle-salvage-zone', zone: 'f1' }));
+  assert.equal(ctx.uiState.salvageOpenZone, 'f1');
+  dispatchAction(makeBtn({ action: 'dispatch-salvage', zone: 'f1' }));
+  assert.equal(ctx.state.salvageMissions.length, 1);
+  assert.equal(ctx.uiState.salvageOpenZone, 'f1');
+  assert.match(appMain.innerHTML, /data-zone="f1" aria-expanded="true"/);
+
+  // 2機目を派遣 (2/2機 -> 枠満杯なので自動で閉じる)
+  dispatchAction(makeBtn({ action: 'dispatch-salvage', zone: 'f1' }));
+  assert.equal(ctx.state.salvageMissions.length, 2);
+  assert.equal(ctx.uiState.salvageOpenZone, null);
+  assert.doesNotMatch(appMain.innerHTML, /is-expanded/);
 });
 
 // ===========================================================================

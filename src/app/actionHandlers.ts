@@ -56,6 +56,7 @@ import {
   getAutoShelfOverride,
   getGateRepairProgress,
   getInventoryCount,
+  getSalvageMaxSlots,
   hasOverflowDockItems,
   hasStorageSlot,
 } from '../engine/selectors.ts';
@@ -610,12 +611,27 @@ function handleSalvageAction(
       return true;
     }
 
+    case 'toggle-salvage-zone': {
+      const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
+      if (zoneId === 'f1' || zoneId === 'f2' || zoneId === 'f3') {
+        ctx.uiState.salvageOpenZone =
+          ctx.uiState.salvageOpenZone === zoneId ? null : zoneId;
+        renderMain(ctx.dom.appMain, ctx.state, ctx.runtime, ctx.uiState);
+      }
+      return true;
+    }
+
     case 'dispatch-salvage': {
       const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
       if (zoneId) {
-        ctx.handleActionResult(
-          dispatchSalvage(ctx.state, zoneId, undefined, ctx.runtime.running)
-        );
+        const res = dispatchSalvage(ctx.state, zoneId, undefined, ctx.runtime.running);
+        if (
+          res.ok &&
+          ctx.state.salvageMissions.length >= getSalvageMaxSlots(ctx.state)
+        ) {
+          ctx.uiState.salvageOpenZone = null;
+        }
+        ctx.handleActionResult(res);
       }
       return true;
     }

@@ -518,6 +518,7 @@ export interface UiState {
   prepTab: PrepTab;
   marketVenue: MarketVenue;
   lastMarketVisitDay: number | null;
+  salvageOpenZone: SalvageZoneId | null;
   drawerOpen: boolean;
   dexFilter: DexFilter;
   sourceFilter: ItemSourceFilter;

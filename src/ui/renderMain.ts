@@ -114,7 +114,7 @@ export function renderMain(
       container.innerHTML = renderMarketViewHtml(state, uiState);
       break;
     case 'salvage':
-      container.innerHTML = renderSalvageViewHtml(state);
+      container.innerHTML = renderSalvageViewHtml(state, uiState);
       break;
     case 'facility':
       renderFacilityView(container, state, runtime.running);
