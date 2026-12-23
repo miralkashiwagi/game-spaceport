@@ -303,10 +303,12 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     );
 
     const policyControlsHtml = `<div class="salvage-policy-row${isSlotFull ? ' is-disabled' : ''}">
-        <span class="salvage-control-label">探索方針</span>
+        <div class="salvage-policy-head">
+          <span class="salvage-control-label">探索方針</span>
+          <small class="salvage-policy-summary${isSlotFull ? ' is-disabled' : ''}">${escapeHtml(policySummary)}</small>
+        </div>
         ${renderPolicyToggleHtml(zoneId, policy, isSlotFull)}
       </div>
-      <small class="salvage-policy-summary${isSlotFull ? ' is-disabled' : ''}">${escapeHtml(policySummary)}</small>
       ${targetChipsHtml}`;
 
     return `<div class="card-item salvage-zone-card">

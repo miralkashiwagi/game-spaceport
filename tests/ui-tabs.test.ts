@@ -312,6 +312,10 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   assert.ok(f1PolicyIdx < f1TargetIdx);
   assert.ok(f1TargetIdx < f1DispatchIdx);
   assert.ok(f1DispatchIdx < f2HeadIdx);
+  assert.match(
+    html,
+    /<div class="salvage-policy-row">\s*<div class="salvage-policy-head">\s*<span class="salvage-control-label">探索方針<\/span>\s*<small class="salvage-policy-summary">[^<]+<\/small>\s*<\/div>\s*<div class="seg-toggle"/
+  );
 
   // 発見済みターゲット選択
   state.salvageDiscovered.food_f1_base = 1;

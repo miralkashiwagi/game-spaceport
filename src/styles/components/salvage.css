@@ -66,10 +66,10 @@
 
   .salvage-policy-summary {
     display: block;
-    margin-top: 4px;
+    margin-top: 0;
     font-size: 11px;
     line-height: 1.4;
-    min-height: 2.8em;
+    min-height: 1.4em;
     color: var(--accent);
   }
 
@@ -243,13 +243,21 @@
 
   .salvage-policy-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
     margin-top: 8px;
     padding-top: 6px;
     border-top: 1px dashed var(--line);
+  }
+
+  .salvage-policy-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    width: 100%;
   }
 
   .salvage-control-label {
@@ -269,11 +277,12 @@
 
   .salvage-target-head {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: baseline;
+    justify-content: flex-start;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 2px 10px;
     min-height: 18px;
+    width: 100%;
   }
 
   .salvage-target-note {
@@ -441,6 +450,12 @@
 
     .salvage-target-chip {
       min-block-size: 44px;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .salvage-policy-summary {
+      min-height: 2.8em;
     }
   }
 
