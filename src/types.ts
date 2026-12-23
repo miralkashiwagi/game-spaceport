@@ -224,6 +224,7 @@ export interface NewsEventDef {
   readonly minGateStage?: GateStage;
   readonly weight?: number;
   readonly durationDays?: readonly [number, number];
+  readonly requiresTraderPresent?: boolean;
   readonly priceMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly demandMultipliers: Readonly<Partial<Record<GenreId, number>>>;
   readonly mutationBonus: Readonly<Partial<Record<GenreId, number>>>;

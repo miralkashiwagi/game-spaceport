@@ -61,6 +61,7 @@ import {
   getRebuildCost,
   getSoldCount,
   isBustleBoomActive,
+  isNewsEligibleForState,
 } from './selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from './shops.ts';
 import { appendLog } from './state.ts';
@@ -319,12 +320,40 @@ function pickEligibleNewsForPhase(
   return pickWeightedNews(candidates, rng);
 }
 
+function tryTriggerTraderSaleSurprise(state: GameState, rng: RngFn): NewsEventDef | null {
+  if (!(state.trader.route !== null || state.trader.activeRoutes.length > 0)) {
+    return null;
+  }
+  const sale = getNews(NEWS_CONFIG.traderSaleNewsId);
+  if (!isNewsEligibleForState(sale, state, 'surprise')) {
+    return null;
+  }
+  if (rng() >= NEWS_CONFIG.traderSaleTriggerChance) {
+    return null;
+  }
+
+  state.newsPhase = 'surprise';
+  state.nextNewsId = null;
+  state.news = sale.id;
+  state.newsDaysLeft = sale.durationDays
+    ? rollDuration(sale.durationDays, rng)
+    : NEWS_CONFIG.surpriseDurationDays;
+  state.newsHistory = [...state.newsHistory, sale.id].slice(-NEWS_CONFIG.historySize);
+  appendLog(state, `銀河ニュース【突発】: ${sale.text}`, 'news');
+  return sale;
+}
+
 /**
  * 銀河ニュース4ステート遷移（calm → rumor(80%)/surprise(20%) → active → calm）。
  */
 export function advanceNewsState(state: GameState, rng: RngFn = Math.random): NewsEventDef | null {
   state.newsDaysLeft = Math.max(0, (state.newsDaysLeft || 1) - 1);
-  if (state.newsDaysLeft > 0) return null;
+  if (state.newsDaysLeft > 0) {
+    if (state.newsPhase === 'calm') {
+      return tryTriggerTraderSaleSurprise(state, rng);
+    }
+    return null;
+  }
 
   if (state.newsPhase === 'calm') {
     const goRumor = rng() < NEWS_CONFIG.rumorChanceAfterCalm;
@@ -371,6 +400,13 @@ export function advanceNewsState(state: GameState, rng: RngFn = Math.random): Ne
       state.newsHistory = [...state.newsHistory, target.id].slice(-NEWS_CONFIG.historySize);
       appendLog(state, `銀河ニュース【特需】: ${target.activeText ?? target.text}`, 'news');
       return target;
+    }
+  }
+
+  if (state.newsPhase === 'active' || state.newsPhase === 'surprise') {
+    const traderSale = tryTriggerTraderSaleSurprise(state, rng);
+    if (traderSale) {
+      return traderSale;
     }
   }
 
@@ -621,13 +657,13 @@ export function finishBusinessDay(
   const endDetail = endReason === 'soldOut' ? `（${formatClock(endTick)} 完売終了）` : '';
   appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');
 
+  refreshTraderForDay(state, rng);
   advanceNewsState(state, rng);
   const morningAutoProducers = runMorningAutoProducers(state, rng);
   const autoRequeueMissions: SalvageMission[] = [];
   const salvageArrivedCount = resolveArrivingSalvage(state, rng, autoRequeueMissions);
   runMorningAutoSalvageDispatch(state, autoRequeueMissions);
   refreshMarketStockForDay(state);
-  refreshTraderForDay(state, rng);
 
   const morningAutoOrders: MorningAutoOrderNotice[] = [];
   for (const slot of state.shelf) {

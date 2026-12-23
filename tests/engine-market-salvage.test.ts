@@ -15,7 +15,7 @@ import {
   SUPPLY_CONFIG,
   TRADER_CONFIG,
 } from '../src/config/balance.ts';
-import { GENRES, ITEMS, NEWS_EVENTS, getAutoProducer, getItem } from '../src/data/registry.ts';
+import { GENRES, ITEMS, NEWS_EVENTS, getAutoProducer, getItem, getNews } from '../src/data/registry.ts';
 import {
   buyAutoProducer,
   buyItem,
@@ -57,6 +57,7 @@ import {
   getCurrentSalvageDispatchCost,
   getCurrentTraderPrice,
   getEffectiveDemand,
+  getEligibleNewsEvents,
   getMarketDailyStock,
   getMarketStock,
   getNewsCustomerMultiplier,
@@ -73,6 +74,7 @@ import {
   isAutoProducerUnlocked,
   isBustleBoomActive,
   isNewsEffectActive,
+  isNewsEligibleForState,
   isRebuildEnergyReduced,
   isSalvageZoneUnlocked,
   isShopUnlocked,
@@ -1204,6 +1206,115 @@ test('銀河ニュース4ステート遷移: calm→rumor/surprise→active→ca
   enState.workshopGrowthCounts.enEfficiency = 2; // -10%
   assert.equal(isRebuildEnergyReduced(enState), false);
   assert.equal(getRebuildEnergyCost(enState, 'med_r2_mid'), 27);
+});
+
+test('行商組合の感謝セール(merchant_caravan): 入港日限定突発(25%OFF・gateStage 0)、非上書き、finishBusinessDay連動', () => {
+  const caravan = getNews(NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(caravan.phase, 'surprise');
+  assert.equal(caravan.minGateStage, 0);
+  assert.equal(caravan.requiresTraderPresent, true);
+  assert.equal(caravan.traderPriceMultiplier, 0.75);
+  assert.equal(caravan.customerMultiplier, 1.2);
+
+  // 1) 行商不在時は抽選対象外
+  const state = createDefaultState();
+  assert.equal(isNewsEligibleForState(caravan, state, 'surprise'), false);
+  assert.equal(
+    getEligibleNewsEvents(state, 'surprise').some((n) => n.id === NEWS_CONFIG.traderSaleNewsId),
+    false
+  );
+  assert.equal(
+    getEligibleNewsEvents(state, 'active').some((n) => n.id === NEWS_CONFIG.traderSaleNewsId),
+    false
+  );
+
+  // 2) gateStage: 0・行商入港中・calm継続中(newsDaysLeft > 1)に確率当選すると1日限定surprise発動、翌日calm復帰
+  state.gateStage = 0;
+  state.traderBeacon = true;
+  state.day = 2;
+  state.trader.nextArrivalDay = 2;
+  refreshTraderForDay(state, () => 0.5);
+  assert.ok(state.trader.activeRoutes.length > 0);
+  assert.equal(isNewsEligibleForState(caravan, state, 'surprise'), true);
+  assert.equal(
+    getEligibleNewsEvents(state, 'surprise').some((n) => n.id === NEWS_CONFIG.traderSaleNewsId),
+    true
+  );
+
+  const itemId = Object.keys(state.trader.stock)[0];
+  assert.ok(itemId);
+  const basePrice = state.trader.prices[itemId];
+  assert.ok(basePrice > 0);
+
+  state.newsPhase = 'calm';
+  state.news = NEWS_CONFIG.calmNewsId;
+  state.newsDaysLeft = 2;
+  const triggered = advanceNewsState(state, () => 0.0);
+  assert.equal(triggered?.id, NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(state.newsPhase, 'surprise');
+  assert.equal(state.news, NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(state.newsDaysLeft, 1);
+  assert.equal(getCurrentTraderPrice(state, itemId), Math.max(1, Math.round(basePrice * 0.75)));
+  assert.equal(getNewsCustomerMultiplier(state), 1.2);
+
+  state.day = 3;
+  refreshTraderForDay(state, () => 0.5);
+  assert.deepEqual(state.trader.activeRoutes, []);
+  const backToCalm = advanceNewsState(state, () => 0.0);
+  assert.equal(backToCalm?.id, NEWS_CONFIG.calmNewsId);
+  assert.equal(state.newsPhase, 'calm');
+  assert.equal(getNewsCustomerMultiplier(state), 1);
+
+  // 3) rumor / active 進行中は行商入港日でも上書きされない（active終了時は発動可）
+  const guardState = createDefaultState();
+  guardState.traderBeacon = true;
+  guardState.day = 2;
+  guardState.trader.nextArrivalDay = 2;
+  refreshTraderForDay(guardState, () => 0.5);
+
+  guardState.newsPhase = 'rumor';
+  guardState.news = 'pirate_fleet';
+  guardState.nextNewsId = 'pirate_fleet';
+  guardState.newsDaysLeft = 2;
+  assert.equal(advanceNewsState(guardState, () => 0.0), null);
+  assert.equal(guardState.newsPhase, 'rumor');
+  assert.equal(guardState.news, 'pirate_fleet');
+
+  // rumor → active 遷移も上書きしない
+  const toActive = advanceNewsState(guardState, () => 0.0);
+  assert.equal(toActive?.id, 'pirate_fleet');
+  assert.equal(guardState.newsPhase, 'active');
+  assert.equal(guardState.news, 'pirate_fleet');
+
+  // active 継続中も上書きしない
+  guardState.newsDaysLeft = 2;
+  assert.equal(advanceNewsState(guardState, () => 0.0), null);
+  assert.equal(guardState.newsPhase, 'active');
+  assert.equal(guardState.news, 'pirate_fleet');
+
+  // active 終了時に行商入港中なら calm 復帰の代わりに発動可
+  const fromActiveEnd = advanceNewsState(guardState, () => 0.0);
+  assert.equal(fromActiveEnd?.id, NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(guardState.newsPhase, 'surprise');
+  assert.equal(guardState.newsDaysLeft, 1);
+
+  // 4) finishBusinessDay を通じて行商入港日に merchant_caravan が発動できる（refreshTraderForDay が先）
+  const dayState = createDefaultState();
+  dayState.day = 1;
+  dayState.traderBeacon = true;
+  dayState.trader.nextArrivalDay = 2;
+  dayState.newsPhase = 'calm';
+  dayState.news = NEWS_CONFIG.calmNewsId;
+  dayState.newsDaysLeft = 2;
+
+  const summary = finishBusinessDay(dayState, createRuntimeState(), () => 0.0);
+  assert.equal(dayState.day, 2);
+  assert.deepEqual(summary.traderArrivedRoutes, ['e1']);
+  assert.deepEqual(dayState.trader.activeRoutes, ['e1']);
+  assert.equal(dayState.newsPhase, 'surprise');
+  assert.equal(dayState.news, NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(dayState.newsDaysLeft, 1);
+  assert.equal(getNewsCustomerMultiplier(dayState), 1.2);
 });
 
 // ===========================================================================

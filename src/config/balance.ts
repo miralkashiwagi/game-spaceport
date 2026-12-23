@@ -287,6 +287,8 @@ export const NEWS_CONFIG = Object.freeze({
   activeDurationDays: Object.freeze([2, 3] as const),
   surpriseDurationDays: 1,
   defaultWeight: 10,
+  traderSaleNewsId: 'merchant_caravan',
+  traderSaleTriggerChance: 0.6,
 });
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({

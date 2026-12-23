@@ -21,6 +21,12 @@ export function isNewsEligibleForState(
 ): boolean {
   if (news.phase === 'calm') return false;
   if (targetPhase !== undefined && news.phase !== targetPhase) return false;
+  if (
+    news.requiresTraderPresent &&
+    !(state.trader.route !== null || state.trader.activeRoutes.length > 0)
+  ) {
+    return false;
+  }
   return state.gateStage >= (news.minGateStage ?? 0);
 }
 
