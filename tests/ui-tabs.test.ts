@@ -283,7 +283,7 @@ test('市場: 行商ビーコン/カウントダウン/船長セリフ、未契�
 // ===========================================================================
 // 3. 探査機タブUI
 // ===========================================================================
-test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲット操作・機体別自動再派遣トグルを検証', () => {
+test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウトシフト防止(深層/枠満杯)・待機中/探索中表示を検証', () => {
   const state = createDefaultState();
   const html = renderSalvageViewHtml(state);
   assert.match(html, /探索Lv[\s\S]*?1[\s\S]*?\/ 20/);
@@ -292,12 +292,14 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   assert.match(html, /派遣中の探査機（0\/1）/);
   assert.match(html, /salvage-exp-progress/);
 
-  // 未派遣時: 探索方針は操作可能、自動再派遣トグルは表示されない
+  // 未派遣時: 探索方針は操作可能、派遣中カード・自動再派遣トグル・深層注記は表示されない
   assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"[^>]*aria-pressed="true"/);
   assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"[^>]*aria-pressed="false"/);
   assert.match(html, /data-action="dispatch-salvage" data-zone="f1"[^>]*>近宙域へ派遣/);
+  assert.doesNotMatch(html, /salvage-active-list/);
   assert.doesNotMatch(html, /salvage-active-status/);
   assert.doesNotMatch(html, /data-action="toggle-salvage-auto"/);
+  assert.doesNotMatch(html, /深層スキャン時は狙い指定なし/);
 
   // 宙域カード内レイアウト順: 宙域名 → 探索方針 → 狙うアイテム → 該当宙域の派遣ボタン → 次宙域見出し
   const f1NameIdx = html.indexOf('<b>近宙域</b>');
@@ -354,35 +356,52 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
       rewardItemId: null,
     }
   );
-  const dispatchedHtml = renderSalvageContent(state);
-  assert.match(dispatchedHtml, /探索Lv[\s\S]*?6[\s\S]*?\/ 20/);
-  assert.match(dispatchedHtml, /派遣中 2\/3機/);
-  assert.match(dispatchedHtml, /派遣中 2機/);
-  assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f1"/);
-  assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f2"/);
-  assert.match(dispatchedHtml, /data-action="dispatch-salvage" data-zone="f3"/);
-  assert.match(dispatchedHtml, /探査機1：<b>通常回収（狙い：漂流非常食缶）/);
-  assert.match(dispatchedHtml, /探査機2：<b>深層スキャン/);
-  assert.match(dispatchedHtml, /狙い: 漂流非常食缶/);
-  assert.match(dispatchedHtml, /自動再派遣ON/);
-  assert.doesNotMatch(dispatchedHtml, /（次回派遣用）/);
-  assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"/);
-  assert.match(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"/);
-  assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
-  assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-target" data-zone="f1"[^>]*disabled/);
+  const dispatchedViewHtml = renderSalvageViewHtml(state);
+  const missionsSplitIdx = dispatchedViewHtml.indexOf('aria-label="派遣中の探査機"');
+  assert.ok(missionsSplitIdx > 0);
+  const dispatchPaneHtml = dispatchedViewHtml.slice(0, missionsSplitIdx);
+  const missionsPaneHtml = dispatchedViewHtml.slice(missionsSplitIdx);
+
+  // 宙域カードは新規派遣専用（派遣中カード/トグル/キャンセルなし、ヘッダに派遣中チップのみ維持）
+  assert.match(dispatchPaneHtml, /探索Lv[\s\S]*?6[\s\S]*?\/ 20/);
+  assert.match(dispatchPaneHtml, /派遣中 2\/3機/);
+  assert.match(dispatchPaneHtml, /派遣中 2機/);
+  assert.doesNotMatch(dispatchPaneHtml, /salvage-active-list|salvage-active-status/);
+  assert.doesNotMatch(dispatchPaneHtml, /data-action="toggle-salvage-auto"/);
+  assert.doesNotMatch(dispatchPaneHtml, /data-action="cancel-salvage"/);
+  assert.match(dispatchPaneHtml, /data-action="dispatch-salvage" data-zone="f1"/);
+  assert.match(dispatchPaneHtml, /data-action="dispatch-salvage" data-zone="f2"/);
+  assert.match(dispatchPaneHtml, /data-action="dispatch-salvage" data-zone="f3"/);
+  assert.match(dispatchPaneHtml, /data-action="set-salvage-policy" data-zone="f1"/);
+  assert.match(dispatchPaneHtml, /data-action="set-salvage-target" data-zone="f1"/);
+  assert.doesNotMatch(dispatchPaneHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
+  assert.doesNotMatch(dispatchPaneHtml, /data-action="set-salvage-target" data-zone="f1"[^>]*disabled/);
+
+  // 派遣中の探査機ペインに1機=1ミニカード（識別子・探索内容・自動再派遣トグル）が集約される
+  assert.match(missionsPaneHtml, /<b>近宙域 探査機1<\/b>/);
+  assert.match(missionsPaneHtml, /<b>近宙域 探査機2<\/b>/);
+  assert.match(missionsPaneHtml, /<span class="status-chip">通常回収<\/span>/);
+  assert.match(missionsPaneHtml, /<span class="status-chip is-warn">深層スキャン<\/span>/);
+  assert.match(missionsPaneHtml, /狙い: 漂流非常食缶/);
   assert.match(
-    dispatchedHtml,
+    missionsPaneHtml,
     /role="switch"[^>]*aria-label="近宙域 探査機1 自動再派遣"[^>]*aria-checked="true"[^>]*data-action="toggle-salvage-auto"[^>]*data-mission-id="m1"/
   );
   assert.match(
-    dispatchedHtml,
+    missionsPaneHtml,
     /role="switch"[^>]*aria-label="近宙域 探査機2 自動再派遣"[^>]*aria-checked="false"[^>]*data-action="toggle-salvage-auto"[^>]*data-mission-id="m2"/
   );
 
-  // 未派遣深層スキャンf2には狙うアイテム欄も自動再派遣トグルも出ない
-  assert.match(dispatchedHtml, /data-action="set-salvage-policy" data-zone="f2" data-policy="deep"[^>]*aria-pressed="true"/);
-  assert.doesNotMatch(dispatchedHtml, /data-action="set-salvage-target" data-zone="f2"/);
-  assert.doesNotMatch(dispatchedHtml, /data-action="toggle-salvage-auto" data-zone="f2"/);
+  // 深層スキャン中の未派遣宙域(f2)でもsalvage-target-box is-disabledがDOMに残り、チップがdisabled＋注記表示
+  const f2CardStart = dispatchPaneHtml.indexOf('<b>中宙域</b>');
+  const f3CardStart = dispatchPaneHtml.indexOf('<b>深宙域</b>');
+  assert.ok(f2CardStart > 0 && f3CardStart > f2CardStart);
+  const f2CardHtml = dispatchPaneHtml.slice(f2CardStart, f3CardStart);
+  assert.match(f2CardHtml, /data-action="set-salvage-policy" data-zone="f2" data-policy="deep"[^>]*aria-pressed="true"/);
+  assert.match(f2CardHtml, /class="salvage-target-box is-disabled"/);
+  assert.match(f2CardHtml, /<small class="hint salvage-target-note">深層スキャン時は狙い指定なし<\/small>/);
+  assert.match(f2CardHtml, /data-action="set-salvage-target" data-zone="f2" data-item-id=""[^>]*disabled/);
+  assert.doesNotMatch(missionsPaneHtml, /data-action="toggle-salvage-auto" data-zone="f2"/);
 
   // ゲート4段階目で深宙域所要日数が 3日 -> 2日 に短縮表示されること
   state.gateStage = 3;
@@ -393,11 +412,12 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
   assert.equal(getSalvageDurationDays(state, 'f3'), 2);
   assert.match(renderSalvageViewHtml(state), /<b>深宙域<\/b>[\s\S]*?所要 2日/);
 
-  // 枠満杯 (3/3機) では探索方針・狙うアイテムを非表示、営業開始前の手動・自動再派遣は待機中表記
+  // 枠満杯 (3/3機) でも探索方針・狙うアイテムはis-disabled＆ボタンdisabledでDOM維持（レイアウトシフト防止）
   const cancelUiState = createDefaultState();
   cancelUiState.lv.probe = 2;
   cancelUiState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2解放
   cancelUiState.day = 5;
+  cancelUiState.salvagePolicies.f2 = 'deep';
   cancelUiState.salvageMissions = [
     {
       id: 'm1',
@@ -438,38 +458,44 @@ test('探査機: 探索Lv表示・同宙域複数派遣・次回方針/ターゲ
     },
   ];
   const cancelUiHtml = renderSalvageViewHtml(cancelUiState);
-  assert.doesNotMatch(cancelUiHtml, /data-action="set-salvage-policy"/);
-  assert.doesNotMatch(cancelUiHtml, /data-action="set-salvage-target"/);
-  assert.doesNotMatch(cancelUiHtml, /salvage-policy-row|salvage-target-box/);
-  assert.match(cancelUiHtml, /salvage-active-status is-standby/);
-  assert.match(cancelUiHtml, /<span class="status-chip is-warn">出発待機中<\/span>/);
-  assert.match(cancelUiHtml, /<span class="status-chip is-warn">自動再派遣・出発待機中<\/span>/);
-  assert.match(cancelUiHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+105 CR<\/span> 返金）/);
-  assert.match(cancelUiHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+500 CR<\/span> 返金）/);
+  const cancelMissionsIdx = cancelUiHtml.indexOf('aria-label="派遣中の探査機"');
+  const cancelLeftHtml = cancelUiHtml.slice(0, cancelMissionsIdx);
+  const cancelRightHtml = cancelUiHtml.slice(cancelMissionsIdx);
+
+  // 枠満杯時の左ペイン: is-disabled付与・全方針/狙いボタンがdisabled・派遣ボタンは枠満杯
+  assert.match(cancelLeftHtml, /class="salvage-policy-row is-disabled"/);
+  assert.match(cancelLeftHtml, /class="salvage-policy-summary is-disabled"/);
+  assert.match(cancelLeftHtml, /class="salvage-target-box is-disabled"/);
+  assert.match(cancelLeftHtml, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"[^>]*disabled/);
+  assert.match(cancelLeftHtml, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"[^>]*disabled/);
+  assert.match(cancelLeftHtml, /data-action="set-salvage-target" data-zone="f1" data-item-id=""[^>]*disabled/);
+  assert.match(cancelLeftHtml, /深層スキャン時は狙い指定なし/);
+  assert.match(cancelLeftHtml, /<button type="button" class="btn-sm salvage-dispatch-btn" disabled>枠満杯<\/button>/);
+  assert.doesNotMatch(cancelLeftHtml, /data-action="cancel-salvage"/);
+
+  // 枠満杯時の右ペイン: 待機中表示・返金ヒント・単一の「派遣キャンセル」ボタン
+  assert.match(cancelRightHtml, /salvage-active-status is-standby/);
+  assert.match(cancelRightHtml, /<b>近宙域 探査機1<\/b>/);
+  assert.match(cancelRightHtml, /<b>近宙域 探査機2<\/b>/);
+  assert.match(cancelRightHtml, /<b>中宙域<\/b>/);
+  assert.match(cancelRightHtml, /<span class="status-chip is-muted">おまかせ<\/span>/);
+  assert.match(cancelRightHtml, /<span class="status-chip is-warn">出発待機中<\/span>/);
+  assert.match(cancelRightHtml, /<span class="status-chip is-warn">自動再派遣・出発待機中<\/span>/);
+  assert.match(cancelRightHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+105 CR<\/span> 返金）/);
+  assert.match(cancelRightHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+500 CR<\/span> 返金）/);
   assert.match(
-    cancelUiHtml,
+    cancelRightHtml,
     /data-action="cancel-salvage" data-mission-id="m1" aria-label="近宙域 探査機1 派遣キャンセル">派遣キャンセル<\/button>/
   );
   assert.match(
-    cancelUiHtml,
+    cancelRightHtml,
     /data-action="cancel-salvage" data-mission-id="m2" aria-label="近宙域 探査機2 派遣キャンセル">派遣キャンセル<\/button>/
   );
   assert.match(
-    cancelUiHtml,
+    cancelRightHtml,
     /data-action="cancel-salvage" data-mission-id="m3" aria-label="中宙域 派遣キャンセル">派遣キャンセル<\/button>/
   );
-  assert.match(
-    cancelUiHtml,
-    /data-action="cancel-salvage" data-mission-id="m1" aria-label="近宙域 探査機1 キャンセル">キャンセル<\/button>/
-  );
-  assert.match(
-    cancelUiHtml,
-    /data-action="cancel-salvage" data-mission-id="m2" aria-label="近宙域 探査機2 キャンセル">キャンセル<\/button>/
-  );
-  assert.match(
-    cancelUiHtml,
-    /data-action="cancel-salvage" data-mission-id="m3" aria-label="中宙域 キャンセル">キャンセル<\/button>/
-  );
+  assert.equal((cancelRightHtml.match(/data-action="cancel-salvage"/g) ?? []).length, 3);
 
   // departed: true や前日派遣 (launchedDay < state.day) は「探索中」表示・待機中/キャンセルボタン非表示
   cancelUiState.salvageMissions = [

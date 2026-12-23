@@ -16,7 +16,7 @@ import {
   getSalvageZoneUnlockRequirementText,
   isSalvageZoneUnlocked,
 } from '../engine/selectors.ts';
-import type { GameState, SalvageMission, SalvagePolicy, SalvageZoneId } from '../types.ts';
+import type { GameState, SalvagePolicy, SalvageZoneId } from '../types.ts';
 import {
   getCostDiffMeta,
   renderEmptyHint,
@@ -83,46 +83,69 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
             const zoneIdx = (zoneIndexMap.get(mission.zoneId) ?? 0) + 1;
             zoneIndexMap.set(mission.zoneId, zoneIdx);
 
+            const displayTitle = zoneTotal > 1 ? `${zoneName} 探査機${zoneIdx}` : zoneName;
             const policyLabel = mission.policy === 'deep' ? '深層スキャン' : '通常回収';
             const targetItem =
               mission.policy === 'normal' && mission.targetItemId
                 ? getItem(mission.targetItemId)
                 : null;
-            const targetChipHtml = targetItem
-              ? `<span class="status-chip is-accent salvage-mission-target">狙い: ${escapeHtml(targetItem.name)}</span>`
-              : '';
-            const autoDispatchChipHtml = mission.autoDispatch
-              ? '<span class="status-chip is-accent">自動再派遣ON</span>'
-              : '';
+            const targetChipHtml =
+              mission.policy === 'normal'
+                ? targetItem
+                  ? `<span class="status-chip is-accent salvage-mission-target">狙い: ${escapeHtml(targetItem.name)}</span>`
+                  : '<span class="status-chip is-muted">おまかせ</span>'
+                : '';
+
             const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
             const etaText =
               daysRemaining <= 0
-                ? '翌朝到着'
+                ? '翌朝帰還予定'
                 : `Day ${mission.arrivalDay} 帰還予定（あと${daysRemaining}日）`;
             const isStandby = canCancelSalvageMission(state, mission);
             const statusChipHtml = renderSalvageMissionStatusChipHtml(
               isStandby,
               mission.autoRequeued
             );
+
+            const autoDispatchEnabled = Boolean(mission.autoDispatch);
+            const autoToggleLabel = `自動再派遣 <small class="hint${autoDispatchEnabled ? ' is-active-hint' : ''}">（帰還日の朝に自動予約・発進前は取消可）</small>`;
+            const autoAriaLabel =
+              zoneTotal > 1
+                ? `${zoneName} 探査機${zoneIdx} 自動再派遣`
+                : `${zoneName} 自動再派遣`;
+
             const cancelAriaLabel =
               zoneTotal > 1
-                ? `${zoneName} 探査機${zoneIdx} キャンセル`
-                : `${zoneName} キャンセル`;
-            const cancelBtnHtml = isStandby
-              ? `<button type="button" class="btn-sm btn-danger salvage-cancel-btn" data-action="cancel-salvage" data-mission-id="${escapeHtml(mission.id)}" aria-label="${escapeHtml(cancelAriaLabel)}">キャンセル</button>`
+                ? `${zoneName} 探査機${zoneIdx} 派遣キャンセル`
+                : `${zoneName} 派遣キャンセル`;
+            const cancelRowHtml = isStandby
+              ? (() => {
+                  const refundCost = getSalvageCancelRefund(state, mission);
+                  return `<div class="salvage-cancel-row">
+                    <small class="hint">営業開始で発進・開始前なら取消可（<span class="mono">+${formatNumber(refundCost)} CR</span> 返金）</small>
+                    <button type="button" class="btn-sm btn-danger salvage-cancel-btn" data-action="cancel-salvage" data-mission-id="${escapeHtml(mission.id)}" aria-label="${escapeHtml(cancelAriaLabel)}">派遣キャンセル</button>
+                  </div>`;
+                })()
               : '';
-            return `<div class="salvage-mission-row${isStandby ? ' is-standby' : ''}">
+
+            return `<div class="salvage-active-status${isStandby ? ' is-standby' : ''}">
+              <div class="salvage-active-status-head">
+                <span class="salvage-active-title"><b>${escapeHtml(displayTitle)}</b> ${statusChipHtml}</span>
+                <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
+              </div>
               <div class="salvage-mission-main">
-                <b>${escapeHtml(zoneName)}</b>
-                ${statusChipHtml}
                 <span class="status-chip${mission.policy === 'deep' ? ' is-warn' : ''}">${policyLabel}</span>
                 ${targetChipHtml}
-                ${autoDispatchChipHtml}
               </div>
-              <div class="salvage-mission-meta">
-                <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
-                ${cancelBtnHtml}
-              </div>
+              ${renderSegmentToggle({
+                labelHtml: autoToggleLabel,
+                ariaLabel: autoAriaLabel,
+                action: 'toggle-salvage-auto',
+                enabled: autoDispatchEnabled,
+                attrs: { 'data-mission-id': mission.id, 'data-zone': mission.zoneId },
+                className: 'salvage-auto-toggle',
+              })}
+              ${cancelRowHtml}
             </div>`;
           })
           .join('')}</div>`;
@@ -138,19 +161,23 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
 
 function renderPolicyToggleHtml(
   zoneId: SalvageZoneId,
-  currentPolicy: SalvagePolicy
+  currentPolicy: SalvagePolicy,
+  disabled = false
 ): string {
   const isNormal = currentPolicy !== 'deep';
+  const disabledAttr = disabled ? ' disabled' : '';
   return `<div class="seg-toggle" role="group" aria-label="探索方針">
-    <button type="button" class="seg-toggle-opt ${isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="normal" aria-pressed="${isNormal}">通常回収</button>
-    <button type="button" class="seg-toggle-opt ${!isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="deep" aria-pressed="${!isNormal}">深層スキャン</button>
+    <button type="button" class="seg-toggle-opt ${isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="normal" aria-pressed="${isNormal}"${disabledAttr}>通常回収</button>
+    <button type="button" class="seg-toggle-opt ${!isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="deep" aria-pressed="${!isNormal}"${disabledAttr}>深層スキャン</button>
   </div>`;
 }
 
 function renderSalvageTargetChipsHtml(
   state: GameState,
   zoneId: SalvageZoneId,
-  zoneName: string
+  zoneName: string,
+  policy: SalvagePolicy,
+  disabled: boolean
 ): string {
   const discoveredItems = getDiscoveredSalvageBaseItems(state, zoneId);
   const rawTarget = state.salvageTargets?.[zoneId] ?? null;
@@ -163,7 +190,7 @@ function renderSalvageTargetChipsHtml(
       label: 'おまかせ',
       active: currentTarget === null,
       className: 'salvage-target-chip',
-      disabled: false,
+      disabled,
       ariaPressed: currentTarget === null,
       attrs: { 'data-action': 'set-salvage-target', 'data-zone': zoneId, 'data-item-id': '' },
     },
@@ -173,7 +200,7 @@ function renderSalvageTargetChipsHtml(
         label: item.name,
         active: isSelected,
         className: 'salvage-target-chip',
-        disabled: false,
+        disabled,
         ariaPressed: isSelected,
         attrs: {
           'data-action': 'set-salvage-target',
@@ -206,82 +233,25 @@ function renderSalvageTargetChipsHtml(
       ? '<small class="hint salvage-target-hint">一度持ち帰った素材を狙い撃ちできます</small>'
       : '';
 
-  return `<div class="salvage-target-box">
+  const deepNoteHtml =
+    policy === 'deep'
+      ? '<small class="hint salvage-target-note">深層スキャン時は狙い指定なし</small>'
+      : '';
+
+  return `<div class="salvage-target-box${disabled ? ' is-disabled' : ''}">
     <div class="salvage-target-head">
       <span class="salvage-control-label">狙うアイテム</span>
+      ${deepNoteHtml}
     </div>
     ${chipsHtml}
     ${noDiscoveredHint}
   </div>`;
 }
 
-function renderActiveMissionBannerHtml(
-  state: GameState,
-  mission: SalvageMission,
-  zoneName: string,
-  probeIndex: number,
-  totalZoneMissions: number
-): string {
-  const daysRemaining = Math.max(0, mission.arrivalDay - state.day);
-  const etaText =
-    daysRemaining <= 0
-      ? '翌朝帰還予定'
-      : `Day ${mission.arrivalDay} 帰還予定（あと${daysRemaining}日）`;
-  const targetItem =
-    mission.policy === 'normal' && mission.targetItemId ? getItem(mission.targetItemId) : null;
-  const modeLabel =
-    mission.policy === 'deep'
-      ? '深層スキャン'
-      : targetItem
-        ? `通常回収（狙い：${targetItem.name}）`
-        : '通常回収（おまかせ）';
-  const isStandby = canCancelSalvageMission(state, mission);
-  const statusChipHtml = renderSalvageMissionStatusChipHtml(isStandby, mission.autoRequeued);
-  const titleHtml =
-    totalZoneMissions > 1
-      ? `<span class="salvage-active-title">探査機${probeIndex + 1}：<b>${escapeHtml(modeLabel)}</b> ${statusChipHtml}</span>`
-      : `<span class="salvage-active-title">${statusChipHtml} <b>${escapeHtml(modeLabel)}</b></span>`;
-  const autoDispatchEnabled = Boolean(mission.autoDispatch);
-  const autoToggleLabel = `自動再派遣 <small class="hint${autoDispatchEnabled ? ' is-active-hint' : ''}">（帰還日の朝に自動予約・発進前は取消可）</small>`;
-  const ariaLabel =
-    totalZoneMissions > 1
-      ? `${zoneName} 探査機${probeIndex + 1} 自動再派遣`
-      : `${zoneName} 自動再派遣`;
-
-  const cancelAriaLabel =
-    totalZoneMissions > 1
-      ? `${zoneName} 探査機${probeIndex + 1} 派遣キャンセル`
-      : `${zoneName} 派遣キャンセル`;
-  const cancelRowHtml = isStandby
-    ? (() => {
-        const refundCost = getSalvageCancelRefund(state, mission);
-        return `<div class="salvage-cancel-row">
-          <small class="hint">営業開始で発進・開始前なら取消可（<span class="mono">+${formatNumber(refundCost)} CR</span> 返金）</small>
-          <button type="button" class="btn-sm btn-danger salvage-cancel-btn" data-action="cancel-salvage" data-mission-id="${escapeHtml(mission.id)}" aria-label="${escapeHtml(cancelAriaLabel)}">派遣キャンセル</button>
-        </div>`;
-      })()
-    : '';
-
-  return `<div class="salvage-active-status${isStandby ? ' is-standby' : ''}">
-    <div class="salvage-active-status-head">
-      ${titleHtml}
-      <small class="mono">${escapeHtml(etaText)}</small>
-    </div>
-    ${renderSegmentToggle({
-      labelHtml: autoToggleLabel,
-      ariaLabel,
-      action: 'toggle-salvage-auto',
-      enabled: autoDispatchEnabled,
-      attrs: { 'data-mission-id': mission.id, 'data-zone': mission.zoneId },
-      className: 'salvage-auto-toggle',
-    })}
-    ${cancelRowHtml}
-  </div>`;
-}
-
 function renderSalvageDispatchBodyHtml(state: GameState): string {
   const maxSlots = getSalvageMaxSlots(state);
   const openSlots = Math.max(0, maxSlots - state.salvageMissions.length);
+  const isSlotFull = openSlots <= 0;
 
   const zoneCardsHtml = ZONE_ORDER.map((zoneId) => {
     const zone = SALVAGE_CONFIG.zones[zoneId];
@@ -305,7 +275,7 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
     const policy: SalvagePolicy = state.salvagePolicies[zoneId] ?? 'normal';
     const dispatchCost = getCurrentSalvageDispatchCost(state, zoneId);
     const { diffClass, arrow } = getCostDiffMeta(dispatchCost, zone.dispatchCost);
-    const canDispatch = openSlots > 0 && state.cr >= dispatchCost;
+    const canDispatch = !isSlotFull && state.cr >= dispatchCost;
 
     const [normalMin, normalMax] = getSalvageQtyRange(state, zoneId, 'normal');
     const [deepMin, deepMax] = getSalvageQtyRange(state, zoneId, 'deep');
@@ -315,37 +285,29 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         ? `深層スキャン: 持ち帰り ${deepMin}〜${deepMax}個（高確率でmid品・低確率で上位素材）`
         : `通常回収: 基礎素材 ${normalMin}〜${normalMax}個を安定回収`;
 
-    const buttonHtml =
-      openSlots <= 0
-        ? '<button type="button" class="btn-sm salvage-dispatch-btn" disabled>枠満杯</button>'
-        : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''} salvage-dispatch-btn" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>${escapeHtml(zone.name)}へ派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
+    const buttonHtml = isSlotFull
+      ? '<button type="button" class="btn-sm salvage-dispatch-btn" disabled>枠満杯</button>'
+      : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''} salvage-dispatch-btn" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>${escapeHtml(zone.name)}へ派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
 
     const activeZoneChipHtml = hasActiveMissions
       ? `<span class="status-chip is-accent mono">派遣中 ${zoneMissions.length}機</span>`
       : '';
 
-    const activeBannerHtml = hasActiveMissions
-      ? `<div class="salvage-active-list">${zoneMissions
-          .map((mission, idx) =>
-            renderActiveMissionBannerHtml(state, mission, zone.name, idx, zoneMissions.length)
-          )
-          .join('')}</div>`
-      : '';
+    const isTargetDisabled = isSlotFull || policy === 'deep';
+    const targetChipsHtml = renderSalvageTargetChipsHtml(
+      state,
+      zoneId,
+      zone.name,
+      policy,
+      isTargetDisabled
+    );
 
-    const targetChipsHtml =
-      openSlots > 0 && policy === 'normal'
-        ? renderSalvageTargetChipsHtml(state, zoneId, zone.name)
-        : '';
-
-    const policyControlsHtml =
-      openSlots > 0
-        ? `<div class="salvage-policy-row">
+    const policyControlsHtml = `<div class="salvage-policy-row${isSlotFull ? ' is-disabled' : ''}">
         <span class="salvage-control-label">探索方針</span>
-        ${renderPolicyToggleHtml(zoneId, policy)}
+        ${renderPolicyToggleHtml(zoneId, policy, isSlotFull)}
       </div>
-      <small class="salvage-policy-summary">${escapeHtml(policySummary)}</small>
-      ${targetChipsHtml}`
-        : '';
+      <small class="salvage-policy-summary${isSlotFull ? ' is-disabled' : ''}">${escapeHtml(policySummary)}</small>
+      ${targetChipsHtml}`;
 
     return `<div class="card-item salvage-zone-card">
       <div class="salvage-zone-info">
@@ -358,7 +320,6 @@ function renderSalvageDispatchBodyHtml(state: GameState): string {
         </div>
         <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>
       </div>
-      ${activeBannerHtml}
       ${policyControlsHtml}
       <div class="salvage-dispatch-footer">${buttonHtml}</div>
     </div>`;
