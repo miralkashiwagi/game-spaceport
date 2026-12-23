@@ -647,11 +647,12 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
   state.inv.food_r1_mid = 2;
 
   const initialHtml = renderGateContentHtml(state, false);
-  assert.match(initialHtml, /支払済[\s\S]*?0 \/ 20,000 CR/);
+  assert.match(initialHtml, /0 \/ 20,000 CR[\s\S]*?所持[\s\S]*?10,000 CR/);
+  assert.doesNotMatch(initialHtml, /残り /);
   assert.match(initialHtml, /data-action="pay-gate-credits" data-all="0"[^>]*>支払う \+2,000 CR/);
   assert.match(initialHtml, /data-action="pay-gate-credits" data-all="1" disabled[^>]*>残額全払/);
   assert.match(initialHtml, /data-action="deliver-gate-part" data-part-index="0"[^>]*>納品 \+2/);
-  assert.match(initialHtml, /納品[\s\S]*?0 \/ 5[\s\S]*?所持[\s\S]*?2/);
+  assert.match(initialHtml, /0 \/ 5[\s\S]*?所持[\s\S]*?2/);
   assert.match(initialHtml, /data-action="deliver-gate-part" data-part-index="1" disabled[^>]*>納品/);
   assert.match(initialHtml, /data-action="repair-gate" disabled[^>]*>🔧 外縁ビーコン＆補給処復旧 を修復（−20,000 CR）/);
 
@@ -662,10 +663,10 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
   state.cr = 30000;
 
   const partialHtml = renderGateContentHtml(state, false);
-  assert.match(partialHtml, /支払済[\s\S]*?2,000 \/ 20,000 CR/);
+  assert.match(partialHtml, /2,000 \/ 20,000 CR[\s\S]*?所持[\s\S]*?30,000 CR/);
   assert.match(partialHtml, /data-action="pay-gate-credits" data-all="1"[^>]*>残額全払/);
   assert.match(partialHtml, /を修復（−18,000 CR）/);
-  assert.match(partialHtml, /納品[\s\S]*?2 \/ 5[\s\S]*?所持[\s\S]*?3/);
+  assert.match(partialHtml, /2 \/ 5[\s\S]*?所持[\s\S]*?3/);
 
   const runningHtml = renderGateContentHtml(state, true);
   assert.match(runningHtml, /data-action="pay-gate-credits" data-all="0" disabled/);
@@ -674,7 +675,10 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
 
   state.gateRepair.creditsPaid = 18000;
   const finalStepHtml = renderGateContentHtml(state, false);
-  assert.match(finalStepHtml, /data-action="pay-gate-credits" data-all="1"[^>]*>支払う \(2,000 CR\)/);
+  assert.match(
+    finalStepHtml,
+    /class="btn-pri gate-req-btn gate-req-btn--full"[^>]*data-action="pay-gate-credits" data-all="1"[^>]*>支払う \(2,000 CR\)/
+  );
   assert.doesNotMatch(finalStepHtml, /data-all="0"/);
 
   assert.equal(payGateRepairCredits(state, true).ok, true);
@@ -682,10 +686,10 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
   assert.equal(deliverGateRepairPart(state, 1).ok, true);
 
   const paidAndDeliveredHtml = renderGateContentHtml(state, false);
-  assert.match(paidAndDeliveredHtml, /20,000 CR 支払済 ✓/);
-  assert.match(paidAndDeliveredHtml, /✓ 支払済/);
-  assert.match(paidAndDeliveredHtml, /納品済 5 \/ 5 ✓/);
-  assert.match(paidAndDeliveredHtml, /✓ 納品済/);
+  assert.match(paidAndDeliveredHtml, /20,000 \/ 20,000 CR ✓/);
+  assert.match(paidAndDeliveredHtml, /<div class="gate-req-done-bar">✓ 支払済<\/div>/);
+  assert.match(paidAndDeliveredHtml, /5 \/ 5 ✓/);
+  assert.match(paidAndDeliveredHtml, /<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済<\/span>/);
   assert.doesNotMatch(paidAndDeliveredHtml, /data-action="pay-gate-credits"/);
   assert.doesNotMatch(paidAndDeliveredHtml, /data-action="deliver-gate-part"/);
   assert.match(paidAndDeliveredHtml, /data-action="repair-gate"[^>]*>🔧 外縁ビーコン＆補給処復旧 を修復<\/button>/);
@@ -1074,7 +1078,7 @@ test('ゲート修復・借金返済フィードバックUI: 進捗ミニバー�
     completed: false,
     stageReadyNow: false,
   });
-  assert.match(dialog.innerHTML, /class="gate-req-row is-just-updated"/);
+  assert.match(dialog.innerHTML, /class="gate-req-row gate-req-row--credits is-just-updated"/);
   assert.match(dialog.innerHTML, /<span class="gate-req-delta">−2,000 CR<\/span>/);
   assert.match(dialog.innerHTML, /<div class="gate-req-bar" aria-hidden="true"><i style="width:10%"><\/i><\/div>/);
   assert.doesNotMatch(dialog.innerHTML, /is-ready-pulse/);
@@ -1092,7 +1096,7 @@ test('ゲート修復・借金返済フィードバックUI: 進捗ミニバー�
     completed: true,
     stageReadyNow: true,
   });
-  assert.match(dialog.innerHTML, /class="gate-req-row is-done is-just-updated is-just-completed"/);
+  assert.match(dialog.innerHTML, /class="gate-req-row gate-req-row--part is-done is-just-updated is-just-completed"/);
   assert.match(dialog.innerHTML, /<span class="gate-req-delta is-complete">✓ 納品完了<\/span>/);
   assert.match(dialog.innerHTML, /<div class="gate-req-bar" aria-hidden="true"><i style="width:100%"><\/i><\/div>/);
   assert.match(dialog.innerHTML, /class="btn-pri btn-full is-ready-pulse" data-action="repair-gate"/);
@@ -1132,7 +1136,9 @@ test('おまけ目標『辺境の星間大宴会』UI: 解禁前非表示・解�
   const unlockedHtml = renderGateContentHtml(unlocked, false);
   assert.match(unlockedHtml, /おまけ目標：辺境の星間大宴会/);
   assert.match(unlockedHtml, /準備資金/);
-  assert.match(unlockedHtml, /0 \/ 100,000 CR/);
+  assert.match(unlockedHtml, /0 \/ 100,000 CR[\s\S]*?所持[\s\S]*?100,000 CR/);
+  assert.doesNotMatch(unlockedHtml, /残り /);
+  assert.match(unlockedHtml, /0 \/ 1[\s\S]*?所持[\s\S]*?1/);
   assert.match(unlockedHtml, /data-action="pay-bonus-banquet" data-all="0"/);
   assert.match(unlockedHtml, /data-action="pay-bonus-banquet" data-all="1"/);
   for (const req of BONUS_BANQUET_CONFIG.requiredItems) {
@@ -1151,11 +1157,30 @@ test('おまけ目標『辺境の星間大宴会』UI: 解禁前非表示・解�
   assert.match(runningHtml, /data-action="deliver-bonus-banquet-item" data-item-id="food_e1_mut"[^>]*disabled/);
   assert.match(runningHtml, /営業中は大宴会の手続きを行えません/);
 
+  // 残り1回支払い時は gate-req-btn--full、一部完納・納品済で gate-req-done-bar が表示される
+  unlocked.bonusProgress = {
+    banquet: {
+      paid: BONUS_BANQUET_CONFIG.cost - BONUS_BANQUET_CONFIG.partialPayStep,
+      delivered: {},
+      cleared: false,
+    },
+  };
+  const banquetFinalStepHtml = renderGateContentHtml(unlocked, false);
+  assert.match(
+    banquetFinalStepHtml,
+    /class="btn-pri gate-req-btn gate-req-btn--full"[^>]*data-action="pay-bonus-banquet" data-all="1"/
+  );
+  assert.equal(payBonusBanquet(unlocked, true).ok, true);
+  assert.equal(deliverBonusBanquetItem(unlocked, 'food_e1_mut').ok, true);
+  const banquetPartialDoneHtml = renderGateContentHtml(unlocked, false);
+  assert.match(banquetPartialDoneHtml, /100,000 \/ 100,000 CR ✓/);
+  assert.match(banquetPartialDoneHtml, /<div class="gate-req-done-bar">✓ 支払済<\/div>/);
+  assert.match(banquetPartialDoneHtml, /1 \/ 1 ✓/);
+  assert.match(banquetPartialDoneHtml, /<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済<\/span>/);
+
   // 3) 達成後は記念バッジ「星間大宴会 主催」と「+10%」ボーナス表示、ドロワー、図鑑詳細に出る
   unlocked.inv.food_e2_mut = 1;
   unlocked.inv.food_f2_vintage_final = 1;
-  assert.equal(payBonusBanquet(unlocked, true).ok, true);
-  assert.equal(deliverBonusBanquetItem(unlocked, 'food_e1_mut').ok, true);
   assert.equal(deliverBonusBanquetItem(unlocked, 'food_e2_mut').ok, true);
   const clearRes = deliverBonusBanquetItem(unlocked, 'food_f2_vintage_final');
   assert.equal(clearRes.cleared, true);

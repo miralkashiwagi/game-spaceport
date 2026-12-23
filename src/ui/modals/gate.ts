@@ -143,6 +143,7 @@ export function renderGateContentHtml(
         const creditsUpdated = feedback?.kind === 'banquetCredits';
         const creditsRowClasses = [
           'gate-req-row',
+          'gate-req-row--credits',
           banquet.creditsPaid ? 'is-done' : '',
           creditsUpdated ? 'is-just-updated' : '',
           creditsUpdated && feedback.completed ? 'is-just-completed' : '',
@@ -153,59 +154,55 @@ export function renderGateContentHtml(
           ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
           : '';
         const creditsMetaHtml = banquet.creditsPaid
-          ? `<span class="mono gate-req-done">${formatNumber(banquet.requiredCredits)} CR 支払済 ✓</span>`
-          : `支払済 <span class="mono">${formatNumber(banquet.creditsPaidAmount)} / ${formatNumber(banquet.requiredCredits)} CR</span>（残り <span class="mono">${formatNumber(banquet.remainingCredits)} CR</span> / 所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
+          ? `<span class="mono gate-req-done">${formatNumber(banquet.requiredCredits)} / ${formatNumber(banquet.requiredCredits)} CR ✓</span>`
+          : `<span class="mono gate-req-progress">${formatNumber(banquet.creditsPaidAmount)} / ${formatNumber(banquet.requiredCredits)} CR</span><span class="gate-req-owned">所持 <span class="mono">${formatNumber(state.cr)} CR</span></span>`;
         const creditsActionHtml = banquet.creditsPaid
-          ? '<span class="status-chip is-accent">✓ 支払済</span>'
+          ? '<div class="gate-req-done-bar">✓ 支払済</div>'
           : banquet.partialPayAmount < banquet.remainingCredits
-            ? `<div class="gate-req-actions">
-                <button type="button" class="btn-pri gate-req-btn" data-action="pay-bonus-banquet" data-all="0"${!isRunning && state.cr >= banquet.partialPayAmount ? '' : ' disabled'}>支払う +${formatNumber(banquet.partialPayAmount)} CR</button>
-                <button type="button" class="btn-warn gate-req-btn" data-action="pay-bonus-banquet" data-all="1"${!isRunning && state.cr >= banquet.remainingCredits ? '' : ' disabled'}>残額全払</button>
-              </div>`
-            : `<div class="gate-req-actions">
-                <button type="button" class="btn-pri gate-req-btn" data-action="pay-bonus-banquet" data-all="1"${!isRunning && state.cr >= banquet.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(banquet.remainingCredits)} CR)</button>
-              </div>`;
+            ? `<button type="button" class="btn-pri gate-req-btn" data-action="pay-bonus-banquet" data-all="0"${!isRunning && state.cr >= banquet.partialPayAmount ? '' : ' disabled'}>支払う +${formatNumber(banquet.partialPayAmount)} CR</button>
+                <button type="button" class="btn-warn gate-req-btn" data-action="pay-bonus-banquet" data-all="1"${!isRunning && state.cr >= banquet.remainingCredits ? '' : ' disabled'}>残額全払</button>`
+            : `<button type="button" class="btn-pri gate-req-btn gate-req-btn--full" data-action="pay-bonus-banquet" data-all="1"${!isRunning && state.cr >= banquet.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(banquet.remainingCredits)} CR)</button>`;
         const creditsRowHtml = `<div class="${creditsRowClasses}">
-          <div class="gate-req-info">
-            <div class="gate-req-title-row"><div class="gate-req-title">準備資金</div>${creditsDeltaHtml}</div>
-            <div class="gate-req-meta">${creditsMetaHtml}</div>
-            <div class="gate-req-bar" aria-hidden="true"><i style="width:${creditsPct}%"></i></div>
-          </div>
-          ${creditsActionHtml}
+          <div class="gate-req-title-row"><div class="gate-req-title">準備資金</div>${creditsDeltaHtml}</div>
+          <div class="gate-req-meta gate-req-meta--credits">${creditsMetaHtml}</div>
+          <div class="gate-req-bar" aria-hidden="true"><i style="width:${creditsPct}%"></i></div>
+          <div class="gate-req-actions">${creditsActionHtml}</div>
         </div>`;
 
         const itemRowsHtml = banquet.items
           .map((item) => {
+            const itemUpdated = feedback?.kind === 'banquetItem' && feedback.itemId === item.itemId;
+            const itemDeltaHtml = itemUpdated
+              ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+              : '';
             const itemMetaHtml = item.delivered
-              ? '<span class="mono gate-req-done">納品済 1 / 1 ✓</span>'
-              : `納品 <span class="mono">0 / 1</span>${item.owned > 0 ? `（所持 <span class="mono">${formatNumber(item.owned)}</span>）` : ''}`;
+              ? `<span class="mono gate-req-done">1 / 1 ✓</span>${itemDeltaHtml}`
+              : `<span class="mono">0 / 1</span>${item.owned > 0 ? `<span class="gate-req-owned">所持 <span class="mono">${formatNumber(item.owned)}</span></span>` : ''}${itemDeltaHtml}`;
             const itemActionHtml = item.delivered
-              ? '<span class="status-chip is-accent">✓ 納品済</span>'
+              ? '<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済</span>'
               : `<button type="button" class="btn-pri gate-req-btn" data-action="deliver-bonus-banquet-item" data-item-id="${escapeHtml(item.itemId)}"${!isRunning && item.deliverable ? '' : ' disabled'}>${item.deliverable ? '納品 +1' : '納品'}</button>`;
             const itemPct = item.delivered ? 100 : 0;
-            const itemUpdated = feedback?.kind === 'banquetItem' && feedback.itemId === item.itemId;
             const itemRowClasses = [
               'gate-req-row',
+              'gate-req-row--part',
               item.delivered ? 'is-done' : '',
               itemUpdated ? 'is-just-updated' : '',
               itemUpdated && feedback.completed ? 'is-just-completed' : '',
             ]
               .filter(Boolean)
               .join(' ');
-            const itemDeltaHtml = itemUpdated
-              ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
-              : '';
             return `<div class="${itemRowClasses}">
-              <div class="gate-req-info">
-                <div class="gate-req-title-row">
-                  <div class="gate-req-title banquet-item-title">${renderItemLabel(item.itemId, { small: true })}</div>
-                  <span class="status-chip banquet-source-chip">${escapeHtml(item.sourceLabel)}</span>
-                  ${itemDeltaHtml}
+              <div class="gate-req-head">
+                <div class="gate-req-info">
+                  <div class="gate-req-title-row">
+                    <div class="gate-req-title banquet-item-title">${renderItemLabel(item.itemId, { small: true })}</div>
+                    <span class="status-chip banquet-source-chip">${escapeHtml(item.sourceLabel)}</span>
+                  </div>
+                  <div class="gate-req-meta gate-req-meta--part">${itemMetaHtml}</div>
                 </div>
-                <div class="gate-req-meta">${itemMetaHtml}</div>
-                <div class="gate-req-bar" aria-hidden="true"><i style="width:${itemPct}%"></i></div>
+                <div class="gate-req-action-slot">${itemActionHtml}</div>
               </div>
-              ${itemActionHtml}
+              <div class="gate-req-bar" aria-hidden="true"><i style="width:${itemPct}%"></i></div>
             </div>`;
           })
           .join('');
@@ -256,71 +253,69 @@ export function renderGateContentHtml(
   }).join('');
 
   const partialAmount = Math.min(getGatePartialPayStep(nextStage.cost), progress.remainingCredits);
+  const creditsUpdated = feedback?.kind === 'credits';
+  const creditsDeltaHtml = creditsUpdated
+    ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+    : '';
   const creditsMetaHtml = progress.creditsPaid
-    ? `<span class="mono gate-req-done">${formatNumber(nextStage.cost)} CR 支払済 ✓</span>`
-    : `支払済 <span class="mono">${formatNumber(progress.creditsPaidAmount)} / ${formatNumber(nextStage.cost)} CR</span>（残り <span class="mono">${formatNumber(progress.remainingCredits)} CR</span> / 所持 <span class="mono">${formatNumber(state.cr)} CR</span>）`;
+    ? `<span class="mono gate-req-done">${formatNumber(nextStage.cost)} / ${formatNumber(nextStage.cost)} CR ✓</span>`
+    : `<span class="mono gate-req-progress">${formatNumber(progress.creditsPaidAmount)} / ${formatNumber(nextStage.cost)} CR</span><span class="gate-req-owned">所持 <span class="mono">${formatNumber(state.cr)} CR</span></span>`;
   const creditsActionHtml = progress.creditsPaid
-    ? '<span class="status-chip is-accent">✓ 支払済</span>'
+    ? '<div class="gate-req-done-bar">✓ 支払済</div>'
     : partialAmount < progress.remainingCredits
-      ? `<div class="gate-req-actions">
-          <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="0"${!isRunning && state.cr >= partialAmount ? '' : ' disabled'}>支払う +${formatNumber(partialAmount)} CR</button>
-          <button type="button" class="btn-warn gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>残額全払</button>
-        </div>`
-      : `<div class="gate-req-actions">
-          <button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(progress.remainingCredits)} CR)</button>
-        </div>`;
+      ? `<button type="button" class="btn-pri gate-req-btn" data-action="pay-gate-credits" data-all="0"${!isRunning && state.cr >= partialAmount ? '' : ' disabled'}>支払う +${formatNumber(partialAmount)} CR</button>
+          <button type="button" class="btn-warn gate-req-btn" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>残額全払</button>`
+      : `<button type="button" class="btn-pri gate-req-btn gate-req-btn--full" data-action="pay-gate-credits" data-all="1"${!isRunning && state.cr >= progress.remainingCredits ? '' : ' disabled'}>支払う (${formatNumber(progress.remainingCredits)} CR)</button>`;
   const creditsPct =
     nextStage.cost > 0 ? Math.min(100, (progress.creditsPaidAmount / nextStage.cost) * 100) : 100;
-  const creditsUpdated = feedback?.kind === 'credits';
   const creditsRowClasses = [
     'gate-req-row',
+    'gate-req-row--credits',
     progress.creditsPaid ? 'is-done' : '',
     creditsUpdated ? 'is-just-updated' : '',
     creditsUpdated && feedback.completed ? 'is-just-completed' : '',
   ]
     .filter(Boolean)
     .join(' ');
-  const creditsDeltaHtml = creditsUpdated
-    ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
-    : '';
   const creditsRowHtml = `<div class="${creditsRowClasses}">
-    <div class="gate-req-info">
-      <div class="gate-req-title-row"><div class="gate-req-title">修復費用</div>${creditsDeltaHtml}</div>
-      <div class="gate-req-meta">${creditsMetaHtml}</div>
-      <div class="gate-req-bar" aria-hidden="true"><i style="width:${creditsPct}%"></i></div>
-    </div>
-    ${creditsActionHtml}
+    <div class="gate-req-title-row"><div class="gate-req-title">修復費用</div>${creditsDeltaHtml}</div>
+    <div class="gate-req-meta gate-req-meta--credits">${creditsMetaHtml}</div>
+    <div class="gate-req-bar" aria-hidden="true"><i style="width:${creditsPct}%"></i></div>
+    <div class="gate-req-actions">${creditsActionHtml}</div>
   </div>`;
 
   const partRowsHtml = progress.parts
     .map((part) => {
+      const partUpdated = feedback?.kind === 'part' && feedback.partIndex === part.index;
+      const partDeltaHtml = partUpdated
+        ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
+        : '';
       const partMetaHtml = part.deliveredComplete
-        ? `<span class="mono gate-req-done">納品済 ${formatNumber(part.delivered)} / ${formatNumber(part.required)} ✓</span>`
-        : `納品 <span class="mono">${formatNumber(part.delivered)} / ${formatNumber(part.required)}</span>${part.owned > 0 ? `（所持 <span class="mono">${formatNumber(part.owned)}</span>）` : ''}`;
+        ? `<span class="mono gate-req-done">${formatNumber(part.delivered)} / ${formatNumber(part.required)} ✓</span>${partDeltaHtml}`
+        : `<span class="mono">${formatNumber(part.delivered)} / ${formatNumber(part.required)}</span>${part.owned > 0 ? `<span class="gate-req-owned">所持 <span class="mono">${formatNumber(part.owned)}</span></span>` : ''}${partDeltaHtml}`;
       const partActionHtml = part.deliveredComplete
-        ? '<span class="status-chip is-accent">✓ 納品済</span>'
+        ? '<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済</span>'
         : `<button type="button" class="btn-pri gate-req-btn" data-action="deliver-gate-part" data-part-index="${part.index}"${!isRunning && part.deliverable > 0 ? '' : ' disabled'}>${part.deliverable > 0 ? `納品 +${formatNumber(part.deliverable)}` : '納品'}</button>`;
       const partPct =
         part.required > 0 ? Math.min(100, (part.delivered / part.required) * 100) : 100;
-      const partUpdated = feedback?.kind === 'part' && feedback.partIndex === part.index;
       const partRowClasses = [
         'gate-req-row',
+        'gate-req-row--part',
         part.deliveredComplete ? 'is-done' : '',
         partUpdated ? 'is-just-updated' : '',
         partUpdated && feedback.completed ? 'is-just-completed' : '',
       ]
         .filter(Boolean)
         .join(' ');
-      const partDeltaHtml = partUpdated
-        ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
-        : '';
       return `<div class="${partRowClasses}">
-        <div class="gate-req-info">
-          <div class="gate-req-title-row"><div class="gate-req-title">${escapeHtml(part.label)}</div>${partDeltaHtml}</div>
-          <div class="gate-req-meta">${partMetaHtml}</div>
-          <div class="gate-req-bar" aria-hidden="true"><i style="width:${partPct}%"></i></div>
+        <div class="gate-req-head">
+          <div class="gate-req-info">
+            <div class="gate-req-title-row"><div class="gate-req-title">${escapeHtml(part.label)}</div></div>
+            <div class="gate-req-meta gate-req-meta--part">${partMetaHtml}</div>
+          </div>
+          <div class="gate-req-action-slot">${partActionHtml}</div>
         </div>
-        ${partActionHtml}
+        <div class="gate-req-bar" aria-hidden="true"><i style="width:${partPct}%"></i></div>
       </div>`;
     })
     .join('');
