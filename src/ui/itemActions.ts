@@ -1,6 +1,7 @@
 /**
  * 「使う」アクション・リビルド操作ブロックの共通描画・文言ヘルパー（v2）。
  */
+import { REBUILD_CONFIG } from '../config/balance.ts';
 import {
   getDailyEnergyMax,
   getItemAnalyzeTp,
@@ -9,6 +10,7 @@ import {
   getRebuildEnergyCost,
   getRebuildSuccessBreakdown,
   isBustleBoomActive,
+  isDayMedBuffMaxed,
   isRebuildEnergyReduced,
   isRebuildUnlocked,
   type RebuildSuccessBreakdown,
@@ -114,6 +116,12 @@ export function getUseActionButtonMeta(
       return { label: `🍽 ${detail}`, disabledReason: null };
     }
     case 'tune_success': {
+      if (isDayMedBuffMaxed(state)) {
+        return {
+          label: variant === 'menu' ? '🧪 工房チューニング（すでにバフMAX）' : '🧪 バフMAX',
+          disabledReason: 'すでにチューニング効果がMAXです',
+        };
+      }
       const bonus = effect?.kind === 'tune_success' ? effect.successBonus : 0;
       if (variant === 'menu') {
         return {
@@ -162,7 +170,7 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
       }
       case 'tune_success': {
         lines.push(
-          `🧪 工房チューニング: 当日のリビルド成功率 +${effect.successBonus}%（100%超過分は大成功確率に変換・上書き可）`
+          `🧪 工房チューニング: 当日のリビルド成功率 +${effect.successBonus}%（100%超過分は大成功確率に変換・当日加算、上限 +${REBUILD_CONFIG.maxDayMedBuffBonus}%）`
         );
         break;
       }

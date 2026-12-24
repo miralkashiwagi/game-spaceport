@@ -28,6 +28,7 @@ import {
   calcSoftCapStat,
   getCurrentBuyPrice,
   getDailyEnergyMax,
+  getDayMedBuffBonus,
   getEffectiveAutoBuyPrice,
   getEffectiveBuyPrice,
   getItemAnalysisProgress,
@@ -45,6 +46,7 @@ import {
   getWorkshopMutationBonus,
   getWorkshopReputationBonus,
   getWorkshopSuccessBonus,
+  isDayMedBuffMaxed,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
   isRebuildEfficient,
@@ -601,32 +603,51 @@ test('「使う」4アクション代表挙動（給電・振る舞い・調合�
   assert.equal(useItem(state, 'food_e2_mut', 'boost_buzz').ok, true);
   assert.equal(state.bustle, BUSTLE_CONFIG.bustleMax);
 
-  // 3) tune_success: 上書き・成功率+一本化（EN消費変化なし）・100%超過時は大成功へ変換
+  // 3) tune_success: 当日加算・上限+60%クランプ・MAX時使用不可（EN消費変化なし）・100%超過時は大成功へ変換
   state.inv.med_r1_base = 1;
   state.inv.med_r1_mid = 1;
-  state.inv.med_r1_final = 1;
+  state.inv.med_r1_final = 2;
   state.inv.med_e1_mut_b = 1;
   state.inv.med_e2_mut_b = 1;
   assert.equal(useItem(state, 'med_r1_base', 'tune_success').ok, false);
   assert.equal(useItem(state, 'med_r1_mid', 'tune_success').ok, false);
-  assert.equal(useItem(state, 'med_r1_final', 'tune_success').ok, true);
+
+  const firstMedRes = useItem(state, 'med_r1_final', 'tune_success');
+  assert.equal(firstMedRes.ok, true);
   assert.equal(state.dayMedBuff?.successBonus, 25);
+  assert.equal(getDayMedBuffBonus(state), 25);
+  assert.equal(isDayMedBuffMaxed(state), false);
+  assert.match(firstMedRes.toast ?? '', /成功率 \+25%$/);
+  assert.ok(state.log.some((entry) => entry.t.includes('（成功率 +25%）')));
+
+  const secondMedRes = useItem(state, 'med_r1_final', 'tune_success');
+  assert.equal(secondMedRes.ok, true);
+  assert.equal(state.dayMedBuff?.successBonus, 50);
+  assert.equal(getDayMedBuffBonus(state), 50);
+  assert.equal(isDayMedBuffMaxed(state), false);
+  assert.match(secondMedRes.toast ?? '', /成功率 \+50%$/);
+  assert.ok(state.log.some((entry) => entry.t.includes('成功率 +25% → 合計 +50%')));
 
   const medE1MutRes = useItem(state, 'med_e1_mut_b', 'tune_success');
   assert.equal(medE1MutRes.ok, true);
-  assert.equal(state.dayMedBuff?.successBonus, 45);
-  assert.match(medE1MutRes.toast ?? '', /成功率 \+45%/);
+  assert.equal(state.dayMedBuff?.successBonus, REBUILD_CONFIG.maxDayMedBuffBonus);
+  assert.equal(getDayMedBuffBonus(state), 60);
+  assert.equal(isDayMedBuffMaxed(state), true);
+  assert.match(medE1MutRes.toast ?? '', /成功率 \+60%（MAX）/);
+  assert.ok(state.log.some((entry) => entry.t.includes('成功率 +10% → 合計 +60%・MAX')));
   assert.equal(getRebuildEnergyCost(state, 'med_r2_mid'), 30);
-
-  const medE2MutRes = useItem(state, 'med_e2_mut_b', 'tune_success');
-  assert.equal(medE2MutRes.ok, true);
-  assert.equal(state.dayMedBuff?.successBonus, 60);
   assert.equal(getRebuildSuccessRate(state, 'med_r2_mid'), 100);
   assert.deepEqual(getRebuildSuccessBreakdown(state, 'med_r2_mid'), {
     rawRate: 115,
     successRate: 100,
     greatSuccessRate: 11,
   });
+
+  const medE2MutRes = useItem(state, 'med_e2_mut_b', 'tune_success');
+  assert.equal(medE2MutRes.ok, false);
+  assert.equal(medE2MutRes.toast, 'すでにチューニング効果がMAXです');
+  assert.equal(state.inv.med_e2_mut_b, 1);
+  assert.equal(state.dayMedBuff?.successBonus, 60);
 
   // 4) analyze_tp: 通常・特化倍率・無制限使用・dayWorkshopTp蓄積・非対象拒否
   const armFinal = getItem('arm_r1_final')!;
@@ -718,6 +739,7 @@ test('「使う」効果の帯域別スケーリングと薬品一本化（band 
   assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 100);
   assert.equal(getRebuildEnergyCost(state, 'food_r2_mid'), 30);
 
+  state.dayMedBuff = null;
   state.inv.med_r2_mut = 1;
   const r2MutRes = useItem(state, 'med_r2_mut', 'tune_success');
   assert.equal(r2MutRes.ok, true);

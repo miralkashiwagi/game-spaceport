@@ -326,7 +326,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
     },
   };
   const combinedWarehouseHtml = renderWarehouseBodyHtml(buffedState, createUiState(), false);
-  assert.match(combinedWarehouseHtml, /🧪 成功率\+45%/);
+  assert.match(combinedWarehouseHtml, /title="当日薬品バフ（成功率 \+45%）">🧪 成功率\+45%<\/span>/);
   assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+45%\)/);
   assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+60%\)/);
   // food_r1_base (85%) + 45% = 130% -> 大成功 22%
@@ -336,8 +336,35 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.doesNotMatch(dialog.innerHTML, /大成功/);
   openRebuildDialog(dialog as unknown as HTMLDialogElement, buffedState, 'food_r1_base', false);
   assert.match(dialog.innerHTML, /100%（大成功 22%）/);
+  assert.match(dialog.innerHTML, /当日薬品バフ/);
+  assert.match(dialog.innerHTML, /成功率 \+45%/);
+  assert.doesNotMatch(dialog.innerHTML, /試験薬/);
   assert.match(dialog.innerHTML, /大成功ボーナス/);
   assert.match(dialog.innerHTML, /発生率 22%/);
+
+  // 薬品バフMAX（60%）時はチップにMAX表示・倉庫カードとメニューモーダルのtune_successがdisabledになる
+  const maxedBuffState = {
+    ...state,
+    dayMedBuff: {
+      itemId: 'med_e2_mut_b',
+      itemName: '試験薬MAX',
+      successBonus: 60,
+    },
+  };
+  const maxedWarehouseHtml = renderWarehouseBodyHtml(maxedBuffState, createUiState(), false);
+  assert.match(maxedWarehouseHtml, /title="当日薬品バフ（成功率 \+60%）">🧪 成功率\+60% MAX<\/span>/);
+  assert.match(
+    maxedWarehouseHtml,
+    /data-id="med_r1_final"[^>]*data-use-kind="tune_success"[^>]*disabled[^>]*>🧪 バフMAX<\/button>/
+  );
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, maxedBuffState, 'med_r1_final', false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-id="med_r1_final"[^>]*data-use-kind="tune_success"[^>]*disabled>🧪 工房チューニング（すでにバフMAX）<\/button>/
+  );
+  openRebuildDialog(dialog as unknown as HTMLDialogElement, maxedBuffState, 'food_r1_base', false);
+  assert.match(dialog.innerHTML, /成功率 \+60%（MAX）/);
+  assert.doesNotMatch(dialog.innerHTML, /試験薬MAX/);
 
   state.boomDaysLeft = 2;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
@@ -359,7 +386,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.equal(getItemUseEffectDescriptions(getItem('gad_d2_mut_b')!).length, 1);
   assert.match(
     getItemUseEffectDescriptions(getItem('med_e1_mut_b')!)[0] ?? '',
-    /当日のリビルド成功率 \+45%（100%超過分は大成功確率に変換・上書き可）/
+    /当日のリビルド成功率 \+45%（100%超過分は大成功確率に変換・当日加算、上限 \+60%）/
   );
 
   // 工房Lvボタンは「工房Lv X」のみ表示し、本日獲得予定(+X EXP)は工房モーダル・ドロワー内で表示

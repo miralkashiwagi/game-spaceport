@@ -30,6 +30,7 @@ import {
   hasOverflowDockItems,
   hasStorageSlot,
   isBustleBoomActive,
+  isDayMedBuffMaxed,
   isAutoProtectedFromAutoShelf,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
@@ -351,7 +352,8 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
 function formatMedBuffChip(state: GameState): string {
   const buff = state.dayMedBuff;
   if (!buff) return '';
-  return `<span class="status-chip is-accent" title="${escapeHtml(buff.itemName)}">🧪 成功率+${buff.successBonus}%</span>`;
+  const maxSuffix = isDayMedBuffMaxed(state) ? ' MAX' : '';
+  return `<span class="status-chip is-accent" title="${escapeHtml(`当日薬品バフ（成功率 +${buff.successBonus}%）`)}">🧪 成功率+${buff.successBonus}%${maxSuffix}</span>`;
 }
 
 export function renderWarehouseBodyHtml(

@@ -302,6 +302,7 @@ export const REBUILD_CONFIG = Object.freeze({
   successRatePenaltyPerDifficulty: 10, // 難度1:95% / 2:85% / 3:75% / 4:65% / 5:55%
   minSuccessRate: 20,
   maxSuccessRate: 100,
+  maxDayMedBuffBonus: 60,
   baseMutationRate: 0.05, // 5%
   branchMutationBaseRate: 0.30, // 再リビルド可能な初期分岐mut用の基礎変異率 30%
   shortBranchMutationBaseRate: 0.20, // 1段階短縮分岐 med_r1_base 用の基礎変異率 20%

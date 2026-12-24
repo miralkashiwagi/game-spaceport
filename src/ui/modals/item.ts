@@ -28,6 +28,7 @@ import {
   hasBonusBanquetPriceBuff,
   hasStorageSlot,
   isBustleBoomActive,
+  isDayMedBuffMaxed,
   isMarketPurchaseBlockedByDock,
   isOnShelf,
   isRebuildEnergyReduced,
@@ -164,7 +165,7 @@ export function openRebuildDialog(
   if (state.dayMedBuff) {
     topStats.push({
       label: '当日薬品バフ',
-      value: `${state.dayMedBuff.itemName}（成功率 +${state.dayMedBuff.successBonus}%）`,
+      value: `成功率 +${state.dayMedBuff.successBonus}%${isDayMedBuffMaxed(state) ? '（MAX）' : ''}`,
       wrap: true,
     });
   }

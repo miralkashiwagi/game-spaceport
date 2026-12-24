@@ -170,6 +170,14 @@ export function isRebuildEnergyReduced(state: GameState): boolean {
   return isNewsEffectActive(state) && (getCurrentNews(state).rebuildEnergyMultiplier ?? 1) < 1;
 }
 
+export function getDayMedBuffBonus(state: GameState): number {
+  return state.dayMedBuff?.successBonus ?? 0;
+}
+
+export function isDayMedBuffMaxed(state: GameState): boolean {
+  return getDayMedBuffBonus(state) >= REBUILD_CONFIG.maxDayMedBuffBonus;
+}
+
 export function getRebuildSuccessBreakdown(
   state: GameState,
   itemId: string

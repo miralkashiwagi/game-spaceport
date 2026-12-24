@@ -29,6 +29,7 @@ import {
   getShelfSlotByItemId,
   getTotalOwnedCount,
   isBustleBoomActive,
+  isDayMedBuffMaxed,
   isRebuildUnlocked,
 } from '../selectors.ts';
 import { appendLog } from '../state.ts';
@@ -401,22 +402,31 @@ export function useItem(
     case 'tune_success': {
       const effect = item.useEffect;
       if (!effect || effect.kind !== 'tune_success') return { ok: false };
+      if (isDayMedBuffMaxed(state)) {
+        return { ok: false, toast: 'すでにチューニング効果がMAXです' };
+      }
       if (!consumeItemStock(state, itemId, 1)) {
         return { ok: false, toast: '在庫がありません' };
       }
-      const hadPrev = state.dayMedBuff !== null;
+      const prevBonus = state.dayMedBuff?.successBonus ?? 0;
+      const maxBonus = REBUILD_CONFIG.maxDayMedBuffBonus;
+      const nextBonus = Math.min(maxBonus, prevBonus + (effect.successBonus ?? 0));
+      const gained = Math.max(0, nextBonus - prevBonus);
       state.dayMedBuff = {
         itemId: item.id,
         itemName: item.name,
-        successBonus: effect.successBonus ?? 0,
+        successBonus: nextBonus,
       };
-      const effectDesc = `成功率 +${state.dayMedBuff.successBonus}%`;
-      appendLog(
-        state,
-        `工房チューニング${hadPrev ? '（上書き）' : ''}: ${item.name}（${effectDesc}）`,
-        'sys'
-      );
-      return { ok: true, toast: `工房チューニング適用: ${effectDesc}` };
+      const maxSuffix = nextBonus >= maxBonus ? '・MAX' : '';
+      const logDetail =
+        prevBonus > 0
+          ? `成功率 +${gained}% → 合計 +${nextBonus}%${maxSuffix}`
+          : `成功率 +${nextBonus}%${maxSuffix}`;
+      appendLog(state, `工房チューニング: ${item.name}（${logDetail}）`, 'sys');
+      return {
+        ok: true,
+        toast: `工房チューニング適用: 成功率 +${nextBonus}%${nextBonus >= maxBonus ? '（MAX）' : ''}`,
+      };
     }
 
     case 'analyze_tp': {
