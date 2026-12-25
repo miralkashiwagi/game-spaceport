@@ -17,15 +17,11 @@ export const FX_TIMING_CONFIG = Object.freeze({
   saleFlashCooldownMs: 220,
   mutationBurstCleanupMs: 1000,
   mutationBurstCooldownMs: 1200,
-  gateStageCleanupMs: 1450,
-  gateEndingCleanupMs: 2200,
+  gateStageCleanupMs: 900,
+  gateEndingCleanupMs: 1400,
   gateEndingModalDelayMs: 420,
-  gateStageShakeMs: 260,
-  gateEndingShakeMs: 380,
-  gateStageSparkCount: 16,
-  gateEndingSparkCount: 24,
-  gateStageMobileSparkCount: 8,
-  gateEndingMobileSparkCount: 12,
+  gateStageSparkCount: 6,
+  gateEndingSparkCount: 8,
 });
 
 export type ToastTone = 'default' | 'unlock' | 'mutation';
@@ -48,13 +44,6 @@ export function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-  );
-}
-
-export function isCompactFxDevice(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(width <= 720px), (pointer: coarse)').matches)
   );
 }
 
@@ -255,10 +244,6 @@ export function createFxController(ctx: AppContext): FxController {
 
     cleanupActiveGateFx?.();
 
-    const compactDevice = isCompactFxDevice();
-    const bodyEl = document.body;
-    bodyEl?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
-
     let cleanedUp = false;
     const localTimers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -287,12 +272,8 @@ export function createFxController(ctx: AppContext): FxController {
       stepDelayMs: number
     ) => {
       const sparkCount = endingMode
-        ? compactDevice
-          ? FX_TIMING_CONFIG.gateEndingMobileSparkCount
-          : FX_TIMING_CONFIG.gateEndingSparkCount
-        : compactDevice
-          ? FX_TIMING_CONFIG.gateStageMobileSparkCount
-          : FX_TIMING_CONFIG.gateStageSparkCount;
+        ? FX_TIMING_CONFIG.gateEndingSparkCount
+        : FX_TIMING_CONFIG.gateStageSparkCount;
       const sparkPalette = endingMode
         ? ['#f472ff', '#f5c542', '#4de2c5', '#f9a8d4', '#fff1a8', '#22d3ee']
         : ['#4de2c5', '#f5c542', '#7dd3fc', '#ffe27a'];
@@ -302,7 +283,7 @@ export function createFxController(ctx: AppContext): FxController {
         spark.className = 'fx-gate-spark';
         const angleDeg = (360 / sparkCount) * i + (i % 2 === 0 ? -5 : 5);
         const distPx = endingMode ? 115 + ((i * 37) % 130) : 90 + ((i * 29) % 95);
-        const delayMs = baseDelayMs + (i % 4) * stepDelayMs;
+        const delayMs = baseDelayMs + (i % 2) * stepDelayMs;
         const sizePx = endingMode ? 8 + (i % 4) * 3 : 7 + (i % 3) * 3;
         const rotDeg = (i % 2 === 0 ? 1 : -1) * (90 + (i % 3) * 60);
         const color = sparkPalette[i % sparkPalette.length];
@@ -326,10 +307,6 @@ export function createFxController(ctx: AppContext): FxController {
       charge.className = 'fx-gate-charge';
       chargeStage.appendChild(charge);
 
-      const core = document.createElement('div');
-      core.className = 'fx-gate-core';
-      chargeStage.appendChild(core);
-
       ctx.dom.fxLayer.appendChild(chargeStage);
       showTopLayerPopover(chargeStage);
       if (ctx.dom.toast.textContent) {
@@ -337,6 +314,7 @@ export function createFxController(ctx: AppContext): FxController {
       }
 
       let revealed = false;
+      let chargeStageRemoved = false;
       let burstStage: HTMLElement | null = null;
       let revealTimerId: ReturnType<typeof setTimeout> | null = null;
 
@@ -359,14 +337,21 @@ export function createFxController(ctx: AppContext): FxController {
         document.removeEventListener?.('keydown', onSkipKeydown as EventListener, true);
       };
 
+      const removeChargeStage = () => {
+        if (chargeStageRemoved) return;
+        chargeStageRemoved = true;
+        chargeStage.classList?.remove('is-waiting-reveal');
+        hideTopLayerPopover(chargeStage);
+        chargeStage.remove();
+      };
+
       const revealModal = () => {
         if (revealed || cleanedUp) return;
         revealed = true;
         clearLocalTimer(revealTimerId);
         revealTimerId = null;
         detachRevealListeners();
-        chargeStage.classList?.remove('is-waiting-reveal');
-        chargeStage.style.pointerEvents = 'none';
+        removeChargeStage();
 
         options.onRevealModal?.();
 
@@ -378,37 +363,20 @@ export function createFxController(ctx: AppContext): FxController {
         flash.className = 'fx-gate-flash is-ending';
         burstStage.appendChild(flash);
 
-        const sunburst = document.createElement('div');
-        sunburst.className = 'fx-gate-sunburst';
-        burstStage.appendChild(sunburst);
-
-        for (let i = 1; i <= 3; i += 1) {
+        for (let i = 1; i <= 2; i += 1) {
           const ring = document.createElement('div');
           ring.className = `fx-gate-ring ring-${i}`;
           burstStage.appendChild(ring);
         }
 
-        appendSparks(burstStage, true, 0, 50);
+        appendSparks(burstStage, true, 0, 40);
 
         ctx.dom.fxLayer.appendChild(burstStage);
         showTopLayerPopover(burstStage);
 
-        if (!isCompactFxDevice() && bodyEl?.classList) {
-          void bodyEl.offsetWidth;
-          bodyEl.classList.add('fx-screen-shake-ending');
-          addLocalTimer(() => {
-            bodyEl.classList.remove('fx-screen-shake-ending');
-          }, FX_TIMING_CONFIG.gateEndingShakeMs);
-        }
-
         if (ctx.dom.toast.textContent) {
           showTopLayerPopover(ctx.dom.toast);
         }
-
-        addLocalTimer(() => {
-          hideTopLayerPopover(chargeStage);
-          chargeStage.remove();
-        }, 950);
       };
 
       chargeStage.addEventListener?.('click', onSkipClick as EventListener);
@@ -424,15 +392,12 @@ export function createFxController(ctx: AppContext): FxController {
         }
         localTimers.clear();
         detachRevealListeners();
-        chargeStage.classList?.remove('is-waiting-reveal');
-        hideTopLayerPopover(chargeStage);
-        chargeStage.remove();
+        removeChargeStage();
         if (burstStage) {
           hideTopLayerPopover(burstStage);
           burstStage.remove();
           burstStage = null;
         }
-        bodyEl?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
         transientCleanups.delete(cleanup);
         if (cleanupActiveGateFx === cleanup) {
           cleanupActiveGateFx = null;
@@ -457,47 +422,21 @@ export function createFxController(ctx: AppContext): FxController {
       const charge = document.createElement('div');
       charge.className = 'fx-gate-charge';
       stage.appendChild(charge);
-
-      const core = document.createElement('div');
-      core.className = 'fx-gate-core';
-      stage.appendChild(core);
-
-      const sunburst = document.createElement('div');
-      sunburst.className = 'fx-gate-sunburst';
-      stage.appendChild(sunburst);
     }
 
-    for (let i = 1; i <= 3; i += 1) {
+    const ringCount = isEnding ? 2 : 1;
+    for (let i = 1; i <= ringCount; i += 1) {
       const ring = document.createElement('div');
       ring.className = `fx-gate-ring ring-${i}`;
       stage.appendChild(ring);
     }
 
-    appendSparks(stage, isEnding, isEnding ? 420 : 40, isEnding ? 55 : 45);
+    appendSparks(stage, isEnding, isEnding ? 420 : 0, isEnding ? 40 : 35);
 
     ctx.dom.fxLayer.appendChild(stage);
     showTopLayerPopover(stage);
     if (ctx.dom.toast.textContent) {
       showTopLayerPopover(ctx.dom.toast);
-    }
-
-    if (!compactDevice && bodyEl?.classList) {
-      if (isEnding) {
-        addLocalTimer(() => {
-          if (cleanedUp || !bodyEl?.classList) return;
-          void bodyEl.offsetWidth;
-          bodyEl.classList.add('fx-screen-shake-ending');
-          addLocalTimer(() => {
-            bodyEl.classList.remove('fx-screen-shake-ending');
-          }, FX_TIMING_CONFIG.gateEndingShakeMs);
-        }, 420);
-      } else {
-        void bodyEl.offsetWidth;
-        bodyEl.classList.add('fx-screen-shake');
-        addLocalTimer(() => {
-          bodyEl.classList.remove('fx-screen-shake');
-        }, FX_TIMING_CONFIG.gateStageShakeMs);
-      }
     }
 
     const cleanup = () => {
@@ -510,7 +449,6 @@ export function createFxController(ctx: AppContext): FxController {
       localTimers.clear();
       hideTopLayerPopover(stage);
       stage.remove();
-      bodyEl?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
       transientCleanups.delete(cleanup);
       if (cleanupActiveGateFx === cleanup) {
         cleanupActiveGateFx = null;
@@ -683,9 +621,6 @@ export function createFxController(ctx: AppContext): FxController {
     }
     transientCleanups.clear();
     cleanupActiveGateFx = null;
-    if (typeof document !== 'undefined') {
-      document.body?.classList?.remove('fx-screen-shake', 'fx-screen-shake-ending');
-    }
     ctx.dom.fxLayer.innerHTML = '';
     if (toastTimer !== null) {
       clearTimeout(toastTimer);

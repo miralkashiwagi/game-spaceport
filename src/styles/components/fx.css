@@ -340,23 +340,11 @@
     inset: 0;
     opacity: 0;
     pointer-events: none;
-    background: radial-gradient(
-      circle at 50% 50%,
-      rgba(77, 226, 197, 0.34),
-      rgba(245, 197, 66, 0.14) 34%,
-      transparent 66%
-    );
-    will-change: opacity;
+    background: rgba(77, 226, 197, 0.16);
   }
 
   .fx-gate-flash.is-ending {
-    background: radial-gradient(
-      circle at 50% 50%,
-      rgba(255, 241, 168, 0.42),
-      rgba(244, 114, 255, 0.24) 32%,
-      rgba(77, 226, 197, 0.14) 54%,
-      transparent 76%
-    );
+    background: rgba(245, 197, 66, 0.2);
   }
 
   .fx-gate-charge {
@@ -367,52 +355,9 @@
     height: 150px;
     margin: -75px 0 0 -75px;
     border-radius: 50%;
-    border: 3px solid var(--accent);
-    box-shadow:
-      0 0 22px rgba(77, 226, 197, 0.72),
-      inset 0 0 18px rgba(244, 114, 255, 0.45);
+    border: 2px solid var(--accent);
     opacity: 0;
     pointer-events: none;
-    will-change: transform, opacity;
-  }
-
-  .fx-gate-core {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 96px;
-    height: 96px;
-    margin: -48px 0 0 -48px;
-    border-radius: 50%;
-    background: radial-gradient(
-      circle,
-      #fff8dc 0%,
-      rgba(245, 197, 66, 0.92) 32%,
-      rgba(244, 114, 255, 0.68) 62%,
-      transparent 78%
-    );
-    opacity: 0;
-    pointer-events: none;
-    will-change: transform, opacity;
-  }
-
-  .fx-gate-sunburst {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: min(70vmin, 360px);
-    height: min(70vmin, 360px);
-    border-radius: 50%;
-    background: repeating-conic-gradient(
-      from 0deg,
-      rgba(245, 197, 66, 0.44) 0deg 8deg,
-      transparent 8deg 24deg,
-      rgba(77, 226, 197, 0.34) 24deg 30deg,
-      transparent 30deg 45deg
-    );
-    opacity: 0;
-    pointer-events: none;
-    will-change: transform, opacity;
   }
 
   .fx-gate-ring {
@@ -423,41 +368,21 @@
     height: 120px;
     margin: -60px 0 0 -60px;
     border-radius: 50%;
-    border: 3px solid var(--accent);
-    box-shadow: 0 0 18px rgba(77, 226, 197, 0.65);
+    border: 2px solid var(--accent);
     opacity: 0;
     pointer-events: none;
-    will-change: transform, opacity;
   }
 
   .fx-gate-ring.ring-2 {
-    border-width: 2px;
     border-color: var(--warn);
-    box-shadow: 0 0 16px rgba(245, 197, 66, 0.65);
-  }
-
-  .fx-gate-ring.ring-3 {
-    border-width: 2px;
-    border-style: dashed;
-    border-color: #7dd3fc;
-    box-shadow: 0 0 14px rgba(125, 211, 252, 0.55);
   }
 
   .fx-gate-stage.is-ending .fx-gate-ring.ring-1 {
     border-color: #f472ff;
-    box-shadow:
-      0 0 24px rgba(244, 114, 255, 0.8),
-      0 0 40px rgba(245, 197, 66, 0.45);
   }
 
   .fx-gate-stage.is-ending .fx-gate-ring.ring-2 {
     border-color: #f5c542;
-    box-shadow: 0 0 22px rgba(245, 197, 66, 0.82);
-  }
-
-  .fx-gate-stage.is-ending .fx-gate-ring.ring-3 {
-    border-color: var(--accent);
-    box-shadow: 0 0 20px rgba(77, 226, 197, 0.78);
   }
 
   .fx-gate-spark {
@@ -494,10 +419,10 @@
       animation: fx-burst-fade 900ms ease-in-out forwards;
     }
     .fx-gate-flash {
-      animation: fx-gate-flash-pulse 640ms ease-out forwards;
+      animation: fx-gate-flash-pulse 420ms ease-out forwards;
     }
     .fx-gate-flash.is-ending {
-      animation: fx-gate-flash-ending 860ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
+      animation: fx-gate-flash-ending 520ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
     }
     .fx-gate-stage.is-ending.is-burst .fx-gate-flash.is-ending {
       animation-delay: 0ms;
@@ -505,32 +430,14 @@
     .fx-gate-charge {
       animation: fx-gate-charge-in 420ms cubic-bezier(0.55, 0.06, 0.88, 0.35) forwards;
     }
-    .fx-gate-core {
-      animation: fx-gate-core-ignite 1350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    .fx-gate-sunburst {
-      animation: fx-gate-sunburst-spin 1500ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
-    }
-    .fx-gate-stage.is-ending.is-burst .fx-gate-sunburst {
-      animation-delay: 0ms;
-    }
     .fx-gate-ring.ring-1 {
-      animation: fx-gate-ring-expand 950ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
-    }
-    .fx-gate-ring.ring-2 {
-      animation: fx-gate-ring-expand 980ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
-    }
-    .fx-gate-ring.ring-3 {
-      animation: fx-gate-ring-expand 1020ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+      animation: fx-gate-ring-expand 650ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
     }
     .fx-gate-stage.is-ending .fx-gate-ring.ring-1 {
-      animation: fx-gate-ring-expand-ending 1200ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
+      animation: fx-gate-ring-expand-ending 780ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
     }
     .fx-gate-stage.is-ending .fx-gate-ring.ring-2 {
-      animation: fx-gate-ring-expand-ending 1260ms cubic-bezier(0.16, 1, 0.3, 1) 520ms both;
-    }
-    .fx-gate-stage.is-ending .fx-gate-ring.ring-3 {
-      animation: fx-gate-ring-expand-ending 1320ms cubic-bezier(0.16, 1, 0.3, 1) 630ms both;
+      animation: fx-gate-ring-expand-ending 780ms cubic-bezier(0.16, 1, 0.3, 1) 510ms both;
     }
     .fx-gate-stage.is-ending.is-burst .fx-gate-ring.ring-1 {
       animation-delay: 0ms;
@@ -538,55 +445,14 @@
     .fx-gate-stage.is-ending.is-burst .fx-gate-ring.ring-2 {
       animation-delay: 90ms;
     }
-    .fx-gate-stage.is-ending.is-burst .fx-gate-ring.ring-3 {
-      animation-delay: 180ms;
-    }
     .fx-gate-spark {
-      animation: fx-gate-spark-burst 950ms cubic-bezier(0.16, 1, 0.3, 1) var(--fx-delay, 0ms) both;
+      animation: fx-gate-spark-burst 650ms cubic-bezier(0.16, 1, 0.3, 1) var(--fx-delay, 0ms) both;
     }
     .fx-gate-stage.is-ending .fx-gate-spark {
-      animation: fx-gate-spark-burst 1280ms cubic-bezier(0.16, 1, 0.3, 1) var(--fx-delay, 420ms) both;
+      animation: fx-gate-spark-burst 780ms cubic-bezier(0.16, 1, 0.3, 1) var(--fx-delay, 420ms) both;
     }
     .fx-gate-stage.is-ending.is-burst .fx-gate-spark {
       animation-delay: var(--fx-delay, 0ms);
-    }
-    body.fx-screen-shake {
-      animation: fx-screen-shake 260ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
-    }
-    body.fx-screen-shake-ending {
-      animation: fx-screen-shake-ending 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
-    }
-  }
-
-  @media (width <= 720px), (pointer: coarse) {
-    .fx-gate-charge {
-      box-shadow: 0 0 10px rgba(77, 226, 197, 0.65);
-    }
-    .fx-gate-ring {
-      box-shadow: 0 0 8px rgba(77, 226, 197, 0.55);
-    }
-    .fx-gate-ring.ring-2 {
-      box-shadow: 0 0 8px rgba(245, 197, 66, 0.55);
-    }
-    .fx-gate-ring.ring-3 {
-      box-shadow: 0 0 8px rgba(125, 211, 252, 0.5);
-    }
-    .fx-gate-stage.is-ending .fx-gate-ring.ring-1 {
-      box-shadow: 0 0 10px rgba(244, 114, 255, 0.72);
-    }
-    .fx-gate-stage.is-ending .fx-gate-ring.ring-2 {
-      box-shadow: 0 0 10px rgba(245, 197, 66, 0.72);
-    }
-    .fx-gate-stage.is-ending .fx-gate-ring.ring-3 {
-      box-shadow: 0 0 10px rgba(77, 226, 197, 0.68);
-    }
-    .fx-gate-sunburst {
-      width: min(62vmin, 240px);
-      height: min(62vmin, 240px);
-    }
-    body.fx-screen-shake,
-    body.fx-screen-shake-ending {
-      animation: none;
     }
   }
 
@@ -595,10 +461,6 @@
     .fx-mutation-burst,
     .fx-gate-stage {
       display: none;
-    }
-    body.fx-screen-shake,
-    body.fx-screen-shake-ending {
-      animation: none;
     }
   }
 
@@ -739,44 +601,6 @@
     }
   }
 
-  @keyframes fx-gate-core-ignite {
-    0% {
-      opacity: 0;
-      transform: scale(0.15);
-    }
-    28% {
-      opacity: 0.65;
-      transform: scale(0.45);
-    }
-    33% {
-      opacity: 1;
-      transform: scale(1.65);
-    }
-    54% {
-      opacity: 0.82;
-      transform: scale(1.1);
-    }
-    100% {
-      opacity: 0;
-      transform: scale(0.6);
-    }
-  }
-
-  @keyframes fx-gate-sunburst-spin {
-    0% {
-      opacity: 0;
-      transform: translate(-50%, -50%) scale(0.25) rotate(0deg);
-    }
-    20% {
-      opacity: 0.92;
-      transform: translate(-50%, -50%) scale(0.95) rotate(22deg);
-    }
-    100% {
-      opacity: 0;
-      transform: translate(-50%, -50%) scale(1.45) rotate(95deg);
-    }
-  }
-
   @keyframes fx-gate-ring-expand {
     0% {
       opacity: 0;
@@ -787,7 +611,7 @@
     }
     100% {
       opacity: 0;
-      transform: scale(3.2);
+      transform: scale(2.8);
     }
   }
 
@@ -801,7 +625,7 @@
     }
     100% {
       opacity: 0;
-      transform: scale(3.6);
+      transform: scale(3.1);
     }
   }
 
@@ -820,44 +644,6 @@
     100% {
       opacity: 0;
       transform: rotate(var(--fx-angle, 0deg)) translateY(calc(var(--fx-dist, 120px) * -1)) rotate(var(--fx-rot, 120deg)) scale(0.2);
-    }
-  }
-
-  @keyframes fx-screen-shake {
-    0%,
-    100% {
-      transform: translate3d(0, 0, 0);
-    }
-    20% {
-      transform: translate3d(-2px, 1px, 0);
-    }
-    45% {
-      transform: translate3d(2px, -1px, 0);
-    }
-    70% {
-      transform: translate3d(-1px, 1px, 0);
-    }
-  }
-
-  @keyframes fx-screen-shake-ending {
-    0%,
-    100% {
-      transform: translate3d(0, 0, 0);
-    }
-    15% {
-      transform: translate3d(-4px, 2px, 0);
-    }
-    30% {
-      transform: translate3d(4px, -3px, 0);
-    }
-    48% {
-      transform: translate3d(-3px, -2px, 0);
-    }
-    66% {
-      transform: translate3d(3px, 2px, 0);
-    }
-    84% {
-      transform: translate3d(-1px, 1px, 0);
     }
   }
 
