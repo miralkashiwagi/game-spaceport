@@ -254,10 +254,6 @@
     margin-bottom: 4px;
   }
 
-  .modal-lock-note {
-    margin-top: 6px;
-  }
-
   .pick-empty-hint {
     padding: 10px 0;
   }
@@ -913,8 +909,7 @@
     color: #d7fbe8;
   }
 
-  .drawer-news-box.is-surprise,
-  .drawer-news-box.is-rare {
+  .drawer-news-box.is-surprise {
     border-color: var(--warn-border);
     border-left-color: var(--warn);
     background: var(--warn-bg-subtle);

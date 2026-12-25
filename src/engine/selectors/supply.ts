@@ -6,7 +6,7 @@ import { getItem } from '../../data/registry.ts';
 import type { AutoShelfOverride, DroneRebuildProtectMode, GameState } from '../../types.ts';
 import { getSoldCount } from './inventory.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
-import { getGateRepairProgress } from './progression.ts';
+import { getBonusBanquetProgress, getGateRepairProgress } from './progression.ts';
 import { isRebuildEfficient, isRebuildUnlocked } from './rebuild.ts';
 
 export type AutoShelfProtectReason = 'gate_part' | 'rebuildable';
@@ -53,12 +53,18 @@ export function getAutoShelfProtectReasons(
 
   if (protect?.gateParts) {
     const progress = getGateRepairProgress(state);
-    if (
+    const isGatePart =
       progress.mode === 'gate' &&
       progress.parts.some(
         (part) => !part.deliveredComplete && part.matchingItemIds.includes(itemId)
-      )
-    ) {
+      );
+    const banquet = !isGatePart ? getBonusBanquetProgress(state) : null;
+    const isBanquetItem =
+      banquet !== null &&
+      banquet.unlocked &&
+      !banquet.cleared &&
+      banquet.items.some((it) => !it.delivered && it.itemId === itemId);
+    if (isGatePart || isBanquetItem) {
       reasons.push('gate_part');
     }
   }
@@ -114,10 +120,6 @@ export function getEffectiveBuyPrice(state: GameState, itemId: string): number {
     ? (getCurrentNews(state).buyPriceMultipliers?.[item.genre] ?? 1)
     : 1;
   return Math.max(1, Math.round(basePrice * mult));
-}
-
-export function getCurrentBuyPrice(state: GameState, itemId: string): number {
-  return getEffectiveBuyPrice(state, itemId);
 }
 
 export function getEffectiveAutoBuyPrice(state: GameState, itemId: string): number {

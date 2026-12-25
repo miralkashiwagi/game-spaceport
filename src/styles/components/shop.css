@@ -26,11 +26,6 @@
     background: var(--accent-bg-subtle);
   }
 
-  .card-title-group.stock-to-shelf:disabled {
-    opacity: 1;
-    cursor: not-allowed;
-  }
-
   .card-item > .slot-auto-chips {
     margin-top: 4px;
   }
@@ -220,14 +215,6 @@
     background: var(--bustle-fill);
     border-radius: var(--radius-sm);
     transition: inline-size 0.3s ease-out;
-  }
-
-  .bustle-gauge .gauge-text {
-    position: absolute;
-    inset-inline: 8px;
-    pointer-events: none;
-    padding-left: 0;
-    line-height: 20px;
   }
 
   .demand-subsection {

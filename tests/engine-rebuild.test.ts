@@ -26,7 +26,6 @@ import {
 } from '../src/engine/actions.ts';
 import {
   calcSoftCapStat,
-  getCurrentBuyPrice,
   getDailyEnergyMax,
   getDayMedBuffBonus,
   getEffectiveAutoBuyPrice,
@@ -129,7 +128,7 @@ test('販売マイルストーン（25/50/100/300）: 朝補充・リビルド�
   assert.equal(notices300[0]?.isMastered, true);
   assert.equal(item.wholesalePrice, Math.round(item.sellPrice * 0.55));
   assert.equal(getEffectiveBuyPrice(state, item.id), item.wholesalePrice);
-  assert.equal(getCurrentBuyPrice(state, item.id), item.wholesalePrice);
+  assert.equal(getEffectiveBuyPrice(state, item.id), item.wholesalePrice);
   assert.equal(getEffectiveAutoBuyPrice(state, item.id), item.wholesalePrice);
 
   assert.equal(toggleRealtimeAuto(state, item.id).ok, true);
@@ -176,19 +175,11 @@ test('リビルド成功率の境界テスト（clamp 20..100）', () => {
   assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 55);
 
   state.workshopGrowthCounts.successRate = 5; // +10%
-  state.dayMedBuff = {
-    itemId: 'med_r1_mid',
-    itemName: 'test',
-    successBonus: 20,
-  };
+  state.dayMedBuff = { successBonus: 20 };
   assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 85);
 
   state.workshopGrowthCounts.successRate = 6; // +12%
-  state.dayMedBuff = {
-    itemId: 'med_e1_mut_b',
-    itemName: 'test',
-    successBonus: 45,
-  };
+  state.dayMedBuff = { successBonus: 45 };
   assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 100);
   state.dayMedBuff = null;
   assert.equal(getRebuildSuccessRate(state, 'food_r2_mid'), 67);
@@ -504,12 +495,11 @@ test('リビルド熟練ボーナス: 累計リビルド5回ごとにdayWorkshop
 // 4. 「使う」4アクション＆薬品一本化（1アイテム最大1役割・正値整合性・代表挙動）
 // ===========================================================================
 test('「使う」効果のマスター整合性: 全アイテム最大1役割・各効果の正値整合性・薬品一本化', () => {
-  const state = createDefaultState();
   const usableItems = ITEMS.filter((item) => item.useEffect !== null);
   assert.ok(usableItems.length > 0);
 
   for (const item of ITEMS) {
-    const actions = getItemUseActions(state, item.id);
+    const actions = getItemUseActions(item.id);
     assert.ok(actions.length <= 1, `${item.id} must have at most 1 use action`);
     assert.deepEqual(actions, item.useEffect ? [item.useEffect.kind] : []);
 
@@ -659,9 +649,9 @@ test('「使う」4アクション代表挙動（給電・振る舞い・調合�
   );
   assert.ok(getItemAnalyzeTp(armP2Final.id) > Math.round(armP2Final.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor));
   assert.ok(getItemAnalyzeTp(armF2Mut.id) > Math.round(armF2Mut.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor));
-  assert.deepEqual(getItemUseActions(state, armFinal.id), ['analyze_tp']);
-  assert.deepEqual(getItemUseActions(state, 'arm_r1_base'), []);
-  assert.deepEqual(getItemUseActions(state, 'food_r1_mut'), []);
+  assert.deepEqual(getItemUseActions(armFinal.id), ['analyze_tp']);
+  assert.deepEqual(getItemUseActions('arm_r1_base'), []);
+  assert.deepEqual(getItemUseActions('food_r1_mut'), []);
 
   state.inv[armFinal.id] = 5;
   state.dayWorkshopTp = 0;
@@ -750,6 +740,29 @@ test('「使う」効果の帯域別スケーリングと薬品一本化（band 
     greatSuccessRate: 7,
   });
   assert.equal(getRebuildEnergyCost(state, 'food_r2_mid'), 30);
+
+  // C-2: useItem 消費後に随時自動仕入れが棚・倉庫それぞれで発動すること
+  const rtUseState = createDefaultState();
+  rtUseState.cr = 100000;
+  rtUseState.en = 0;
+  rtUseState.lv.reactor = 4;
+  rtUseState.sold.gad_p1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  rtUseState.autoRealtime.gad_p1_base = true;
+  rtUseState.autoRealtimeQty.gad_p1_base = 10;
+  rtUseState.shelf[0] = { id: 'gad_p1_base', q: 5 }; // 1消費で4 < 5(10/2) -> 10へ補充
+  assert.equal(useItem(rtUseState, 'gad_p1_base', 'charge_en').ok, true);
+  assert.equal(rtUseState.shelf[0].q, 10);
+
+  const rtStorageUseState = createDefaultState();
+  rtStorageUseState.cr = 100000;
+  rtStorageUseState.en = 0;
+  rtStorageUseState.lv.reactor = 4;
+  rtStorageUseState.sold.med_r1_final = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  rtStorageUseState.autoRealtime.med_r1_final = true;
+  rtStorageUseState.autoRealtimeQty.med_r1_final = 10;
+  rtStorageUseState.inv.med_r1_final = 5; // 1消費で4 < 5(10/2) -> 10へ補充
+  assert.equal(useItem(rtStorageUseState, 'med_r1_final', 'tune_success').ok, true);
+  assert.equal(rtStorageUseState.inv.med_r1_final, 10);
 });
 
 test('rebuildItem: 初変異発生時にfirst_mutationを既読化しストーリーモーダルを返し、2回目以降は重複発火しない', () => {
@@ -902,14 +915,14 @@ test('100%超過の大成功: 確率計算(0 / 30 / 50上限)・通常+大成功
     greatSuccessRate: 0,
   });
   // rawRate === 100 -> greatSuccessRate === 0
-  state.dayMedBuff = { itemId: 'med_test', itemName: '試験薬', successBonus: 15 };
+  state.dayMedBuff = { successBonus: 15 };
   assert.deepEqual(getRebuildSuccessBreakdown(state, 'food_r1_base'), {
     rawRate: 100,
     successRate: 100,
     greatSuccessRate: 0,
   });
   // rawRate === 140 -> greatSuccessRate === floor(40 * 0.75) = 30
-  state.dayMedBuff = { itemId: 'med_e1_mut_b', itemName: '試験薬', successBonus: 45 };
+  state.dayMedBuff = { successBonus: 45 };
   assert.deepEqual(getRebuildSuccessBreakdown(state, 'food_g_base'), {
     rawRate: 140,
     successRate: 100,
@@ -917,7 +930,7 @@ test('100%超過の大成功: 確率計算(0 / 30 / 50上限)・通常+大成功
   });
   // rawRate === 200 -> greatSuccessRate === 50 (上限)
   state.workshopGrowthCounts.successRate = 6; // +12%
-  state.dayMedBuff = { itemId: 'med_test', itemName: '試験薬', successBonus: 93 }; // 95 + 12 + 93 = 200
+  state.dayMedBuff = { successBonus: 93 }; // 95 + 12 + 93 = 200
   assert.deepEqual(getRebuildSuccessBreakdown(state, 'food_g_base'), {
     rawRate: 200,
     successRate: 100,
@@ -929,7 +942,7 @@ test('100%超過の大成功: 確率計算(0 / 30 / 50上限)・通常+大成功
   normalGreatState.en = 500;
   normalGreatState.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
   normalGreatState.inv.food_r1_base = 2;
-  normalGreatState.dayMedBuff = { itemId: 'med_e1_mut_b', itemName: '試験薬', successBonus: 45 }; // 85+45=130 -> great=22%
+  normalGreatState.dayMedBuff = { successBonus: 45 }; // 85+45=130 -> great=22%
   // food_r1_base は変異先なし・successRate=100% なので大成功抽選に rng() が使われる: [greatRoll=0.0]
   const normalGreatRes = rebuildItem(
     normalGreatState,
@@ -949,7 +962,7 @@ test('100%超過の大成功: 確率計算(0 / 30 / 50上限)・通常+大成功
   mutGreatState.en = 500;
   mutGreatState.sold.food_r1_mid = SUPPLY_CONFIG.rebuildUnlockSold;
   mutGreatState.inv.food_r1_mid = 3;
-  mutGreatState.dayMedBuff = { itemId: 'med_e2_mut_b', itemName: '試験薬', successBonus: 60 }; // 75+60=135 -> great=26%
+  mutGreatState.dayMedBuff = { successBonus: 60 }; // 75+60=135 -> great=26%
   // [mutRoll=0.0 (<5%), mutPick=0.0, greatRoll=0.0 (<26%)]
   const mutGreatRes = rebuildItem(
     mutGreatState,
@@ -971,7 +984,7 @@ test('100%超過の大成功: 確率計算(0 / 30 / 50上限)・通常+大成功
   fullState.sold.food_r1_mid = SUPPLY_CONFIG.rebuildUnlockSold;
   fillShelfAndStorage(fullState, 'food_r1');
   fullState.shelf[0] = { id: 'food_r1_mid', q: 5 };
-  fullState.dayMedBuff = { itemId: 'med_e2_mut_b', itemName: '試験薬', successBonus: 60 };
+  fullState.dayMedBuff = { successBonus: 60 };
   const fullRes = rebuildItem(
     fullState,
     'food_r1_mid',
@@ -1028,7 +1041,7 @@ test('リビルド消費EN: 難度1..5でのMath.round、最小1EN、ニュー�
   // 薬品バフ使用中（ニュース通常時）は EN 不変 & ハイライト false
   state.news = 'calm_port';
   state.newsPhase = 'calm';
-  state.dayMedBuff = { itemId: 'med_e2_mut_b', itemName: '試験薬', successBonus: 60 };
+  state.dayMedBuff = { successBonus: 60 };
   assert.equal(isRebuildEnergyReduced(state), false);
   assert.deepEqual(
     sampleByDiff.map((id) => getRebuildEnergyCost(state, id)),

@@ -1,7 +1,7 @@
 /**
  * 表示用フォーマッタ＆HTMLエスケープ。
  */
-export { formatClock, formatNumber } from '../shared/format.ts';
+export { formatClock, formatNumber, formatPercentValue } from '../shared/format.ts';
 
 const ESCAPE_MAP: Readonly<Record<string, string>> = {
   '&': '&amp;',

@@ -2,7 +2,10 @@
  * アプリケーションのエントリポイント。
  * 状態・DOM結線と各種イベントリスナーのブートストラップを担当する。
  */
-import { createClickActionDispatcher } from './app/actionHandlers.ts';
+import {
+  createClickActionDispatcher,
+  executeActionResult,
+} from './app/actionHandlers.ts';
 import type { AppContext, AppDom } from './app/context.ts';
 import { createFxController } from './app/fx.ts';
 import { createGameLoopController } from './app/gameLoop.ts';
@@ -17,12 +20,7 @@ import { renderDrawer } from './ui/renderDrawer.ts';
 import { renderHeaderTop, renderNewsTicker, renderPrepTabs } from './ui/renderHeader.ts';
 import { renderMain, renderMainTickFrame } from './ui/renderMain.ts';
 import { renderOpsBox, updateClockDisplay } from './ui/renderOps.ts';
-import {
-  isMuted,
-  playFanfareSound,
-  playGateEndingFanfareSound,
-  playGateStageFanfareSound,
-} from './ui/sound.ts';
+import { isMuted } from './ui/sound.ts';
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -128,7 +126,10 @@ const ctx: AppContext = {
       lastTickHeaderKey = headerKey;
       renderHeaderTop(dom.headerTop, ctx.state, uiState, runtime.running);
     }
-    renderMainTickFrame(ctx.state, uiState);
+    renderMainTickFrame(ctx.state, uiState, runtime.paused);
+    if (dom.navDrawer.open) {
+      renderDrawer(dom.navDrawer, ctx.state, uiState);
+    }
     fx.scheduleCreditsAnimation();
   },
   syncHeaderOnDrawerChange(): void {
@@ -144,29 +145,7 @@ const ctx: AppContext = {
       deferModal?: boolean;
     }
   ): void {
-    if (result && !result.ok) {
-      fx.showToast(
-        result.toast || '実行できません。必要条件・所持数・資金・倉庫の空きを確認してください'
-      );
-    } else if (result?.toast) {
-      fx.showToast(result.toast, options?.toastTone ?? 'default');
-    }
-    if (result?.ok) {
-      ctx.persistState();
-      ctx.renderAll();
-    }
-    if (result?.modal) {
-      if (result.modal.celebration === 'ending') {
-        playGateEndingFanfareSound();
-      } else if (result.modal.celebration === 'gate') {
-        playGateStageFanfareSound();
-      } else {
-        playFanfareSound();
-      }
-      if (!options?.deferModal) {
-        modals.showInfoDialog(result.modal, { replace: options?.replaceModal });
-      }
-    }
+    executeActionResult({ ctx, fx, modals }, result, options);
   },
 };
 

@@ -3,14 +3,17 @@
  * 準備フェーズ5タブ（店頭 / 市場 / 探査機 / 設備 / 図鑑）と営業中の店頭ビューを切り替える。
  */
 import {
-  getGateRepairProgress,
   getStorageCapacity,
   getStorageUsed,
 } from '../engine/selectors.ts';
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderSection } from './components.ts';
 import { escapeHtml } from './format.ts';
-import { renderGateContentHtml } from './modals/gate.ts';
+import {
+  consumePendingGateFeedback,
+  getGatePanelTitle,
+  renderGateContentHtml,
+} from './gatePanel.ts';
 import { renderDexViewHtml } from './renderDex.ts';
 import { renderFacilitiesLeftPaneHtml } from './renderFacilities.ts';
 import { renderMarketViewHtml } from './renderMarket.ts';
@@ -49,16 +52,16 @@ function renderShopView(
   const warehouseSection = renderSection(
     'inv',
     `保有倉庫（${used}/${cap}）`,
-    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, uiState, isRunning)}</div>`
+    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, isRunning)}</div>`
   );
 
-  container.innerHTML = `<div class="view-grid-2col view-shop-grid">
-      <section class="pane shop-col-shelf" aria-label="陳列棚と店の賑わい">
+  container.innerHTML = `<div class="view-grid-2col">
+      <section class="pane" aria-label="陳列棚と店の賑わい">
         <div id="shop-status-banner">${renderShopStatusBannerHtml(state)}</div>
         ${shelfSection}
         ${bustleSection}
       </section>
-      <section class="pane shop-col-warehouse" aria-label="保有倉庫">
+      <section class="pane" aria-label="保有倉庫">
         ${overflowDockHtml}
         ${warehouseSection}
       </section>
@@ -70,13 +73,8 @@ function renderFacilityView(
   state: GameState,
   isRunning: boolean
 ): void {
-  const gateProgress = getGateRepairProgress(state);
-  const rightTitle =
-    gateProgress.mode === 'debt'
-      ? '借金返済 ― 正規ショップ認可'
-      : gateProgress.mode === 'complete'
-        ? '星間ゲート再起動（100%）'
-        : `星間ゲート修復（${gateProgress.pct}%）`;
+  const rightTitle = getGatePanelTitle(state);
+  const feedback = consumePendingGateFeedback() ?? undefined;
 
   container.innerHTML = `<div class="view-grid-2col view-facility-grid">
     <section class="pane" aria-label="設備と自動生産">
@@ -90,7 +88,7 @@ function renderFacilityView(
       <div class="pane-head">
         <h2 class="pane-title">${escapeHtml(rightTitle)}</h2>
       </div>
-      <div id="facility-gate-body">${renderGateContentHtml(state, isRunning)}</div>
+      <div id="facility-gate-body">${renderGateContentHtml(state, isRunning, feedback)}</div>
     </section>
   </div>`;
 }
@@ -134,17 +132,21 @@ function setInnerHtmlIfChanged(el: HTMLElement, html: string): void {
   lastTickHtml.set(el, html);
 }
 
-export function renderMainTickFrame(state: GameState, uiState: UiState): void {
+export function renderMainTickFrame(
+  state: GameState,
+  uiState: UiState,
+  canEditShelf = false
+): void {
   const shopStatusBanner = document.getElementById('shop-status-banner');
   if (shopStatusBanner) {
     setInnerHtmlIfChanged(shopStatusBanner, renderShopStatusBannerHtml(state));
   }
   const shelfBody = document.getElementById('shelf-body');
   if (shelfBody) {
-    if (syncShelfSlotsDom(shelfBody, state, uiState, false)) {
+    if (syncShelfSlotsDom(shelfBody, state, uiState, canEditShelf)) {
       lastTickHtml.delete(shelfBody);
     } else {
-      setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, false));
+      setInnerHtmlIfChanged(shelfBody, renderShelfSlotsHtml(state, uiState, canEditShelf));
     }
     const shelfSecTitle = document.querySelector('#sec-shelf .sec-title');
     if (shelfSecTitle) {
@@ -165,7 +167,7 @@ export function renderMainTickFrame(state: GameState, uiState: UiState): void {
   }
   const warehouseBody = document.getElementById('warehouse-body');
   if (warehouseBody) {
-    setInnerHtmlIfChanged(warehouseBody, renderWarehouseBodyHtml(state, uiState, true));
+    setInnerHtmlIfChanged(warehouseBody, renderWarehouseBodyHtml(state, true));
     const invSecTitle = document.querySelector('#sec-inv .sec-title');
     if (invSecTitle) {
       const nextTitle = `保有倉庫（${getStorageUsed(state)}/${getStorageCapacity(state)}）`;

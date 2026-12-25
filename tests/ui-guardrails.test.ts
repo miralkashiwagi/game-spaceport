@@ -11,27 +11,28 @@ import { createRuntimeState } from '../src/engine/simulation.ts';
 import { getCurrentPrice, getStartDayShelfWarnings } from '../src/engine/selectors.ts';
 import { formatMutationTargetsText } from '../src/ui/components.ts';
 import { formatNumber } from '../src/ui/format.ts';
+import { renderGateContentHtml } from '../src/ui/gatePanel.ts';
+import { openDroneProtectDialog } from '../src/ui/modals/drone.ts';
+import { openGateDialog, openWorkshopStatusDialog } from '../src/ui/modals/gate.ts';
 import {
-  createDayResultModalPayload,
   openDexDetailDialog,
-  openDroneProtectDialog,
-  openGateDialog,
-  openInfoDialog,
-  openLogDialog,
   openRebuildDialog,
   openShelfMenuDialog,
-  openStartDayConfirmDialog,
   openWarehouseMenuDialog,
-  openWorkshopStatusDialog,
-  renderGateContentHtml,
-} from '../src/ui/modals.ts';
+} from '../src/ui/modals/item.ts';
+import {
+  createDayResultModalPayload,
+  openInfoDialog,
+  openLogDialog,
+  openStartDayConfirmDialog,
+} from '../src/ui/modals/story.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderFacilitiesLeftPaneHtml } from '../src/ui/renderFacilities.ts';
 import { renderHeaderTop } from '../src/ui/renderHeader.ts';
 import { renderMarketViewHtml } from '../src/ui/renderMarket.ts';
-import { renderLogBox, renderOpsBox } from '../src/ui/renderOps.ts';
-import { renderSalvageContent, renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
+import { renderLogEntriesHtml, renderOpsBox } from '../src/ui/renderOps.ts';
+import { renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
 import {
   renderBustleHtml,
   renderOverflowDockHtml,
@@ -93,7 +94,7 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
     renderShelfSlotsHtml(state, uiState),
     renderBustleHtml(state),
     renderOverflowDockHtml(state, false),
-    renderWarehouseBodyHtml(state, uiState, false),
+    renderWarehouseBodyHtml(state, false),
     renderMarketViewHtml(state, { ...uiState, marketVenue: 'lobby' }),
     renderMarketViewHtml(state, { ...uiState, marketVenue: 'junk' }),
     renderMarketViewHtml(state, { ...uiState, marketVenue: 'trader' }),
@@ -108,8 +109,7 @@ test('システム内部数値（基準来客数・1回購入上限・市場日�
   fragments.push(box.innerHTML);
   renderOpsBox(box as unknown as HTMLElement, state, runtime, uiState);
   fragments.push(box.innerHTML);
-  renderLogBox(box as unknown as HTMLElement, state);
-  fragments.push(box.innerHTML);
+  fragments.push(renderLogEntriesHtml(state));
 
   const drawer = createMockDialog();
   renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
@@ -201,7 +201,7 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
   assert.match(stage4LockedHtml, /🔒 深宙域[\s\S]*?所要 2日/);
 
   state.salvageExp = 75;
-  const lv6NoF2Html = renderSalvageContent(state);
+  const lv6NoF2Html = renderSalvageViewHtml(state);
   assert.match(lv6NoF2Html, /中宙域から1回帰還で解放（探索Lv 6 達成済）/);
   state.salvageExp = 0;
 
@@ -216,7 +216,7 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
 
   // 1種発見後: 発見済みのみ表示し、残りは「？？？」
   state.salvageDiscovered.food_f1_base = 1;
-  const partialHtml = renderSalvageContent(state);
+  const partialHtml = renderSalvageViewHtml(state);
   assert.match(partialHtml, /data-item-id="food_f1_base"[^>]*>漂流非常食缶/);
   assert.equal((partialHtml.match(/is-undiscovered[^>]*>？？？/g) ?? []).length, 3);
   assert.doesNotMatch(partialHtml, /救命ポッドの救急箱/);
@@ -225,7 +225,7 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
   state.salvageDiscovered.med_f1_base = 1;
   state.salvageDiscovered.gad_f1_base = 1;
   state.salvageDiscovered.arm_f1_base = 1;
-  const fullHtml = renderSalvageContent(state);
+  const fullHtml = renderSalvageViewHtml(state);
   assert.equal((fullHtml.match(/is-undiscovered/g) ?? []).length, 0);
 });
 

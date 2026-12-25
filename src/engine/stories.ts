@@ -16,6 +16,7 @@ import {
   isRealtimeAutoUnlocked,
   isRebuildUnlocked,
   isSalvageZoneUnlocked,
+  isTraderInPort,
 } from './selectors.ts';
 
 const GATE_STAGE_STORY_IDS: Readonly<Record<Exclude<GateStage, 0>, StoryBeatId>> = Object.freeze({
@@ -72,7 +73,7 @@ export function collectPendingPostDayStories(state: GameState): StoryBeatDef[] {
   if (
     !hasSeenStory(state, 'first_trader_visit') &&
     state.traderBeacon &&
-    (state.trader.route !== null || state.trader.activeRoutes.length > 0)
+    isTraderInPort(state)
   ) {
     markStorySeen(state, 'first_trader_visit');
     pending.push(getStoryBeat('first_trader_visit'));

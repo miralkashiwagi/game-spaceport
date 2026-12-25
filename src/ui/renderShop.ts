@@ -10,6 +10,7 @@ import {
 } from '../data/stories.ts';
 import {
   getAutoShelfOverride,
+  getBonusBanquetProgress,
   getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
@@ -24,7 +25,7 @@ import {
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
-  getTurnover,
+  getNewsDemandMultiplier,
   getUndiscoveredGatePartSourceHintEntries,
   getWarehouseItemIds,
   hasOverflowDockItems,
@@ -70,6 +71,7 @@ export function renderShopStatusBannerHtml(state: GameState): string {
   }
 
   const progress = getGateRepairProgress(state);
+  const banquet = getBonusBanquetProgress(state);
   const remainingCr = progress.remainingCredits;
   const remainingParts = progress.parts.map((part) => ({
     name: part.label,
@@ -81,6 +83,7 @@ export function renderShopStatusBannerHtml(state: GameState): string {
       remainingCr,
       remainingParts,
       undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
+      bonusBanquetPending: !banquet.cleared,
     },
     state.day
   );
@@ -280,7 +283,7 @@ export function renderBustleHtml(state: GameState): string {
   </div>`;
 
   const rowsHtml = GENRES.map((genre) => {
-    const turnover = getTurnover(state, genre.id);
+    const turnover = getNewsDemandMultiplier(state, genre.id);
     const pct = Math.round(turnover * 100);
     const { label, toneClass } = getTurnoverStatus(pct);
     const priceMult = getNewsPriceMultiplier(state, genre.id);
@@ -293,7 +296,7 @@ export function renderBustleHtml(state: GameState): string {
 
     return `<div class="turnover-col ${toneClass}">
       <div class="turnover-main">
-        <span class="turnover-genre">${renderGenreBadge(genre.id)}</span>
+        ${renderGenreBadge(genre.id)}
         <span class="turnover-status">${escapeHtml(label)}</span>
       </div>
       ${priceBadgeHtml}
@@ -358,7 +361,6 @@ function formatMedBuffChip(state: GameState): string {
 
 export function renderWarehouseBodyHtml(
   state: GameState,
-  _uiState?: UiState,
   isRunning = false
 ): string {
   const energyMax = getDailyEnergyMax(state);
@@ -417,7 +419,7 @@ export function renderWarehouseBodyHtml(
     const autoChipsHtml =
       warehouseChips.length > 0 ? `<div class="slot-auto-chips">${warehouseChips.join('')}</div>` : '';
 
-    const useActions = getItemUseActions(state, item.id);
+    const useActions = getItemUseActions(item.id);
     const useButtonsHtml =
       useActions.length > 0
         ? `<div class="use-actions row-actions">

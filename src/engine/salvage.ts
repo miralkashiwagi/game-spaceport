@@ -3,6 +3,7 @@
  */
 import { SALVAGE_CONFIG } from '../config/balance.ts';
 import { GENRES, getItem } from '../data/registry.ts';
+import { rollInt } from '../shared/random.ts';
 import type {
   ActionResult,
   GameState,
@@ -28,12 +29,6 @@ import { appendLog } from './state.ts';
 export interface SalvageRewardRoll {
   readonly itemId: string;
   readonly qty: number;
-}
-
-function rollInt(min: number, max: number, rng: RngFn): number {
-  if (max <= min) return min;
-  const clamped = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  return min + Math.floor(clamped * (max - min + 1));
 }
 
 function pickRandomGenreId(rng: RngFn): string {
@@ -164,9 +159,6 @@ export function dispatchSalvageMission(
     launchedDay: state.day,
     arrivalDay: state.day + durationDays,
     dispatchCost,
-    rewardResolved: false,
-    rewardItemId: null,
-    rewardQty: 1,
   };
   state.salvageMissions.push(mission);
 
@@ -269,7 +261,10 @@ export function rollSalvageRewardWithQty(
   if (policy === 'deep') {
     const genre = pickRandomGenreId(rng);
     itemId = resolveDeepScanItemId(zoneId, genre, rng);
-  } else if (isValidSalvageTargetItem(zoneId, targetItemId)) {
+  } else if (
+    isValidSalvageTargetItem(zoneId, targetItemId) &&
+    Boolean(state.salvageDiscovered?.[targetItemId])
+  ) {
     itemId = targetItemId;
   } else {
     const genre = pickRandomGenreId(rng);
@@ -305,16 +300,13 @@ export function resolveArrivingSalvage(
       outAutoRequeue?.push(mission);
     }
 
-    const rolled =
-      mission.rewardResolved && mission.rewardItemId && getItem(mission.rewardItemId)
-        ? { itemId: mission.rewardItemId, qty: Math.max(1, mission.rewardQty ?? 1) }
-        : rollSalvageRewardWithQty(
-            state,
-            mission.zoneId,
-            mission.policy,
-            rng,
-            mission.targetItemId ?? null
-          );
+    const rolled = rollSalvageRewardWithQty(
+      state,
+      mission.zoneId,
+      mission.policy,
+      rng,
+      mission.targetItemId ?? null
+    );
 
     const zone = SALVAGE_CONFIG.zones[mission.zoneId];
 

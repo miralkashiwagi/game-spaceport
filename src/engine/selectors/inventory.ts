@@ -68,6 +68,7 @@ export function canStoreItem(state: GameState, itemId: string): boolean {
 export function canReturnShelfSlotToStorage(state: GameState, slotIndex: number): boolean {
   const slot = state.shelf[slotIndex];
   if (!slot?.id) return false;
+  if (slot.q <= 0) return true;
   return hasStorageSlot(state, slot.id) || getStorageUsed(state) < getStorageCapacity(state);
 }
 

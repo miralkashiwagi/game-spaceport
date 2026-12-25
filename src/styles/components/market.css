@@ -146,9 +146,6 @@
     white-space: nowrap;
   }
 
-  .supplier-chips > button:disabled {
-    opacity: 0.55;
-  }
 
   .supplier-chips > button.is-active {
     border-color: var(--accent);

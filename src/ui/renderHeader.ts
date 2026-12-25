@@ -5,18 +5,17 @@ import { AUTO_PRODUCERS, FACILITIES } from '../data/registry.ts';
 import {
   getAutoProducerMaxCount,
   getAutoProducerPrice,
-  getCurrentNews,
   getCurrentSalvageDispatchCost,
-  getDaysUntilNewsUpdate,
   getGateRepairProgress,
   getShopSignName,
   hasOverflowDockItems,
   isAutoProducerUnlocked,
   isFacilityLevelUnlocked,
   isSalvageZoneUnlocked,
+  isTraderInPort,
 } from '../engine/selectors.ts';
-import type { GameState, NewsPhase, PrepTab, SalvageZoneId, UiState } from '../types.ts';
-import { NEWS_PHASE_LABEL } from './components.ts';
+import type { GameState, PrepTab, SalvageZoneId, UiState } from '../types.ts';
+import { resolveNewsDisplayInfo } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
 
 function renderCompactGoal(state: GameState, isRunning = false): string {
@@ -50,10 +49,6 @@ export function renderHeaderTop(
   isRunning = false
 ): void {
   const signName = getShopSignName(state);
-  const headerEl = container.parentElement;
-  if (headerEl?.setAttribute) {
-    headerEl.setAttribute('data-gate-stage', String(state.gateStage));
-  }
   if (typeof document !== 'undefined' && document.body?.setAttribute) {
     document.body.setAttribute('data-gate-stage', String(state.gateStage));
   }
@@ -78,23 +73,13 @@ export function renderHeaderTop(
 }
 
 export function renderNewsTicker(container: HTMLElement, state: GameState): void {
-  const news = getCurrentNews(state);
-  const phase: NewsPhase = state.newsPhase ?? news.phase ?? 'calm';
-  const daysLeft = getDaysUntilNewsUpdate(state);
-  const bodyText =
-    phase === 'rumor'
-      ? (news.rumorText ?? news.text)
-      : phase === 'active'
-        ? (news.activeText ?? news.text)
-        : news.text;
-  const prefix = NEWS_PHASE_LABEL[phase];
-  const nextText = `${prefix}${bodyText}（あと${daysLeft}日）`;
+  const newsInfo = resolveNewsDisplayInfo(state);
+  const nextText = `${newsInfo.labeledText}（あと${newsInfo.daysLeft}日）`;
 
-  container.classList.toggle('is-calm', phase === 'calm');
-  container.classList.toggle('is-rumor', phase === 'rumor');
-  container.classList.toggle('is-active', phase === 'active');
-  container.classList.toggle('is-surprise', phase === 'surprise');
-  container.classList.toggle('is-rare', phase === 'surprise');
+  container.classList.toggle('is-calm', newsInfo.phase === 'calm');
+  container.classList.toggle('is-rumor', newsInfo.phase === 'rumor');
+  container.classList.toggle('is-active', newsInfo.phase === 'active');
+  container.classList.toggle('is-surprise', newsInfo.phase === 'surprise');
   container.setAttribute('role', 'button');
   container.tabIndex = 0;
   const expanded = container.classList.contains('is-expanded');
@@ -118,11 +103,9 @@ export function renderPrepTabs(
   isRunning: boolean
 ): void {
   container.hidden = false;
-  container.classList?.toggle('is-running', isRunning);
 
   const hasShopDot = !isRunning && hasOverflowDockItems(state);
-  const hasMarketDot =
-    !isRunning && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
+  const hasMarketDot = !isRunning && isTraderInPort(state);
   const hasSalvageDispatchReady =
     state.salvageMissions.length === 0 &&
     (['f1', 'f2', 'f3'] as SalvageZoneId[]).some(
@@ -138,10 +121,7 @@ export function renderPrepTabs(
         return false;
       }
       const cost = facility.costs[lv];
-      const isGatedNew =
-        (Boolean(facility.requiresDebtCleared) ||
-          (facility.requiredGateStageByLevel?.[0] ?? 0) > 0) &&
-        lv === 0;
+      const isGatedNew = Boolean(facility.requiresDebtCleared) && lv === 0;
       return isGatedNew ? state.cr >= cost : state.cr >= cost * 3;
     }) ||
     AUTO_PRODUCERS.some((producer) => {
@@ -150,7 +130,7 @@ export function renderPrepTabs(
       if (count >= maxCount || !isAutoProducerUnlocked(state, producer.id)) {
         return false;
       }
-      const price = getAutoProducerPrice(producer.id, count);
+      const price = getAutoProducerPrice(producer.id);
       const isGatedNew = producer.requiredGateStage > 0 && count === 0;
       return isGatedNew ? state.cr >= price : state.cr >= price * 3;
     });
@@ -178,7 +158,7 @@ export function renderPrepTabs(
         !isRunning && tab.dot ? '<span class="tab-dot" aria-hidden="true"></span>' : '';
       const cls = `prep-tab${active ? ' is-active' : ''}`;
       return `<button type="button" class="${cls}" data-action="switch-prep-tab" data-tab="${tab.id}" data-shortcut-tab="${tab.shortcut}"${active ? ' aria-current="page"' : ''}${disabled ? ' disabled' : ''}>
-        <span class="prep-tab-label">${escapeHtml(tab.label)}</span>${dotHtml}
+        ${escapeHtml(tab.label)}${dotHtml}
       </button>`;
     })
     .join('');

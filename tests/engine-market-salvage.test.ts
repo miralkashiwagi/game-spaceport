@@ -67,7 +67,6 @@ import {
   getSalvageCancelRefund,
   getSalvageLevel,
   getSalvageMaxSlots,
-  getSalvageQtyMultiplier,
   getSalvageQtyRange,
   getShopItems,
   getTraderCycleDays,
@@ -78,6 +77,7 @@ import {
   isRebuildEnergyReduced,
   isSalvageZoneUnlocked,
   isShopUnlocked,
+  isTraderInPort,
 } from '../src/engine/selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from '../src/engine/shops.ts';
 import {
@@ -156,7 +156,33 @@ test('店舗契約・定期行商: 契約と入荷、ビーコン周期短縮、
   state.day = 18;
   refreshTraderForDay(state, () => 0.1);
   assert.deepEqual(state.trader.activeRoutes, ['e1', 'e2']);
+  assert.equal(state.trader.route, 'e2');
+  assert.equal(isTraderInPort(state), true);
   assert.equal(state.trader.nextArrivalDay, 18 + TRADER_CONFIG.cycleDaysByGateStage[4]);
+
+  // C-4: normalizeTrader が trader.route を activeRoutes 末尾と一致させ、isTraderInPort が activeRoutes 基準で判定すること
+  const normTailFromNull = normalizeState({
+    traderBeacon: true,
+    trader: { route: null, activeRoutes: ['e1', 'e2'], stock: { food_e1_base: 3 } },
+  });
+  assert.deepEqual(normTailFromNull.trader.activeRoutes, ['e1', 'e2']);
+  assert.equal(normTailFromNull.trader.route, 'e2');
+  assert.equal(isTraderInPort(normTailFromNull), true);
+
+  const normTailFromHead = normalizeState({
+    traderBeacon: true,
+    trader: { route: 'e1', activeRoutes: ['e1', 'e2'], stock: { food_e1_base: 3 } },
+  });
+  assert.deepEqual(normTailFromHead.trader.activeRoutes, ['e1', 'e2']);
+  assert.equal(normTailFromHead.trader.route, 'e2');
+
+  const normLegacyRoute = normalizeState({
+    traderBeacon: true,
+    trader: { route: 'e1', activeRoutes: [], stock: { food_e1_base: 3 } },
+  });
+  assert.deepEqual(normLegacyRoute.trader.activeRoutes, ['e1']);
+  assert.equal(normLegacyRoute.trader.route, 'e1');
+  assert.equal(isTraderInPort(createDefaultState()), false);
 
   // ゲート修復による周期短縮時に trader.nextArrivalDay が新周期上限へ丸められる（短縮のみ・ビーコン未設置時は不変）
   const roundState = createDefaultState();
@@ -450,7 +476,6 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   assert.equal(getSalvageBaseItemCount('f3'), 4);
   assert.equal(getSalvageLevel(state), 1);
   assert.equal(getSalvageMaxSlots(state), 1);
-  assert.equal(getSalvageQtyMultiplier(state), 1);
   assert.equal(isSalvageZoneUnlocked(state, 'f1'), true);
   assert.equal(isSalvageZoneUnlocked(state, 'f2'), false);
   assert.equal(isSalvageZoneUnlocked(state, 'f3'), false);
@@ -476,8 +501,6 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
     autoDispatch: false,
     launchedDay: state.day,
     arrivalDay: state.day + 1,
-    rewardResolved: false,
-    rewardItemId: null,
   });
   state.day += 1;
   assert.equal(resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0])), 1);
@@ -523,8 +546,6 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
     autoDispatch: false,
     launchedDay: state.day,
     arrivalDay: state.day + 1,
-    rewardResolved: false,
-    rewardItemId: null,
   });
   state.day += 1;
   resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
@@ -542,8 +563,6 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
     autoDispatch: false,
     launchedDay: state.day,
     arrivalDay: state.day + 2,
-    rewardResolved: false,
-    rewardItemId: null,
   });
   state.day += 2;
   resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
@@ -730,8 +749,6 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
         autoDispatch: true,
         launchedDay: 1,
         arrivalDay: 2,
-        rewardResolved: false,
-        rewardItemId: null,
       },
       {
         id: 'm1',
@@ -741,8 +758,6 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
         autoDispatch: false,
         launchedDay: 1,
         arrivalDay: 2,
-        rewardResolved: false,
-        rewardItemId: null,
       },
       {
         id: 'm1',
@@ -752,8 +767,6 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
         autoDispatch: 'yes',
         launchedDay: 1,
         arrivalDay: 2,
-        rewardResolved: false,
-        rewardItemId: null,
       },
     ],
   });
@@ -830,8 +843,6 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
         autoDispatch: true,
         launchedDay: 1,
         arrivalDay: 2,
-        rewardResolved: false,
-        rewardItemId: null,
       },
     ]),
     0
@@ -854,8 +865,6 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
         autoDispatch: true,
         launchedDay: 1,
         arrivalDay: 2,
-        rewardResolved: false,
-        rewardItemId: null,
       },
     ]),
     0
@@ -967,8 +976,6 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
     launchedDay: 2,
     arrivalDay: 4,
     dispatchCost: 500,
-    rewardResolved: false,
-    rewardItemId: null,
   });
   assert.equal(canCancelSalvageMission(prevDayState, prevDayState.salvageMissions[0]), false);
   const prevDayRes = cancelSalvage(prevDayState, 'm1');
@@ -991,8 +998,6 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
         arrivalDay: 6,
         dispatchCost: 105.6,
         departed: false,
-        rewardResolved: false,
-        rewardItemId: null,
       },
       {
         id: 'm2',
@@ -1005,8 +1010,6 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
         arrivalDay: 6,
         dispatchCost: -10,
         departed: true,
-        rewardResolved: false,
-        rewardItemId: null,
       },
       {
         id: 'm3',
@@ -1016,8 +1019,6 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
         autoDispatch: false,
         launchedDay: 4,
         arrivalDay: 6,
-        rewardResolved: false,
-        rewardItemId: null,
       },
     ],
   });
@@ -1037,6 +1038,40 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   assert.equal('autoRequeued' in normalized.salvageMissions[2], false);
   assert.equal(normalized.salvageMissions[2].departed, true);
   assert.equal(canCancelSalvageMission(normalized, normalized.salvageMissions[2]), false);
+
+  // 6) 未発見アイテムを狙い撃ちしたミッションは正規化・報酬抽選の両方で無効化される
+  const undiscoveredTargetNorm = normalizeState({
+    day: 1,
+    lv: { probe: 1 },
+    salvageDiscovered: { med_f1_base: 1 },
+    salvageMissions: [
+      {
+        id: 'm1',
+        zoneId: 'f1',
+        policy: 'normal',
+        targetItemId: 'food_f1_base',
+        launchedDay: 1,
+        arrivalDay: 2,
+      },
+      {
+        id: 'm2',
+        zoneId: 'f1',
+        policy: 'normal',
+        targetItemId: 'med_f1_base',
+        launchedDay: 1,
+        arrivalDay: 2,
+      },
+    ],
+  });
+  assert.equal(undiscoveredTargetNorm.salvageMissions[0].targetItemId, null);
+  assert.equal(undiscoveredTargetNorm.salvageMissions[1].targetItemId, 'med_f1_base');
+
+  const rollState = createDefaultState();
+  const undiscoveredRoll = rollSalvageRewardWithQty(rollState, 'f1', 'normal', () => 0.5, 'food_f1_base');
+  assert.equal(undiscoveredRoll?.itemId, 'arm_f1_base'); // targetItemId ではなく通常ランダム抽選
+  rollState.salvageDiscovered.food_f1_base = 1;
+  const discoveredRoll = rollSalvageRewardWithQty(rollState, 'f1', 'normal', () => 0.5, 'food_f1_base');
+  assert.equal(discoveredRoll?.itemId, 'food_f1_base');
 });
 
 // ===========================================================================
@@ -1048,13 +1083,13 @@ test('自動生産ユニット: 定額＆上限・個別抽選＆好調判定・
 
   const hydro = getAutoProducer('hydroponic')!;
   assert.equal(hydro.maxCount, 5);
-  assert.equal(getAutoProducerPrice('hydroponic', 0), hydro.baseCost);
-  assert.equal(getAutoProducerPrice('hydroponic', 4), hydro.baseCost);
+  assert.equal(getAutoProducerPrice('hydroponic'), hydro.baseCost);
+  assert.equal(getAutoProducerPrice('hydroponic'), hydro.baseCost);
 
   const scrap = getAutoProducer('scrap')!;
   assert.equal(scrap.maxCount, SCRAP_PRODUCER_MAX_COUNT);
   assert.equal(scrap.baseCost, 3000);
-  assert.equal(getAutoProducerPrice('scrap', 0), 3000);
+  assert.equal(getAutoProducerPrice('scrap'), 3000);
 
   // 借金返済中は hydroponic / solar が最大2台上限
   assert.equal(getAutoProducerMaxCount(state, 'hydroponic'), AUTO_PRODUCER_DEBT_MAX_COUNT);
@@ -1196,8 +1231,6 @@ test('銀河ニュース4ステート遷移: calm→rumor/surprise→active→ca
 
   enState.newsPhase = 'rumor';
   enState.dayMedBuff = {
-    itemId: 'med_e1_mut_b',
-    itemName: '試験薬',
     successBonus: 45,
   };
   assert.equal(isRebuildEnergyReduced(enState), false);
@@ -1315,6 +1348,33 @@ test('行商組合の感謝セール(merchant_caravan): 入港日限定突発(25
   assert.equal(dayState.news, NEWS_CONFIG.traderSaleNewsId);
   assert.equal(dayState.newsDaysLeft, 1);
   assert.equal(getNewsCustomerMultiplier(dayState), 1.2);
+
+  // 5) calm 最終日 (newsDaysLeft === 1) の行商入港日でも感謝セールが判定され、外れた場合は通常の calm 終了遷移に進む
+  const calmLastDayState = createDefaultState();
+  calmLastDayState.traderBeacon = true;
+  calmLastDayState.day = 2;
+  calmLastDayState.trader.nextArrivalDay = 2;
+  refreshTraderForDay(calmLastDayState, () => 0.5);
+  calmLastDayState.newsPhase = 'calm';
+  calmLastDayState.news = NEWS_CONFIG.calmNewsId;
+  calmLastDayState.newsDaysLeft = 1;
+  const calmLastTriggered = advanceNewsState(calmLastDayState, () => 0.0);
+  assert.equal(calmLastTriggered?.id, NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(calmLastDayState.newsPhase, 'surprise');
+  assert.equal(calmLastDayState.newsDaysLeft, 1);
+
+  const calmLastMissState = createDefaultState();
+  calmLastMissState.traderBeacon = true;
+  calmLastMissState.day = 2;
+  calmLastMissState.trader.nextArrivalDay = 2;
+  refreshTraderForDay(calmLastMissState, () => 0.5);
+  calmLastMissState.newsPhase = 'calm';
+  calmLastMissState.news = NEWS_CONFIG.calmNewsId;
+  calmLastMissState.newsDaysLeft = 1;
+  const calmLastMissed = advanceNewsState(calmLastMissState, createSequenceRng([0.7, 0.1, 0.0]));
+  assert.ok(calmLastMissed);
+  assert.notEqual(calmLastMissed.id, NEWS_CONFIG.traderSaleNewsId);
+  assert.equal(calmLastMissState.newsPhase, 'rumor');
 });
 
 // ===========================================================================

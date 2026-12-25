@@ -8,6 +8,7 @@ import {
   GATE_STAGES,
   INITIAL_STATE_CONFIG,
   NEWS_CONFIG,
+  REBUILD_CONFIG,
   REBUILD_ENERGY_CONFIG,
   SCHEMA_VERSION,
   SHELF_STREAK_CONFIG,
@@ -50,9 +51,12 @@ import type {
   TraderRoute,
   WorkshopGrowthKey,
 } from '../types.ts';
+import { cleanupZeroInventory } from './inventory.ts';
+import { appendLog } from './log.ts';
 import {
   getDailyEnergyMax,
   getMarketDailyStock,
+  getNeedWorkshopTp,
   getSalvageMaxSlots,
   getTraderCycleDays,
   isShopUnlocked,
@@ -273,16 +277,13 @@ function normalizeGateStage(raw: unknown): GateStage {
 
 function normalizeDayMedBuff(raw: unknown): DayMedBuff | null {
   const r = asRecord(raw);
-  if (!r || typeof r.itemId !== 'string' || typeof r.itemName !== 'string') return null;
+  if (!r) return null;
   const successBonus =
     typeof r.successBonus === 'number' && Number.isFinite(r.successBonus)
-      ? Math.max(0, r.successBonus)
+      ? Math.min(REBUILD_CONFIG.maxDayMedBuffBonus, Math.max(0, r.successBonus))
       : 0;
-  return {
-    itemId: r.itemId,
-    itemName: r.itemName,
-    successBonus,
-  };
+  if (successBonus <= 0) return null;
+  return { successBonus };
 }
 
 function deleteNonPositiveEntries(record: Record<string, number>): void {
@@ -294,26 +295,7 @@ function deleteNonPositiveEntries(record: Record<string, number>): void {
   }
 }
 
-function isAutoSupplyEnabledForNormalizedState(state: GameState, itemId: string): boolean {
-  const sold = state.sold[itemId] || 0;
-  return (
-    (sold >= SUPPLY_CONFIG.autoMorningUnlockSold && Boolean(state.autoMorning[itemId])) ||
-    (sold >= SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold && Boolean(state.autoRealtime[itemId]))
-  );
-}
 
-function cleanupNormalizedInventory(state: GameState): void {
-  for (const key of Object.keys(state.inv)) {
-    const val = state.inv[key];
-    if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) {
-      if (isAutoSupplyEnabledForNormalizedState(state, key)) {
-        state.inv[key] = 0;
-      } else {
-        delete state.inv[key];
-      }
-    }
-  }
-}
 
 // ===========================================================================
 // ドメイン別サブ正規化関数
@@ -426,13 +408,11 @@ function normalizeMarketAndFacilities(
   }
 
   // 工房レベル成長
-  const rawGrowthCounts = asRecord(r.workshopGrowthCounts);
-  for (const key of WORKSHOP_LEVEL_CONFIG.growthBagKeys) {
-    state.workshopGrowthCounts[key] = toNonNegInt(rawGrowthCounts?.[key], 0);
-  }
+  const bagKeys = WORKSHOP_LEVEL_CONFIG.growthBagKeys;
+  const bagSize = bagKeys.length;
+  const rawBag: WorkshopGrowthKey[] = [];
   if (Array.isArray(r.workshopGrowthBag)) {
     const seenKeys = new Set<WorkshopGrowthKey>();
-    const bag: WorkshopGrowthKey[] = [];
     for (const entry of r.workshopGrowthBag) {
       if (
         typeof entry === 'string' &&
@@ -441,12 +421,64 @@ function normalizeMarketAndFacilities(
       ) {
         const key = entry as WorkshopGrowthKey;
         seenKeys.add(key);
-        bag.push(key);
+        rawBag.push(key);
       }
     }
-    state.workshopGrowthBag = bag;
-  } else {
+  }
+
+  if (state.workshopLevel <= 0) {
+    for (const key of bagKeys) {
+      state.workshopGrowthCounts[key] = 0;
+    }
     state.workshopGrowthBag = [];
+  } else {
+    const rawGrowthCounts = asRecord(r.workshopGrowthCounts);
+    const fullCycles = Math.floor(state.workshopLevel / bagSize);
+    const remainder = state.workshopLevel % bagSize;
+    const maxPerKey = fullCycles + (remainder > 0 ? 1 : 0);
+
+    for (const key of bagKeys) {
+      const rawCount = toNonNegInt(rawGrowthCounts?.[key], 0);
+      state.workshopGrowthCounts[key] = Math.max(fullCycles, Math.min(maxPerKey, rawCount));
+    }
+
+    if (remainder === 0) {
+      state.workshopGrowthBag = [];
+    } else {
+      let currentSum = bagKeys.reduce((acc, key) => acc + state.workshopGrowthCounts[key], 0);
+      const rawBagSet = new Set(rawBag);
+
+      if (currentSum > state.workshopLevel) {
+        const reduceOrder = [
+          ...bagKeys.filter((key) => rawBagSet.has(key)),
+          ...[...bagKeys].reverse().filter((key) => !rawBagSet.has(key)),
+        ];
+        for (const key of reduceOrder) {
+          if (currentSum <= state.workshopLevel) break;
+          if (state.workshopGrowthCounts[key] > fullCycles) {
+            state.workshopGrowthCounts[key] -= 1;
+            currentSum -= 1;
+          }
+        }
+      } else if (currentSum < state.workshopLevel) {
+        const raiseOrder = [
+          ...bagKeys.filter((key) => !rawBagSet.has(key)),
+          ...bagKeys.filter((key) => rawBagSet.has(key)),
+        ];
+        for (const key of raiseOrder) {
+          if (currentSum >= state.workshopLevel) break;
+          if (state.workshopGrowthCounts[key] < maxPerKey) {
+            state.workshopGrowthCounts[key] += 1;
+            currentSum += 1;
+          }
+        }
+      }
+
+      const remainingInCycle = new Set(
+        bagKeys.filter((key) => state.workshopGrowthCounts[key] === fullCycles)
+      );
+      state.workshopGrowthBag = rawBag.filter((key) => remainingInCycle.has(key));
+    }
   }
 
   // ENクランプ
@@ -555,13 +587,12 @@ function normalizeTrader(rawTraderValue: unknown, state: GameState): GameState['
         )
       )
     : [];
-  let traderRoute: TraderRoute | null =
+  const rawLegacyRoute: TraderRoute | null =
     rawTrader?.route === 'e1' || rawTrader?.route === 'e2' ? rawTrader.route : null;
-  if (traderRoute && !rawActiveRoutes.includes(traderRoute)) {
-    rawActiveRoutes.unshift(traderRoute);
-  } else if (!traderRoute && rawActiveRoutes.length > 0) {
-    traderRoute = rawActiveRoutes[0];
+  if (rawLegacyRoute && !rawActiveRoutes.includes(rawLegacyRoute)) {
+    rawActiveRoutes.push(rawLegacyRoute);
   }
+  const traderRoute: TraderRoute | null = rawActiveRoutes[rawActiveRoutes.length - 1] ?? null;
 
   const hasActiveTrader = state.traderBeacon && rawActiveRoutes.length > 0;
   const traderStock = hasActiveTrader
@@ -619,16 +650,13 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
     .filter((mission): mission is Record<string, unknown> => mission !== null)
     .filter((mission) => {
       const zoneId = mission.zoneId as SalvageZoneId;
-      const pendingReward = Boolean(
-        mission.rewardResolved && resolveValidItemId(mission.rewardItemId)
-      );
       return (
         validZoneSet.has(zoneId) &&
         Number.isInteger(mission.launchedDay) &&
         Number.isInteger(mission.arrivalDay) &&
         Number(mission.launchedDay) >= 1 &&
         Number(mission.arrivalDay) > Number(mission.launchedDay) &&
-        (Number(mission.arrivalDay) >= state.day || pendingReward)
+        Number(mission.arrivalDay) >= state.day
       );
     })
     .slice(0, getSalvageMaxSlots(state));
@@ -655,20 +683,17 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
 
   state.salvageMissions = validRawMissions.map((mission, idx) => {
     const zoneId = mission.zoneId as SalvageZoneId;
-    const resolvedId =
-      mission.rewardResolved && resolveValidItemId(mission.rewardItemId)
-        ? resolveValidItemId(mission.rewardItemId)
-        : null;
-    const rawQty = Number(mission.rewardQty);
-    const rewardQty =
-      Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(999999, Math.floor(rawQty)) : 1;
     const policy: SalvagePolicy = mission.policy === 'deep' ? 'deep' : 'normal';
     const rawTargetId =
       policy === 'normal' && typeof mission.targetItemId === 'string'
         ? resolveValidItemId(mission.targetItemId)
         : null;
     const targetItemId =
-      rawTargetId && isValidSalvageTargetItem(zoneId, rawTargetId) ? rawTargetId : null;
+      rawTargetId &&
+      isValidSalvageTargetItem(zoneId, rawTargetId) &&
+      Boolean(state.salvageDiscovered[rawTargetId])
+        ? rawTargetId
+        : null;
     const rawDispatchCost = mission.dispatchCost;
     const hasValidDispatchCost =
       typeof rawDispatchCost === 'number' &&
@@ -686,9 +711,6 @@ function normalizeSalvage(r: Record<string, unknown>, state: GameState): void {
       arrivalDay: Number(mission.arrivalDay),
       ...(hasValidDispatchCost ? { dispatchCost: Math.round(rawDispatchCost) } : {}),
       ...(departed ? { departed: true } : {}),
-      rewardResolved: Boolean(resolvedId),
-      rewardItemId: resolvedId,
-      rewardQty,
     };
   });
 
@@ -752,7 +774,7 @@ function normalizeShelf(r: Record<string, unknown>, state: GameState): void {
     }
   }
 
-  cleanupNormalizedInventory(state);
+  cleanupZeroInventory(state);
   deleteNonPositiveEntries(state.overflowDock);
 }
 
@@ -830,6 +852,41 @@ function normalizeBonusProgress(raw: unknown): BonusProgressState | undefined {
 /**
  * 読み込んだ状態オブジェクトを最新スキーマへ正規化・整合補正する（v2専用）。
  */
+function ensureDiscoveredConsistency(state: GameState): void {
+  const markDiscovered = (itemId: string | null | undefined): void => {
+    if (itemId && getItem(itemId)) {
+      state.disc[itemId] = 1;
+    }
+  };
+  for (const slot of state.shelf) {
+    markDiscovered(slot.id);
+  }
+  for (const id of Object.keys(state.inv)) {
+    markDiscovered(id);
+  }
+  for (const id of Object.keys(state.overflowDock)) {
+    markDiscovered(id);
+  }
+  for (const id of Object.keys(state.sold)) {
+    markDiscovered(id);
+  }
+  for (const id of Object.keys(state.salvageDiscovered)) {
+    if (state.salvageDiscovered[id]) {
+      markDiscovered(id);
+    }
+  }
+  for (const [id, enabled] of Object.entries(state.autoMorning)) {
+    if (enabled) {
+      markDiscovered(id);
+    }
+  }
+  for (const [id, enabled] of Object.entries(state.autoRealtime)) {
+    if (enabled) {
+      markDiscovered(id);
+    }
+  }
+}
+
 export function normalizeState(raw: unknown): GameState {
   const base = createDefaultState();
   const r = asRecord(raw);
@@ -837,6 +894,11 @@ export function normalizeState(raw: unknown): GameState {
 
   const debtAndGate = normalizeDebtAndGate(r, base.debt);
   const bonusProgress = normalizeBonusProgress(r.bonusProgress);
+  const workshopLevel = toNonNegInt(r.workshopLevel, 0);
+  const workshopExp = Math.min(
+    toNonNegInt(r.workshopExp, 0),
+    Math.max(0, getNeedWorkshopTp(workshopLevel) - 1)
+  );
 
   const state: GameState = {
     ...base,
@@ -848,8 +910,8 @@ export function normalizeState(raw: unknown): GameState {
     total: toNonNegRounded(r.total, base.total),
     totalRebuilds: toNonNegInt(r.totalRebuilds, 0),
     traderBeacon: Boolean(r.traderBeacon),
-    workshopLevel: toNonNegInt(r.workshopLevel, 0),
-    workshopExp: toNonNegInt(r.workshopExp, 0),
+    workshopLevel,
+    workshopExp,
     dayWorkshopTp: toNonNegInt(r.dayWorkshopTp, 0),
     nextDayMaxEnBonus: toNonNegInt(r.nextDayMaxEnBonus, 0),
     dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
@@ -869,16 +931,12 @@ export function normalizeState(raw: unknown): GameState {
   normalizeSalvage(r, state);
   normalizeShelf(r, state);
   normalizeLogAndStories(r, state);
+  ensureDiscoveredConsistency(state);
 
   return state;
 }
 
-export function appendLog(state: GameState, text: string, tone: LogTone = ''): void {
-  state.log.push({ t: text, c: tone });
-  if (state.log.length > UI_CONFIG.maxLogEntries) {
-    state.log.splice(0, state.log.length - UI_CONFIG.maxLogEntries);
-  }
-}
+export { appendLog };
 
 export function ensureInitialLogs(state: GameState): void {
   if (state.log.length > 0) return;

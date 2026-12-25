@@ -2,9 +2,9 @@
  * 借金返済および星間ゲート5段階修復アクション（DOM非依存）。
  */
 import { BONUS_BANQUET_CONFIG, DEBT_CONFIG } from '../../config/balance.ts';
-import { ITEMS, getItem } from '../../data/registry.ts';
+import { ITEMS } from '../../data/registry.ts';
 import { getDebtDroneEarlyClearLine, getStoryBeat } from '../../data/stories.ts';
-import { formatCr } from '../../shared/format.ts';
+import { formatNumber } from '../../shared/format.ts';
 import type {
   ActionResult,
   BonusBanquetDeliverActionResult,
@@ -15,14 +15,14 @@ import type {
   GateDeliverActionResult,
   GatePaymentActionResult,
 } from '../../types.ts';
-import { cleanupZeroInventory } from '../inventory.ts';
+import { consumeItemStockStorageFirst } from '../inventory.ts';
 import {
+  buildGateCompleteStats,
   getBonusBanquetProgress,
   getEarlyRepayBonusTp,
   getGatePartialPayStep,
   getGateRepairProgress,
   getMarketDailyStock,
-  getShelfSlotByItemId,
   getTotalOwnedCount,
   getTraderCycleDays,
 } from '../selectors.ts';
@@ -118,10 +118,10 @@ export function repayDebt(
     };
   }
 
-  appendLog(state, `借金返済: −${formatCr(amount)} CR（残債 ${formatCr(state.debt)} CR）`, 'sys');
+  appendLog(state, `借金返済: −${formatNumber(amount)} CR（残債 ${formatNumber(state.debt)} CR）`, 'sys');
   return {
     ok: true,
-    toast: `借金を ${formatCr(amount)} CR 返済しました`,
+    toast: `借金を ${formatNumber(amount)} CR 返済しました`,
     repaidAmount: amount,
     remainingDebt: state.debt,
     cleared: false,
@@ -133,28 +133,7 @@ function consumeGatePartsFromStorageFirst(
   itemIds: readonly string[],
   requiredQty: number
 ): void {
-  let remaining = requiredQty;
-
-  // Pass 1: 倉庫から優先消費
-  for (const itemId of itemIds) {
-    if (remaining <= 0) break;
-    const invQty = state.inv[itemId] || 0;
-    if (invQty <= 0) continue;
-    const take = Math.min(invQty, remaining);
-    state.inv[itemId] = invQty - take;
-    cleanupZeroInventory(state, itemId);
-    remaining -= take;
-  }
-
-  // Pass 2: 足りなければ棚から消費
-  for (const itemId of itemIds) {
-    if (remaining <= 0) break;
-    const shelfSlot = getShelfSlotByItemId(state, itemId);
-    if (!shelfSlot || shelfSlot.q <= 0) continue;
-    const take = Math.min(shelfSlot.q, remaining);
-    shelfSlot.q -= take;
-    remaining -= take;
-  }
+  consumeItemStockStorageFirst(state, itemIds, requiredQty);
 }
 
 export function payGateRepairCredits(
@@ -181,7 +160,7 @@ export function payGateRepairCredits(
   if (state.cr < payAmount) {
     return {
       ok: false,
-      toast: `修復資金が不足しています（必要: ${formatCr(payAmount)} CR）`,
+      toast: `修復資金が不足しています（必要: ${formatNumber(payAmount)} CR）`,
     };
   }
 
@@ -193,16 +172,16 @@ export function payGateRepairCredits(
   appendLog(
     state,
     nextRemaining > 0
-      ? `ゲート修復費用支払い: ${progress.nextStage.name}（−${formatCr(payAmount)} CR / 残 ${formatCr(nextRemaining)} CR）`
-      : `ゲート修復費用完納: ${progress.nextStage.name}（−${formatCr(payAmount)} CR）`,
+      ? `ゲート修復費用支払い: ${progress.nextStage.name}（−${formatNumber(payAmount)} CR / 残 ${formatNumber(nextRemaining)} CR）`
+      : `ゲート修復費用完納: ${progress.nextStage.name}（−${formatNumber(payAmount)} CR）`,
     'sys'
   );
   return {
     ok: true,
     toast:
       nextRemaining > 0
-        ? `修復費用 ${formatCr(payAmount)} CR を支払いました（残り ${formatCr(nextRemaining)} CR）`
-        : `修復費用（計 ${formatCr(progress.requiredCredits)} CR）を完納しました`,
+        ? `修復費用 ${formatNumber(payAmount)} CR を支払いました（残り ${formatNumber(nextRemaining)} CR）`
+        : `修復費用（計 ${formatNumber(progress.requiredCredits)} CR）を完納しました`,
     paidAmount: payAmount,
     remainingCredits: nextRemaining,
     completed: nextRemaining === 0,
@@ -265,7 +244,7 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
   if (!progress.creditsReady) {
     return {
       ok: false,
-      toast: `修復資金が不足しています（必要: ${formatCr(progress.remainingCredits)} CR）`,
+      toast: `修復資金が不足しています（必要: ${formatNumber(progress.remainingCredits)} CR）`,
     };
   }
   if (!progress.partsReady) {
@@ -301,31 +280,13 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
     state.clearDay = state.day;
     appendLog(state, '星間ゲート再起動（100%）を達成！星間航路が開通しました！', 'unl');
 
-    let topItemName = 'なし';
-    let topSoldQty = 0;
-    for (const [id, qty] of Object.entries(state.sold)) {
-      if (qty > topSoldQty) {
-        topSoldQty = qty;
-        topItemName = getItem(id)?.name ?? id;
-      }
-    }
-
     return {
       ok: true,
       modal: {
         title: `星間ゲート再起動（100%）― ${nextStage.name}`,
         celebration: 'ending',
         story: getStoryBeat(storyId),
-        stats: [
-          { label: '修復完了までの日数', value: `${state.day} 日` },
-          { label: '累計リビルド回数', value: `${state.totalRebuilds.toLocaleString()} 回` },
-          {
-            label: '一番売った看板商品',
-            value: topSoldQty > 0 ? `${topItemName}（${topSoldQty.toLocaleString()}個）` : 'なし',
-          },
-          { label: '総売上', value: `${formatCr(state.total)} CR` },
-          { label: '図鑑達成率', value: `${Object.keys(state.disc).length} / ${ITEMS.length}` },
-        ],
+        stats: buildGateCompleteStats(state),
         lines: [
           '星間ゲートが再起動し、港の雰囲気が「星間航路の玄関口」へと生まれ変わりました。',
           `エンドレス営業で図鑑コンプリート（全${ITEMS.length}種）や日商記録更新を楽しみましょう！`,
@@ -390,6 +351,7 @@ export function payBonusBanquet(
 ): BonusBanquetPayActionResult {
   if (isRunning || !state.end) return { ok: false };
   const progress = getBonusBanquetProgress(state);
+  if (!progress.unlocked) return { ok: false };
   if (progress.cleared) {
     return { ok: false, toast: `${BONUS_BANQUET_CONFIG.title}はすでに達成済みです` };
   }
@@ -408,7 +370,7 @@ export function payBonusBanquet(
   if (state.cr < payAmount) {
     return {
       ok: false,
-      toast: `準備資金が不足しています（必要: ${formatCr(payAmount)} CR）`,
+      toast: `準備資金が不足しています（必要: ${formatNumber(payAmount)} CR）`,
     };
   }
 
@@ -422,8 +384,8 @@ export function payBonusBanquet(
   appendLog(
     state,
     nextRemaining > 0
-      ? `大宴会準備金支払い: −${formatCr(payAmount)} CR（残 ${formatCr(nextRemaining)} CR）`
-      : `大宴会準備金完納: −${formatCr(payAmount)} CR`,
+      ? `大宴会準備金支払い: −${formatNumber(payAmount)} CR（残 ${formatNumber(nextRemaining)} CR）`
+      : `大宴会準備金完納: −${formatNumber(payAmount)} CR`,
     'sys'
   );
 
@@ -437,8 +399,8 @@ export function payBonusBanquet(
       : {
           toast:
             nextRemaining > 0
-              ? `大宴会の準備金を ${formatCr(payAmount)} CR 支払いました（残り ${formatCr(nextRemaining)} CR）`
-              : `大宴会の準備金（計 ${formatCr(progress.requiredCredits)} CR）を完納しました`,
+              ? `大宴会の準備金を ${formatNumber(payAmount)} CR 支払いました（残り ${formatNumber(nextRemaining)} CR）`
+              : `大宴会の準備金（計 ${formatNumber(progress.requiredCredits)} CR）を完納しました`,
         }),
     paidAmount: payAmount,
     remainingCredits: nextRemaining,
@@ -454,6 +416,7 @@ export function deliverBonusBanquetItem(
 ): BonusBanquetDeliverActionResult {
   if (isRunning || !state.end) return { ok: false };
   const progress = getBonusBanquetProgress(state);
+  if (!progress.unlocked) return { ok: false };
   if (progress.cleared) {
     return { ok: false, toast: `${BONUS_BANQUET_CONFIG.title}はすでに達成済みです` };
   }

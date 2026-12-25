@@ -16,18 +16,13 @@ import {
   type RebuildSuccessBreakdown,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, ItemUseKind } from '../types.ts';
-import { escapeHtml, formatNumber } from './format.ts';
+import { escapeHtml, formatNumber, formatPercentValue } from './format.ts';
 
 export type UseButtonVariant = 'compact' | 'menu';
 
 export interface UseActionButtonMeta {
   readonly label: string;
   readonly disabledReason: string | null;
-}
-
-export function formatPercentValue(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
 export function formatRebuildSuccessRateText(breakdown: RebuildSuccessBreakdown): string {

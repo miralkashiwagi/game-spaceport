@@ -3,7 +3,7 @@
  */
 import { SHOP_CONFIG, SUPPLY_CONFIG, TRADER_CONFIG } from '../../config/balance.ts';
 import { getItem } from '../../data/registry.ts';
-import { formatCr } from '../../shared/format.ts';
+import { formatNumber } from '../../shared/format.ts';
 import type { ActionResult, GameState, ShopId } from '../../types.ts';
 import { grantItemWithDestination } from '../inventory.ts';
 import {
@@ -166,13 +166,13 @@ export function unlockShop(
     return { ok: false, toast: 'すでに契約済みの店舗です' };
   }
   if (state.cr < shop.unlockCost) {
-    return { ok: false, toast: `契約金が不足しています（必要: ${formatCr(shop.unlockCost)} CR）` };
+    return { ok: false, toast: `契約金が不足しています（必要: ${formatNumber(shop.unlockCost)} CR）` };
   }
 
   state.cr -= shop.unlockCost;
   state.unlockedShops[shopId] = true;
   stockUnlockedShop(state, shopId);
-  appendLog(state, `店舗契約: ${shop.name}（−${formatCr(shop.unlockCost)} CR）`, 'unl');
+  appendLog(state, `店舗契約: ${shop.name}（−${formatNumber(shop.unlockCost)} CR）`, 'unl');
   return { ok: true, toast: `${shop.name}と取引契約を締結しました` };
 }
 
@@ -184,7 +184,7 @@ export function installTraderBeacon(state: GameState, isRunning = false): Action
   if (state.cr < TRADER_CONFIG.beaconCost) {
     return {
       ok: false,
-      toast: `設置費用が不足しています（必要: ${formatCr(TRADER_CONFIG.beaconCost)} CR）`,
+      toast: `設置費用が不足しています（必要: ${formatNumber(TRADER_CONFIG.beaconCost)} CR）`,
     };
   }
 
@@ -193,7 +193,7 @@ export function installTraderBeacon(state: GameState, isRunning = false): Action
   state.trader.nextArrivalDay = state.day + 1;
   appendLog(
     state,
-    `定期行商ビーコン設置: Day ${state.trader.nextArrivalDay} より入港開始（−${formatCr(TRADER_CONFIG.beaconCost)} CR）`,
+    `定期行商ビーコン設置: Day ${state.trader.nextArrivalDay} より入港開始（−${formatNumber(TRADER_CONFIG.beaconCost)} CR）`,
     'unl'
   );
   return {

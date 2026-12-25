@@ -67,14 +67,6 @@ function getSalvageZoneGrowthProgress(state: GameState, zoneId: SalvageZoneId): 
   return Math.max(0, Math.min(1, (level - zone.unlockLevel) / span));
 }
 
-export function getSalvageQtyMultiplier(
-  state: GameState,
-  zoneId: SalvageZoneId = 'f1'
-): number {
-  const progress = getSalvageZoneGrowthProgress(state, zoneId);
-  return 1 + progress * (SALVAGE_CONFIG.maxQtyMultiplier - 1);
-}
-
 export function getSalvageQtyRange(
   state: GameState,
   zoneId: SalvageZoneId,

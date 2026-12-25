@@ -3,6 +3,7 @@
  */
 import { REBUILD_CONFIG, SCAVENGE_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getItem } from '../data/registry.ts';
+import { pickRandom } from '../shared/random.ts';
 import type { GameState, GenreId, MorningAutoScavengeNotice, RngFn } from '../types.ts';
 import { type GrantOrDockDestination, grantItemOrDock } from './inventory.ts';
 import { canBuyFromMarket, getEffectiveBuyPrice, hasOverflowDockItems } from './selectors.ts';
@@ -82,11 +83,8 @@ export function tryMorningAutoScavenge(
   const candidates = GENRES.map((genre) => getItem(`${genre.id}_g_base`)).filter(
     (item): item is NonNullable<typeof item> => Boolean(item)
   );
-  if (candidates.length === 0) return null;
-
-  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  const idx = Math.floor(clampedRoll * candidates.length);
-  const chosen = candidates[idx];
+  const chosen = pickRandom(candidates, rng);
+  if (!chosen) return null;
   const qty = SCAVENGE_CONFIG.grantQty;
 
   const grant = grantItemOrDock(state, chosen.id, qty);

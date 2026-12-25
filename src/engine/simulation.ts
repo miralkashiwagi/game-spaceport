@@ -10,7 +10,6 @@ import {
   NEWS_CONFIG,
   SHELF_STREAK_CONFIG,
   SUPPLY_CONFIG,
-  WORKSHOP_LEVEL_CONFIG,
 } from '../config/balance.ts';
 import { ITEMS, getItem, getNews } from '../data/registry.ts';
 import type {
@@ -27,7 +26,6 @@ import type {
   SalvageMission,
   ShelfSlot,
   TickStepResult,
-  WorkshopGrowthKey,
   WorkshopGrowthResult,
 } from '../types.ts';
 import {
@@ -47,6 +45,7 @@ import {
   runMorningAutoSalvageDispatch,
 } from './salvage.ts';
 import {
+  formatWorkshopGrowthItems,
   getBaseCustomerCount,
   getBoomDaysLeft,
   getBustle,
@@ -62,18 +61,19 @@ import {
   getSoldCount,
   isBustleBoomActive,
   isNewsEligibleForState,
+  isTraderInPort,
 } from './selectors.ts';
 import { refreshMarketStockForDay, refreshTraderForDay } from './shops.ts';
 import { appendLog } from './state.ts';
-import { formatClock, formatCr } from '../shared/format.ts';
+import { formatClock, formatNumber } from '../shared/format.ts';
+import { pickRandom, rollInt } from '../shared/random.ts';
 
 export { getEffectiveDemand };
 
 function rollDuration(range: readonly [number, number], rng: RngFn): number {
   const [minDays, maxDays] = range;
   if (minDays >= maxDays) return Math.max(1, minDays);
-  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  return minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+  return rollInt(minDays, maxDays, rng);
 }
 
 export function hasAnyShelfStock(state: GameState): boolean {
@@ -171,8 +171,7 @@ export function processCustomer(
   if (rng() > buyProb) return false;
 
   const maxPurchaseQty = Math.max(1, getMaxPurchaseQty(state));
-  const clampedQtyRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  const desiredQty = 1 + Math.floor(clampedQtyRoll * maxPurchaseQty);
+  const desiredQty = rollInt(1, maxPurchaseQty, rng);
   const qty = Math.min(chosenSlot.q, desiredQty);
   if (qty <= 0) return false;
 
@@ -216,9 +215,9 @@ export function processCustomer(
   }
 
   if (state.end && rng() < 0.35) {
-    appendLog(state, `星間旅行客が購入: ${item.name} ×${qty} +${formatCr(revenue)} CR`);
+    appendLog(state, `星間旅行客が購入: ${item.name} ×${qty} +${formatNumber(revenue)} CR`);
   } else {
-    appendLog(state, `${item.name} ×${qty} +${formatCr(revenue)} CR`);
+    appendLog(state, `${item.name} ×${qty} +${formatNumber(revenue)} CR`);
   }
 
   // 販売マイルストーン通知（25 / 50 / 100 / 300）
@@ -321,7 +320,7 @@ function pickEligibleNewsForPhase(
 }
 
 function tryTriggerTraderSaleSurprise(state: GameState, rng: RngFn): NewsEventDef | null {
-  if (!(state.trader.route !== null || state.trader.activeRoutes.length > 0)) {
+  if (!isTraderInPort(state)) {
     return null;
   }
   const sale = getNews(NEWS_CONFIG.traderSaleNewsId);
@@ -356,6 +355,11 @@ export function advanceNewsState(state: GameState, rng: RngFn = Math.random): Ne
   }
 
   if (state.newsPhase === 'calm') {
+    const traderSale = tryTriggerTraderSaleSurprise(state, rng);
+    if (traderSale) {
+      return traderSale;
+    }
+
     const goRumor = rng() < NEWS_CONFIG.rumorChanceAfterCalm;
     if (goRumor) {
       const target = pickEligibleNewsForPhase(state, 'active', rng);
@@ -430,21 +434,14 @@ function runMorningAutoProducers(
     if (count <= 0 || !state.autoProducerEnabled[producer.id]) continue;
     if (producer.outputItemIds.length === 0) continue;
 
-    const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-    const idx = Math.floor(clampedRoll * producer.outputItemIds.length);
-    const itemId = producer.outputItemIds[idx];
-    const item = getItem(itemId);
-    if (!item) continue;
+    const itemId = pickRandom(producer.outputItemIds, rng);
+    const item = itemId ? getItem(itemId) : null;
+    if (!itemId || !item) continue;
 
     const [minQty, maxQty] = producer.outputQtyRange;
     let qty = 0;
     for (let i = 0; i < count; i += 1) {
-      if (maxQty <= minQty) {
-        qty += minQty;
-      } else {
-        const qtyRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-        qty += minQty + Math.floor(qtyRoll * (maxQty - minQty + 1));
-      }
+      qty += rollInt(minQty, maxQty, rng);
     }
     const avg = ((minQty + maxQty) / 2) * count;
     const isLucky =
@@ -581,7 +578,7 @@ export function finishBusinessDay(
         state.debt = Math.max(0, state.debt - deduct);
         appendLog(
           state,
-          `延滞自動返済：-${formatCr(deduct)} CR（残債 ${formatCr(state.debt)} CR）`,
+          `延滞自動返済：-${formatNumber(deduct)} CR（残債 ${formatNumber(state.debt)} CR）`,
           'sys'
         );
         overdueDebtDeducted = deduct;
@@ -601,7 +598,7 @@ export function finishBusinessDay(
       state.debt += interest;
       appendLog(
         state,
-        `延滞利息：+${formatCr(interest)} CR（残債 ${formatCr(state.debt)} CR）`,
+        `延滞利息：+${formatNumber(interest)} CR（残債 ${formatNumber(state.debt)} CR）`,
         'sys'
       );
       overdueDebtInterest = interest;
@@ -615,22 +612,7 @@ export function finishBusinessDay(
     state.dayWorkshopTp = 0;
     workshopGrowth = addWorkshopTp(state, pendingTp, rng);
     if (workshopGrowth.levelsGained > 0) {
-      const statLabels: Record<WorkshopGrowthKey, string> = {
-        enEfficiency: '消費EN効率',
-        successRate: '基礎成功率',
-        mutationRate: '基礎変異率',
-        reputation: '工房の評判',
-      };
-      const statParts = (
-        Object.entries(workshopGrowth.gainedCounts) as [WorkshopGrowthKey, number][]
-      )
-        .filter(([, count]) => count > 0)
-        .map(([key, count]) => `${statLabels[key]}+${count}`);
-      const milestoneParts = workshopGrowth.unlockedMilestones.map((lv) => {
-        const idx = (WORKSHOP_LEVEL_CONFIG.materialDiscountLevels as readonly number[]).indexOf(lv);
-        return idx >= 0 ? `必要素材 -${idx + 1}個解放` : `Lv${lv}到達`;
-      });
-      const detail = [...statParts, ...milestoneParts].join('・');
+      const detail = formatWorkshopGrowthItems(workshopGrowth).join('・');
       appendLog(
         state,
         `工房Lvアップ！ Lv${workshopGrowth.prevLevel} → Lv${workshopGrowth.newLevel}${detail ? `（${detail}）` : ''}`,
@@ -655,7 +637,7 @@ export function finishBusinessDay(
   state.nextDayMaxEnBonus = 0;
 
   const endDetail = endReason === 'soldOut' ? `（${formatClock(endTick)} 完売終了）` : '';
-  appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatCr(revenue)} CR`, 'sys');
+  appendLog(state, `■ Day ${finishedDay} 終了${endDetail} 売上 ${formatNumber(revenue)} CR`, 'sys');
 
   refreshTraderForDay(state, rng);
   advanceNewsState(state, rng);
@@ -700,7 +682,7 @@ export function finishBusinessDay(
     ...(morningAutoOrders.length > 0 ? { morningAutoOrders } : {}),
     ...(morningAutoProducers.length > 0 ? { morningAutoProducers } : {}),
     ...(morningAutoScavenge ? { morningAutoScavenge } : {}),
-    ...(state.trader.activeRoutes.length > 0
+    ...(isTraderInPort(state)
       ? { traderArrivedRoutes: [...state.trader.activeRoutes] }
       : {}),
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),

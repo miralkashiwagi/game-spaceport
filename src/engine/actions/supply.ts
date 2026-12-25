@@ -3,7 +3,7 @@
  */
 import { SUPPLY_CONFIG } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
-import { formatCr } from '../../shared/format.ts';
+import { formatNumber } from '../../shared/format.ts';
 import type { ActionResult, GameState, MorningAutoOrderNotice, ShelfSlot } from '../../types.ts';
 import { cleanupZeroInventory, grantItemWithDestination } from '../inventory.ts';
 import {
@@ -47,33 +47,40 @@ export function toggleRealtimeAuto(
 
 export function bulkSetAutoSupply(
   state: GameState,
-  mode: 'morning' | 'realtime',
-  enabled: boolean
+  mode: 'morning' | 'realtime'
 ): ActionResult {
   let changed = false;
-  const eligibleItems = ITEMS.filter(
-    (item) =>
-      Boolean(state.disc[item.id]) &&
-      (mode === 'morning'
-        ? isMorningAutoUnlocked(state, item.id)
-        : isRealtimeAutoUnlocked(state, item.id))
-  );
-  for (const item of eligibleItems) {
+  for (const item of ITEMS) {
     const current =
       mode === 'morning' ? Boolean(state.autoMorning[item.id]) : Boolean(state.autoRealtime[item.id]);
-    if (current === enabled) continue;
-    const result =
+    if (!current) continue;
+    const unlocked =
       mode === 'morning'
-        ? toggleMorningAuto(state, item.id)
-        : toggleRealtimeAuto(state, item.id);
-    changed = changed || result.ok;
+        ? isMorningAutoUnlocked(state, item.id)
+        : isRealtimeAutoUnlocked(state, item.id);
+
+    if (unlocked) {
+      const result =
+        mode === 'morning'
+          ? toggleMorningAuto(state, item.id)
+          : toggleRealtimeAuto(state, item.id);
+      changed = changed || result.ok;
+    } else {
+      if (mode === 'morning') {
+        state.autoMorning[item.id] = false;
+      } else {
+        state.autoRealtime[item.id] = false;
+      }
+      cleanupZeroInventory(state, item.id);
+      changed = true;
+    }
   }
   if (!changed) {
     return { ok: false, toast: '一括変更できる対象商品がありません' };
   }
   return {
     ok: true,
-    toast: enabled ? '対象商品の自動補充をONにしました' : '対象商品の自動補充をOFFにしました',
+    toast: '対象商品の自動補充をOFFにしました',
   };
 }
 
@@ -133,7 +140,7 @@ function executeAutoOrder(
   state.cr -= spend;
   state.dayExp += spend;
   onOrder(qty);
-  appendLog(state, `${logLabel}: ${item.name} ×${qty} −${formatCr(spend)} CR`, 'sys');
+  appendLog(state, `${logLabel}: ${item.name} ×${qty} −${formatNumber(spend)} CR`, 'sys');
   return { itemName: item.name, qty, cost: spend };
 }
 
@@ -207,7 +214,9 @@ export function tryRealtimeAutoOrderSlot(state: GameState, slot: ShelfSlot): boo
 
 export function tryRealtimeAutoOrderStorageItem(state: GameState, itemId: string): boolean {
   if (isOnShelf(state, itemId)) return false;
-  if (!state.autoRealtime[itemId] || !canStoreItem(state, itemId)) return false;
+  if (!state.autoRealtime[itemId]) return false;
+  if (!hasStorageSlot(state, itemId) && isMarketPurchaseBlockedByDock(state, itemId)) return false;
+  if (!canStoreItem(state, itemId)) return false;
   const currentQty = state.inv[itemId] || 0;
   return applyRealtimeAutoOrder(state, itemId, currentQty, (qty) => {
     grantItemWithDestination(state, itemId, qty);

@@ -13,11 +13,13 @@ import {
   getMarketStock,
   getShopItems,
   getTraderCycleDays,
+  getTraderReferenceBuyPrice,
   getTraderRouteLabel,
   getTraderStock,
   hasOverflowDockItems,
   isMarketPurchaseBlockedByDock,
   isShopUnlocked,
+  isTraderInPort,
   isWholesaleUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, ShopId, UiState } from '../types.ts';
@@ -75,7 +77,7 @@ function isVenueUnlocked(state: GameState, venueId: ActiveMarketVenue): boolean 
 }
 
 function isTraderArrived(state: GameState): boolean {
-  return state.traderBeacon && (state.trader.route !== null || state.trader.activeRoutes.length > 0);
+  return state.traderBeacon && isTraderInPort(state);
 }
 
 function isTraderFirstArrivalPending(state: GameState): boolean {
@@ -123,13 +125,9 @@ function renderTraderBannerHtml(state: GameState): string {
 
   const cycleDays = getTraderCycleDays(state);
   if (isTraderArrived(state)) {
-    const routes =
-      state.trader.activeRoutes.length > 0
-        ? state.trader.activeRoutes
-        : state.trader.route
-          ? [state.trader.route]
-          : [];
-    const routeLabel = routes.map((r) => getTraderRouteLabel(r)).join('・');
+    const routeLabel = state.trader.activeRoutes
+      .map((r) => getTraderRouteLabel(r))
+      .join('・');
     const lineIdx = Math.max(0, state.trader.greetingIndex || 0) % TRADER_GREETING_LINES.length;
     const greeting = TRADER_GREETING_LINES[lineIdx] ?? TRADER_GREETING_LINES[0];
 
@@ -279,8 +277,7 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
       .map((item) => {
         const isBargain = bargainSet.has(item.id);
         const price = getCurrentTraderPrice(state, item.id);
-        const basePrice =
-          item.buyPrice > 0 ? item.buyPrice : (state.trader.prices?.[item.id] ?? price);
+        const basePrice = getTraderReferenceBuyPrice(item);
         return renderMarketItemRow(state, {
           item,
           stock: getTraderStock(state, item),
@@ -452,9 +449,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
         </div>
         <small class="hint">${escapeHtml(detailMeta.flavor)}</small>
       </div>
-      <div class="venue-body">
-        ${renderVenueDetailBody(state, detailMeta.id)}
-      </div>
+      ${renderVenueDetailBody(state, detailMeta.id)}
     </section>
   </div>`;
 }

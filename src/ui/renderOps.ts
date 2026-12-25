@@ -130,7 +130,3 @@ export function renderLogEntriesHtml(state: GameState): string {
     : renderEmptyHint('営業ログはまだありません。');
   return `<div class="log-entries">${listMarkup}</div>`;
 }
-
-export function renderLogBox(container: HTMLElement, state: GameState): void {
-  container.innerHTML = renderLogEntriesHtml(state);
-}

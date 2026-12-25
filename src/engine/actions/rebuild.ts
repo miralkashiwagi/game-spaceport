@@ -3,6 +3,7 @@
  */
 import { BUSTLE_CONFIG, REBUILD_CONFIG, WORKSHOP_LEVEL_CONFIG } from '../../config/balance.ts';
 import { getItem } from '../../data/registry.ts';
+import { pickRandom, rollInt, shuffleInPlace } from '../../shared/random.ts';
 import type {
   ActionResult,
   GameState,
@@ -14,7 +15,7 @@ import type {
   WorkshopGrowthKey,
   WorkshopGrowthResult,
 } from '../../types.ts';
-import { cleanupZeroInventory, consumeItemStock, grantItemOrDock } from '../inventory.ts';
+import { cleanupZeroInventory, consumeItemStockWithLocation, grantItemOrDock } from '../inventory.ts';
 import { generateFailureByproduct } from '../recycling.ts';
 import {
   getBustle,
@@ -67,15 +68,7 @@ export function addWorkshopTp(
       state.workshopLevel += 1;
 
       if (!state.workshopGrowthBag || state.workshopGrowthBag.length === 0) {
-        const bag: WorkshopGrowthKey[] = [...WORKSHOP_LEVEL_CONFIG.growthBagKeys];
-        for (let i = bag.length - 1; i > 0; i -= 1) {
-          const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-          const j = Math.floor(clampedRoll * (i + 1));
-          const tmp = bag[i];
-          bag[i] = bag[j];
-          bag[j] = tmp;
-        }
-        state.workshopGrowthBag = bag;
+        state.workshopGrowthBag = shuffleInPlace([...WORKSHOP_LEVEL_CONFIG.growthBagKeys], rng);
       }
 
       const key = state.workshopGrowthBag.pop();
@@ -173,8 +166,8 @@ export function rebuildItem(
     const isMut = mutIds.length > 0 && mutationProb > 0 && rng() < mutationProb;
 
     if (isMut) {
-      const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-      const mutId = mutIds[Math.floor(clampedRoll * mutIds.length)];
+      const mutId = pickRandom(mutIds, rng);
+      if (!mutId) continue;
       const grant = grantItemOrDock(state, mutId, 1);
       if (grant.ok) {
         mutationCount += 1;
@@ -307,13 +300,22 @@ export function tryTriggerBustleBoom(state: GameState, rng: RngFn = Math.random)
 
   state.bustle = BUSTLE_CONFIG.bustleMax;
   const [minDays, maxDays] = BUSTLE_CONFIG.bustleBoomDurationDays;
-  const clampedRoll = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
   const duration =
-    minDays >= maxDays
-      ? Math.max(1, minDays)
-      : minDays + Math.floor(clampedRoll * (maxDays - minDays + 1));
+    minDays >= maxDays ? Math.max(1, minDays) : rollInt(minDays, maxDays, rng);
   state.boomDaysLeft = duration;
   appendLog(state, `🔥 ブーム到来！店の賑わいが100%に到達（${duration}日間持続）`, 'news');
+  return true;
+}
+
+function consumeItemForUse(state: GameState, itemId: string): boolean {
+  const consumed = consumeItemStockWithLocation(state, itemId, 1);
+  if (!consumed.ok) return false;
+  if (consumed.source === 'shelf' && consumed.shelfSlot) {
+    tryRealtimeAutoOrderSlot(state, consumed.shelfSlot);
+  } else if (consumed.source === 'storage') {
+    tryRealtimeAutoOrderStorageItem(state, itemId);
+    cleanupZeroInventory(state, itemId);
+  }
   return true;
 }
 
@@ -328,7 +330,7 @@ export function useItem(
   const item = getItem(itemId);
   if (!item) return { ok: false };
 
-  const availableActions = getItemUseActions(state, itemId);
+  const availableActions = getItemUseActions(itemId);
   if (!availableActions.includes(kind)) {
     return { ok: false, toast: 'このアイテムにはその用途がありません' };
   }
@@ -345,7 +347,7 @@ export function useItem(
       if (state.en >= maxEn) {
         return { ok: false, toast: 'すでにエネルギーがMAXです' };
       }
-      if (!consumeItemStock(state, itemId, 1)) {
+      if (!consumeItemForUse(state, itemId)) {
         return { ok: false, toast: '在庫がありません' };
       }
       const prevEn = state.en;
@@ -376,7 +378,7 @@ export function useItem(
       if (isBustleBoomActive(state)) {
         return { ok: false, toast: 'すでにブーム中です' };
       }
-      if (!consumeItemStock(state, itemId, 1)) {
+      if (!consumeItemForUse(state, itemId)) {
         return { ok: false, toast: '在庫がありません' };
       }
       if (effect.maxBuzz) {
@@ -405,7 +407,7 @@ export function useItem(
       if (isDayMedBuffMaxed(state)) {
         return { ok: false, toast: 'すでにチューニング効果がMAXです' };
       }
-      if (!consumeItemStock(state, itemId, 1)) {
+      if (!consumeItemForUse(state, itemId)) {
         return { ok: false, toast: '在庫がありません' };
       }
       const prevBonus = state.dayMedBuff?.successBonus ?? 0;
@@ -413,8 +415,6 @@ export function useItem(
       const nextBonus = Math.min(maxBonus, prevBonus + (effect.successBonus ?? 0));
       const gained = Math.max(0, nextBonus - prevBonus);
       state.dayMedBuff = {
-        itemId: item.id,
-        itemName: item.name,
         successBonus: nextBonus,
       };
       const maxSuffix = nextBonus >= maxBonus ? '・MAX' : '';
@@ -430,7 +430,7 @@ export function useItem(
     }
 
     case 'analyze_tp': {
-      if (!consumeItemStock(state, itemId, 1)) {
+      if (!consumeItemForUse(state, itemId)) {
         return { ok: false, toast: '在庫がありません' };
       }
       const tpGain = getItemAnalyzeTp(itemId);

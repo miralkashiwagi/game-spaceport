@@ -351,8 +351,19 @@ export function openDexDetailDialog(
 
   const marketPriceText =
     item.source === 'shop' && item.buyPrice > 0 ? `${formatNumber(item.buyPrice)} CR` : '—';
-  const wholesalePriceText =
-    item.wholesalePrice > 0 ? `${formatNumber(item.wholesalePrice)} CR` : '—';
+  let wholesalePriceText = '—';
+  if (item.wholesalePrice > 0) {
+    if (item.buyPrice > 0 && item.wholesalePrice < item.buyPrice) {
+      const offPct = Math.round((1 - item.wholesalePrice / item.buyPrice) * 100);
+      wholesalePriceText =
+        offPct > 0
+          ? `${formatNumber(item.wholesalePrice)} CR（通常比 ${offPct}%OFF）`
+          : `${formatNumber(item.wholesalePrice)} CR`;
+    } else {
+      const sellRatePct = Math.round(SUPPLY_CONFIG.wholesaleBuyPriceRate * 100);
+      wholesalePriceText = `${formatNumber(item.wholesalePrice)} CR（売値の${sellRatePct}%）`;
+    }
+  }
   const effectiveAutoPrice = getEffectiveAutoBuyPrice(state, itemId);
   const autoBuyPriceText =
     item.buyPrice > 0
@@ -483,7 +494,7 @@ export function openDexDetailDialog(
         ? [{ label: '大宴会ボーナス', value: '+10% 適用中', className: 'price-up' }]
         : []),
       { label: '市場仕入値', value: marketPriceText, mono: true },
-      { label: '卸単価（55%）', value: wholesalePriceText, mono: true },
+      { label: '卸単価', value: wholesalePriceText, mono: true },
       { label: '自動補充単価', value: autoBuyPriceText, mono: true },
     ])
   );
@@ -516,32 +527,31 @@ function renderUseMenuButtonsHtml(
   item: ItemDef,
   isRunning: boolean
 ): string {
-  if (getTotalOwnedCount(state, item.id) < 1) return '';
-  const actions = getItemUseActions(state, item.id);
+  const actions = getItemUseActions(item.id);
   if (actions.length === 0) return '';
 
+  const owned = getTotalOwnedCount(state, item.id);
   const buttons = actions
     .map((kind) => {
       const meta = getUseActionButtonMeta(state, item, kind, 'menu');
-      const disabled = isRunning || meta.disabledReason !== null;
-      return `<button type="button" class="btn-full" data-action="use-item" data-id="${escapeHtml(item.id)}" data-use-kind="${kind}"${disabled ? ' disabled' : ''}>${escapeHtml(meta.label)}</button>`;
+      const disabledReason = meta.disabledReason ?? (owned < 1 ? '在庫がありません' : null);
+      const disabled = isRunning || disabledReason !== null;
+      return `<button type="button" class="btn-full" data-action="use-item" data-id="${escapeHtml(item.id)}" data-use-kind="${kind}"${disabledReason ? ` title="${escapeHtml(disabledReason)}"` : ''}${disabled ? ' disabled' : ''}>${escapeHtml(meta.label)}</button>`;
     })
     .join('');
 
-  const statusParts: string[] = [];
+  let statusTextHtml = '';
   if (actions.includes('charge_en')) {
-    statusParts.push(`現在EN <span class="mono">${state.en} / ${getDailyEnergyMax(state)}</span>`);
-  }
-  if (actions.includes('boost_buzz')) {
+    statusTextHtml = `現在EN <span class="mono">${state.en} / ${getDailyEnergyMax(state)}</span>`;
+  } else if (actions.includes('boost_buzz')) {
     const bustleText = isBustleBoomActive(state)
       ? '100%（ブーム中）'
       : `${Math.round(getBustle(state))}%`;
-    statusParts.push(`現在の賑わい <span class="mono">${bustleText}</span>`);
+    statusTextHtml = `現在の賑わい <span class="mono">${bustleText}</span>`;
   }
-  const statusHtml =
-    statusParts.length > 0
-      ? `<div class="use-menu-status">${statusParts.join('<span class="use-menu-status-sep" aria-hidden="true"> / </span>')}</div>`
-      : '';
+  const statusHtml = statusTextHtml
+    ? `<div class="use-menu-status">${statusTextHtml}</div>`
+    : '';
 
   return renderDetailSection(
     '「使う」アクション',

@@ -174,7 +174,6 @@ export interface FacilityDef {
   readonly costs: readonly number[];
   readonly description: string;
   readonly requiresDebtCleared?: boolean;
-  readonly requiredGateStageByLevel?: readonly GateStage[];
   readonly toggle: FacilityToggleDef | null;
 }
 
@@ -190,21 +189,12 @@ export interface AutoProducerDef {
   readonly outputItemIds: readonly string[];
 }
 
-export type GatePartRequirement =
-  | {
-      readonly kind: 'specific';
-      readonly label: string;
-      readonly itemId: string;
-      readonly qty: number;
-    }
-  | {
-      readonly kind: 'pool';
-      readonly label: string;
-      readonly routes: readonly ItemRoute[];
-      readonly tiers: readonly ItemTier[];
-      readonly genre?: GenreId;
-      readonly qty: number;
-    };
+export interface GatePartRequirement {
+  readonly kind: 'specific';
+  readonly label: string;
+  readonly itemId: string;
+  readonly qty: number;
+}
 
 export interface GateStageDef {
   readonly stage: Exclude<GateStage, 0>;
@@ -263,14 +253,9 @@ export interface SalvageMission {
   readonly arrivalDay: number;
   readonly dispatchCost?: number;
   readonly departed?: boolean;
-  readonly rewardResolved: boolean;
-  readonly rewardItemId: string | null;
-  readonly rewardQty?: number;
 }
 
 export interface DayMedBuff {
-  readonly itemId: string;
-  readonly itemName: string;
   readonly successBonus: number;
 }
 
@@ -377,6 +362,7 @@ export interface ModalStatRow {
   readonly label: string;
   readonly value: string;
   readonly color?: string;
+  readonly mono?: boolean;
   readonly wrap?: boolean;
 }
 

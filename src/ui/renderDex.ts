@@ -3,7 +3,17 @@
  */
 import { SALVAGE_CONFIG, SHOP_CONFIG, SUPPLY_CONFIG } from '../config/balance.ts';
 import { GENRES, ITEMS, getGenre } from '../data/registry.ts';
-import { getDiscoveredCount, getItemAnalysisProgress, getMorningAutoTargetQty, getRealtimeAutoTargetQty, getSoldCount, getSoldItemCount, getTraderRouteLabel, isItemAnalysisComplete, isMorningAutoUnlocked, isRealtimeAutoUnlocked, isWholesaleUnlocked } from '../engine/selectors.ts';
+import {
+  getDiscoveredCount,
+  getItemAnalysisProgress,
+  getSoldCount,
+  getSoldItemCount,
+  getTraderRouteLabel,
+  isItemAnalysisComplete,
+  isMorningAutoUnlocked,
+  isRealtimeAutoUnlocked,
+  isWholesaleUnlocked,
+} from '../engine/selectors.ts';
 import type {
   DexAnalysisFilter,
   GameState,
@@ -19,10 +29,8 @@ import {
   renderGenreBadge,
   renderItemLabel,
   renderMutationKindBadge,
-  renderSegmentToggle,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
-export { getItemUseEffectDescriptions } from './itemActions.ts';
 
 function isSalvageRoute(route: string): route is SalvageZoneId {
   return route === 'f1' || route === 'f2' || route === 'f3';
@@ -70,96 +78,6 @@ export function renderItemSource(item: ItemDef): string {
     return '自動生産（リビルド）';
   }
   return 'リビルド';
-}
-
-interface AutoSupplyBlockOptions {
-  readonly itemId: string;
-  readonly idPrefix: string;
-  readonly kind: 'morning' | 'realtime';
-  readonly enabled: boolean;
-  readonly targetQty: number;
-  readonly toggleAction: 'toggle-auto-morning' | 'toggle-auto-realtime';
-  readonly toggleLabel: string;
-  readonly qtyAction: 'set-auto-morning-qty' | 'set-auto-realtime-qty';
-  readonly hintHtml?: string;
-}
-
-function renderAutoSupplyBlock(options: AutoSupplyBlockOptions): string {
-  const escapedId = escapeHtml(options.itemId);
-  const inputId = `${escapeHtml(options.idPrefix)}-${options.kind}-qty`;
-  const presetsHtml = SUPPLY_CONFIG.targetQtyPresets
-    .map(
-      (preset) =>
-        `<button type="button" class="btn-sm ${options.targetQty === preset ? 'btn-pri' : ''}" data-action="${options.qtyAction}" data-id="${escapedId}" data-qty="${preset}">${preset}</button>`
-    )
-    .join('');
-
-  return `<div class="auto-supply-block">
-    <div class="auto-supply-head">
-      ${renderSegmentToggle({
-        labelHtml: escapeHtml(options.toggleLabel),
-        ariaLabel: options.toggleLabel,
-        action: options.toggleAction,
-        enabled: options.enabled,
-        attrs: { 'data-id': options.itemId },
-      })}
-    </div>
-    <div class="auto-qty-row">
-      <label class="auto-qty-label" for="${inputId}">目標在庫</label>
-      <div class="auto-qty-controls">
-        ${presetsHtml}
-        <input type="number" id="${inputId}" class="auto-qty-input mono" min="${SUPPLY_CONFIG.minTargetQty}" max="${SUPPLY_CONFIG.maxTargetQty}" step="1" inputmode="numeric" value="${options.targetQty}" data-auto-qty-input="${options.kind}" data-id="${escapedId}">
-      </div>
-    </div>
-    ${options.hintHtml ?? ''}
-  </div>`;
-}
-
-export function renderAutoSupplyControlsHtml(
-  state: GameState,
-  itemId: string,
-  idPrefix = 'auto'
-): string {
-  const morningUnlocked = isMorningAutoUnlocked(state, itemId);
-  const realtimeUnlocked = isRealtimeAutoUnlocked(state, itemId);
-  if (!morningUnlocked && !realtimeUnlocked) return '';
-
-  const blocks: string[] = [];
-
-  if (morningUnlocked) {
-    blocks.push(
-      renderAutoSupplyBlock({
-        itemId,
-        idPrefix,
-        kind: 'morning',
-        enabled: Boolean(state.autoMorning[itemId]),
-        targetQty: getMorningAutoTargetQty(state, itemId),
-        toggleAction: 'toggle-auto-morning',
-        toggleLabel: '朝補充',
-        qtyAction: 'set-auto-morning-qty',
-      })
-    );
-  }
-
-  if (realtimeUnlocked) {
-    const rQty = getRealtimeAutoTargetQty(state, itemId);
-    const trigger = Math.max(1, Math.floor(rQty / 2));
-    blocks.push(
-      renderAutoSupplyBlock({
-        itemId,
-        idPrefix,
-        kind: 'realtime',
-        enabled: Boolean(state.autoRealtime[itemId]),
-        targetQty: rQty,
-        toggleAction: 'toggle-auto-realtime',
-        toggleLabel: '随時補充',
-        qtyAction: 'set-auto-realtime-qty',
-        hintHtml: `<small class="hint">在庫 ${trigger}個未満で目標数まで自動補充</small>`,
-      })
-    );
-  }
-
-  return `<div class="auto-supply-list">${blocks.join('')}</div>`;
 }
 
 function renderDexCard(state: GameState, item: ItemDef): string {
@@ -256,8 +174,8 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
     </div>
     <div class="bulk-auto-controls">
       <span class="hint">自動補充の一括設定</span>
-      ${morningAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-morning" data-enabled="0">朝補充を全OFF</button>' : ''}
-      ${realtimeAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-realtime" data-enabled="0">随時補充を全OFF</button>' : ''}
+      ${morningAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-morning">朝補充を全OFF</button>' : ''}
+      ${realtimeAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-realtime">随時補充を全OFF</button>' : ''}
       ${
         !autoMorningItems.length && !autoRealtimeItems.length
           ? `<small class="hint">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>`

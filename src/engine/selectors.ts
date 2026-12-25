@@ -8,3 +8,4 @@ export * from './selectors/market.ts';
 export * from './selectors/salvage.ts';
 export * from './selectors/progression.ts';
 export * from './selectors/news.ts';
+export * from './selectors/trader.ts';

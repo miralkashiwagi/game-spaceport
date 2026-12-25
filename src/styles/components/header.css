@@ -55,15 +55,6 @@
     white-space: nowrap;
   }
 
-  .prep-tab.is-locked,
-  .prep-tab.is-locked:disabled {
-    opacity: 0.45;
-    color: var(--text-dim);
-    background: rgba(15, 25, 42, 0.35);
-    border-color: rgba(43, 66, 102, 0.35);
-    font-weight: 500;
-  }
-
   .prep-tab:hover:not(:disabled) {
     color: var(--text);
     background: var(--accent-bg-subtle);
@@ -166,14 +157,12 @@
     color: var(--news-active);
   }
 
-  .news-ticker.is-surprise,
-  .news-ticker.is-rare {
+  .news-ticker.is-surprise {
     color: var(--warn);
     background: rgba(245, 197, 66, 0.09);
   }
 
-  .news-ticker.is-surprise::before,
-  .news-ticker.is-rare::before {
+  .news-ticker.is-surprise::before {
     content: "ALERT";
     border-color: var(--warn);
     background: rgba(245, 197, 66, 0.18);

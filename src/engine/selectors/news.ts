@@ -5,6 +5,7 @@ import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, MARKET_CONFIG } from '../../config
 import { GENRES, NEWS_EVENTS, getItem, getNews } from '../../data/registry.ts';
 import type { GameState, GenreId, ItemDef, NewsEventDef } from '../../types.ts';
 import { getWorkshopReputationBonus } from './rebuild.ts';
+import { isTraderInPort } from './trader.ts';
 
 export function getCurrentNews(state: GameState): NewsEventDef {
   return getNews(state.news);
@@ -21,10 +22,7 @@ export function isNewsEligibleForState(
 ): boolean {
   if (news.phase === 'calm') return false;
   if (targetPhase !== undefined && news.phase !== targetPhase) return false;
-  if (
-    news.requiresTraderPresent &&
-    !(state.trader.route !== null || state.trader.activeRoutes.length > 0)
-  ) {
+  if (news.requiresTraderPresent && !isTraderInPort(state)) {
     return false;
   }
   return state.gateStage >= (news.minGateStage ?? 0);
@@ -77,10 +75,6 @@ export function getCurrentPrice(state: GameState, itemId: string): number {
 export function getNewsDemandMultiplier(state: GameState, genreId: GenreId): number {
   if (!isNewsEffectActive(state)) return 1;
   return getCurrentNews(state).demandMultipliers[genreId] ?? 1;
-}
-
-export function getTurnover(state: GameState, genreId: GenreId): number {
-  return getNewsDemandMultiplier(state, genreId);
 }
 
 export function isGenreNewsDebuffed(state: GameState, genreId: GenreId): boolean {

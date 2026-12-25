@@ -13,20 +13,32 @@ import {
   type StatRow,
 } from '../components.ts';
 import { escapeHtml, formatNumber } from '../format.ts';
-import { renderAutoSupplyControlsHtml } from '../renderDex.ts';
+import { renderAutoSupplyControlsHtml } from '../supplyControls.ts';
+
+export const MODAL_IDENTITY_DATASET_KEYS = [
+  'gateModal',
+  'workshopModal',
+  'droneProtectModal',
+  'debugModal',
+  'rebuildItemId',
+  'dexItemId',
+  'shelfMenuSlot',
+  'warehouseMenuItemId',
+] as const;
+
+export const MODAL_EXTRA_DATASET_KEYS = ['returnMenu', 'celebration'] as const;
+
+export type ModalIdentityDatasetKey = (typeof MODAL_IDENTITY_DATASET_KEYS)[number];
 
 export function clearDialogContext(dialogEl: HTMLDialogElement): void {
-  if (!dialogEl.dataset) return;
-  delete dialogEl.dataset.dexItemId;
-  delete dialogEl.dataset.shelfMenuSlot;
-  delete dialogEl.dataset.warehouseMenuItemId;
-  delete dialogEl.dataset.rebuildItemId;
-  delete dialogEl.dataset.returnMenu;
-  delete dialogEl.dataset.gateModal;
-  delete dialogEl.dataset.workshopModal;
-  delete dialogEl.dataset.droneProtectModal;
-  delete dialogEl.dataset.debugModal;
-  delete dialogEl.dataset.celebration;
+  const ds = dialogEl.dataset;
+  if (!ds) return;
+  for (const key of MODAL_IDENTITY_DATASET_KEYS) {
+    delete ds[key];
+  }
+  for (const key of MODAL_EXTRA_DATASET_KEYS) {
+    delete ds[key];
+  }
 }
 
 export function renderReturnOrCloseFooterHtml(
@@ -90,16 +102,7 @@ export interface OpenModalOptions extends ModalFrameOptions {
 function getModalIdentityKey(dialogEl: HTMLDialogElement): string | null {
   const ds = dialogEl.dataset;
   if (!ds) return null;
-  const parts = [
-    ds.warehouseMenuItemId ?? '',
-    ds.shelfMenuSlot ?? '',
-    ds.dexItemId ?? '',
-    ds.rebuildItemId ?? '',
-    ds.gateModal ?? '',
-    ds.workshopModal ?? '',
-    ds.droneProtectModal ?? '',
-    ds.debugModal ?? '',
-  ];
+  const parts = MODAL_IDENTITY_DATASET_KEYS.map((key) => ds[key] ?? '');
   if (parts.every((part) => part === '')) return null;
   return parts.join('|');
 }
@@ -178,10 +181,14 @@ export function renderAutoSupplySectionHtml(
     return '';
   }
   const effectivePrice = getEffectiveAutoBuyPrice(state, item.id);
-  const discountHint =
-    effectivePrice < item.buyPrice
-      ? `（卸割引 55%適用中 / 通常 ${formatNumber(item.buyPrice)} CR）`
-      : '';
+  let discountHint = '';
+  if (effectivePrice < item.buyPrice && item.buyPrice > 0) {
+    const offPct = Math.round((1 - effectivePrice / item.buyPrice) * 100);
+    discountHint =
+      offPct > 0
+        ? `（卸割引 ${offPct}%OFF適用中 / 通常 ${formatNumber(item.buyPrice)} CR）`
+        : `（卸価格適用中 / 通常 ${formatNumber(item.buyPrice)} CR）`;
+  }
   return renderDetailSection(
     title,
     `<small class="hint">自動補充単価: <span class="mono">${formatNumber(effectivePrice)} CR/個</span>${discountHint}</small>

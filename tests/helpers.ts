@@ -45,7 +45,7 @@ export function createMockDialog(options: MockDialogOptions = {}) {
       dialogState.open = false;
     },
     querySelector(selector: string) {
-      if (innerMock && selector === '.dialog-inner') {
+      if (innerMock && (selector === '.dialog-inner' || selector === '.drawer-inner')) {
         return innerMock;
       }
       return null;

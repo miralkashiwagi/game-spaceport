@@ -1,13 +1,14 @@
 /**
  * デバッグ用フェーズプリセット・進行ショートカット・リソース操作（DOM非依存・v2）。
  */
-import { BUSTLE_CONFIG, GATE_STAGES, WORKSHOP_LEVEL_CONFIG } from '../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, GATE_STAGES, WORKSHOP_LEVEL_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import { addWorkshopTp } from '../engine/actions.ts';
+import { grantItemOrDock } from '../engine/inventory.ts';
 import {
+  getBonusBanquetProgress,
   getDailyEnergyMax,
   getGatePartRequirementStatus,
-  getShelfSlotByItemId,
 } from '../engine/selectors.ts';
 import { appendLog, createDefaultState, ensureInitialLogs, normalizeState } from '../engine/state.ts';
 import type {
@@ -126,6 +127,9 @@ export function createDebugPresetState(presetId: DebugPresetId): GameState {
   for (const id of Object.keys(raw.sold)) {
     disc[id] = 1;
   }
+  for (const id of Object.keys(raw.salvageDiscovered)) {
+    disc[id] = 1;
+  }
   for (const id of spec.extraDisc ?? []) {
     assertValidItemId(id);
     disc[id] = 1;
@@ -171,9 +175,35 @@ export function prepareNextMilestone(state: GameState): ActionResult {
   }
 
   if (state.gateStage >= 5) {
+    const banquet = getBonusBanquetProgress(state);
+    if (banquet.unlocked && !banquet.cleared) {
+      const neededCr = Math.max(0, banquet.remainingCredits - state.cr);
+      if (neededCr > 0) {
+        state.cr += neededCr;
+      }
+      let grantedItems = 0;
+      for (const reqItem of banquet.items) {
+        if (reqItem.delivered || reqItem.owned >= 1) continue;
+        const grant = grantItemOrDock(state, reqItem.itemId, 1);
+        if (grant.ok) {
+          grantedItems += 1;
+        }
+      }
+      appendLog(
+        state,
+        `[DEBUG] ${BONUS_BANQUET_CONFIG.title}準備: +${neededCr.toLocaleString()} CR / 珍味 +${grantedItems}個`,
+        'sys'
+      );
+      return {
+        ok: true,
+        toast: `[DEBUG] ${BONUS_BANQUET_CONFIG.title}の準備資金と未所持珍味を付与しました`,
+      };
+    }
     return {
       ok: false,
-      toast: '[DEBUG] 星間ゲート修復はすでに100%完了しています',
+      toast: banquet.cleared
+        ? `[DEBUG] ${BONUS_BANQUET_CONFIG.title}まで含めすでにすべて達成済みです`
+        : '[DEBUG] 星間ゲート修復はすでに100%完了しています',
     };
   }
 
@@ -196,21 +226,13 @@ export function prepareNextMilestone(state: GameState): ActionResult {
     const shortage = Math.max(0, partStatus.required - partStatus.current);
     if (shortage <= 0) continue;
 
-    const targetItemId =
-      partStatus.requirement.kind === 'specific'
-        ? partStatus.requirement.itemId
-        : partStatus.matchingItemIds[0];
-
+    const targetItemId = partStatus.requirement.itemId;
     if (!targetItemId || !getItem(targetItemId)) continue;
 
-    const shelfSlot = getShelfSlotByItemId(state, targetItemId);
-    if (shelfSlot) {
-      shelfSlot.q += shortage;
-    } else {
-      state.inv[targetItemId] = (state.inv[targetItemId] || 0) + shortage;
+    const grant = grantItemOrDock(state, targetItemId, shortage);
+    if (grant.ok) {
+      grantedPartsTotal += shortage;
     }
-    state.disc[targetItemId] = 1;
-    grantedPartsTotal += shortage;
   }
 
   appendLog(

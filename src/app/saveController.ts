@@ -1,7 +1,7 @@
 /**
  * セーブデータのエクスポート・インポート・初期化・共通セッションリセット制御。
  */
-import { SCHEMA_VERSION, STORAGE_KEY, UI_CONFIG } from '../config/balance.ts';
+import { SCHEMA_VERSION, UI_CONFIG } from '../config/balance.ts';
 import { clearDroneRuleHistory } from '../engine/droneRuleHistory.ts';
 import {
   clearState,
@@ -97,11 +97,7 @@ export function createSaveController(
   }
 
   function exportSave(): void {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      fx.showToast('保存データが見つかりません');
-      return;
-    }
+    const raw = JSON.stringify({ ...ctx.state, version: SCHEMA_VERSION });
     const blob = new Blob([raw], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

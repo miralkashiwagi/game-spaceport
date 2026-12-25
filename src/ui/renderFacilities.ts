@@ -24,7 +24,6 @@ export function renderFacilityListHtml(state: GameState): string {
     const isMax = lv >= maxLv;
     const nextLv = lv + 1;
     const nextUnlocked = isMax || isFacilityLevelUnlocked(state, facility.id, nextLv);
-    const requiredStage = facility.requiredGateStageByLevel?.[lv] ?? 0;
     const affordable = !isMax && nextUnlocked && state.cr >= facility.costs[lv];
 
     let toggleHtml = '';
@@ -43,10 +42,7 @@ export function renderFacilityListHtml(state: GameState): string {
       toggleHtml += renderDroneProtectButton(state, 'facility-toggle');
     }
 
-    const lockLabel =
-      facility.requiresDebtCleared && !state.debtCleared
-        ? '借金完済で解放'
-        : `ゲート${requiredStage * 20}%で解放`;
+    const lockLabel = '借金完済で解放';
 
     const actionHtml = isMax
       ? '<span class="mono qty-accent">MAX</span>'
@@ -79,7 +75,7 @@ export function renderAutoProducerListHtml(state: GameState): string {
     const isHardMax = count >= producer.maxCount;
     const isDebtCapped = !isHardMax && count >= maxCount;
     const unlocked = isAutoProducerUnlocked(state, producer.id);
-    const price = getAutoProducerPrice(producer.id, count);
+    const price = getAutoProducerPrice(producer.id);
     const affordable = !isHardMax && !isDebtCapped && unlocked && state.cr >= price;
 
     const toggleHtml =
@@ -127,12 +123,12 @@ export function renderFacilitiesLeftPaneHtml(state: GameState): string {
   return `<div class="facility-sections">
     ${renderDetailSection(
       '店舗・工房設備',
-      `<div class="facility-list">${renderFacilityListHtml(state)}</div>`,
+      renderFacilityListHtml(state),
       { tag: 'div' }
     )}
     ${renderDetailSection(
       '自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）',
-      `<div class="facility-list">${renderAutoProducerListHtml(state)}</div>`,
+      renderAutoProducerListHtml(state),
       { tag: 'div' }
     )}
   </div>`;

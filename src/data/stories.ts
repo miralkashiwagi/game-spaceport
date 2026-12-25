@@ -221,7 +221,7 @@ export interface GateHintContext {
   remainingCr?: number;
   remainingParts?: readonly GateRemainingPart[];
   undiscoveredPartSourceHints?: readonly { readonly partName: string; readonly source: string }[];
-  undiscoveredSourceHints?: readonly string[];
+  bonusBanquetPending?: boolean;
 }
 
 const OWNER_GATE_STAGE_TITLES: Readonly<Record<number, string>> = Object.freeze({
@@ -232,11 +232,18 @@ const OWNER_GATE_STAGE_TITLES: Readonly<Record<number, string>> = Object.freeze(
   4: '星間ゲートの再起動',
 });
 
+const OWNER_GATE_STAGE5_NO_DELIVERY_LINE =
+  'ゲートは再起動したし、やるべき納品はもう残ってねえ。今日も自分のペースで店を開けよう。';
+
 const OWNER_GATE_STAGE5_LINES: readonly string[] = Object.freeze([
   '星間ゲートの修復はもう済んでるな。あとは好きなように店を回して、思う存分やっていこう。',
-  'ゲートは再起動したし、やるべき納品はもう残ってねえ。今日も自分のペースで店を開けよう。',
+  OWNER_GATE_STAGE5_NO_DELIVERY_LINE,
   'ゲートの仕事はやり切ったな。これからは好きなように営業を続けていこう。',
 ]);
+
+const OWNER_GATE_STAGE5_PENDING_BANQUET_LINES: readonly string[] = Object.freeze(
+  OWNER_GATE_STAGE5_LINES.filter((line) => line !== OWNER_GATE_STAGE5_NO_DELIVERY_LINE)
+);
 
 function pickHintLine(lines: readonly string[], seed?: number): string {
   if (lines.length === 0) return '';
@@ -249,77 +256,65 @@ function pickHintLine(lines: readonly string[], seed?: number): string {
 
 function formatSourceHintsSuffix(
   pendingParts: readonly GateRemainingPart[],
-  undiscoveredPartSourceHints?: readonly { readonly partName: string; readonly source: string }[],
-  undiscoveredSourceHints?: readonly string[],
-  hasRemainingPartsField = true
+  undiscoveredPartSourceHints?: readonly { readonly partName: string; readonly source: string }[]
 ): string {
-  if (undiscoveredPartSourceHints !== undefined) {
-    if (pendingParts.length === 0) return '';
+  if (!undiscoveredPartSourceHints || pendingParts.length === 0) return '';
 
-    const entries: Array<{ partName: string; source: string }> = [];
-    const seenEntries = new Set<string>();
-    for (const raw of undiscoveredPartSourceHints) {
-      const partName = raw.partName.trim();
-      const source = raw.source.trim();
-      if (!partName || !source) continue;
-      const key = `${partName}\0${source}`;
-      if (seenEntries.has(key)) continue;
-      seenEntries.add(key);
-      entries.push({ partName, source });
-    }
-    if (entries.length === 0) return '';
+  const entries: Array<{ partName: string; source: string }> = [];
+  const seenEntries = new Set<string>();
+  for (const raw of undiscoveredPartSourceHints) {
+    const partName = raw.partName.trim();
+    const source = raw.source.trim();
+    if (!partName || !source) continue;
+    const key = `${partName}\0${source}`;
+    if (seenEntries.has(key)) continue;
+    seenEntries.add(key);
+    entries.push({ partName, source });
+  }
+  if (entries.length === 0) return '';
 
-    const hintedPartNames = new Set(entries.map((e) => e.partName));
-    const uniqueSources = Array.from(new Set(entries.map((e) => e.source)));
-    const coversAllPendingParts =
-      pendingParts.length > 0 && pendingParts.every((part) => hintedPartNames.has(part.name));
+  const hintedPartNames = new Set(entries.map((e) => e.partName));
+  const uniqueSources = Array.from(new Set(entries.map((e) => e.source)));
+  const coversAllPendingParts =
+    pendingParts.length > 0 && pendingParts.every((part) => hintedPartNames.has(part.name));
 
-    if (coversAllPendingParts) {
-      if (uniqueSources.length === 1) {
-        return `素材は${uniqueSources[0]}で手に入りそうだ。`;
-      }
-      return `素材は${uniqueSources.map((s) => `「${s}」`).join('・')}で手に入りそうだ。`;
+  if (coversAllPendingParts) {
+    if (uniqueSources.length === 1) {
+      return `素材は${uniqueSources[0]}で手に入りそうだ。`;
     }
-
-    const groupBySource = new Map<string, string[]>();
-    for (const entry of entries) {
-      const list = groupBySource.get(entry.source);
-      if (list) {
-        if (!list.includes(entry.partName)) {
-          list.push(entry.partName);
-        }
-      } else {
-        groupBySource.set(entry.source, [entry.partName]);
-      }
-    }
-    const groups = Array.from(groupBySource.entries()).map(([source, partNames]) => ({
-      source,
-      partNames,
-    }));
-    if (groups.length === 1) {
-      return `${groups[0].partNames.join('・')}の素材は${groups[0].source}で手に入りそうだ。`;
-    }
-    return `${groups
-      .map((g) => `${g.partNames.join('・')}の素材は「${g.source}」`)
-      .join('、')}で手に入りそうだ。`;
+    return `素材は${uniqueSources.map((s) => `「${s}」`).join('・')}で手に入りそうだ。`;
   }
 
-  if (hasRemainingPartsField && pendingParts.length === 0) return '';
-
-  const unique = Array.from(
-    new Set((undiscoveredSourceHints ?? []).map((s) => s.trim()).filter(Boolean))
-  );
-  if (unique.length === 0) return '';
-  if (unique.length === 1) {
-    return `素材は${unique[0]}で手に入りそうだ。`;
+  const groupBySource = new Map<string, string[]>();
+  for (const entry of entries) {
+    const list = groupBySource.get(entry.source);
+    if (list) {
+      if (!list.includes(entry.partName)) {
+        list.push(entry.partName);
+      }
+    } else {
+      groupBySource.set(entry.source, [entry.partName]);
+    }
   }
-  return `素材は${unique.map((s) => `「${s}」`).join('・')}で手に入りそうだ。`;
+  const groups = Array.from(groupBySource.entries()).map(([source, partNames]) => ({
+    source,
+    partNames,
+  }));
+  if (groups.length === 1) {
+    return `${groups[0].partNames.join('・')}の素材は${groups[0].source}で手に入りそうだ。`;
+  }
+  return `${groups
+    .map((g) => `${g.partNames.join('・')}の素材は「${g.source}」`)
+    .join('、')}で手に入りそうだ。`;
 }
 
 export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): string {
   const stage = Math.max(0, Math.min(5, Math.floor(ctx.gateStage)));
   if (stage >= 5) {
-    return pickHintLine(OWNER_GATE_STAGE5_LINES, seed);
+    const candidates = ctx.bonusBanquetPending
+      ? OWNER_GATE_STAGE5_PENDING_BANQUET_LINES
+      : OWNER_GATE_STAGE5_LINES;
+    return pickHintLine(candidates, seed);
   }
 
   const stageTitle = OWNER_GATE_STAGE_TITLES[stage] ?? '星間ゲートの修復';
@@ -331,9 +326,7 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
     .join('・');
   const sourceSuffix = formatSourceHintsSuffix(
     pendingParts,
-    ctx.undiscoveredPartSourceHints,
-    ctx.undiscoveredSourceHints,
-    ctx.remainingParts !== undefined
+    ctx.undiscoveredPartSourceHints
   );
 
   let baseLine: string;
@@ -368,14 +361,6 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
 
   return sourceSuffix ? `${baseLine}${sourceSuffix}` : baseLine;
 }
-
-export const INSPECTOR_MORNING_LINES: readonly string[] = Object.freeze([
-  'おはようございます。正規ショップの営業記録は順調ですね。引き続き規則に沿った営業をお願いします。',
-  '港の人の流れが少し戻ってきました。あなたのお店の品揃えのおかげかもしれません。',
-  '代替パーツの耐久データ、拝見しました。規格外とはいえ驚くほど安定していますね。',
-  '上層部でもこの港の再評価が始まっています。引き続き応援していますよ。',
-  '星間航路の玄関口として、今日も港は活気に満ちています。良い一日を！',
-]);
 
 export const TRADER_GREETING_LINES: readonly string[] = Object.freeze([
   '今回はいい掘り出し物を積んできたぞ。店を閉める前に覗いていきな。',

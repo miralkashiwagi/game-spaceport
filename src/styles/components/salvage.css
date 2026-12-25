@@ -364,12 +364,12 @@
     background: rgba(7, 13, 23, 0.5);
   }
 
-  .salvage-policy-row.is-disabled .seg-toggle-opt:disabled {
+  .salvage-policy-row.is-disabled .seg-toggle:disabled .seg-toggle-opt {
     opacity: 0.55;
     cursor: not-allowed;
   }
 
-  .salvage-policy-row.is-disabled .seg-toggle-opt.is-active:disabled {
+  .salvage-policy-row.is-disabled .seg-toggle:disabled .seg-toggle-opt.is-active {
     box-shadow: none;
   }
 

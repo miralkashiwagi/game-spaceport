@@ -5,9 +5,7 @@
 import { BONUS_BANQUET_CONFIG } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import {
-  getCurrentNews,
   getDailyEnergyMax,
-  getDaysUntilNewsUpdate,
   getDebtDeadlineStatus,
   getDiscoveredCount,
   getGateRepairProgress,
@@ -17,9 +15,16 @@ import {
   getStorageUsed,
   isBonusBanquetCleared,
 } from '../engine/selectors.ts';
-import type { GameState, NewsPhase, UiState } from '../types.ts';
-import { NEWS_PHASE_LABEL, renderSegmentToggle, renderStatList, type StatRow } from './components.ts';
+import type { GameState, UiState } from '../types.ts';
+import {
+  renderSegmentToggle,
+  renderStatList,
+  resolveNewsDisplayInfo,
+  type StatRow,
+} from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+
+const lastDrawerHtml = new WeakMap<HTMLDialogElement, string>();
 
 export function renderDrawer(
   dialogEl: HTMLDialogElement,
@@ -27,8 +32,10 @@ export function renderDrawer(
   uiState: UiState
 ): void {
   const hasExistingContent = Boolean(dialogEl.innerHTML);
-  const prevScrollTop =
-    hasExistingContent && typeof dialogEl.scrollTop === 'number' ? dialogEl.scrollTop : 0;
+  const preserveScroll = Boolean(dialogEl.open && hasExistingContent);
+  const prevScrollTop = preserveScroll
+    ? (dialogEl.querySelector?.<HTMLElement>('.drawer-inner')?.scrollTop ?? 0)
+    : 0;
   const closeAutofocusAttr = dialogEl.open ? '' : ' autofocus';
   const signName = getShopSignName(state);
   const gateProgress = getGateRepairProgress(state);
@@ -39,15 +46,7 @@ export function renderDrawer(
   const discovered = getDiscoveredCount(state);
   const discPct = ITEMS.length > 0 ? Math.round((discovered / ITEMS.length) * 100) : 0;
 
-  const news = getCurrentNews(state);
-  const newsPhase: NewsPhase = state.newsPhase ?? news.phase ?? 'calm';
-  const daysLeft = getDaysUntilNewsUpdate(state);
-  const newsText =
-    newsPhase === 'rumor'
-      ? (news.rumorText ?? news.text)
-      : newsPhase === 'active'
-        ? (news.activeText ?? news.text)
-        : news.text;
+  const newsInfo = resolveNewsDisplayInfo(state);
 
   const debtDeadline = gateProgress.mode === 'debt' ? getDebtDeadlineStatus(state) : null;
   const gateStatusText =
@@ -59,15 +58,7 @@ export function renderDrawer(
         ? '100% 再起動完了'
         : `${gateProgress.pct}%（${gateProgress.nextStage?.name ?? '修復中'}）`;
 
-  const newsBoxClasses = [
-    'drawer-news-box',
-    newsPhase === 'calm' ? 'is-calm' : '',
-    newsPhase === 'rumor' ? 'is-rumor' : '',
-    newsPhase === 'active' ? 'is-active' : '',
-    newsPhase === 'surprise' ? 'is-surprise is-rare' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const newsBoxClasses = `drawer-news-box ${newsInfo.phaseClass}`;
 
   const debugSectionHtml = uiState.debugEnabled
     ? `<section class="drawer-section" aria-label="デバッグ">
@@ -108,7 +99,7 @@ export function renderDrawer(
     { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)`, mono: true }
   );
 
-  dialogEl.innerHTML = `<div class="drawer-inner">
+  const nextHtml = `<div class="drawer-inner">
     <div class="drawer-head">
       <div>
         <h2 class="drawer-title">宇宙港メニュー</h2>
@@ -131,8 +122,8 @@ export function renderDrawer(
     </section>
 
     <section class="drawer-section" aria-label="銀河ニュース">
-      <div class="drawer-section-title">銀河ニュース（あと${daysLeft}日）</div>
-      <div class="${newsBoxClasses}">${escapeHtml(`${NEWS_PHASE_LABEL[newsPhase]}${newsText}`)}</div>
+      <div class="drawer-section-title">銀河ニュース（あと${newsInfo.daysLeft}日）</div>
+      <div class="${newsBoxClasses}">${escapeHtml(newsInfo.labeledText)}</div>
     </section>
 
     <section class="drawer-section" aria-label="サウンド設定">
@@ -159,7 +150,15 @@ export function renderDrawer(
     ${debugSectionHtml}
   </div>`;
 
-  if (hasExistingContent && typeof dialogEl.scrollTop === 'number') {
-    dialogEl.scrollTop = prevScrollTop;
+  if (lastDrawerHtml.get(dialogEl) === nextHtml && hasExistingContent) {
+    return;
+  }
+
+  dialogEl.innerHTML = nextHtml;
+  lastDrawerHtml.set(dialogEl, nextHtml);
+
+  const inner = dialogEl.querySelector?.<HTMLElement>('.drawer-inner');
+  if (inner) {
+    inner.scrollTop = preserveScroll ? prevScrollTop : 0;
   }
 }

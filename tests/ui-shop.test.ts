@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createClickActionDispatcher, type ActionDeps } from '../src/app/actionHandlers.ts';
+import {
+  createClickActionDispatcher,
+  executeActionResult,
+  type ActionDeps,
+} from '../src/app/actionHandlers.ts';
 import type { AppContext } from '../src/app/context.ts';
-import { SUPPLY_CONFIG } from '../src/config/balance.ts';
+import { createModalController } from '../src/app/modalController.ts';
+import { createSaveController } from '../src/app/saveController.ts';
+import { BONUS_BANQUET_CONFIG, SCHEMA_VERSION, SUPPLY_CONFIG } from '../src/config/balance.ts';
 import { getItem, hasFinalMutation, isFinalMutationItem } from '../src/data/registry.ts';
 import { DEBT_DRONE_MORNING_LINES, DEBT_DRONE_OVERDUE_LINES } from '../src/data/stories.ts';
 import {
@@ -16,20 +22,21 @@ import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import type { ActionResult } from '../src/types.ts';
 import { renderSection, renderSegmentToggle } from '../src/ui/components.ts';
+import { getItemUseEffectDescriptions } from '../src/ui/itemActions.ts';
+import { openDroneProtectDialog } from '../src/ui/modals/drone.ts';
+import { openWorkshopStatusDialog } from '../src/ui/modals/gate.ts';
 import {
   openDexDetailDialog,
   openDiscardInventoryConfirmDialog,
   openDiscardShelfConfirmDialog,
-  openDroneProtectDialog,
   openPickDialog,
   openRebuildDialog,
   openShelfMenuDialog,
   openWarehouseMenuDialog,
-  openWorkshopStatusDialog,
-} from '../src/ui/modals.ts';
-import { getItemUseEffectDescriptions, renderDexViewHtml } from '../src/ui/renderDex.ts';
+} from '../src/ui/modals/item.ts';
+import { renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
-import { renderMain } from '../src/ui/renderMain.ts';
+import { renderMain, renderMainTickFrame } from '../src/ui/renderMain.ts';
 import { renderOpsBox } from '../src/ui/renderOps.ts';
 import {
   renderBustleHtml,
@@ -38,7 +45,12 @@ import {
   renderShopStatusBannerHtml,
   renderWarehouseBodyHtml,
 } from '../src/ui/renderShop.ts';
-import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
+import {
+  createMemoryStorage,
+  createMockClassListTarget,
+  createMockDialog,
+  createUiState,
+} from './helpers.ts';
 
 // ===========================================================================
 // 1. 店頭ステータスバナー & 陳列棚
@@ -186,7 +198,7 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzz無効・�
   assert.match(bustleHtml, /aria-label="ブーム中 100%"/);
 
   // 倉庫・メニューモーダルともにブーム中は boost_buzz が disabled
-  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  const warehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(warehouseHtml, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[\s\S]*?disabled/);
   assert.match(warehouseHtml, /🔥 ブーム中/);
 
@@ -241,7 +253,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dockHtml, /data-action="claim-dock-item"/);
   assert.match(dockHtml, /data-action="discard-dock-item"/);
 
-  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  const warehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(warehouseHtml, /枠 8\/8/);
   assert.match(warehouseHtml, /data-action="open-workshop-modal"/);
   assert.match(warehouseHtml, /工房Lv[\s\S]*?3/);
@@ -263,7 +275,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   // 変異カードと非変異カードの判別（インラインCSS直書きには依存しない）
   const mutationState = createDefaultState();
   mutationState.inv = { food_r1_mut: 1, med_r1_fast_final: 1 };
-  const mutationHtml = renderWarehouseBodyHtml(mutationState, createUiState(), false);
+  const mutationHtml = renderWarehouseBodyHtml(mutationState, false);
   assert.match(mutationHtml, /data-id="food_r1_mut"/);
   assert.match(mutationHtml, /data-id="med_r1_fast_final"/);
   assert.equal(hasFinalMutation('food_r1_mid'), true);
@@ -320,12 +332,10 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   const buffedState = {
     ...state,
     dayMedBuff: {
-      itemId: 'med_e1_mut_b',
-      itemName: '試験薬',
       successBonus: 45,
     },
   };
-  const combinedWarehouseHtml = renderWarehouseBodyHtml(buffedState, createUiState(), false);
+  const combinedWarehouseHtml = renderWarehouseBodyHtml(buffedState, false);
   assert.match(combinedWarehouseHtml, /title="当日薬品バフ（成功率 \+45%）">🧪 成功率\+45%<\/span>/);
   assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+45%\)/);
   assert.match(combinedWarehouseHtml, /🧪 調合\(成功率\+60%\)/);
@@ -346,12 +356,10 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   const maxedBuffState = {
     ...state,
     dayMedBuff: {
-      itemId: 'med_e2_mut_b',
-      itemName: '試験薬MAX',
       successBonus: 60,
     },
   };
-  const maxedWarehouseHtml = renderWarehouseBodyHtml(maxedBuffState, createUiState(), false);
+  const maxedWarehouseHtml = renderWarehouseBodyHtml(maxedBuffState, false);
   assert.match(maxedWarehouseHtml, /title="当日薬品バフ（成功率 \+60%）">🧪 成功率\+60% MAX<\/span>/);
   assert.match(
     maxedWarehouseHtml,
@@ -373,7 +381,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
 
   // EN MAX時は給電ボタンがdisabledになる
   state.en = 100;
-  const fullEnWarehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  const fullEnWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(fullEnWarehouseHtml, /data-id="gad_d2_base"[\s\S]*?data-use-kind="charge_en"[\s\S]*?disabled[^>]*>⚡ EN MAX/);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
   assert.match(dialog.innerHTML, /data-id="gad_d2_base"[\s\S]*?data-use-kind="charge_en"[\s\S]*?disabled[^>]*>⚡ リアクター給電（すでにEN MAX）/);
@@ -391,7 +399,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
 
   // 工房Lvボタンは「工房Lv X」のみ表示し、本日獲得予定(+X EXP)は工房モーダル・ドロワー内で表示
   state.dayWorkshopTp = 42;
-  const pendingTpHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  const pendingTpHtml = renderWarehouseBodyHtml(state, false);
   assert.match(
     pendingTpHtml,
     /<button[^>]*data-action="open-workshop-modal"[^>]*>工房Lv <span class="mono">3<\/span><\/button>/
@@ -412,14 +420,14 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   enNewsState.news = 'power_grid_surplus';
   enNewsState.newsPhase = 'rumor';
 
-  assert.doesNotMatch(renderWarehouseBodyHtml(enNewsState, createUiState(), false), /is-news-down/);
+  assert.doesNotMatch(renderWarehouseBodyHtml(enNewsState, false), /is-news-down/);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false, false);
   assert.doesNotMatch(dialog.innerHTML, /is-news-down/);
   openRebuildDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false);
   assert.doesNotMatch(dialog.innerHTML, /is-news-down/);
 
   enNewsState.newsPhase = 'active';
-  assert.match(renderWarehouseBodyHtml(enNewsState, createUiState(), false), /class="mono is-news-down">9EN<\/span>/);
+  assert.match(renderWarehouseBodyHtml(enNewsState, false), /class="mono is-news-down">9EN<\/span>/);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false, false);
   assert.match(dialog.innerHTML, /class="mono is-news-down">9EN<\/span>/);
   openRebuildDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false);
@@ -445,7 +453,6 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
   const state = createDefaultState();
   state.inv = { food_r1_base: 2 };
   state.shelf[0] = { id: 'med_r1_base', q: 1 };
-  const uiState = createUiState();
   const dialog = createMockDialog();
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
@@ -463,16 +470,16 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
   assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="lock" aria-pressed="false">しない/);
   assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="allow" aria-pressed="false">OK/);
   assert.match(dialog.innerHTML, /ドローン陳列ルールに従います/);
-  assert.doesNotMatch(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock|is-shelf-allow/);
+  assert.doesNotMatch(renderWarehouseBodyHtml(state, false), /is-shelf-lock|is-shelf-allow/);
 
   assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'lock').ok, true);
-  assert.match(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-lock[^>]*>🔒 自動陳列しない（個別）</);
+  assert.match(renderWarehouseBodyHtml(state, false), /is-shelf-lock[^>]*>🔒 自動陳列しない（個別）</);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /data-mode="lock" aria-pressed="true">しない/);
   assert.match(dialog.innerHTML, /ルールに関わらずドローンで自動陳列しません/);
 
   assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'allow').ok, true);
-  assert.match(renderWarehouseBodyHtml(state, uiState, false), /is-shelf-allow[^>]*>🔓 自動陳列OK</);
+  assert.match(renderWarehouseBodyHtml(state, false), /is-shelf-allow[^>]*>🔓 自動陳列OK</);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /data-mode="allow" aria-pressed="true">OK/);
   assert.match(dialog.innerHTML, /ルール対象でも例外としてドローンで自動陳列します/);
@@ -487,7 +494,6 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
 });
 
 test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアログ・3種チップ・Lv0非表示を検証', () => {
-  const uiState = createUiState();
   const dialog = createMockDialog();
 
   const state = createDefaultState();
@@ -500,7 +506,7 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   state.shelf[0] = { id: 'gad_r1_mid', q: 1 }; // 未納品ゲートパーツ（棚上）
 
   // ドローンLv0: 設定ボタン・自動陳列しないチップ・メニュー注記は出ない
-  const lv0WarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  const lv0WarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.doesNotMatch(lv0WarehouseHtml, /data-action="open-drone-protect-modal"/);
   assert.doesNotMatch(lv0WarehouseHtml, /🔒 自動陳列しない</);
 
@@ -511,7 +517,7 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
 
   // ドローンLv1: 倉庫上部ボタン表示（サマリ付）、🔒自動陳列しない表示、メニューに理由付き注記表示
   state.lv.drone = 1;
-  const lv1DefaultWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  const lv1DefaultWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(lv1DefaultWarehouseHtml, /data-action="open-drone-protect-modal"/);
   assert.match(lv1DefaultWarehouseHtml, /⚙ ドローン陳列ルール設定/);
   assert.match(lv1DefaultWarehouseHtml, /納品パーツ \/ リビルド\(効率化済\)/);
@@ -530,7 +536,7 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   state.sold.gad_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
   assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'lock').ok, true);
   assert.equal(setAutoShelfOverride(state, 'gad_r1_base', 'allow').ok, true);
-  const threeChipsHtml = renderWarehouseBodyHtml(state, uiState, false);
+  const threeChipsHtml = renderWarehouseBodyHtml(state, false);
   assert.match(threeChipsHtml, /納品パーツ \/ リビルド\(効率化済\) ・ 個別2件/);
   assert.match(threeChipsHtml, /is-auto-protect[^>]*>🔒 自動陳列しない</);
   assert.match(threeChipsHtml, /is-shelf-lock[^>]*>🔒 自動陳列しない（個別）</);
@@ -598,7 +604,7 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   assert.match(dialog.innerHTML, /個別設定中のアイテム（0種）/);
   assert.match(dialog.innerHTML, /個別に設定しているアイテムはありません/);
 
-  const allOffWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  const allOffWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(allOffWarehouseHtml, /ルールなし/);
   assert.doesNotMatch(allOffWarehouseHtml, /🔒 自動陳列しない</);
 });
@@ -618,7 +624,7 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
   for (const html of [
     renderDexViewHtml(lockedState, uiState),
     renderShelfSlotsHtml(lockedState, uiState),
-    renderWarehouseBodyHtml(lockedState, uiState, false),
+    renderWarehouseBodyHtml(lockedState, false),
   ]) {
     assert.doesNotMatch(html, /朝OFF/);
     assert.doesNotMatch(html, /朝ON/);
@@ -635,7 +641,7 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
   for (const html of [
     renderDexViewHtml(offState, uiState),
     renderShelfSlotsHtml(offState, uiState),
-    renderWarehouseBodyHtml(offState, uiState, false),
+    renderWarehouseBodyHtml(offState, false),
   ]) {
     assert.match(html, /is-auto-off[^>]*>朝OFF/);
     assert.doesNotMatch(html, /class="status-chip is-auto(?:\s+mono)?">朝/);
@@ -651,7 +657,7 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
 
   const onDexHtml = renderDexViewHtml(onState, uiState);
   const onShelfHtml = renderShelfSlotsHtml(onState, uiState);
-  const onWarehouseHtml = renderWarehouseBodyHtml(onState, uiState, false);
+  const onWarehouseHtml = renderWarehouseBodyHtml(onState, false);
 
   assert.match(onDexHtml, /is-auto[^>]*>朝ON/);
   assert.doesNotMatch(onDexHtml, /朝OFF/);
@@ -662,14 +668,13 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
 });
 
 test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓ボタン・openPickDialog候補順', () => {
-  const uiState = createUiState();
   const dialog = createMockDialog();
 
   const state = createDefaultState();
   state.inv = { food_r2_base: 5 };
   state.sold.food_r2_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
 
-  const warehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  const warehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(warehouseHtml, /消費 2個/);
   assert.match(warehouseHtml, /あと200個販売で消費1個化/);
 
@@ -682,7 +687,7 @@ test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓�
   assert.match(dialog.innerHTML, /あと 200 個販売/);
 
   state.workshopLevel = 10;
-  const minWarehouseHtml = renderWarehouseBodyHtml(state, uiState, false);
+  const minWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(minWarehouseHtml, /消費 1個/);
   assert.doesNotMatch(minWarehouseHtml, /販売で消費/);
 
@@ -693,12 +698,12 @@ test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓�
 
   // 倉庫並び順＆整頓ボタン＆openPickDialog候補順
   const sortState = createDefaultState();
-  assert.match(renderWarehouseBodyHtml(sortState, uiState, false), /data-action="sort-warehouse"\s*disabled/);
+  assert.match(renderWarehouseBodyHtml(sortState, false), /data-action="sort-warehouse"\s*disabled/);
   sortState.inv = { arm_r1_base: 2 };
-  assert.match(renderWarehouseBodyHtml(sortState, uiState, false), /data-action="sort-warehouse"\s*disabled/);
+  assert.match(renderWarehouseBodyHtml(sortState, false), /data-action="sort-warehouse"\s*disabled/);
 
   sortState.inv = { arm_r1_base: 2, food_r1_base: 3 };
-  const unsortedHtml = renderWarehouseBodyHtml(sortState, uiState, false);
+  const unsortedHtml = renderWarehouseBodyHtml(sortState, false);
   assert.match(unsortedHtml, /data-action="sort-warehouse">整頓/);
   assert.ok(unsortedHtml.indexOf('data-id="arm_r1_base"') < unsortedHtml.indexOf('data-id="food_r1_base"'));
 
@@ -706,7 +711,7 @@ test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓�
   assert.ok(dialog.innerHTML.indexOf('data-id="arm_r1_base"') < dialog.innerHTML.indexOf('data-id="food_r1_base"'));
 
   assert.equal(sortWarehouseInventory(sortState).ok, true);
-  const sortedHtml = renderWarehouseBodyHtml(sortState, uiState, false);
+  const sortedHtml = renderWarehouseBodyHtml(sortState, false);
   assert.ok(sortedHtml.indexOf('data-id="food_r1_base"') < sortedHtml.indexOf('data-id="arm_r1_base"'));
 
   openPickDialog(dialog as unknown as HTMLDialogElement, sortState, 0);
@@ -815,7 +820,7 @@ test('棚・倉庫メニューモーダル統一構造・二次モーダル戻�
 
   // 4) 倉庫カード表面: 売値（変動矢印付き）と随時補充チップ表示
   state.inv.food_r1_base = 3;
-  const warehouseHtml = renderWarehouseBodyHtml(state, createUiState(), false);
+  const warehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(warehouseHtml, /card-meta-line[\s\S]*?CR[\s\S]*?price-up[^>]*>▲/);
   assert.match(warehouseHtml, /slot-auto-chips[\s\S]*?随時8/);
 
@@ -825,7 +830,7 @@ test('棚・倉庫メニューモーダル統一構造・二次モーダル戻�
   zeroState.autoMorning.food_r1_base = true;
   zeroState.inv = { food_r1_base: 0 };
 
-  const zeroWarehouseHtml = renderWarehouseBodyHtml(zeroState, createUiState(), false);
+  const zeroWarehouseHtml = renderWarehouseBodyHtml(zeroState, false);
   assert.match(zeroWarehouseHtml, /枠 1\/8/);
   assert.match(zeroWarehouseHtml, /is-zero-stock/);
   assert.match(zeroWarehouseHtml, /qty-zero[^>]*>×0/);
@@ -834,6 +839,38 @@ test('棚・倉庫メニューモーダル統一構造・二次モーダル戻�
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /倉庫在庫[\s\S]*?0 個/);
   assert.match(dialog.innerHTML, /data-action="confirm-discard-dialog"[^>]*data-id="food_r1_base"[^>]*>撤去/);
+
+  // A-14: 在庫0の「使う」対象アイテムでも、倉庫カードとモーダル双方で「使う」セクションが disabled + title で残る
+  zeroState.sold.food_r1_final = SUPPLY_CONFIG.autoMorningUnlockSold;
+  zeroState.autoMorning.food_r1_final = true;
+  zeroState.inv = { food_r1_final: 0 };
+
+  const zeroUseWarehouseHtml = renderWarehouseBodyHtml(zeroState, false);
+  assert.match(
+    zeroUseWarehouseHtml,
+    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*title="在庫がありません"[^>]*disabled/
+  );
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 'food_r1_final', false, false);
+  assert.match(dialog.innerHTML, /「使う」アクション/);
+  assert.match(
+    dialog.innerHTML,
+    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*title="在庫がありません"[^>]*disabled/
+  );
+
+  // 棚在庫0かつ倉庫在庫0なら棚メニューでも disabled、倉庫在庫ありなら有効
+  zeroState.inv = {};
+  zeroState.shelf[0] = { id: 'food_r1_final', q: 0 };
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 0, false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*title="在庫がありません"[^>]*disabled/
+  );
+  zeroState.inv = { food_r1_final: 1 };
+  openShelfMenuDialog(dialog as unknown as HTMLDialogElement, zeroState, 0, false, false);
+  assert.match(
+    dialog.innerHTML,
+    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"(?![^>]*disabled)[^>]*>/
+  );
 });
 
 test('モーダル再描画時のdialog-innerスクロール維持とドロワーautofocus/scrollTop制御', () => {
@@ -862,21 +899,26 @@ test('モーダル再描画時のdialog-innerスクロール維持とドロワ�
   openDroneProtectDialog(dialogState as unknown as HTMLDialogElement, state);
   assert.equal(dialogState.innerMock!.scrollTop, 140);
 
-  // 2) ドロワー: 初回描画時のみ閉じるボタンに autofocus、オープン中再描画で scrollTop 保持
-  const drawer = createMockDialog();
+  // 2) ドロワー: 初回描画時のみ閉じるボタンに autofocus、オープン中再描画で .drawer-inner の scrollTop 保持
+  const drawer = createMockDialog({ withInnerScroll: true });
   const uiState = createUiState();
 
   renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
   assert.match(drawer.innerHTML, /aria-label="メニューを閉じる"[^>]*autofocus/);
-  assert.equal(drawer.scrollTop, 0);
+  assert.equal(drawer.innerMock!.scrollTop, 0);
 
   drawer.open = true;
-  drawer.scrollTop = 240;
+  drawer.innerMock!.scrollTop = 240;
   renderDrawer(drawer as unknown as HTMLDialogElement, state, createUiState({ resetArmed: true }));
-  assert.equal(drawer.scrollTop, 240);
+  assert.equal(drawer.innerMock!.scrollTop, 240);
   assert.doesNotMatch(drawer.innerHTML, /aria-label="メニューを閉じる"[^>]*autofocus/);
   assert.match(drawer.innerHTML, /aria-label="メニューを閉じる"/);
   assert.match(drawer.innerHTML, /is-armed[^>]*data-action="reset"/);
+
+  // 閉じてから再度開く場合はスクロール位置が先頭に戻る
+  drawer.open = false;
+  renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
+  assert.equal(drawer.innerMock!.scrollTop, 0);
 });
 
 test('U-2: 一時保管ドックの一括破棄・個別破棄で確認ダイアログが開き即破棄されないこと', () => {
@@ -1099,4 +1141,410 @@ test('ドローン陳列ルール: クリックディスパッチャ経由で変
   assert.equal(state.autoShelfOverride.food_r1_mid, 'allow');
   assert.match(results.at(-1)?.toast ?? '', /^やり直しました: 「.+」を陳列OK$/);
 });
+
+test('A-5: executeActionResultはmodal後にtoastを表示し、初回分岐変異でもmutationフラッシュを呼ぶ', () => {
+  // 1) modal と toast が両方ある場合: showInfoDialog が showToast より先に呼ばれる（Top Layer 最前面化）
+  const callOrder: string[] = [];
+  const toastCalls: Array<{ message: string; tone?: string }> = [];
+  const flashCalls: Array<{ kind: string; itemId: string; slotIndex?: number }> = [];
+
+  const state = createDefaultState();
+  state.sold.med_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.inv.med_r1_base = 5;
+  state.en = 50;
+  const runtime = createRuntimeState();
+
+  const ctx = {
+    dom: {
+      headerTop: createMockClassListTarget(),
+      newsTicker: createMockClassListTarget(),
+      prepTabs: createMockClassListTarget(),
+      appMain: createMockClassListTarget(),
+      opsDock: createMockClassListTarget(),
+      opsBox: createMockClassListTarget(),
+      navDrawer: createMockDialog(),
+      infoDialog: createMockDialog(),
+      pickDialog: createMockDialog(),
+      fxLayer: createMockClassListTarget(),
+      toast: createMockClassListTarget(),
+      saveFile: {},
+    },
+    debugSession: { enabled: false, memoryOnly: false },
+    state,
+    runtime,
+    uiState: createUiState(),
+    pendingImportState: null,
+    persistState() {
+      callOrder.push('persistState');
+    },
+    activateDebugMemoryMode() {},
+    syncBodyClasses() {},
+    renderAll() {
+      callOrder.push('renderAll');
+    },
+    renderTickFrame() {},
+    syncHeaderOnDrawerChange() {},
+    scrollToTop() {},
+    handleActionResult(res: ActionResult | null | undefined, options?: { replaceModal?: boolean; toastTone?: 'default' | 'unlock' | 'mutation'; deferModal?: boolean }) {
+      executeActionResult(
+        {
+          ctx,
+          fx: fx as unknown as ActionDeps['fx'],
+          modals: modals as unknown as ActionDeps['modals'],
+        },
+        res,
+        options
+      );
+    },
+  } as unknown as AppContext;
+
+  const fx = {
+    showToast(message: string, tone?: 'default' | 'unlock' | 'mutation') {
+      callOrder.push('showToast');
+      toastCalls.push({ message, tone });
+    },
+    triggerMutationFlash(kind: 'profit' | 'use' | 'key', itemId: string, slotIndex?: number) {
+      flashCalls.push({ kind, itemId, slotIndex });
+    },
+    spawnGateCelebrationFx() {},
+  };
+
+  const modals = {
+    showInfoDialog() {
+      callOrder.push('showInfoDialog');
+    },
+    maybeShowOpeningStory() {},
+    async openLazyDebugDialog() {},
+    async syncOpenInfoDialog() {},
+    refreshOpenAutoDialog() {},
+    isShelfMenuOpen: () => false,
+    bindDialogListeners() {},
+  };
+
+  executeActionResult(
+    { ctx, fx: fx as unknown as ActionDeps['fx'], modals: modals as unknown as ActionDeps['modals'] },
+    {
+      ok: true,
+      toast: '初変異！',
+      modal: { title: '初変異の発生', lines: ['test'] },
+    },
+    { toastTone: 'mutation' }
+  );
+
+  assert.deepEqual(callOrder, ['persistState', 'renderAll', 'showInfoDialog', 'showToast']);
+  assert.equal(toastCalls.at(-1)?.tone, 'mutation');
+
+  // !result.ok（modalなし）でも showToast が呼ばれる
+  callOrder.length = 0;
+  executeActionResult(
+    { ctx, fx: fx as unknown as ActionDeps['fx'], modals: modals as unknown as ActionDeps['modals'] },
+    { ok: false, toast: '失敗しました' }
+  );
+  assert.deepEqual(callOrder, ['showToast']);
+
+  // 2) 初回分岐変異（hasFinalMutation === false の med_r1_base）でも triggerMutationFlash が呼ばれる
+  assert.equal(hasFinalMutation('med_r1_base'), false);
+  const dispatch = createClickActionDispatcher({
+    ctx,
+    fx,
+    modals,
+    gameLoop: {
+      beginStartBusinessDayFlow() {},
+      startBusinessDayNow() {},
+      togglePauseBusinessDay() {},
+      setGameSpeed() {},
+      skipCurrentBusinessDay() {},
+    },
+    save: {
+      exportSave() {},
+      triggerImportSave() {},
+      confirmImportSave() {},
+      handleReset() {},
+    },
+  } as unknown as ActionDeps);
+
+  const prevRandom = Math.random;
+  Math.random = () => 0.0001;
+  try {
+    callOrder.length = 0;
+    dispatch({
+      dataset: { action: 'rebuild', id: 'med_r1_base', count: '1' },
+    } as unknown as HTMLButtonElement);
+  } finally {
+    Math.random = prevRandom;
+  }
+
+  assert.equal(flashCalls.length, 1);
+  assert.equal(flashCalls[0].itemId, 'med_r1_base');
+  assert.equal(flashCalls[0].kind, getItem('med_r1_fast_final')!.mutationKind);
+  assert.ok(callOrder.includes('showInfoDialog'));
+  assert.ok(callOrder.includes('showToast'));
+  assert.ok(callOrder.indexOf('showInfoDialog') < callOrder.indexOf('showToast'));
+});
+
+test('A-6: 一時停止中の自動補充数入力(input)およびrenderMainTickFrameで棚スロットがdisabledにならないこと', () => {
+  const state = createDefaultState();
+  state.disc.food_r1_base = 1;
+  state.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  state.shelf[0] = { id: 'food_r1_base', q: 5 };
+  const uiState = createUiState();
+  const runtime = createRuntimeState();
+  runtime.running = true;
+  runtime.paused = true;
+
+  const shelfBodyMock = {
+    innerHTML: '',
+    childNodes: { length: 0 },
+    querySelectorAll() {
+      return [];
+    },
+  };
+
+  const prevDocument = (globalThis as Record<string, unknown>).document;
+  const prevInputCtor = (globalThis as Record<string, unknown>).HTMLInputElement;
+
+  class MockHTMLInputElement {
+    dataset: Record<string, string> = {};
+    value = '';
+  }
+
+  (globalThis as Record<string, unknown>).HTMLInputElement = MockHTMLInputElement;
+  (globalThis as Record<string, unknown>).document = {
+    getElementById(id: string) {
+      return id === 'shelf-body' ? shelfBodyMock : null;
+    },
+    querySelector() {
+      return null;
+    },
+  };
+
+  try {
+    // 1) renderMainTickFrame 直接呼び出し: canEditShelf = true で有効、false で disabled
+    renderMainTickFrame(state, uiState, false);
+    assert.match(shelfBodyMock.innerHTML, /class="lock-shelf slot-pick"[^>]*disabled/);
+
+    renderMainTickFrame(state, uiState, true);
+    assert.doesNotMatch(shelfBodyMock.innerHTML, /class="lock-shelf slot-pick"[^>]*disabled/);
+
+    // 2) modalController の input ハンドラ経由（営業一時停止中）でも棚が disabled にならない
+    const infoListeners = new Map<string, Array<(event: unknown) => void>>();
+    const infoDialog = {
+      ...createMockDialog(),
+      addEventListener(type: string, fn: (event: unknown) => void) {
+        const list = infoListeners.get(type) ?? [];
+        list.push(fn);
+        infoListeners.set(type, list);
+      },
+    };
+
+    const ctx = {
+      dom: {
+        headerTop: createMockClassListTarget(),
+        newsTicker: createMockClassListTarget(),
+        prepTabs: createMockClassListTarget(),
+        appMain: createMockClassListTarget(),
+        opsDock: createMockClassListTarget(),
+        opsBox: createMockClassListTarget(),
+        navDrawer: { ...createMockDialog(), addEventListener() {} },
+        infoDialog,
+        pickDialog: { ...createMockDialog(), addEventListener() {} },
+        fxLayer: createMockClassListTarget(),
+        toast: createMockClassListTarget(),
+        saveFile: {},
+      },
+      debugSession: { enabled: false, memoryOnly: false },
+      state,
+      runtime,
+      uiState,
+      pendingImportState: null,
+      persistState() {},
+      activateDebugMemoryMode() {},
+      syncBodyClasses() {},
+      renderAll() {},
+      renderTickFrame() {},
+      syncHeaderOnDrawerChange() {},
+      scrollToTop() {},
+      handleActionResult() {},
+    } as unknown as AppContext;
+
+    const modalCtrl = createModalController(ctx, {
+      showToast() {},
+    } as unknown as ActionDeps['fx']);
+    modalCtrl.bindDialogListeners();
+
+    const inputEl = new MockHTMLInputElement();
+    inputEl.dataset = { autoQtyInput: 'morning', id: 'food_r1_base' };
+    inputEl.value = '12';
+
+    for (const handler of infoListeners.get('input') ?? []) {
+      handler({ target: inputEl });
+    }
+
+    assert.equal(state.autoMorningQty.food_r1_base, 12);
+    assert.doesNotMatch(shelfBodyMock.innerHTML, /class="lock-shelf slot-pick"[^>]*disabled/);
+  } finally {
+    (globalThis as Record<string, unknown>).document = prevDocument;
+    (globalThis as Record<string, unknown>).HTMLInputElement = prevInputCtor;
+  }
+});
+
+test('A-9: 店頭店主バナーは大宴会未達成(未解禁/解禁済)では「やるべき納品はもう残ってねえ」を出さず達成後のみ候補に含む', () => {
+  const preBanquetState = createDefaultState();
+  preBanquetState.debt = 0;
+  preBanquetState.debtCleared = true;
+  preBanquetState.gateStage = 5;
+  preBanquetState.end = true;
+
+  for (let day = 1; day <= 15; day += 1) {
+    preBanquetState.day = day;
+    const html = renderShopStatusBannerHtml(preBanquetState);
+    assert.doesNotMatch(html, /やるべき納品はもう残ってねえ/);
+    assert.doesNotMatch(html, /大宴会|星間大宴会/);
+  }
+
+  preBanquetState.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
+  for (let day = 1; day <= 15; day += 1) {
+    preBanquetState.day = day;
+    const html = renderShopStatusBannerHtml(preBanquetState);
+    assert.doesNotMatch(html, /やるべき納品はもう残ってねえ/);
+  }
+
+  const clearedState = createDefaultState();
+  clearedState.debt = 0;
+  clearedState.debtCleared = true;
+  clearedState.gateStage = 5;
+  clearedState.end = true;
+  clearedState.bonusProgress = {
+    banquet: {
+      paid: BONUS_BANQUET_CONFIG.cost,
+      delivered: {
+        food_e1_mut: true,
+        food_e2_mut: true,
+        food_f2_vintage_final: true,
+      },
+      cleared: true,
+    },
+  };
+  const clearedTexts = [1, 2, 3].map((day) => {
+    clearedState.day = day;
+    return renderShopStatusBannerHtml(clearedState);
+  });
+  assert.ok(clearedTexts.some((html) => html.includes('やるべき納品はもう残ってねえ')));
+});
+
+test('A-13: exportSaveはlocalStorageに依存せず現在のctx.stateを書き出し、renderDrawerは更新後の累計表示を反映する', async () => {
+  const state = createDefaultState();
+  state.day = 7;
+  state.cr = 43210;
+  state.total = 98765;
+  state.shelf[0] = { id: 'food_r1_base', q: 4 };
+
+  const prevLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  const prevDocument = (globalThis as Record<string, unknown>).document;
+  const prevCreateObjectURL = URL.createObjectURL;
+  const prevRevokeObjectURL = URL.revokeObjectURL;
+
+  const memoryStorage = createMemoryStorage();
+  let capturedBlob: Blob | null = null;
+  let revokedUrl = '';
+  const createdLink = {
+    href: '',
+    download: '',
+    clicked: false,
+    click() {
+      this.clicked = true;
+    },
+  };
+  const toasts: string[] = [];
+
+  (globalThis as Record<string, unknown>).localStorage = memoryStorage;
+  (globalThis as Record<string, unknown>).document = {
+    createElement(tag: string) {
+      assert.equal(tag, 'a');
+      return createdLink;
+    },
+  };
+  URL.createObjectURL = ((obj: Blob) => {
+    capturedBlob = obj;
+    return 'blob:mock-save';
+  }) as typeof URL.createObjectURL;
+  URL.revokeObjectURL = ((url: string) => {
+    revokedUrl = url;
+  }) as typeof URL.revokeObjectURL;
+
+  try {
+    const ctx = {
+      dom: {
+        headerTop: createMockClassListTarget(),
+        newsTicker: createMockClassListTarget(),
+        prepTabs: createMockClassListTarget(),
+        appMain: createMockClassListTarget(),
+        opsDock: createMockClassListTarget(),
+        opsBox: createMockClassListTarget(),
+        navDrawer: createMockDialog({ withInnerScroll: true }),
+        infoDialog: createMockDialog(),
+        pickDialog: createMockDialog(),
+        fxLayer: createMockClassListTarget(),
+        toast: createMockClassListTarget(),
+        saveFile: {},
+      },
+      debugSession: { enabled: false, memoryOnly: true },
+      state,
+      runtime: createRuntimeState(),
+      uiState: createUiState(),
+      droneRuleHistory: { past: [], future: [] },
+      pendingImportState: null,
+      persistState() {},
+      activateDebugMemoryMode() {},
+      syncBodyClasses() {},
+      renderAll() {},
+      renderTickFrame() {},
+      syncHeaderOnDrawerChange() {},
+      scrollToTop() {},
+      handleActionResult() {},
+    } as unknown as AppContext;
+
+    const saveCtrl = createSaveController(
+      ctx,
+      { showToast(msg: string) { toasts.push(msg); } } as unknown as ActionDeps['fx'],
+      { maybeShowOpeningStory() {} } as unknown as ActionDeps['modals'],
+      { stopTickTimer() {} } as unknown as ActionDeps['gameLoop']
+    );
+
+    // localStorageが空でも、また営業中に数値が変わっても、最新のctx.stateが書き出される
+    saveCtrl.exportSave();
+    assert.ok(capturedBlob !== null);
+    assert.equal(createdLink.clicked, true);
+    assert.equal(createdLink.download, 'starport-rebuilder-day-7.json');
+    assert.equal(revokedUrl, 'blob:mock-save');
+    assert.equal(toasts.at(-1), 'セーブデータを書き出しました');
+
+    const exported = JSON.parse(await (capturedBlob as Blob).text()) as Record<string, unknown>;
+    assert.equal(exported.version, SCHEMA_VERSION);
+    assert.equal(exported.day, 7);
+    assert.equal(exported.cr, 43210);
+    assert.equal(exported.total, 98765);
+
+    // ドロワー開いたまま状態が進んだ際、スクロール位置を保持しつつ累計売上が最新化される
+    const drawer = createMockDialog({ withInnerScroll: true });
+    const uiState = createUiState();
+    renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
+    assert.match(drawer.innerHTML, /98,765 CR/);
+
+    drawer.open = true;
+    drawer.innerMock!.scrollTop = 180;
+    state.total = 123456;
+    state.shelf[0].q = 0;
+    renderDrawer(drawer as unknown as HTMLDialogElement, state, uiState);
+    assert.match(drawer.innerHTML, /123,456 CR/);
+    assert.match(drawer.innerHTML, new RegExp(`0 / ${state.shelf.length} 枠`));
+    assert.equal(drawer.innerMock!.scrollTop, 180);
+  } finally {
+    (globalThis as Record<string, unknown>).localStorage = prevLocalStorage;
+    (globalThis as Record<string, unknown>).document = prevDocument;
+    URL.createObjectURL = prevCreateObjectURL;
+    URL.revokeObjectURL = prevRevokeObjectURL;
+  }
+});
+
 

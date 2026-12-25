@@ -44,15 +44,6 @@ function resolveMutationKind(item) {
   if (item.mutationKind === 'profit' || item.mutationKind === 'use' || item.mutationKind === 'key') {
     return item.mutationKind;
   }
-  if (item.route === 'f3' && (item.isMutation || item.tier === 'mut')) {
-    return 'key';
-  }
-  if (item.tier === 'mut_b') {
-    return 'use';
-  }
-  if (item.tier === 'mut' || item.tier === 'mut_a' || item.isMutation) {
-    return 'profit';
-  }
   return null;
 }
 

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BUSTLE_CONFIG, DEBT_CONFIG, SCRAP_PRODUCER_MAX_COUNT } from '../src/config/balance.ts';
-import { AUTO_PRODUCERS, getItem } from '../src/data/registry.ts';
+import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, DEBT_CONFIG, SCRAP_PRODUCER_MAX_COUNT } from '../src/config/balance.ts';
+import { AUTO_PRODUCERS, ITEMS, getItem } from '../src/data/registry.ts';
 import { STORY_BEATS } from '../src/data/stories.ts';
 import { createDebugSession, isDebugQueryEnabled } from '../src/debug/debugMode.ts';
 import {
@@ -14,10 +14,18 @@ import {
   debugRestoreEnergy,
   prepareNextMilestone,
 } from '../src/debug/presets.ts';
-import { repairGateStage, repayDebt } from '../src/engine/actions.ts';
 import {
-  canRepairGateStage,
+  claimAllOverflowDock,
+  deliverBonusBanquetItem,
+  discardInventoryItem,
+  payBonusBanquet,
+  repairGateStage,
+  repayDebt,
+} from '../src/engine/actions.ts';
+import {
+  getBonusBanquetProgress,
   getDailyEnergyMax,
+  getGateRepairProgress,
   getStorageCapacity,
   getStorageUsed,
   hasStorageSlot,
@@ -33,7 +41,7 @@ import {
   startBusinessDay,
 } from '../src/engine/simulation.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
-import { openDebugDialog } from '../src/ui/modals.ts';
+import { openDebugDialog } from '../src/ui/modals/debug.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderHeaderTop } from '../src/ui/renderHeader.ts';
 import { createMockDialog, createMulberry32, createUiState } from './helpers.ts';
@@ -227,7 +235,27 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
     assert.equal(gate5.disc[keyId], 1);
   }
   assert.equal(STORY_BEATS.length, 14);
-  assert.equal(gate5.seenStories.length, STORY_BEATS.length);
+  assert.equal(gate5.lv.drone, 1);
+  assert.equal(gate5.seenStories.includes(BONUS_BANQUET_CONFIG.clearStoryId), false);
+  assert.equal(gate5.seenStories.length, STORY_BEATS.length - 1);
+
+  // A-10: salvageDiscovered が disc にも反映され、extendPreset で過去ステージのゲートパーツ図鑑も保持される
+  for (const presetId of ['debt_mid', 'debt_overdue', 'debt_cleared', 'gate_1', 'gate_2', 'gate_3', 'gate_4'] as const) {
+    const pState = createDebugPresetState(presetId);
+    for (const id of Object.keys(pState.salvageDiscovered)) {
+      assert.equal(pState.disc[id], 1, `${presetId}: salvageDiscovered ${id} must be in disc`);
+    }
+  }
+  assert.equal(gate4.disc.med_d1_mut_a, 1);
+  assert.equal(gate4.disc.food_e1_base, 1);
+  assert.equal(gate4.disc.med_r2_final, 1);
+  assert.equal(gate4.disc.arm_r2_final, 1);
+  const gate3Summary = DEBUG_PRESETS.find((p) => p.id === 'gate_3')!.summary;
+  const gate4Summary = DEBUG_PRESETS.find((p) => p.id === 'gate_4')!.summary;
+  assert.doesNotMatch(gate3Summary, /加工Lv/);
+  assert.doesNotMatch(gate4Summary, /加工Lv/);
+  assert.match(gate3Summary, /工房Lv12/);
+  assert.match(gate4Summary, /工房Lv14/);
 
   // 進行順の日数単調性
   assert.ok(debtMid.day < debtOverdue.day);
@@ -262,31 +290,57 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
     const prevStage = state.gateStage;
     const prepRes = prepareNextMilestone(state);
     assert.equal(prepRes.ok, true, `${presetId} prepareNextMilestone should succeed`);
-    assert.equal(canRepairGateStage(state), true, `${presetId} should be ready to repair`);
+    assert.equal(getGateRepairProgress(state).ready, true, `${presetId} should be ready to repair`);
     const repairRes = repairGateStage(state);
     assert.equal(repairRes.ok, true, `${presetId} repairGateStage should succeed`);
     assert.equal(state.gateStage, prevStage + 1);
   }
 
-  // 倉庫満杯でも不足パーツが付与されて修復できること
+  // 倉庫・棚が満杯のときは grantItemOrDock により容量超過せず overflowDock へ入り、回収後に修復できること
   const fullState = createDebugPresetState('gate_3');
-  while (getStorageUsed(fullState) < getStorageCapacity(fullState)) {
-    const fillerId = `food_g_base`;
-    if (!fullState.inv[fillerId] && !fullState.shelf.some((s) => s.id === fillerId)) {
-      fullState.inv[fillerId] = 1;
-    } else {
-      break;
+  const fillerIds: string[] = [];
+  for (const item of ITEMS) {
+    if (getStorageUsed(fullState) >= getStorageCapacity(fullState)) break;
+    if (
+      item.id !== 'med_r2_final' &&
+      item.id !== 'arm_r2_final' &&
+      !fullState.inv[item.id] &&
+      !fullState.shelf.some((s) => s.id === item.id)
+    ) {
+      fullState.inv[item.id] = 1;
+      fillerIds.push(item.id);
     }
   }
+  assert.equal(getStorageUsed(fullState), getStorageCapacity(fullState));
+  assert.equal(fullState.shelf.every((s) => s.id !== null), true);
+
   const prepFull = prepareNextMilestone(fullState);
   assert.equal(prepFull.ok, true);
-  assert.equal(canRepairGateStage(fullState), true);
+  assert.equal(getStorageUsed(fullState), getStorageCapacity(fullState));
+  assert.equal(fullState.overflowDock.med_r2_final, 10);
+  assert.equal(fullState.overflowDock.arm_r2_final, 10);
+  assert.equal(discardInventoryItem(fullState, fillerIds[0]).ok, true);
+  assert.equal(discardInventoryItem(fullState, fillerIds[1]).ok, true);
+  assert.equal(claimAllOverflowDock(fullState).ok, true);
+  assert.equal(getGateRepairProgress(fullState).ready, true);
   assert.equal(repairGateStage(fullState).ok, true);
   assert.equal(fullState.gateStage, 4);
 
-  // クリア済み
-  const clearedState = createDebugPresetState('gate_5_clear');
-  const clearedPrep = prepareNextMilestone(clearedState);
+  // Stage 5 クリア後: 大宴会未達成時は準備資金・3品付与し、達成後は不可になること
+  const banquetState = createDebugPresetState('gate_5_clear');
+  banquetState.cr = 1000;
+  const banquetPrep = prepareNextMilestone(banquetState);
+  assert.equal(banquetPrep.ok, true);
+  assert.ok(banquetState.cr >= BONUS_BANQUET_CONFIG.cost);
+  const banquetProg = getBonusBanquetProgress(banquetState);
+  assert.equal(banquetProg.unlocked, true);
+  assert.equal(banquetProg.hasDeliverableItems, true);
+  assert.equal(payBonusBanquet(banquetState, true).ok, true);
+  for (const req of BONUS_BANQUET_CONFIG.requiredItems) {
+    assert.equal(deliverBonusBanquetItem(banquetState, req.itemId).ok, true);
+  }
+  assert.equal(getBonusBanquetProgress(banquetState).cleared, true);
+  const clearedPrep = prepareNextMilestone(banquetState);
   assert.equal(clearedPrep.ok, false);
 });
 

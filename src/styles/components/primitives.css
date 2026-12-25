@@ -153,12 +153,6 @@
     white-space: nowrap;
   }
 
-  button.seg-toggle-opt:hover:not(:disabled):not(.is-active) {
-    background: rgba(140, 165, 196, 0.12);
-    border-color: transparent;
-    color: var(--text);
-  }
-
   .seg-toggle-opt.is-on.is-active,
   .seg-toggle-opt.is-on.is-active:hover:not(:disabled) {
     background: var(--accent-soft);
@@ -745,7 +739,6 @@
     white-space: nowrap;
   }
 
-  .status-chip.is-danger,
   .status-chip.is-sold-out {
     color: var(--err-text);
     border-color: var(--err-border);

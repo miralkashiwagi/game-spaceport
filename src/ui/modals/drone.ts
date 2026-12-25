@@ -89,7 +89,7 @@ export function openDroneProtectDialog(
 
   const gatePartsSegHtml = renderSegmentGroup({
     ariaLabel: '未納品のゲート改修パーツ',
-    className: 'drone-protect-seg is-two-col',
+    className: 'drone-protect-seg',
     options: [
       {
         label: 'OFF',

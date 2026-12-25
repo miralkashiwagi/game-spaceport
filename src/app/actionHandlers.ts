@@ -1,7 +1,7 @@
 /**
  * クリックイベント委譲のドメイン別アクションハンドラ群と共通ヘルパー。
  */
-import { getFacility, getItem, hasFinalMutation } from '../data/registry.ts';
+import { getItem } from '../data/registry.ts';
 import type { DebugPresetId } from '../debug/presets.ts';
 import {
   bulkSetAutoSupply,
@@ -80,12 +80,17 @@ import type {
   ShopId,
 } from '../types.ts';
 import { formatNumber } from '../ui/format.ts';
+import {
+  clearPendingGateFeedback,
+  consumePendingGateFeedback,
+  renderGateContentHtml,
+  setPendingGateFeedback,
+  type GateDialogFeedback,
+} from '../ui/gatePanel.ts';
 import { openDroneProtectDialog } from '../ui/modals/drone.ts';
 import {
   openGateDialog,
   openWorkshopStatusDialog,
-  renderGateContentHtml,
-  type GateDialogFeedback,
 } from '../ui/modals/gate.ts';
 import {
   openDexDetailDialog,
@@ -105,7 +110,10 @@ import { enterMarketTab } from '../ui/renderMarket.ts';
 import { renderMain } from '../ui/renderMain.ts';
 import {
   playDeliverSound,
+  playFanfareSound,
+  playGateEndingFanfareSound,
   playGateReadySound,
+  playGateStageFanfareSound,
   playGreatSuccessSound,
   playMutationSound,
   playPaymentSound,
@@ -135,14 +143,39 @@ export interface ActionDeps {
   readonly save: SaveController;
 }
 
-function shouldApplySegmentToggle(
-  btn: HTMLButtonElement,
-  currentEnabled: boolean
-): boolean {
-  const value = btn.dataset.value;
-  if (value === 'on') return !currentEnabled;
-  if (value === 'off') return currentEnabled;
-  return true;
+export function executeActionResult(
+  deps: Pick<ActionDeps, 'ctx' | 'fx' | 'modals'>,
+  result: ActionResult | null | undefined,
+  options?: {
+    replaceModal?: boolean;
+    toastTone?: 'default' | 'unlock' | 'mutation';
+    deferModal?: boolean;
+  }
+): void {
+  const { ctx, fx, modals } = deps;
+  if (result?.ok) {
+    ctx.persistState();
+    ctx.renderAll();
+  }
+  if (result?.modal) {
+    if (result.modal.celebration === 'ending') {
+      playGateEndingFanfareSound();
+    } else if (result.modal.celebration === 'gate') {
+      playGateStageFanfareSound();
+    } else {
+      playFanfareSound();
+    }
+    if (!options?.deferModal) {
+      modals.showInfoDialog(result.modal, { replace: options?.replaceModal });
+    }
+  }
+  if (result && !result.ok) {
+    fx.showToast(
+      result.toast || '実行できません。必要条件・所持数・資金・倉庫の空きを確認してください'
+    );
+  } else if (result?.toast) {
+    fx.showToast(result.toast, options?.toastTone ?? 'default');
+  }
 }
 
 function openModalFromDrawer(ctx: AppContext, openFn: () => void): void {
@@ -193,14 +226,12 @@ function handleRebuildAction(
   const greatCount = res.greatSuccessCount ?? 0;
   const failCount = res.failCount ?? 0;
 
-  if (mutCount > 0 && hasFinalMutation(itemId)) {
+  if (mutCount > 0) {
     const kind = getDominantMutationKind(res.mutationKinds);
     playMutationSound(kind);
     fx.triggerMutationFlash(kind, itemId, options?.slotIndex);
   } else if (greatCount > 0) {
     playGreatSuccessSound();
-  } else if (mutCount > 0) {
-    playRebuildSound();
   } else if (normCount === 0 && failCount > 0) {
     playRebuildFailSound();
   } else {
@@ -304,10 +335,6 @@ function handleToggleAutoSupply(
   const { ctx, modals } = deps;
   const id = btn.dataset.id;
   if (!id) return;
-  const currentEnabled = Boolean(
-    mode === 'morning' ? ctx.state.autoMorning[id] : ctx.state.autoRealtime[id]
-  );
-  if (!shouldApplySegmentToggle(btn, currentEnabled)) return;
   const toggleFn = mode === 'morning' ? toggleMorningAuto : toggleRealtimeAuto;
   ctx.handleActionResult(
     toggleFn(ctx.state, id, { deferZeroCleanup: ctx.dom.infoDialog.open })
@@ -562,9 +589,8 @@ function handleMarketAction(
 
     case 'bulk-auto-morning':
     case 'bulk-auto-realtime': {
-      const enabled = btn.dataset.enabled === '1';
       const mode = action === 'bulk-auto-morning' ? 'morning' : 'realtime';
-      ctx.handleActionResult(bulkSetAutoSupply(ctx.state, mode, enabled));
+      ctx.handleActionResult(bulkSetAutoSupply(ctx.state, mode));
       return true;
     }
 
@@ -592,13 +618,19 @@ function handleSalvageAction(
   switch (action) {
     case 'set-salvage-policy': {
       const zoneId = btn.dataset.zone as SalvageZoneId | undefined;
-      const policy = btn.dataset.policy as SalvagePolicy | undefined;
-      if (zoneId && (policy === 'normal' || policy === 'deep')) {
-        if (ctx.state.salvagePolicies[zoneId] !== policy) {
-          ctx.handleActionResult(
-            changeSalvagePolicy(ctx.state, zoneId, policy, ctx.runtime.running)
-          );
-        }
+      if (!zoneId) return true;
+      const currentPolicy = ctx.state.salvagePolicies[zoneId] ?? 'normal';
+      const rawPolicy = btn.dataset.policy;
+      const policy: SalvagePolicy =
+        rawPolicy === 'normal' || rawPolicy === 'deep'
+          ? rawPolicy
+          : currentPolicy === 'deep'
+            ? 'normal'
+            : 'deep';
+      if (currentPolicy !== policy) {
+        ctx.handleActionResult(
+          changeSalvagePolicy(ctx.state, zoneId, policy, ctx.runtime.running)
+        );
       }
       return true;
     }
@@ -651,12 +683,9 @@ function handleSalvageAction(
     case 'toggle-salvage-auto': {
       const missionId = btn.dataset.missionId;
       if (!missionId) return true;
-      const mission = ctx.state.salvageMissions.find((m) => m.id === missionId);
-      if (mission && shouldApplySegmentToggle(btn, Boolean(mission.autoDispatch))) {
-        ctx.handleActionResult(
-          toggleSalvageAutoDispatch(ctx.state, missionId, ctx.runtime.running)
-        );
-      }
+      ctx.handleActionResult(
+        toggleSalvageAutoDispatch(ctx.state, missionId, ctx.runtime.running)
+      );
       return true;
     }
 
@@ -971,6 +1000,56 @@ function handleShopAndInventoryAction(
   }
 }
 
+function refreshGateProgressUi(
+  deps: Pick<ActionDeps, 'ctx' | 'fx'>,
+  res: ActionResult,
+  options?: {
+    readonly replaceModalOnStory?: boolean;
+    readonly getFeedback?: () => GateDialogFeedback;
+    readonly playFeedbackSound?: () => void;
+  }
+): void {
+  const { ctx, fx } = deps;
+  const replaceModal = options?.replaceModalOnStory ? Boolean(res.modal) : false;
+
+  if (!res.ok) {
+    ctx.handleActionResult(res, { replaceModal });
+    return;
+  }
+
+  if (res.modal) {
+    ctx.handleActionResult(res, { replaceModal });
+    fx.spawnGateCelebrationFx(false);
+    return;
+  }
+
+  const feedback = options?.getFeedback?.();
+  if (feedback && !ctx.dom.infoDialog.open) {
+    setPendingGateFeedback(feedback);
+  }
+  try {
+    ctx.handleActionResult(res, { replaceModal });
+    options?.playFeedbackSound?.();
+    if (ctx.dom.infoDialog.open) {
+      openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
+    } else if (consumePendingGateFeedback()) {
+      const inlineGateBody =
+        typeof document !== 'undefined'
+          ? document.getElementById('facility-gate-body')
+          : null;
+      if (inlineGateBody) {
+        inlineGateBody.innerHTML = renderGateContentHtml(
+          ctx.state,
+          ctx.runtime.running,
+          feedback
+        );
+      }
+    }
+  } finally {
+    clearPendingGateFeedback();
+  }
+}
+
 function handleFacilityAndGateAction(
   deps: ActionDeps,
   action: string,
@@ -989,11 +1068,6 @@ function handleFacilityAndGateAction(
     case 'toggle-facility': {
       const id = btn.dataset.id as FacilityId | undefined;
       if (!id) return true;
-      const facility = getFacility(id);
-      const currentEnabled = facility?.toggle
-        ? !ctx.state[facility.toggle.stateKey]
-        : true;
-      if (!shouldApplySegmentToggle(btn, currentEnabled)) return true;
       ctx.handleActionResult(toggleFacilitySwitch(ctx.state, id));
       if (id === 'scan') {
         void modals.syncOpenInfoDialog();
@@ -1078,10 +1152,7 @@ function handleFacilityAndGateAction(
 
     case 'toggle-auto-producer': {
       const id = btn.dataset.id as AutoProducerId | undefined;
-      if (
-        id &&
-        shouldApplySegmentToggle(btn, Boolean(ctx.state.autoProducerEnabled[id]))
-      ) {
+      if (id) {
         ctx.handleActionResult(toggleAutoProducer(ctx.state, id));
       }
       return true;
@@ -1089,32 +1160,15 @@ function handleFacilityAndGateAction(
 
     case 'repay-debt': {
       const res = repayDebt(ctx.state, btn.dataset.all === '1', ctx.runtime.running);
-      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
-      if (res.ok && res.modal) {
-        fx.spawnGateCelebrationFx(false);
-      } else if (res.ok) {
-        playPaymentSound(false);
-        const feedback: GateDialogFeedback = {
+      refreshGateProgressUi(deps, res, {
+        replaceModalOnStory: true,
+        playFeedbackSound: () => playPaymentSound(false),
+        getFeedback: () => ({
           kind: 'debt',
           badgeText: `−${formatNumber(res.repaidAmount ?? 0)} CR`,
           completed: false,
-        };
-        if (ctx.dom.infoDialog.open) {
-          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
-        } else {
-          const inlineGateBody =
-            typeof document !== 'undefined'
-              ? document.getElementById('facility-gate-body')
-              : null;
-          if (inlineGateBody) {
-            inlineGateBody.innerHTML = renderGateContentHtml(
-              ctx.state,
-              ctx.runtime.running,
-              feedback
-            );
-          }
-        }
-      }
+        }),
+      });
       return true;
     }
 
@@ -1122,39 +1176,25 @@ function handleFacilityAndGateAction(
       const wasReady = getGateRepairProgress(ctx.state).ready;
       const res = payGateRepairCredits(
         ctx.state,
-        btn.dataset.all !== '0',
+        btn.dataset.all === '1',
         ctx.runtime.running
       );
-      ctx.handleActionResult(res);
-      if (res.ok) {
-        const isReadyNow = !wasReady && getGateRepairProgress(ctx.state).ready;
-        if (isReadyNow) {
-          playGateReadySound();
-        } else {
-          playPaymentSound(Boolean(res.completed));
-        }
-        const feedback: GateDialogFeedback = {
+      refreshGateProgressUi(deps, res, {
+        playFeedbackSound: () => {
+          const isReadyNow = !wasReady && getGateRepairProgress(ctx.state).ready;
+          if (isReadyNow) {
+            playGateReadySound();
+          } else {
+            playPaymentSound(Boolean(res.completed));
+          }
+        },
+        getFeedback: () => ({
           kind: 'credits',
           badgeText: res.completed ? '✓ 完納！' : `−${formatNumber(res.paidAmount ?? 0)} CR`,
           completed: Boolean(res.completed),
-          stageReadyNow: isReadyNow,
-        };
-        if (ctx.dom.infoDialog.open) {
-          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
-        } else {
-          const inlineGateBody =
-            typeof document !== 'undefined'
-              ? document.getElementById('facility-gate-body')
-              : null;
-          if (inlineGateBody) {
-            inlineGateBody.innerHTML = renderGateContentHtml(
-              ctx.state,
-              ctx.runtime.running,
-              feedback
-            );
-          }
-        }
-      }
+          stageReadyNow: !wasReady && getGateRepairProgress(ctx.state).ready,
+        }),
+      });
       return true;
     }
 
@@ -1170,37 +1210,23 @@ function handleFacilityAndGateAction(
         partIndex,
         ctx.runtime.running
       );
-      ctx.handleActionResult(res);
-      if (res.ok) {
-        const isReadyNow = !wasReady && getGateRepairProgress(ctx.state).ready;
-        if (isReadyNow) {
-          playGateReadySound();
-        } else {
-          playDeliverSound(Boolean(res.completed));
-        }
-        const feedback: GateDialogFeedback = {
+      refreshGateProgressUi(deps, res, {
+        playFeedbackSound: () => {
+          const isReadyNow = !wasReady && getGateRepairProgress(ctx.state).ready;
+          if (isReadyNow) {
+            playGateReadySound();
+          } else {
+            playDeliverSound(Boolean(res.completed));
+          }
+        },
+        getFeedback: () => ({
           kind: 'part',
           partIndex,
           badgeText: res.completed ? '✓ 納品完了' : `+${formatNumber(res.deliveredQty ?? 0)} 納品`,
           completed: Boolean(res.completed),
-          stageReadyNow: isReadyNow,
-        };
-        if (ctx.dom.infoDialog.open) {
-          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
-        } else {
-          const inlineGateBody =
-            typeof document !== 'undefined'
-              ? document.getElementById('facility-gate-body')
-              : null;
-          if (inlineGateBody) {
-            inlineGateBody.innerHTML = renderGateContentHtml(
-              ctx.state,
-              ctx.runtime.running,
-              feedback
-            );
-          }
-        }
-      }
+          stageReadyNow: !wasReady && getGateRepairProgress(ctx.state).ready,
+        }),
+      });
       return true;
     }
 
@@ -1227,37 +1253,20 @@ function handleFacilityAndGateAction(
     case 'pay-bonus-banquet': {
       const res = payBonusBanquet(
         ctx.state,
-        btn.dataset.all !== '0',
+        btn.dataset.all === '1',
         ctx.runtime.running
       );
-      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
-      if (res.ok && res.modal) {
-        fx.spawnGateCelebrationFx(false);
-      } else if (res.ok) {
-        playPaymentSound(Boolean(res.creditsCompleted));
-        const feedback: GateDialogFeedback = {
+      refreshGateProgressUi(deps, res, {
+        replaceModalOnStory: true,
+        playFeedbackSound: () => playPaymentSound(Boolean(res.creditsCompleted)),
+        getFeedback: () => ({
           kind: 'banquetCredits',
           badgeText: res.creditsCompleted
             ? '✓ 完納！'
             : `−${formatNumber(res.paidAmount ?? 0)} CR`,
           completed: Boolean(res.creditsCompleted),
-        };
-        if (ctx.dom.infoDialog.open) {
-          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
-        } else {
-          const inlineGateBody =
-            typeof document !== 'undefined'
-              ? document.getElementById('facility-gate-body')
-              : null;
-          if (inlineGateBody) {
-            inlineGateBody.innerHTML = renderGateContentHtml(
-              ctx.state,
-              ctx.runtime.running,
-              feedback
-            );
-          }
-        }
-      }
+        }),
+      });
       return true;
     }
 
@@ -1265,33 +1274,16 @@ function handleFacilityAndGateAction(
       const itemId = btn.dataset.itemId;
       if (!itemId) return true;
       const res = deliverBonusBanquetItem(ctx.state, itemId, ctx.runtime.running);
-      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
-      if (res.ok && res.modal) {
-        fx.spawnGateCelebrationFx(false);
-      } else if (res.ok) {
-        playDeliverSound(true);
-        const feedback: GateDialogFeedback = {
+      refreshGateProgressUi(deps, res, {
+        replaceModalOnStory: true,
+        playFeedbackSound: () => playDeliverSound(true),
+        getFeedback: () => ({
           kind: 'banquetItem',
           itemId,
           badgeText: '✓ 納品完了',
           completed: true,
-        };
-        if (ctx.dom.infoDialog.open) {
-          openGateDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running, feedback);
-        } else {
-          const inlineGateBody =
-            typeof document !== 'undefined'
-              ? document.getElementById('facility-gate-body')
-              : null;
-          if (inlineGateBody) {
-            inlineGateBody.innerHTML = renderGateContentHtml(
-              ctx.state,
-              ctx.runtime.running,
-              feedback
-            );
-          }
-        }
-      }
+        }),
+      });
       return true;
     }
 
@@ -1364,7 +1356,6 @@ function handleDayAndSystemAction(
       return true;
 
     case 'toggle-mute':
-      if (!shouldApplySegmentToggle(btn, !ctx.uiState.muted)) return true;
       ctx.uiState.muted = toggleMute();
       if (ctx.dom.navDrawer.open) {
         renderDrawer(ctx.dom.navDrawer, ctx.state, ctx.uiState);

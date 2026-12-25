@@ -36,11 +36,6 @@
     }
   }
 
-  .ops-box.is-soldout-paused {
-    border-color: var(--warn);
-    border-top-color: var(--warn);
-  }
-
   .ops-run-row {
     display: flex;
     flex-direction: column;
@@ -211,8 +206,6 @@
   }
 
   .log-box {
-    height: 210px;
-    overflow: auto;
     font-size: var(--text-sm);
     background: var(--surface-well);
     border: 1px solid var(--line);
@@ -221,7 +214,6 @@
   }
 
   .log-box.log-box-modal {
-    height: auto;
     min-block-size: 160px;
     max-block-size: min(55dvh, 420px);
     overflow-y: auto;

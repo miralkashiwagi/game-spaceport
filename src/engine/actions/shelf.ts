@@ -39,6 +39,9 @@ export function setShelfSlot(
   if (!canEditShelf) return { ok: false };
   const slot = state.shelf[slotIndex];
   if (!slot) return { ok: false };
+  if (nextItemId === null) {
+    return removeShelfSlot(state, slotIndex, canEditShelf);
+  }
   if (nextItemId && !getItem(nextItemId)) return { ok: false };
 
   const prevInv = { ...state.inv };
@@ -81,14 +84,11 @@ export function removeShelfSlot(
   const slot = state.shelf[slotIndex];
   if (!slot || !slot.id) return { ok: false };
 
-  const itemId = slot.id;
   if (slot.q <= 0) {
-    slot.id = null;
-    slot.q = 0;
-    clearAutoSupplyFlags(state, itemId);
-    return { ok: true };
+    return discardShelfSlot(state, slotIndex, canEditShelf);
   }
 
+  const itemId = slot.id;
   const existingStorageSlot = hasStorageSlot(state, itemId);
   if (!existingStorageSlot && getStorageUsed(state) >= getStorageCapacity(state)) {
     return { ok: false, toast: '倉庫の枠が足りません' };
@@ -172,6 +172,7 @@ export function setAutoShelfOverride(
   itemId: string,
   mode: AutoShelfOverride | 'auto'
 ): ActionResult {
+  if ((state.lv.drone || 0) <= 0) return { ok: false };
   const item = getItem(itemId);
   if (!item) return { ok: false };
   if (mode !== 'auto' && mode !== 'lock' && mode !== 'allow') return { ok: false };
@@ -205,13 +206,10 @@ export function setDroneProtectRebuildable(
   return { ok: true };
 }
 
-function getExpectedShelfScore(state: GameState, itemId: string, useNewsBonus: boolean): number {
+function getExpectedShelfScore(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
-  if (useNewsBonus) {
-    return getCurrentPrice(state, itemId) * item.demand * getNewsDemandMultiplier(state, item.genre);
-  }
-  return item.sellPrice * item.demand;
+  return getCurrentPrice(state, itemId) * item.demand * getNewsDemandMultiplier(state, item.genre);
 }
 
 export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean {
@@ -228,14 +226,13 @@ export function tryDroneRestockSlot(state: GameState, slot: ShelfSlot): boolean 
   );
   if (inWarehouse.length === 0) return false;
 
-  const useProfitPriority = state.lv.drone >= 1;
   const nonDebuffed = inWarehouse.filter((item) => !isGenreNewsDebuffed(state, item.genre));
   const candidates = nonDebuffed.length > 0 ? nonDebuffed : inWarehouse;
 
   const sorted = [...candidates].sort((a, b) => {
     const scoreDiff =
-      getExpectedShelfScore(state, b.id, useProfitPriority) -
-      getExpectedShelfScore(state, a.id, useProfitPriority);
+      getExpectedShelfScore(state, b.id) -
+      getExpectedShelfScore(state, a.id);
     if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
     return b.sellPrice - a.sellPrice;
   });

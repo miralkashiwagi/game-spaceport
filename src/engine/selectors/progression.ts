@@ -17,6 +17,7 @@ import {
   getFacility,
   getItem,
 } from '../../data/registry.ts';
+import { formatNumber } from '../../shared/format.ts';
 import type {
   AutoProducerId,
   FacilityId,
@@ -25,6 +26,7 @@ import type {
   GateStage,
   GateStageDef,
   ItemDef,
+  ModalStatRow,
   TraderRoute,
 } from '../../types.ts';
 import { getDiscoveredCount, getTotalOwnedCount } from './inventory.ts';
@@ -90,7 +92,7 @@ export interface DebtRepaySummary {
   readonly maxEarlyBonusTp: number;
 }
 
-export function getAutoProducerPrice(id: AutoProducerId, _count = 0): number {
+export function getAutoProducerPrice(id: AutoProducerId): number {
   const producer = getAutoProducer(id);
   if (!producer) return 0;
   return producer.baseCost;
@@ -120,19 +122,7 @@ export function isFacilityLevelUnlocked(
   if (!facility) return false;
   if (!Number.isInteger(nextLv) || nextLv < 1 || nextLv > facility.costs.length) return false;
   if (facility.requiresDebtCleared && !state.debtCleared) return false;
-  const reqStage = facility.requiredGateStageByLevel?.[nextLv - 1] ?? 0;
-  return state.gateStage >= reqStage;
-}
-
-function getMatchingItemsForPool(
-  part: Extract<GatePartRequirement, { kind: 'pool' }>
-): ItemDef[] {
-  return ITEMS.filter(
-    (item) =>
-      part.routes.includes(item.route) &&
-      part.tiers.includes(item.tier) &&
-      (part.genre === undefined || item.genre === part.genre)
-  );
+  return true;
 }
 
 export function getGatePartRequirementStatus(
@@ -150,8 +140,7 @@ export function getGatePartRequirementStatus(
       0,
       Math.min(part.qty, Math.floor(Number.isFinite(rawDelivered) ? rawDelivered : 0))
     );
-    const matchingItemIds =
-      part.kind === 'specific' ? [part.itemId] : getMatchingItemsForPool(part).map((item) => item.id);
+    const matchingItemIds = [part.itemId];
     let owned = 0;
     for (const itemId of matchingItemIds) {
       owned += getTotalOwnedCount(state, itemId);
@@ -421,11 +410,6 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
   };
 }
 
-export function canRepairGateStage(state: GameState): boolean {
-  const progress = getGateRepairProgress(state);
-  return progress.mode === 'gate' && progress.ready;
-}
-
 const rebuildParentByTargetId = new Map<string, ItemDef>();
 for (const item of ITEMS) {
   if (!item.rebuild) continue;
@@ -528,8 +512,35 @@ export function getUndiscoveredGatePartSourceHintEntries(state: GameState): Gate
   return entries;
 }
 
-export function getUndiscoveredGatePartSourceHints(state: GameState): string[] {
-  return Array.from(
-    new Set(getUndiscoveredGatePartSourceHintEntries(state).map((entry) => entry.source))
-  );
+export function buildGateCompleteStats(state: GameState): ModalStatRow[] {
+  const disc = getDiscoveredCount(state);
+  const banquet = getBonusBanquetProgress(state);
+  let topItemName = 'なし';
+  let topSoldQty = 0;
+  for (const [id, qty] of Object.entries(state.sold)) {
+    if (qty > topSoldQty) {
+      topSoldQty = qty;
+      topItemName = getItem(id)?.name ?? id;
+    }
+  }
+
+  const stats: ModalStatRow[] = [
+    { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日`, mono: true },
+    { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+    {
+      label: '一番売った看板商品',
+      value: topSoldQty > 0 ? `${topItemName}（${formatNumber(topSoldQty)}個）` : 'なし',
+      wrap: true,
+    },
+    { label: '総売上', value: `${formatNumber(state.total)} CR`, mono: true },
+    { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種`, mono: true },
+  ];
+  if (banquet.cleared) {
+    stats.push({
+      label: '記念バッジ',
+      value: `🏅 ${BONUS_BANQUET_CONFIG.badgeLabel}`,
+      wrap: true,
+    });
+  }
+  return stats;
 }

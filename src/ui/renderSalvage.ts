@@ -142,7 +142,7 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
                 ariaLabel: autoAriaLabel,
                 action: 'toggle-salvage-auto',
                 enabled: autoDispatchEnabled,
-                attrs: { 'data-mission-id': mission.id, 'data-zone': mission.zoneId },
+                attrs: { 'data-mission-id': mission.id },
                 className: 'salvage-auto-toggle',
               })}
               ${cancelRowHtml}
@@ -164,12 +164,13 @@ function renderPolicyToggleHtml(
   currentPolicy: SalvagePolicy,
   disabled = false
 ): string {
-  const isNormal = currentPolicy !== 'deep';
+  const isDeep = currentPolicy === 'deep';
+  const nextPolicy: SalvagePolicy = isDeep ? 'normal' : 'deep';
   const disabledAttr = disabled ? ' disabled' : '';
-  return `<div class="seg-toggle" role="group" aria-label="探索方針">
-    <button type="button" class="seg-toggle-opt ${isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="normal" aria-pressed="${isNormal}"${disabledAttr}>通常回収</button>
-    <button type="button" class="seg-toggle-opt ${!isNormal ? 'is-on is-active' : ''}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="deep" aria-pressed="${!isNormal}"${disabledAttr}>深層スキャン</button>
-  </div>`;
+  return `<button type="button" class="seg-toggle" role="switch" aria-label="探索方針（深層スキャン）" aria-checked="${isDeep}" data-action="set-salvage-policy" data-zone="${zoneId}" data-policy="${nextPolicy}"${disabledAttr}>
+    <span class="seg-toggle-opt${!isDeep ? ' is-on is-active' : ''}" aria-hidden="true">通常回収</span>
+    <span class="seg-toggle-opt${isDeep ? ' is-on is-active' : ''}" aria-hidden="true">深層スキャン</span>
+  </button>`;
 }
 
 function renderSalvageTargetChipsHtml(
@@ -357,6 +358,3 @@ export function renderSalvageViewHtml(state: GameState, uiState?: UiState): stri
   </div>`;
 }
 
-export function renderSalvageContent(state: GameState, uiState?: UiState): string {
-  return `${renderSalvageDispatchBodyHtml(state, uiState?.salvageOpenZone ?? null)}${renderSalvageMissionsPaneHtml(state)}`;
-}

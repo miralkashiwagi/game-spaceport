@@ -7,7 +7,10 @@ import { cleanupZeroInventory } from '../engine/inventory.ts';
 import { hasStorageSlot } from '../engine/selectors.ts';
 import { createStoryModalPayload, hasSeenStory, markStorySeen } from '../engine/stories.ts';
 import type { InfoModalPayload } from '../types.ts';
-import { clearDialogContext } from '../ui/modals/base.ts';
+import {
+  MODAL_IDENTITY_DATASET_KEYS,
+  clearDialogContext,
+} from '../ui/modals/base.ts';
 import { openDroneProtectDialog } from '../ui/modals/drone.ts';
 import { openGateDialog, openWorkshopStatusDialog } from '../ui/modals/gate.ts';
 import {
@@ -34,21 +37,31 @@ export type ActiveInfoModal =
 export function getActiveInfoModal(dialogEl: HTMLDialogElement): ActiveInfoModal | null {
   const ds = dialogEl.dataset;
   if (!ds) return null;
-  if (ds.gateModal === '1') return { kind: 'gate' };
-  if (ds.workshopModal === '1') return { kind: 'workshop' };
-  if (ds.droneProtectModal === '1') return { kind: 'droneProtect' };
-  if (ds.debugModal === '1') return { kind: 'debug' };
-  if (ds.rebuildItemId) {
-    return { kind: 'rebuild', itemId: ds.rebuildItemId, returnMenu: ds.returnMenu };
-  }
-  if (ds.dexItemId) {
-    return { kind: 'dex', itemId: ds.dexItemId, returnMenu: ds.returnMenu };
-  }
-  if (ds.shelfMenuSlot !== undefined) {
-    return { kind: 'shelfMenu', slotIndex: Number(ds.shelfMenuSlot) };
-  }
-  if (ds.warehouseMenuItemId) {
-    return { kind: 'warehouseMenu', itemId: ds.warehouseMenuItemId };
+  for (const key of MODAL_IDENTITY_DATASET_KEYS) {
+    const val = ds[key];
+    if (val === undefined || val === '') continue;
+    switch (key) {
+      case 'gateModal':
+        if (val === '1') return { kind: 'gate' };
+        break;
+      case 'workshopModal':
+        if (val === '1') return { kind: 'workshop' };
+        break;
+      case 'droneProtectModal':
+        if (val === '1') return { kind: 'droneProtect' };
+        break;
+      case 'debugModal':
+        if (val === '1') return { kind: 'debug' };
+        break;
+      case 'rebuildItemId':
+        return { kind: 'rebuild', itemId: val, returnMenu: ds.returnMenu };
+      case 'dexItemId':
+        return { kind: 'dex', itemId: val, returnMenu: ds.returnMenu };
+      case 'shelfMenuSlot':
+        return { kind: 'shelfMenu', slotIndex: Number(val) };
+      case 'warehouseMenuItemId':
+        return { kind: 'warehouseMenu', itemId: val };
+    }
   }
   return null;
 }
@@ -289,7 +302,7 @@ export function createModalController(
       if (res.ok) {
         ctx.persistState();
         if (ctx.runtime.running) {
-          renderMainTickFrame(ctx.state, ctx.uiState);
+          renderMainTickFrame(ctx.state, ctx.uiState, ctx.runtime.paused);
         } else {
           renderMain(ctx.dom.appMain, ctx.state, ctx.runtime, ctx.uiState);
         }

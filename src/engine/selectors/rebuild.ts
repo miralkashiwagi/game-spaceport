@@ -9,7 +9,12 @@ import {
   WORKSHOP_LEVEL_CONFIG,
 } from '../../config/balance.ts';
 import { getItem } from '../../data/registry.ts';
-import type { GameState, ItemUseKind } from '../../types.ts';
+import type {
+  GameState,
+  ItemUseKind,
+  WorkshopGrowthKey,
+  WorkshopGrowthResult,
+} from '../../types.ts';
 import { getSoldCount } from './inventory.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
 
@@ -245,7 +250,7 @@ export function getScannerMutationSummary(state: GameState): ScannerMutationSumm
   };
 }
 
-export function getItemUseActions(_state: GameState, itemId: string): ItemUseKind[] {
+export function getItemUseActions(itemId: string): ItemUseKind[] {
   const item = getItem(itemId);
   if (!item?.useEffect) return [];
   return [item.useEffect.kind];
@@ -258,8 +263,24 @@ export function getItemAnalyzeTp(itemId: string): number {
     ANALYZE_TP_CONFIG.minTp,
     Math.round(item.sellPrice / ANALYZE_TP_CONFIG.sellPriceDivisor)
   );
-  const mult =
-    item.analyzeTpMultiplier ??
-    (item.isMutation ? ANALYZE_TP_CONFIG.mutationMultiplier : 1);
+  const mult = item.analyzeTpMultiplier ?? 1;
   return Math.max(ANALYZE_TP_CONFIG.minTp, Math.round(baseTp * mult));
+}
+
+const WORKSHOP_GROWTH_LABELS: Readonly<Record<WorkshopGrowthKey, string>> = {
+  enEfficiency: '消費EN効率',
+  successRate: '基礎成功率',
+  mutationRate: '基礎変異率',
+  reputation: '工房の評判（来客数アップ）',
+};
+
+export function formatWorkshopGrowthItems(growth: WorkshopGrowthResult): string[] {
+  const statParts = (Object.entries(growth.gainedCounts) as [WorkshopGrowthKey, number][])
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => `${WORKSHOP_GROWTH_LABELS[key]} +${count}`);
+  const milestoneParts = growth.unlockedMilestones.map((lv) => {
+    const idx = (WORKSHOP_LEVEL_CONFIG.materialDiscountLevels as readonly number[]).indexOf(lv);
+    return idx >= 0 ? `必要素材 -${idx + 1}個解放` : `Lv${lv}到達`;
+  });
+  return [...statParts, ...milestoneParts];
 }

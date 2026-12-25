@@ -1,7 +1,7 @@
 /**
  * ストーリーカード・情報モーダル・日次リザルト・営業/店舗日誌・開始/読込確認ダイアログ。
  */
-import { BUSTLE_CONFIG, WORKSHOP_LEVEL_CONFIG } from '../../config/balance.ts';
+import { BUSTLE_CONFIG } from '../../config/balance.ts';
 import {
   DEBT_DRONE_OVERDUE_LINES,
   OWNER_SCAVENGE_LINES,
@@ -9,6 +9,7 @@ import {
   getStorySpeaker,
 } from '../../data/stories.ts';
 import {
+  formatWorkshopGrowthItems,
   getNeedWorkshopTp,
   getTraderRouteLabel,
   type StartDayShelfWarnings,
@@ -19,10 +20,9 @@ import type {
   InfoModalPayload,
   ModalStatRow,
   StoryBeatDef,
-  StorySpeakerId,
-  WorkshopGrowthKey,
 } from '../../types.ts';
 import {
+  renderDialogueCardHtml,
   renderEmptyHint,
   renderStatList,
   type StatRow,
@@ -32,22 +32,7 @@ import { renderSpeakerPortraitSvg } from '../portraits.ts';
 import { renderLogEntriesHtml } from '../renderOps.ts';
 import { openConfirmDialog, openModal } from './base.ts';
 
-export function renderDialogueCardHtml(dialogue: {
-  readonly speaker: StorySpeakerId;
-  readonly text: string;
-}): string {
-  const speaker = getStorySpeaker(dialogue.speaker);
-  const toneClass = speaker.tone === 'owner' ? 'is-owner' : 'is-visitor';
-  return `<div class="story-card is-compact ${toneClass}">
-    <div class="story-card-main">
-      <div class="story-portrait">${renderSpeakerPortraitSvg(dialogue.speaker)}</div>
-      <div class="story-body">
-        <div class="story-speaker">${escapeHtml(speaker.name)}<span class="story-role">${escapeHtml(speaker.role)}</span></div>
-        <p class="story-text">${escapeHtml(dialogue.text)}</p>
-      </div>
-    </div>
-  </div>`;
-}
+export { renderDialogueCardHtml };
 
 export function renderStoryCardHtml(beat: StoryBeatDef): string {
   if (beat.dialogueLines && beat.dialogueLines.length > 0) {
@@ -87,7 +72,7 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
         payload.stats.map((row) => ({
           label: row.label,
           value: row.value,
-          mono: true,
+          mono: row.mono ?? !row.wrap,
           color: row.color,
           wrap: row.wrap,
         }))
@@ -209,12 +194,6 @@ export function createDayResultModalPayload(
   }
   if (summary.workshopGrowth && summary.workshopGrowth.tpGained > 0) {
     const wg = summary.workshopGrowth;
-    const growthLabels: Record<WorkshopGrowthKey, string> = {
-      enEfficiency: '消費EN効率',
-      successRate: '基礎成功率',
-      mutationRate: '基礎変異率',
-      reputation: '工房の評判（来客数アップ）',
-    };
     if (wg.levelsGained > 0) {
       stats.push({
         label: '工房レベル',
@@ -222,14 +201,7 @@ export function createDayResultModalPayload(
         color: 'var(--accent)',
         wrap: true,
       });
-      const statParts = (Object.entries(wg.gainedCounts) as [WorkshopGrowthKey, number][])
-        .filter(([, count]) => count > 0)
-        .map(([key, count]) => `${growthLabels[key]} +${count}`);
-      const milestoneParts = wg.unlockedMilestones.map((lv) => {
-        const idx = (WORKSHOP_LEVEL_CONFIG.materialDiscountLevels as readonly number[]).indexOf(lv);
-        return idx >= 0 ? `必要素材 -${idx + 1}個解放` : `Lv${lv}到達`;
-      });
-      const parts = [...statParts, ...milestoneParts];
+      const parts = formatWorkshopGrowthItems(wg);
       lines.push(
         `★ 工房Lv ${wg.prevLevel} → ${wg.newLevel} UP！${parts.length > 0 ? `（${parts.join('・')}）` : ''}`
       );

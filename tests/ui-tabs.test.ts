@@ -6,6 +6,7 @@ import {
   GATE_STAGES,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
+  SUPPLY_CONFIG,
   WORKSHOP_LEVEL_CONFIG,
 } from '../src/config/balance.ts';
 import { getItem } from '../src/data/registry.ts';
@@ -19,21 +20,31 @@ import {
   deliverGateRepairPart,
   payBonusBanquet,
   payGateRepairCredits,
+  repairGateStage,
   repayDebt,
 } from '../src/engine/actions.ts';
 import { createDroneRuleHistory } from '../src/engine/droneRuleHistory.ts';
-import { getSalvageDurationDays } from '../src/engine/selectors.ts';
+import {
+  buildGateCompleteStats,
+  formatWorkshopGrowthItems,
+  getSalvageDurationDays,
+  getTraderReferenceBuyPrice,
+} from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
-import { renderSoldProgress } from '../src/ui/components.ts';
+import { formatPercentValue as sharedFormatPercentValue } from '../src/shared/format.ts';
+import type { ActionResult } from '../src/types.ts';
+import { renderSoldProgress, resolveNewsDisplayInfo } from '../src/ui/components.ts';
+import { formatPercentValue as uiFormatPercentValue } from '../src/ui/format.ts';
+import { getGatePanelTitle } from '../src/ui/gatePanel.ts';
 import {
-  createDayResultModalPayload,
-  openDexDetailDialog,
-  openGateDialog,
-  openInfoDialog,
-  openWorkshopStatusDialog,
-  renderGateContentHtml,
-} from '../src/ui/modals.ts';
+  MODAL_IDENTITY_DATASET_KEYS,
+  clearDialogContext,
+} from '../src/ui/modals/base.ts';
+import { renderGateContentHtml } from '../src/ui/gatePanel.ts';
+import { openGateDialog, openWorkshopStatusDialog } from '../src/ui/modals/gate.ts';
+import { openDexDetailDialog } from '../src/ui/modals/item.ts';
+import { createDayResultModalPayload, openInfoDialog } from '../src/ui/modals/story.ts';
 import { renderDexViewHtml, renderItemSource } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderAutoProducerListHtml, renderFacilitiesLeftPaneHtml, renderFacilityListHtml } from '../src/ui/renderFacilities.ts';
@@ -45,9 +56,10 @@ import {
   renderMarketViewHtml,
   resolveInitialMarketVenue,
 } from '../src/ui/renderMarket.ts';
-import { createClickActionDispatcher } from '../src/app/actionHandlers.ts';
+import { createClickActionDispatcher, type ActionDeps } from '../src/app/actionHandlers.ts';
 import type { AppContext } from '../src/app/context.ts';
-import { renderSalvageContent, renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
+import { getActiveInfoModal } from '../src/app/modalController.ts';
+import { renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
 import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
 
 // ===========================================================================
@@ -140,7 +152,7 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超�
   renderNewsTicker(ticker as unknown as HTMLElement, state);
   assert.match(ticker.innerHTML, /【突発】/);
   assert.equal(ticker.classes.has('is-surprise'), true);
-  assert.equal(ticker.classes.has('is-rare'), true);
+  assert.equal(ticker.classes.has('is-rare'), false);
 
   // 5タブ（探査機 初期解放、店頭 ドック未回収ドット）
   const tabsEl = createMockClassListTarget();
@@ -176,8 +188,6 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超�
     autoDispatch: false,
     launchedDay: 1,
     arrivalDay: 2,
-    rewardResolved: false,
-    rewardItemId: null,
   });
   renderPrepTabs(tabsEl as unknown as HTMLElement, dotState, uiState, false);
   assert.doesNotMatch(getTabBtn('salvage'), /tab-dot/);
@@ -296,8 +306,11 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   assert.match(html, /salvage-exp-progress/);
 
   // 未派遣時: 探索方針は操作可能、派遣中カード・自動再派遣トグル・深層注記は表示されない
-  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"[^>]*aria-pressed="true"/);
-  assert.match(html, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"[^>]*aria-pressed="false"/);
+  assert.match(
+    html,
+    /<button type="button" class="seg-toggle" role="switch" aria-label="探索方針（深層スキャン）" aria-checked="false" data-action="set-salvage-policy" data-zone="f1" data-policy="deep">/
+  );
+  assert.match(html, /class="seg-toggle-opt is-on is-active" aria-hidden="true">通常回収<\/span>/);
   assert.match(html, /data-action="dispatch-salvage" data-zone="f1"[^>]*>近宙域へ派遣/);
   assert.doesNotMatch(html, /salvage-active-list/);
   assert.doesNotMatch(html, /salvage-active-status/);
@@ -317,21 +330,21 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   assert.ok(f1DispatchIdx < f2HeadIdx);
   assert.match(
     html,
-    /<div class="salvage-policy-row">\s*<div class="salvage-policy-head">\s*<span class="salvage-control-label">探索方針<\/span>\s*<small class="salvage-policy-summary">[^<]+<\/small>\s*<\/div>\s*<div class="seg-toggle"/
+    /<div class="salvage-policy-row">\s*<div class="salvage-policy-head">\s*<span class="salvage-control-label">探索方針<\/span>\s*<small class="salvage-policy-summary">[^<]+<\/small>\s*<\/div>\s*<button type="button" class="seg-toggle"/
   );
 
   // 発見済みターゲット選択
   state.salvageDiscovered.food_f1_base = 1;
   state.salvageTargets.f1 = 'food_f1_base';
   assert.match(
-    renderSalvageContent(state),
+    renderSalvageViewHtml(state),
     /data-item-id="food_f1_base"[^>]*aria-pressed="true"[^>]*>漂流非常食缶/
   );
 
   // 探索Lv6 (EXP=75) でも中宙域未帰還なら深宙域ロック、中宙域1回帰還で解放
   state.salvageExp = 75;
   assert.match(
-    renderSalvageContent(state),
+    renderSalvageViewHtml(state),
     /中宙域から1回帰還で解放（探索Lv 6 達成済）/
   );
   state.salvageReturnedCounts.f2 = 1;
@@ -348,8 +361,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       autoDispatch: true,
       launchedDay: 1,
       arrivalDay: 2,
-      rewardResolved: false,
-      rewardItemId: null,
     },
     {
       id: 'm2',
@@ -359,8 +370,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       autoDispatch: false,
       launchedDay: 1,
       arrivalDay: 2,
-      rewardResolved: false,
-      rewardItemId: null,
     }
   );
   const dispatchedViewHtml = renderSalvageViewHtml(state);
@@ -404,7 +413,11 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   const f3CardStart = dispatchPaneHtml.indexOf('<b>深宙域</b>');
   assert.ok(f2CardStart > 0 && f3CardStart > f2CardStart);
   const f2CardHtml = dispatchPaneHtml.slice(f2CardStart, f3CardStart);
-  assert.match(f2CardHtml, /data-action="set-salvage-policy" data-zone="f2" data-policy="deep"[^>]*aria-pressed="true"/);
+  assert.match(
+    f2CardHtml,
+    /<button type="button" class="seg-toggle" role="switch" aria-label="探索方針（深層スキャン）" aria-checked="true" data-action="set-salvage-policy" data-zone="f2" data-policy="normal">/
+  );
+  assert.match(f2CardHtml, /class="seg-toggle-opt is-on is-active" aria-hidden="true">深層スキャン<\/span>/);
   assert.match(f2CardHtml, /class="salvage-target-box is-disabled"/);
   assert.match(f2CardHtml, /<small class="hint salvage-target-note">深層スキャン時は狙い指定なし<\/small>/);
   assert.match(f2CardHtml, /data-action="set-salvage-target" data-zone="f2" data-item-id=""[^>]*disabled/);
@@ -435,8 +448,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       launchedDay: 5,
       arrivalDay: 6,
       dispatchCost: 105,
-      rewardResolved: false,
-      rewardItemId: null,
     },
     {
       id: 'm2',
@@ -448,8 +459,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       launchedDay: 5,
       arrivalDay: 6,
       dispatchCost: 150,
-      rewardResolved: false,
-      rewardItemId: null,
     },
     {
       id: 'm3',
@@ -460,8 +469,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       launchedDay: 5,
       arrivalDay: 7,
       dispatchCost: 500,
-      rewardResolved: false,
-      rewardItemId: null,
     },
   ];
   const cancelUiHtml = renderSalvageViewHtml(cancelUiState);
@@ -473,8 +480,8 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   assert.match(cancelLeftHtml, /class="salvage-policy-row is-disabled"/);
   assert.match(cancelLeftHtml, /class="salvage-policy-summary is-disabled"/);
   assert.match(cancelLeftHtml, /class="salvage-target-box is-disabled"/);
-  assert.match(cancelLeftHtml, /data-action="set-salvage-policy" data-zone="f1" data-policy="normal"[^>]*disabled/);
-  assert.match(cancelLeftHtml, /data-action="set-salvage-policy" data-zone="f1" data-policy="deep"[^>]*disabled/);
+  assert.match(cancelLeftHtml, /data-action="set-salvage-policy" data-zone="f1"[^>]*disabled/);
+  assert.match(cancelLeftHtml, /data-action="set-salvage-policy" data-zone="f2"[^>]*disabled/);
   assert.match(cancelLeftHtml, /data-action="set-salvage-target" data-zone="f1" data-item-id=""[^>]*disabled/);
   assert.match(cancelLeftHtml, /深層スキャン時は狙い指定なし/);
   assert.match(cancelLeftHtml, /<button type="button" class="btn-sm salvage-dispatch-btn" disabled>枠満杯<\/button>/);
@@ -516,8 +523,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       arrivalDay: 6,
       dispatchCost: 150,
       departed: true,
-      rewardResolved: false,
-      rewardItemId: null,
     },
     {
       id: 'm2',
@@ -528,8 +533,6 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
       launchedDay: 4,
       arrivalDay: 6,
       dispatchCost: 500,
-      rewardResolved: false,
-      rewardItemId: null,
     },
   ];
   const noCancelHtml = renderSalvageViewHtml(cancelUiState);
@@ -563,7 +566,7 @@ test('探査機: 宙域カードのアコーディオン開閉(aria-expanded / .
 
   // 2) f1 展開 -> f2 展開時の排他開閉
   uiState.salvageOpenZone = 'f1';
-  const f1OpenHtml = renderSalvageContent(state, uiState);
+  const f1OpenHtml = renderSalvageViewHtml(state, uiState);
   assert.match(
     f1OpenHtml,
     /<div class="card-item salvage-zone-card is-expanded">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f1" aria-expanded="true">/
@@ -574,7 +577,7 @@ test('探査機: 宙域カードのアコーディオン開閉(aria-expanded / .
   );
 
   uiState.salvageOpenZone = 'f2';
-  const f2OpenHtml = renderSalvageContent(state, uiState);
+  const f2OpenHtml = renderSalvageViewHtml(state, uiState);
   assert.match(
     f2OpenHtml,
     /<div class="card-item salvage-zone-card">\s*<button type="button" class="salvage-zone-toggle" data-action="toggle-salvage-zone" data-zone="f1" aria-expanded="false">/
@@ -820,10 +823,11 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
   state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1, 1, 1] };
   assert.match(renderGateContentHtml(state, false), /1,000,000 CR/);
 
-  state.gateRepair = { creditsPaid: 8000000, partsDelivered: [1, 1, 1, 1] };
+  const stage5Cost = GATE_STAGES[4].cost;
+  state.gateRepair = { creditsPaid: stage5Cost, partsDelivered: [1, 1, 1, 1] };
   const stage5PaidHtml = renderGateContentHtml(state, false);
   assert.match(stage5PaidHtml, /data-action="repair-gate"[^>]*>🚀 星間ゲート再起動<\/button>/);
-  assert.doesNotMatch(stage5PaidHtml, /−8,000,000 CR/);
+  assert.doesNotMatch(stage5PaidHtml, /−1,000,000 CR/);
 });
 
 // ===========================================================================
@@ -870,13 +874,13 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
 
   bulkState.autoMorning.food_r1_base = true;
   const bulkMorningOnHtml = renderDexViewHtml(bulkState, createUiState({ prepTab: 'dex' }));
-  assert.match(bulkMorningOnHtml, /data-action="bulk-auto-morning" data-enabled="0">朝補充を全OFF/);
+  assert.match(bulkMorningOnHtml, /data-action="bulk-auto-morning">朝補充を全OFF/);
   assert.doesNotMatch(bulkMorningOnHtml, /data-action="bulk-auto-realtime"/);
 
   bulkState.autoRealtime.food_r1_base = true;
   const bulkBothOnHtml = renderDexViewHtml(bulkState, createUiState({ prepTab: 'dex' }));
-  assert.match(bulkBothOnHtml, /data-action="bulk-auto-morning" data-enabled="0">朝補充を全OFF/);
-  assert.match(bulkBothOnHtml, /data-action="bulk-auto-realtime" data-enabled="0">随時補充を全OFF/);
+  assert.match(bulkBothOnHtml, /data-action="bulk-auto-morning">朝補充を全OFF/);
+  assert.match(bulkBothOnHtml, /data-action="bulk-auto-realtime">随時補充を全OFF/);
   assert.doesNotMatch(bulkBothOnHtml, /全ON|data-enabled="1"/);
 
   // 工房ステータスモーダル
@@ -1146,20 +1150,20 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
       overdueDebtRemaining: 5000,
       morningAutoScavenge: {
         itemId: 'food_g_base',
-        itemName: '期限切れ合成ペースト',
+        itemName: '残渣バイオペースト',
         qty: 3,
         destination: 'storage',
       },
     },
     scavengeState
   );
-  assert.ok(scavengePayload.lines?.includes('ゴミ回収: 期限切れ合成ペースト ×3'));
+  assert.ok(scavengePayload.lines?.includes('ゴミ回収: 残渣バイオペースト ×3'));
   assert.deepEqual(scavengePayload.dialogue, {
     speaker: 'owner',
     text: OWNER_SCAVENGE_LINES[2],
   });
   openInfoDialog(dialog as unknown as HTMLDialogElement, scavengePayload);
-  assert.match(dialog.innerHTML, /ゴミ回収: 期限切れ合成ペースト ×3/);
+  assert.match(dialog.innerHTML, /ゴミ回収: 残渣バイオペースト ×3/);
   assert.match(dialog.innerHTML, /店主/);
   assert.ok(dialog.innerHTML.includes(OWNER_SCAVENGE_LINES[2]));
 
@@ -1172,14 +1176,14 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
       endTick: 120,
       morningAutoScavenge: {
         itemId: 'gad_g_base',
-        itemName: '焼損ジャンク基板',
+        itemName: '破損コンデンサ屑',
         qty: 3,
         destination: 'shelf_new',
       },
     },
     scavengeState
   );
-  assert.ok(shelfScavenge.lines?.includes('ゴミ回収: 焼損ジャンク基板 ×3（陳列棚へ配置）'));
+  assert.ok(shelfScavenge.lines?.includes('ゴミ回収: 破損コンデンサ屑 ×3（陳列棚へ配置）'));
 
   const dockScavenge = createDayResultModalPayload(
     {
@@ -1190,14 +1194,14 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
       endTick: 120,
       morningAutoScavenge: {
         itemId: 'med_g_base',
-        itemName: '変質医療アンプル',
+        itemName: '濾過済み蒸留液',
         qty: 3,
         destination: 'dock',
       },
     },
     scavengeState
   );
-  assert.ok(dockScavenge.lines?.includes('ゴミ回収: 変質医療アンプル ×3（一時保管ドックへ）'));
+  assert.ok(dockScavenge.lines?.includes('ゴミ回収: 濾過済み蒸留液 ×3（一時保管ドックへ）'));
 });
 
 test('ゲート修復・借金返済フィードバックUI: 進捗ミニバー・デルタバッジ・行ハイライト・修復準備パルスを検証', () => {
@@ -1352,4 +1356,310 @@ test('おまけ目標『辺境の星間大宴会』UI: 解禁前非表示・解�
 
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, unlocked, 'food_r1_base', false);
   assert.doesNotMatch(dialog.innerHTML, /大宴会ボーナス/);
+});
+
+test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・formatPercentValue・モーダルキー一元化・ニュース/卸表記統一', () => {
+  // C-9: formatPercentValue が shared/format と ui/format で同一参照
+  assert.equal(sharedFormatPercentValue, uiFormatPercentValue);
+  assert.equal(uiFormatPercentValue(12), '12');
+  assert.equal(uiFormatPercentValue(12.34), '12.3');
+
+  // C-10: MODAL_IDENTITY_DATASET_KEYS と getActiveInfoModal / clearDialogContext の整合
+  const modalDialog = createMockDialog();
+  modalDialog.dataset.gateModal = '1';
+  assert.deepEqual(getActiveInfoModal(modalDialog as unknown as HTMLDialogElement), { kind: 'gate' });
+  clearDialogContext(modalDialog as unknown as HTMLDialogElement);
+  assert.equal(getActiveInfoModal(modalDialog as unknown as HTMLDialogElement), null);
+  for (const key of MODAL_IDENTITY_DATASET_KEYS) {
+    modalDialog.dataset[key] = key === 'shelfMenuSlot' ? '0' : '1';
+    assert.notEqual(getActiveInfoModal(modalDialog as unknown as HTMLDialogElement), null);
+    clearDialogContext(modalDialog as unknown as HTMLDialogElement);
+    assert.equal(getActiveInfoModal(modalDialog as unknown as HTMLDialogElement), null);
+  }
+
+  // C-11 & C-12: getGatePanelTitle と resolveNewsDisplayInfo の一致
+  const sharedState = createDefaultState();
+  assert.equal(getGatePanelTitle(sharedState), '借金返済 ― 正規ショップ認可');
+  sharedState.debt = 0;
+  sharedState.debtCleared = true;
+  sharedState.gateStage = 2;
+  assert.equal(getGatePanelTitle(sharedState), '星間ゲート修復（40%）');
+  sharedState.gateStage = 5;
+  sharedState.end = true;
+  assert.equal(getGatePanelTitle(sharedState), '星間ゲート再起動（100%）');
+
+  sharedState.newsPhase = 'surprise';
+  const newsInfo = resolveNewsDisplayInfo(sharedState);
+  const tickerEl = createMockClassListTarget();
+  const drawerEl = createMockDialog();
+  renderNewsTicker(tickerEl as unknown as HTMLElement, sharedState);
+  renderDrawer(drawerEl as unknown as HTMLDialogElement, sharedState, createUiState());
+  assert.ok(tickerEl.innerHTML.includes(newsInfo.labeledText));
+  assert.ok(drawerEl.innerHTML.includes(newsInfo.labeledText));
+  assert.match(drawerEl.innerHTML, new RegExp(`drawer-news-box ${newsInfo.phaseClass}`));
+
+  // C-14: 卸割引の誤読防止表記（55%直書きなし・市場比OFF%と売値比%を正確に算出）
+  const wholesaleState = createDefaultState();
+  wholesaleState.disc.food_r1_base = 1;
+  wholesaleState.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+  wholesaleState.disc.food_r1_mid = 1;
+  wholesaleState.sold.food_r1_mid = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
+
+  const shopItem = getItem('food_r1_base')!;
+  const expectedOffPct = Math.round((1 - shopItem.wholesalePrice / shopItem.buyPrice) * 100);
+  openDexDetailDialog(modalDialog as unknown as HTMLDialogElement, wholesaleState, 'food_r1_base', false);
+  assert.doesNotMatch(modalDialog.innerHTML, /卸単価（55%）|卸割引 55%/);
+  assert.match(modalDialog.innerHTML, new RegExp(`通常比 ${expectedOffPct}%OFF`));
+  assert.match(modalDialog.innerHTML, new RegExp(`卸割引 ${expectedOffPct}%OFF適用中`));
+
+  const midItem = getItem('food_r1_mid')!;
+  const expectedMidOffPct = Math.round((1 - midItem.wholesalePrice / midItem.buyPrice) * 100);
+  openDexDetailDialog(modalDialog as unknown as HTMLDialogElement, wholesaleState, 'food_r1_mid', false);
+  assert.doesNotMatch(modalDialog.innerHTML, /卸単価（55%）|卸割引 55%/);
+  assert.match(modalDialog.innerHTML, new RegExp(`通常比 ${expectedMidOffPct}%OFF`));
+
+  // C-7 & C-8: #facility-gate-body 二重描画防止・data-all === '1' 統一・set-salvage-policy 単一スイッチ切替
+  const actionState = createDefaultState();
+  actionState.debt = 0;
+  actionState.debtCleared = true;
+  actionState.gateStage = 0;
+  actionState.cr = 20000;
+  const runtime = createRuntimeState();
+  const uiState = createUiState({ prepTab: 'facility' });
+  const appMainEl = createMockClassListTarget();
+  let gateBodyInnerSetCount = 0;
+  let gateBodyHtml = '';
+  const gateBodyEl = {
+    get innerHTML() {
+      return gateBodyHtml;
+    },
+    set innerHTML(val: string) {
+      gateBodyInnerSetCount += 1;
+      gateBodyHtml = val;
+    },
+  };
+
+  const prevDocument = (globalThis as Record<string, unknown>).document;
+  (globalThis as Record<string, unknown>).document = {
+    getElementById(id: string) {
+      return id === 'facility-gate-body' ? gateBodyEl : null;
+    },
+  };
+
+  try {
+    const ctx = {
+      dom: {
+        headerTop: createMockClassListTarget(),
+        newsTicker: createMockClassListTarget(),
+        prepTabs: createMockClassListTarget(),
+        appMain: appMainEl,
+        opsDock: createMockClassListTarget(),
+        opsBox: createMockClassListTarget(),
+        navDrawer: createMockDialog(),
+        infoDialog: createMockDialog(),
+        pickDialog: createMockDialog(),
+        fxLayer: createMockClassListTarget(),
+        toast: createMockClassListTarget(),
+        saveFile: {},
+      },
+      debugSession: { enabled: false, memoryOnly: false },
+      state: actionState,
+      runtime,
+      uiState,
+      droneRuleHistory: createDroneRuleHistory(),
+      pendingImportState: null,
+      persistState() {},
+      activateDebugMemoryMode() {},
+      syncBodyClasses() {},
+      renderAll() {
+        renderMain(appMainEl as unknown as HTMLElement, actionState, runtime, uiState);
+        const startMarker = '<div id="facility-gate-body">';
+        const idx = appMainEl.innerHTML.indexOf(startMarker);
+        if (idx >= 0) {
+          gateBodyEl.innerHTML = appMainEl.innerHTML.slice(idx + startMarker.length);
+        }
+      },
+      renderTickFrame() {},
+      syncHeaderOnDrawerChange() {},
+      scrollToTop() {},
+      handleActionResult(res: ActionResult | null | undefined) {
+        if (res?.ok) {
+          ctx.renderAll();
+        }
+      },
+    } as unknown as AppContext;
+
+    const dispatch = createClickActionDispatcher({
+      ctx,
+      fx: { showToast() {}, triggerMutationFlash() {}, spawnGateCelebrationFx() {} },
+      modals: {
+        showInfoDialog() {},
+        maybeShowOpeningStory() {},
+        async openLazyDebugDialog() {},
+        async syncOpenInfoDialog() {},
+        refreshOpenAutoDialog() {},
+        isShelfMenuOpen: () => false,
+        bindDialogListeners() {},
+      },
+      gameLoop: {
+        beginStartBusinessDayFlow() {},
+        startBusinessDayNow() {},
+        togglePauseBusinessDay() {},
+        setGameSpeed() {},
+        skipCurrentBusinessDay() {},
+      },
+      save: {
+        exportSave() {},
+        triggerImportSave() {},
+        confirmImportSave() {},
+        handleReset() {},
+      },
+    } as unknown as ActionDeps);
+
+    // data-all="0" で分割払いのみ行われ、#facility-gate-body の描画が1回だけで feedback バッジを含む
+    dispatch({
+      dataset: { action: 'pay-gate-credits', all: '0' },
+    } as unknown as HTMLButtonElement);
+    assert.equal(actionState.gateRepair.creditsPaid, 2000);
+    assert.equal(gateBodyInnerSetCount, 1);
+    assert.match(gateBodyHtml, /gate-req-delta[^>]*>−2,000 CR/);
+
+    // data-all 未指定では全額払いにならない（btn.dataset.all === '1' 統一）
+    dispatch({
+      dataset: { action: 'pay-gate-credits' },
+    } as unknown as HTMLButtonElement);
+    assert.equal(actionState.gateRepair.creditsPaid, 4000);
+
+    // data-all="1" で残額全払
+    dispatch({
+      dataset: { action: 'pay-gate-credits', all: '1' },
+    } as unknown as HTMLButtonElement);
+    assert.equal(actionState.gateRepair.creditsPaid, GATE_STAGES[0].cost);
+
+    // C-8: set-salvage-policy は data-policy 指定でもフォールバックトグルでも切り替え可能
+    dispatch({
+      dataset: { action: 'set-salvage-policy', zone: 'f1', policy: 'deep' },
+    } as unknown as HTMLButtonElement);
+    assert.equal(actionState.salvagePolicies.f1, 'deep');
+
+    dispatch({
+      dataset: { action: 'set-salvage-policy', zone: 'f1' },
+    } as unknown as HTMLButtonElement);
+    assert.equal(actionState.salvagePolicies.f1, 'normal');
+  } finally {
+    (globalThis as Record<string, unknown>).document = prevDocument;
+  }
+});
+
+test('C-6 & C-15: Stage5統計と工房成長サマリの共通化およびwrap・ラベル統一', () => {
+  // 1) Stage5完了統計が repairGateStage モーダルと gatePanel で一致し、wrap: true が付与される
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 4;
+  state.day = 45;
+  state.cr = GATE_STAGES[4].cost;
+  state.total = 12345678;
+  state.totalRebuilds = 321;
+  state.sold.food_r2_final = 88;
+  state.disc.food_r2_final = 1;
+  for (const part of GATE_STAGES[4].parts) {
+    state.inv[part.itemId] = part.qty;
+  }
+
+  const stage5Res = repairGateStage(state);
+  assert.equal(stage5Res.ok, true);
+  assert.equal(stage5Res.modal?.celebration, 'ending');
+
+  const expectedStats = buildGateCompleteStats(state);
+  assert.deepEqual(stage5Res.modal?.stats, expectedStats);
+
+  const topItemRow = expectedStats.find((row) => row.label === '一番売った看板商品');
+  assert.equal(topItemRow?.wrap, true);
+  const dexRow = expectedStats.find((row) => row.label === '図鑑コンプリート');
+  assert.ok(dexRow?.value.endsWith('種'));
+
+  const dialog = createMockDialog();
+  openInfoDialog(dialog as unknown as HTMLDialogElement, stage5Res.modal!);
+  assert.match(dialog.innerHTML, /dialog-stat-value-wrap[^>]*>[^<]*（88個）/);
+  assert.match(dialog.innerHTML, /図鑑コンプリート/);
+
+  const panelHtml = renderGateContentHtml(state, false);
+  for (const row of expectedStats) {
+    assert.ok(panelHtml.includes(row.label), `panel should include ${row.label}`);
+    assert.ok(panelHtml.includes(row.value), `panel should include ${row.value}`);
+  }
+
+  // 大宴会クリア時は記念バッジも wrap: true で共通統計に含まれる
+  state.bonusProgress = {
+    banquet: { paid: BONUS_BANQUET_CONFIG.cost, delivered: {}, cleared: true },
+  };
+  const banquetStats = buildGateCompleteStats(state);
+  const badgeRow = banquetStats.find((row) => row.label === '記念バッジ');
+  assert.equal(badgeRow?.wrap, true);
+  assert.ok(badgeRow?.value.includes(BONUS_BANQUET_CONFIG.badgeLabel));
+
+  // 2) 工房成長サマリが simulation.ts のログと story.ts のリザルトモーダルで共通フォーマットを使用
+  const growthState = createDefaultState();
+  growthState.dayWorkshopTp = WORKSHOP_LEVEL_CONFIG.needTpBase;
+  const summary = finishBusinessDay(growthState, createRuntimeState(), () => 0);
+  assert.ok(summary.workshopGrowth);
+  assert.equal(summary.workshopGrowth.levelsGained, 1);
+
+  const sharedDetail = formatWorkshopGrowthItems(summary.workshopGrowth).join('・');
+  assert.ok(sharedDetail.length > 0);
+  const lvUpLog = growthState.log.find((entry) => entry.t.includes('工房Lvアップ！'));
+  assert.ok(lvUpLog?.t.includes(`（${sharedDetail}）`), `unexpected log: ${lvUpLog?.t}`);
+
+  const modalPayload = createDayResultModalPayload(summary, growthState);
+  assert.ok(
+    modalPayload.lines?.some((line) => line.includes(`（${sharedDetail}）`)),
+    `unexpected modal lines: ${JSON.stringify(modalPayload.lines)}`
+  );
+});
+
+test('A-4: buyPrice=0フォールバックを含む掘り出し物基準価格比較で▼表示となり▲が出ない', () => {
+  const salvageItem = getItem('food_f1_base')!;
+  const mutItem = getItem('food_r1_mut')!;
+
+  const salvageExpectedRef = Math.max(
+    1,
+    Math.round(salvageItem.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate)
+  );
+  const mutExpectedRef = Math.max(
+    1,
+    Math.round(mutItem.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate)
+  );
+
+  // buyPrice === 0 のアイテムが渡されても基準価格へフォールバックする
+  assert.equal(getTraderReferenceBuyPrice({ ...salvageItem, buyPrice: 0 }), salvageExpectedRef);
+  assert.equal(getTraderReferenceBuyPrice({ ...mutItem, buyPrice: 0 }), mutExpectedRef);
+
+  const salvageRef = getTraderReferenceBuyPrice(salvageItem);
+  const mutRef = getTraderReferenceBuyPrice(mutItem);
+  assert.equal(salvageRef, salvageExpectedRef);
+  assert.equal(mutRef, mutExpectedRef);
+
+  const state = createDefaultState();
+  state.traderBeacon = true;
+  state.trader.activeRoutes = ['e1'];
+  state.trader.route = 'e1';
+  state.trader.bargainIds = [salvageItem.id, mutItem.id];
+  state.trader.stock = {
+    [salvageItem.id]: 3,
+    [mutItem.id]: 2,
+  };
+  state.trader.prices = {
+    [salvageItem.id]: Math.max(1, Math.round(salvageRef * 0.7)),
+    [mutItem.id]: Math.max(1, Math.round(mutRef * 0.7)),
+  };
+
+  const uiState = createUiState();
+  uiState.marketVenue = 'trader';
+  const html = renderMarketViewHtml(state, uiState);
+
+  assert.match(html, /is-news-down/);
+  assert.match(html, /▼/);
+  assert.doesNotMatch(html, /is-news-up/);
+  assert.doesNotMatch(html, /▲/);
 });

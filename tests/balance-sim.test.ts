@@ -30,7 +30,6 @@ import {
 import {
   canBuyFromMarket,
   canBuyFromTrader,
-  canRepairGateStage,
   getAutoProducerPrice,
   getEffectiveBuyPrice,
   getGatePartRequirementStatus,
@@ -403,7 +402,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
 
   // 1. ゲートパーツ納品＆修復（可能なら即納品・即修復）
   deliverAvailableGateParts(state);
-  if (canRepairGateStage(state)) {
+  if ((() => { const p = getGateRepairProgress(state); return p.mode === 'gate' && p.ready; })()) {
     repairGateStage(state);
     if (state.end) return;
   }
@@ -439,7 +438,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     const count = state.autoProducers[prod.id] || 0;
     const targetCount = Math.min(prod.maxCount, state.gateStage >= 2 ? 5 : 2);
     if (count >= targetCount) continue;
-    const cost = getAutoProducerPrice(prod.id, count);
+    const cost = getAutoProducerPrice(prod.id);
     if (state.cr >= cost + 300) {
       buyAutoProducer(state, prod.id);
     }
@@ -476,7 +475,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   for (const item of ITEMS) {
     if (gateTargets.has(item.id)) continue;
     if (item.genre === 'arm' && (state.inv[item.id] || 0) > 5) {
-      if (getItemUseActions(state, item.id).includes('analyze_tp')) {
+      if (getItemUseActions(item.id).includes('analyze_tp')) {
         useItem(state, item.id, 'analyze_tp');
       }
     }
@@ -584,7 +583,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   }
 
   deliverAvailableGateParts(state);
-  if (canRepairGateStage(state)) {
+  if ((() => { const p = getGateRepairProgress(state); return p.mode === 'gate' && p.ready; })()) {
     repairGateStage(state);
     if (state.end) return;
   }

@@ -7,8 +7,10 @@ export function formatNumber(n: number): string {
   return Math.round(n).toLocaleString();
 }
 
-export function formatCr(n: number): string {
-  return formatNumber(n);
+
+export function formatPercentValue(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
 export function formatClock(tick: number): string {

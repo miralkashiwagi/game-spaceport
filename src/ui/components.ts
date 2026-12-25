@@ -3,15 +3,25 @@
  */
 import { SUPPLY_CONFIG, UI_CONFIG } from '../config/balance.ts';
 import { getGenre, getItem, getItemIconUrl } from '../data/registry.ts';
+import { getStorySpeaker } from '../data/stories.ts';
 import {
   getAutoShelfOverride,
+  getCurrentNews,
   getCurrentPrice,
+  getDaysUntilNewsUpdate,
   getScannerMutationSummary,
   type AutoShelfProtectReason,
 } from '../engine/selectors.ts';
-import type { GameState, GenreId, ItemDef, MutationKind, NewsPhase } from '../types.ts';
-import { escapeHtml, formatNumber } from './format.ts';
-import { formatPercentValue } from './itemActions.ts';
+import type {
+  GameState,
+  GenreId,
+  ItemDef,
+  MutationKind,
+  NewsPhase,
+  StorySpeakerId,
+} from '../types.ts';
+import { escapeHtml, formatNumber, formatPercentValue } from './format.ts';
+import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 export const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
   calm: '【通常】',
@@ -19,6 +29,54 @@ export const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
   active: '【特需】',
   surprise: '【突発】',
 };
+
+export interface NewsDisplayInfo {
+  readonly phase: NewsPhase;
+  readonly daysLeft: number;
+  readonly bodyText: string;
+  readonly label: string;
+  readonly labeledText: string;
+  readonly phaseClass: string;
+}
+
+export function resolveNewsDisplayInfo(state: GameState): NewsDisplayInfo {
+  const news = getCurrentNews(state);
+  const phase: NewsPhase = state.newsPhase ?? news.phase ?? 'calm';
+  const daysLeft = getDaysUntilNewsUpdate(state);
+  const bodyText =
+    phase === 'rumor'
+      ? (news.rumorText ?? news.text)
+      : phase === 'active'
+        ? (news.activeText ?? news.text)
+        : news.text;
+  const label = NEWS_PHASE_LABEL[phase];
+  const phaseClass = `is-${phase}`;
+  return {
+    phase,
+    daysLeft,
+    bodyText,
+    label,
+    labeledText: `${label}${bodyText}`,
+    phaseClass,
+  };
+}
+
+export function renderDialogueCardHtml(dialogue: {
+  readonly speaker: StorySpeakerId;
+  readonly text: string;
+}): string {
+  const speaker = getStorySpeaker(dialogue.speaker);
+  const toneClass = speaker.tone === 'owner' ? 'is-owner' : 'is-visitor';
+  return `<div class="story-card is-compact ${toneClass}">
+    <div class="story-card-main">
+      <div class="story-portrait">${renderSpeakerPortraitSvg(dialogue.speaker)}</div>
+      <div class="story-body">
+        <div class="story-speaker">${escapeHtml(speaker.name)}<span class="story-role">${escapeHtml(speaker.role)}</span></div>
+        <p class="story-text">${escapeHtml(dialogue.text)}</p>
+      </div>
+    </div>
+  </div>`;
+}
 
 export function renderEmptyHint(text: string, className?: string): string {
   const cls = className ? `hint ${className}` : 'hint';

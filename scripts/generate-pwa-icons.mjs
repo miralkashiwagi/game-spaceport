@@ -3,10 +3,9 @@
  *
  * 生成物 (public/assets/icons/):
  * - app-icon.svg            (512x512 通常用 / favicon)
- * - app-icon-maskable.svg   (512x512 maskable用: 中央80%安全領域=半径204px以内)
- * - icon-192.png            (192x192 PNG, app-icon.svg ベース)
- * - icon-512.png            (512x512 PNG, app-icon.svg ベース)
- * - icon-512-maskable.png   (512x512 PNG, app-icon-maskable.svg ベース)
+ * - icon-192.png            (192x192 PNG)
+ * - icon-512.png            (512x512 PNG)
+ * - icon-512-maskable.png   (512x512 PNG, 中央80%安全領域=半径204px以内)
  * - apple-touch-icon.png    (180x180 PNG, 透過なし背景 #060a10)
  *
  * 実行: node scripts/generate-pwa-icons.mjs
@@ -225,10 +224,6 @@ function sdRoundedBox(px, py, cx, cy, hw, hh, r) {
   const qx = Math.abs(px - cx) - hw + r;
   const qy = Math.abs(py - cy) - hh + r;
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-}
-
-function sdBox(px, py, x, y, w, h) {
-  return sdRoundedBox(px, py, x + w / 2, y + h / 2, w / 2, h / 2, 0);
 }
 
 // Pointy-top regular hexagon SDF (R = circumradius)
@@ -574,7 +569,6 @@ await fs.mkdir(OUT_DIR, { recursive: true });
 
 await Promise.all([
   fs.writeFile(path.join(OUT_DIR, 'app-icon.svg'), buildSvg('any'), 'utf8'),
-  fs.writeFile(path.join(OUT_DIR, 'app-icon-maskable.svg'), buildSvg('maskable'), 'utf8'),
   fs.writeFile(path.join(OUT_DIR, 'icon-192.png'), rasterizePng(192, 'any', false)),
   fs.writeFile(path.join(OUT_DIR, 'icon-512.png'), rasterizePng(512, 'any', false)),
   fs.writeFile(path.join(OUT_DIR, 'icon-512-maskable.png'), rasterizePng(512, 'maskable', false)),

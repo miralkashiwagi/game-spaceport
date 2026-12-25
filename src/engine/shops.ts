@@ -1,10 +1,11 @@
 /**
  * 定期行商の来航更新・仕入れ処理（v2）。
  */
-import { SUPPLY_CONFIG, TRADER_CONFIG } from '../config/balance.ts';
+import { TRADER_CONFIG } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import { TRADER_GREETING_LINES } from '../data/stories.ts';
-import { formatCr } from '../shared/format.ts';
+import { formatNumber } from '../shared/format.ts';
+import { rollInt, shuffleInPlace } from '../shared/random.ts';
 import type { GameState, ItemDef, RngFn, ShopId, TraderRoute } from '../types.ts';
 import {
   canBuyFromMarket,
@@ -13,27 +14,15 @@ import {
   getMarketDailyStock,
   getMarketStock,
   getTraderCycleDays,
+  getTraderReferenceBuyPrice,
   getTraderRouteLabel,
   getTraderStock,
   isShopUnlocked,
 } from './selectors.ts';
 import { appendLog } from './state.ts';
 
-function rollInt(min: number, max: number, rng: RngFn): number {
-  if (max <= min) return min;
-  const clamped = Math.max(0, Math.min(1 - Number.EPSILON, rng()));
-  return min + Math.floor(clamped * (max - min + 1));
-}
-
 function shuffleItems<T>(items: readonly T[], rng: RngFn): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = rollInt(0, i, rng);
-    const tmp = arr[i];
-    arr[i] = arr[j];
-    arr[j] = tmp;
-  }
-  return arr;
+  return shuffleInPlace([...items], rng);
 }
 
 function pickAvoidingLast(
@@ -106,10 +95,7 @@ function setBargainItem(
   trader.bargainIds.push(item.id);
   pickedIds.add(item.id);
 
-  const baseBuyPrice =
-    item.buyPrice > 0
-      ? item.buyPrice
-      : Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate));
+  const baseBuyPrice = getTraderReferenceBuyPrice(item);
   const { min, max } = TRADER_CONFIG.bargainBuyPriceRateRange;
   const rate = min + Math.max(0, Math.min(1 - Number.EPSILON, rng())) * (max - min);
   trader.prices[item.id] = Math.min(
@@ -274,6 +260,6 @@ export function purchaseTraderStock(state: GameState, itemId: string, qty: numbe
   } else {
     delete state.trader.stock[item.id];
   }
-  appendLog(state, `行商仕入れ: ${item.name} ×${qty} −${formatCr(totalCost)} CR`, 'sys');
+  appendLog(state, `行商仕入れ: ${item.name} ×${qty} −${formatNumber(totalCost)} CR`, 'sys');
   return true;
 }

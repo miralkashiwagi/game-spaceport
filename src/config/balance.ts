@@ -30,7 +30,6 @@ export const INITIAL_STATE_CONFIG = Object.freeze({
   debtCleared: false,
   gateStage: 0 as GateStage,
   baseShelfSlots: 2,
-  baseStorageSlots: 8,
   baseMaxEn: 100,
   baseCustomers: 12,
   baseMaxPurchaseQty: 2,
@@ -136,7 +135,6 @@ export const TRADER_CONFIG = Object.freeze({
   bargainCountRange: Object.freeze({ min: 1, max: 2 }),
   bargainStockRange: Object.freeze({ min: 3, max: 7 }),
   bargainBuyPriceRateRange: Object.freeze({ min: 0.7, max: 0.85 }),
-  bargainSellPriceRate: 0.7,
 });
 
 export const MARKET_STOCK_CONFIG = Object.freeze({
@@ -177,7 +175,6 @@ export const SALVAGE_CONFIG = Object.freeze({
     0, 9, 20, 35, 53, 75, 100, 128, 159, 193, 230, 270, 312, 356, 402, 450, 499, 549, 599, 650,
   ] as const),
   maxLevel: 20,
-  maxQtyMultiplier: 2.0,
   maxNormalQtyRange: Object.freeze([8, 12] as const),
   maxDeepQtyRange: Object.freeze([5, 8] as const),
   gateStage1F1NormalQtyBonus: 3,
@@ -349,7 +346,6 @@ export const SUPPLY_CONFIG = Object.freeze({
     5: 4,
   }),
   rebuildMaterialCountMin: 1,
-  rebuildCraftReductionLevels: WORKSHOP_LEVEL_CONFIG.materialDiscountLevels,
   rebuildEfficiencyUnlockSold: 100,
   autoRealtimeAndWholesaleUnlockSold: 300,
   normalBuyPriceRate: 0.7, // 売値の70%
@@ -377,32 +373,28 @@ const USE_EFFECT_ROUTE_BAND = Object.freeze<Record<ItemRoute, 'early' | 'mid' | 
 
 export const USE_EFFECT_DEFAULTS = Object.freeze({
   routeBand: USE_EFFECT_ROUTE_BAND,
-  chargeEnRouteBand: USE_EFFECT_ROUTE_BAND,
   chargeEnByBand: Object.freeze({
-    early: Object.freeze({ base: 20, mid: 50, final: 90 }),
+    early: Object.freeze({ mid: 50, final: 90 }),
     mid: Object.freeze({ base: 35, mid: 90, final: 150 }),
-    late: Object.freeze({ base: 50, mid: 120, final: 300 }),
+    late: Object.freeze({ mid: 120, final: 300 }),
   }),
   boostBuzzByBand: Object.freeze({
-    early: Object.freeze({ mid: 30, final: 40 }),
-    mid: Object.freeze({ mid: 30, final: 65 }),
-    late: Object.freeze({ mid: 30, final: 100 }),
+    early: Object.freeze({ final: 40 }),
+    mid: Object.freeze({ final: 65 }),
+    late: Object.freeze({ final: 100 }),
   }),
   tuneSuccessByBand: Object.freeze<
-    Record<'early' | 'mid' | 'late', Readonly<{ base: number; mid: number; final: number }>>
+    Record<'early' | 'mid' | 'late', Readonly<{ final: number }>>
   >({
-    early: Object.freeze({ base: 10, mid: 20, final: 25 }),
-    mid: Object.freeze({ base: 10, mid: 20, final: 35 }),
-    late: Object.freeze({ base: 10, mid: 20, final: 45 }),
+    early: Object.freeze({ final: 25 }),
+    mid: Object.freeze({ final: 35 }),
+    late: Object.freeze({ final: 45 }),
   }),
-  boostBuzz: Object.freeze({ mid: 30, final: 40 }),
-  tuneSuccess: Object.freeze({ base: 10, mid: 20, final: 25 }),
 });
 
 export const ANALYZE_TP_CONFIG = Object.freeze({
   sellPriceDivisor: 40,
   minTp: 1,
-  mutationMultiplier: 1.5,
 });
 
 export const AUTO_PRODUCER_MAX_COUNT = 5;
@@ -528,10 +520,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   }),
 ]);
 
-export const BONUS_BANQUET_ID = 'banquet' as const;
-
 export const BONUS_BANQUET_CONFIG = Object.freeze({
-  id: BONUS_BANQUET_ID,
   title: '辺境の星間大宴会',
   badgeLabel: '星間大宴会 主催',
   cost: 100_000,

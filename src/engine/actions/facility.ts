@@ -3,7 +3,7 @@
  */
 import { REBUILD_ENERGY_CONFIG } from '../../config/balance.ts';
 import { getAutoProducer, getFacility } from '../../data/registry.ts';
-import { formatCr } from '../../shared/format.ts';
+import { formatNumber } from '../../shared/format.ts';
 import type { ActionResult, AutoProducerId, FacilityId, GameState } from '../../types.ts';
 import {
   getAutoProducerMaxCount,
@@ -43,11 +43,7 @@ export function upgradeFacility(
         toast: '借金完済で解放されます',
       };
     }
-    const reqStage = facility.requiredGateStageByLevel?.[lv] ?? 0;
-    return {
-      ok: false,
-      toast: `ゲート修復 ${reqStage * 20}% に到達すると解放されます`,
-    };
+    return { ok: false };
   }
 
   const cost = facility.costs[lv];
@@ -97,7 +93,7 @@ export function buyAutoProducer(
     }
     return { ok: false, toast: '設置上限に達しています' };
   }
-  const cost = getAutoProducerPrice(id, currentCount);
+  const cost = getAutoProducerPrice(id);
   if (state.cr < cost) {
     return { ok: false, toast: 'CRが不足しています' };
   }
@@ -106,7 +102,7 @@ export function buyAutoProducer(
   state.autoProducers[id] = currentCount + 1;
   appendLog(
     state,
-    `自動生産ユニット導入: ${producer.name}（${state.autoProducers[id]}台目） −${formatCr(cost)} CR`,
+    `自動生産ユニット導入: ${producer.name}（${state.autoProducers[id]}台目） −${formatNumber(cost)} CR`,
     'unl'
   );
   return { ok: true, toast: `${producer.name}（${state.autoProducers[id]}台目）を導入しました` };

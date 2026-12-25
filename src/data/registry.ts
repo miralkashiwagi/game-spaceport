@@ -4,6 +4,7 @@
  */
 import {
   AUTO_PRODUCERS,
+  BONUS_BANQUET_CONFIG,
   GATE_STAGES,
   NEWS_CONFIG,
   UI_CONFIG,
@@ -248,10 +249,27 @@ export function validateMasterData(): string[] {
 
   for (const stage of GATE_STAGES) {
     for (const part of stage.parts) {
-      if (part.kind === 'specific' && !itemMap.has(part.itemId)) {
+      if (!itemMap.has(part.itemId)) {
         errors.push(`Gate stage ${stage.stage} references unknown item "${part.itemId}"`);
       }
     }
+  }
+
+  const storyBeatIdSet = new Set<string>(STORY_BEATS.map((beat) => beat.id));
+  for (const req of BONUS_BANQUET_CONFIG.requiredItems) {
+    if (!itemMap.has(req.itemId)) {
+      errors.push(`Bonus banquet references unknown item "${req.itemId}"`);
+    }
+  }
+  if (!storyBeatIdSet.has(BONUS_BANQUET_CONFIG.unlockStoryId)) {
+    errors.push(
+      `Bonus banquet references unknown unlockStoryId "${BONUS_BANQUET_CONFIG.unlockStoryId}"`
+    );
+  }
+  if (!storyBeatIdSet.has(BONUS_BANQUET_CONFIG.clearStoryId)) {
+    errors.push(
+      `Bonus banquet references unknown clearStoryId "${BONUS_BANQUET_CONFIG.clearStoryId}"`
+    );
   }
 
   return errors;

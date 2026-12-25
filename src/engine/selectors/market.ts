@@ -1,10 +1,18 @@
 /**
  * 常設店舗・市場在庫・定期行商に関する派生値計算（DOM非依存）。
  */
-import { MARKET_STOCK_CONFIG, SHELF_STREAK_CONFIG, TRADER_CONFIG } from '../../config/balance.ts';
+import {
+  MARKET_STOCK_CONFIG,
+  SHELF_STREAK_CONFIG,
+  SUPPLY_CONFIG,
+  TRADER_CONFIG,
+} from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import type { GameState, ItemDef, ShopId, TraderRoute } from '../../types.ts';
 import { getCurrentNews, isNewsEffectActive } from './news.ts';
+import { isTraderInPort } from './trader.ts';
+
+export { isTraderInPort };
 
 export function getEffectiveDemand(state: GameState, itemId: string, baseDemand: number): number {
   const streak = Math.max(0, Math.floor(state.shelfStreak?.[itemId] || 0));
@@ -70,8 +78,13 @@ export function getTraderStock(state: GameState, itemOrId: ItemDef | string): nu
 export function canBuyFromTrader(state: GameState, itemOrId: ItemDef | string): boolean {
   const item = typeof itemOrId === 'string' ? getItem(itemOrId) : itemOrId;
   if (!item) return false;
-  const hasActiveRoute = state.trader.route !== null || state.trader.activeRoutes.length > 0;
-  return hasActiveRoute && getTraderStock(state, item) > 0;
+  return isTraderInPort(state) && getTraderStock(state, item) > 0;
+}
+
+export function getTraderReferenceBuyPrice(item: ItemDef): number {
+  return item.buyPrice > 0
+    ? item.buyPrice
+    : Math.max(1, Math.round(item.sellPrice * SUPPLY_CONFIG.normalBuyPriceRate));
 }
 
 export function getCurrentTraderPrice(state: GameState, itemId: string): number {

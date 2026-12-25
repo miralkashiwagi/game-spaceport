@@ -1,7 +1,7 @@
 /**
  * デバッグ用8フェーズプリセットの静的定義と差分継承ヘルパー（DOM非依存・v2）。
  */
-import { AUTO_PRODUCER_MAX_COUNT, SCRAP_PRODUCER_MAX_COUNT } from '../config/balance.ts';
+import { AUTO_PRODUCER_MAX_COUNT, BONUS_BANQUET_CONFIG, SCRAP_PRODUCER_MAX_COUNT } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import { STORY_BEATS } from '../data/stories.ts';
 import type {
@@ -78,6 +78,10 @@ function extendPreset(base: PresetSpec, patch: PresetPatch): PresetSpec {
     autoProducers: patch.autoProducers
       ? { ...base.autoProducers, ...patch.autoProducers }
       : base.autoProducers,
+    sold: patch.sold ? { ...base.sold, ...patch.sold } : base.sold,
+    extraDisc: patch.extraDisc
+      ? Array.from(new Set([...(base.extraDisc ?? []), ...patch.extraDisc]))
+      : base.extraDisc,
     seenStories: patch.seenStories
       ? patch.seenStories
       : appendStories
@@ -134,12 +138,12 @@ export const DEBUG_PRESETS: readonly DebugPresetMeta[] = Object.freeze([
   Object.freeze({
     id: 'gate_3',
     label: 'ゲート60%（Stage 3）',
-    summary: 'Day 157 / 全常設店契約・加工Lv12・探索Exp219',
+    summary: 'Day 157 / 全常設店契約・工房Lv12・探索Exp219',
   }),
   Object.freeze({
     id: 'gate_4',
     label: 'ゲート80%（Stage 4）',
-    summary: 'Day 202 / 棚Lv3・マーケLv2・加工Lv14・r2/d2主力',
+    summary: 'Day 202 / 棚Lv3・マーケLv2・工房Lv14・r2/d2主力',
   }),
   Object.freeze({
     id: 'gate_5_clear',
@@ -572,7 +576,7 @@ const gate5Clear = extendPreset(gate4, {
   bestDayRev: 128150,
   bustle: 100,
   boomDaysLeft: 2,
-  lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 2, mkt: 5 },
+  lv: { shelf: 4, store: 6, reactor: 5, scan: 5, drone: 1, mkt: 5 },
   workshopLevel: 28,
   salvageExp: 686,
   salvageCounts: { f1: 200, f2: 110, f3: 80 },
@@ -634,7 +638,7 @@ const gate5Clear = extendPreset(gate4, {
       item.route === 'r2' ||
       item.route === 'e2'
   ).map((item) => item.id),
-  seenStories: STORY_BEATS.map((beat) => beat.id),
+  seenStories: STORY_BEATS.map((beat) => beat.id).filter((id) => id !== BONUS_BANQUET_CONFIG.clearStoryId),
 });
 
 export const PRESET_SPECS: Readonly<Record<DebugPresetId, PresetSpec>> = {
