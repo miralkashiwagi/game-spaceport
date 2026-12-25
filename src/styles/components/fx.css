@@ -330,6 +330,7 @@
     background: transparent;
     pointer-events: none;
     overflow: hidden;
+    contain: layout style paint;
     z-index: 40;
   }
 
@@ -358,7 +359,7 @@
       rgba(245, 197, 66, 0.14) 34%,
       transparent 66%
     );
-    will-change: transform, opacity;
+    will-change: opacity;
   }
 
   .fx-gate-flash.is-ending {
@@ -412,8 +413,8 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: min(76vmin, 420px);
-    height: min(76vmin, 420px);
+    width: min(70vmin, 360px);
+    height: min(70vmin, 360px);
     border-radius: 50%;
     background: repeating-conic-gradient(
       from 0deg,
@@ -422,8 +423,6 @@
       rgba(77, 226, 197, 0.34) 24deg 30deg,
       transparent 30deg 45deg
     );
-    -webkit-mask-image: radial-gradient(circle, transparent 10%, #000 28%, transparent 72%);
-    mask-image: radial-gradient(circle, transparent 10%, #000 28%, transparent 72%);
     opacity: 0;
     pointer-events: none;
     will-change: transform, opacity;
@@ -483,19 +482,9 @@
     margin-top: calc(var(--fx-size, 10px) * -0.5);
     margin-left: calc(var(--fx-size, 10px) * -0.5);
     background-color: var(--fx-color, var(--accent));
-    clip-path: polygon(
-      50% 0%,
-      66% 34%,
-      100% 50%,
-      66% 66%,
-      50% 100%,
-      34% 66%,
-      0% 50%,
-      34% 34%
-    );
+    border-radius: 2px;
     opacity: 0;
     pointer-events: none;
-    will-change: transform, opacity;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -523,6 +512,9 @@
     .fx-gate-flash.is-ending {
       animation: fx-gate-flash-ending 860ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
     }
+    .fx-gate-stage.is-ending.is-burst .fx-gate-flash.is-ending {
+      animation-delay: 0ms;
+    }
     .fx-gate-charge {
       animation: fx-gate-charge-in 420ms cubic-bezier(0.55, 0.06, 0.88, 0.35) forwards;
     }
@@ -531,6 +523,9 @@
     }
     .fx-gate-sunburst {
       animation: fx-gate-sunburst-spin 1500ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
+    }
+    .fx-gate-stage.is-ending.is-burst .fx-gate-sunburst {
+      animation-delay: 0ms;
     }
     .fx-gate-ring.ring-1 {
       animation: fx-gate-ring-expand 950ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
@@ -550,17 +545,61 @@
     .fx-gate-stage.is-ending .fx-gate-ring.ring-3 {
       animation: fx-gate-ring-expand-ending 1320ms cubic-bezier(0.16, 1, 0.3, 1) 630ms both;
     }
+    .fx-gate-stage.is-ending.is-burst .fx-gate-ring.ring-1 {
+      animation-delay: 0ms;
+    }
+    .fx-gate-stage.is-ending.is-burst .fx-gate-ring.ring-2 {
+      animation-delay: 90ms;
+    }
+    .fx-gate-stage.is-ending.is-burst .fx-gate-ring.ring-3 {
+      animation-delay: 180ms;
+    }
     .fx-gate-spark {
       animation: fx-gate-spark-burst 950ms cubic-bezier(0.16, 1, 0.3, 1) var(--fx-delay, 0ms) both;
     }
     .fx-gate-stage.is-ending .fx-gate-spark {
       animation: fx-gate-spark-burst 1280ms cubic-bezier(0.16, 1, 0.3, 1) var(--fx-delay, 420ms) both;
     }
+    .fx-gate-stage.is-ending.is-burst .fx-gate-spark {
+      animation-delay: var(--fx-delay, 0ms);
+    }
     body.fx-screen-shake {
       animation: fx-screen-shake 260ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
     }
     body.fx-screen-shake-ending {
       animation: fx-screen-shake-ending 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+    }
+  }
+
+  @media (max-width: 720px), (pointer: coarse) {
+    .fx-gate-charge {
+      box-shadow: 0 0 10px rgba(77, 226, 197, 0.65);
+    }
+    .fx-gate-ring {
+      box-shadow: 0 0 8px rgba(77, 226, 197, 0.55);
+    }
+    .fx-gate-ring.ring-2 {
+      box-shadow: 0 0 8px rgba(245, 197, 66, 0.55);
+    }
+    .fx-gate-ring.ring-3 {
+      box-shadow: 0 0 8px rgba(125, 211, 252, 0.5);
+    }
+    .fx-gate-stage.is-ending .fx-gate-ring.ring-1 {
+      box-shadow: 0 0 10px rgba(244, 114, 255, 0.72);
+    }
+    .fx-gate-stage.is-ending .fx-gate-ring.ring-2 {
+      box-shadow: 0 0 10px rgba(245, 197, 66, 0.72);
+    }
+    .fx-gate-stage.is-ending .fx-gate-ring.ring-3 {
+      box-shadow: 0 0 10px rgba(77, 226, 197, 0.68);
+    }
+    .fx-gate-sunburst {
+      width: min(62vmin, 240px);
+      height: min(62vmin, 240px);
+    }
+    body.fx-screen-shake,
+    body.fx-screen-shake-ending {
+      animation: none;
     }
   }
 
@@ -674,30 +713,24 @@
   @keyframes fx-gate-flash-pulse {
     0% {
       opacity: 0;
-      transform: scale(0.85);
     }
     20% {
       opacity: 0.9;
-      transform: scale(1.04);
     }
     100% {
       opacity: 0;
-      transform: scale(1.18);
     }
   }
 
   @keyframes fx-gate-flash-ending {
     0% {
       opacity: 0;
-      transform: scale(0.75);
     }
     16% {
       opacity: 1;
-      transform: scale(1.06);
     }
     100% {
       opacity: 0;
-      transform: scale(1.25);
     }
   }
 
@@ -767,7 +800,7 @@
     }
     100% {
       opacity: 0;
-      transform: scale(3.6);
+      transform: scale(3.2);
     }
   }
 
@@ -781,7 +814,7 @@
     }
     100% {
       opacity: 0;
-      transform: scale(4.5);
+      transform: scale(3.6);
     }
   }
 
