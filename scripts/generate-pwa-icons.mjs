@@ -29,6 +29,10 @@ const COLORS = {
   warn: '#f5c542',
 };
 
+/**
+ * @param {string} hex
+ * @returns {RgbTuple}
+ */
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
   return [
@@ -42,10 +46,16 @@ const RGB = Object.fromEntries(
   Object.entries(COLORS).map(([k, v]) => [k, hexToRgb(v)]),
 );
 
+/** @typedef {'any' | 'maskable' | 'apple'} IconVariant */
+/** @typedef {[number, number, number]} RgbTuple */
+/** @typedef {[number, number, number, number]} RgbaTuple */
+/** @typedef {ReturnType<typeof getSpec>} IconSpec */
+
 const CX = 256;
 const CY = 256;
 
 // 幾何パラメータ（512x512基準空間）
+/** @param {IconVariant} variant */
 function getSpec(variant) {
   const isMaskable = variant === 'maskable';
   const isApple = variant === 'apple';
@@ -85,10 +95,16 @@ function getSpec(variant) {
   };
 }
 
+/** @param {number} n */
 function fmt(n) {
   return Number(n.toFixed(2)).toString();
 }
 
+/**
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ */
 function hexPoints(cx, cy, r) {
   const pts = [];
   for (let i = 0; i < 6; i += 1) {
@@ -98,6 +114,12 @@ function hexPoints(cx, cy, r) {
   return pts.join(' ');
 }
 
+/**
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} outerR
+ * @param {number} waistR
+ */
 function star4Points(cx, cy, outerR, waistR) {
   const w = waistR / Math.SQRT2;
   const pts = [
@@ -113,6 +135,13 @@ function star4Points(cx, cy, outerR, waistR) {
   return pts.map(([x, y]) => `${fmt(x)},${fmt(y)}`).join(' ');
 }
 
+/**
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ * @param {number} startDeg
+ * @param {number} endDeg
+ */
 function arcPath(cx, cy, r, startDeg, endDeg) {
   const s = (startDeg * Math.PI) / 180;
   const e = (endDeg * Math.PI) / 180;
@@ -124,6 +153,7 @@ function arcPath(cx, cy, r, startDeg, endDeg) {
   return `M ${fmt(x1)} ${fmt(y1)} A ${fmt(r)} ${fmt(r)} 0 ${largeArc} 1 ${fmt(x2)} ${fmt(y2)}`;
 }
 
+/** @param {IconVariant} variant */
 function buildSvg(variant) {
   const s = getSpec(variant);
   const bgLayer = s.isMaskable
@@ -216,10 +246,24 @@ function buildSvg(variant) {
 
 // ---------- SDF ベースのアンチエイリアス PNG ラスタライザ ----------
 
+/**
+ * @param {number} v
+ * @param {number} lo
+ * @param {number} hi
+ */
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} hw
+ * @param {number} hh
+ * @param {number} r
+ */
 function sdRoundedBox(px, py, cx, cy, hw, hh, r) {
   const qx = Math.abs(px - cx) - hw + r;
   const qy = Math.abs(py - cy) - hh + r;
@@ -230,6 +274,13 @@ function sdRoundedBox(px, py, cx, cy, hw, hh, r) {
 const HEX_KX = -0.8660254037844386;
 const HEX_KY = 0.5;
 const HEX_KZ = 0.5773502691896257;
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} R
+ */
 function sdHexagonPointy(px, py, cx, cy, R) {
   const inradius = R * 0.8660254037844386;
   let x = Math.abs(py - cy);
@@ -244,6 +295,14 @@ function sdHexagonPointy(px, py, cx, cy, R) {
   return Math.hypot(x, y) * Math.sign(y);
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} outerR
+ * @param {number} waistR
+ */
 function sdStar4(px, py, cx, cy, outerR, waistR) {
   let ax = Math.abs(px - cx);
   let ay = Math.abs(py - cy);
@@ -263,6 +322,15 @@ function sdStar4(px, py, cx, cy, outerR, waistR) {
   return inside ? -dist : dist;
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ * @param {number} startDeg
+ * @param {number} endDeg
+ */
 function sdArc(px, py, cx, cy, r, startDeg, endDeg) {
   const dx = px - cx;
   const dy = py - cy;
@@ -283,6 +351,15 @@ function sdArc(px, py, cx, cy, r, startDeg, endDeg) {
   return Math.min(Math.hypot(px - x1, py - y1), Math.hypot(px - x2, py - y2));
 }
 
+/**
+ * @param {number} dstR
+ * @param {number} dstG
+ * @param {number} dstB
+ * @param {number} dstA
+ * @param {RgbTuple} srcRgb
+ * @param {number} srcA
+ * @returns {RgbaTuple}
+ */
 function blendOver(dstR, dstG, dstB, dstA, srcRgb, srcA) {
   if (srcA <= 0) return [dstR, dstG, dstB, dstA];
   const outA = srcA + dstA * (1 - srcA);
@@ -293,10 +370,21 @@ function blendOver(dstR, dstG, dstB, dstA, srcRgb, srcA) {
   return [outR, outG, outB, outA];
 }
 
+/**
+ * @param {number} d
+ * @param {number} aaWidth
+ */
 function cov(d, aaWidth) {
   return clamp(0.5 - d / aaWidth, 0, 1);
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {IconSpec} s
+ * @param {number} aaWidth
+ * @returns {RgbaTuple}
+ */
 function renderSample(px, py, s, aaWidth) {
   let r = 0;
   let g = 0;
@@ -457,6 +545,7 @@ for (let i = 0; i < 256; i += 1) {
   CRC_TABLE[i] = c >>> 0;
 }
 
+/** @param {Uint8Array} buf */
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i += 1) {
@@ -465,6 +554,10 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * @param {string} type
+ * @param {Buffer} data
+ */
 function pngChunk(type, data) {
   const typeBuf = Buffer.from(type, 'ascii');
   const lenBuf = Buffer.alloc(4);
@@ -475,6 +568,12 @@ function pngChunk(type, data) {
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
 }
 
+/**
+ * @param {number} width
+ * @param {number} height
+ * @param {Uint8ClampedArray} rgba
+ * @param {boolean} [opaque]
+ */
 function encodePng(width, height, rgba, opaque = false) {
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   const ihdr = Buffer.alloc(13);
@@ -513,6 +612,11 @@ function encodePng(width, height, rgba, opaque = false) {
   ]);
 }
 
+/**
+ * @param {number} size
+ * @param {IconVariant} variant
+ * @param {boolean} [opaque]
+ */
 function rasterizePng(size, variant, opaque = false) {
   const spec = getSpec(variant);
   const rgba = new Uint8ClampedArray(size * size * 4);

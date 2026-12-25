@@ -8,6 +8,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GENRES, ITEMS } from '../src/data/registry.ts';
 
+/** @typedef {import('../src/types.ts').ItemDef} ItemDef */
+/** @typedef {import('../src/types.ts').ItemRoute} ItemRoute */
+/** @typedef {import('../src/types.ts').MutationKind} MutationKind */
+/** @typedef {'base' | 'mid' | 'final' | 'mut_profit' | 'mut_use' | 'mut_key'} IconTier */
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(__dirname, '../public/assets/icons/items');
 const force = process.argv.includes('--force');
@@ -40,6 +45,10 @@ const ROUTE_SUB_COLOR = {
   p2: '#a78bfa',
 };
 
+/**
+ * @param {ItemDef} item
+ * @returns {MutationKind | null}
+ */
 function resolveMutationKind(item) {
   if (item.mutationKind === 'profit' || item.mutationKind === 'use' || item.mutationKind === 'key') {
     return item.mutationKind;
@@ -47,6 +56,10 @@ function resolveMutationKind(item) {
   return null;
 }
 
+/**
+ * @param {ItemDef} item
+ * @returns {IconTier}
+ */
 function getTier(item) {
   const mutKind = resolveMutationKind(item);
   if (mutKind === 'key') return 'mut_key';
@@ -58,6 +71,7 @@ function getTier(item) {
   return 'base';
 }
 
+/** @param {ItemRoute} route */
 function renderRouteBadge(route) {
   const fill = ROUTE_SUB_COLOR[route] ?? '#94a3b8';
   switch (route) {
@@ -83,6 +97,12 @@ function renderRouteBadge(route) {
   }
 }
 
+/**
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ * @param {number} [kRatio]
+ */
 function sparklePath(cx, cy, r, kRatio = 0.26) {
   const k = +(r * kRatio).toFixed(2);
   const top = +(cy - r).toFixed(2);
@@ -96,12 +116,20 @@ function sparklePath(cx, cy, r, kRatio = 0.26) {
   return `M${cx} ${top}L${kx2} ${ky1}L${right} ${cy}L${kx2} ${ky2}L${cx} ${bottom}L${kx1} ${ky2}L${left} ${cy}L${kx1} ${ky1}Z`;
 }
 
+/**
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ * @param {string} primary
+ * @param {string} highlight
+ */
 function renderSparkle(cx, cy, r, primary, highlight) {
   const innerR = +(r * 0.48).toFixed(2);
   return `<path d="${sparklePath(cx, cy, r)}" fill="${primary}"/>
   <path d="${sparklePath(cx, cy, innerR)}" fill="${highlight}"/>`;
 }
 
+/** @param {MutationKind | null} mutKind */
 function renderMutationSparkles(mutKind) {
   if (!mutKind) return '';
   if (mutKind === 'key') {
@@ -115,8 +143,15 @@ function renderMutationSparkles(mutKind) {
   ${renderSparkle(18.6, 17.8, 2.1, palette.primary, palette.highlight)}`;
 }
 
+/**
+ * @param {ItemDef} item
+ * @param {IconTier} tier
+ * @param {string} color
+ */
 function renderMotif(item, tier, color) {
-  const sub = ROUTE_SUB_COLOR[item.route] ?? color;
+  /** @type {Record<ItemRoute, string>} */
+  const routeColors = ROUTE_SUB_COLOR;
+  const sub = routeColors[item.route] ?? color;
   const glow = '#f8fafc';
   const isMut = tier.startsWith('mut_');
 
@@ -165,10 +200,12 @@ function renderMotif(item, tier, color) {
     },
   };
 
-  const shapeKey = isMut ? 'mut' : tier;
+  /** @type {'base' | 'mid' | 'final' | 'mut'} */
+  const shapeKey = isMut ? 'mut' : /** @type {'base' | 'mid' | 'final'} */ (tier);
   return shapes[item.genre]?.[shapeKey] ?? shapes.gad.base;
 }
 
+/** @param {ItemDef} item */
 function buildSvg(item) {
   const color = genreColor[item.genre] ?? '#4de2c5';
   const tier = getTier(item);

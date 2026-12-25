@@ -546,7 +546,7 @@ export const UI_CONFIG = Object.freeze({
   unlockToastDurationMs: 3500,
   confirmArmTimeoutMs: 2500,
   droneRuleHistoryLimit: 50,
-  itemIconBasePath: './assets/icons/items',
+  itemIconBasePath: '/assets/icons/items',
   itemIconExt: 'svg',
   itemIconSize: 24,
 });
