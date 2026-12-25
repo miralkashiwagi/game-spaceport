@@ -329,16 +329,6 @@
     color: var(--text-dim);
   }
 
-  @media (max-width: 440px) {
-    .slot-meta {
-      gap: 6px;
-    }
-    .slot-stats {
-      font-size: var(--text-sm);
-      gap: 2px 5px;
-    }
-  }
-
   .shop-status-banner {
     width: 100%;
     text-align: left;
@@ -479,13 +469,6 @@
     gap: 10px;
   }
 
-  @media (max-width: 440px) {
-    .overflow-dock-list .salvage-dock-row .row-actions {
-      width: 100%;
-      justify-content: space-between;
-    }
-  }
-
   .warehouse-status-bar {
     display: flex;
     align-items: center;
@@ -526,7 +509,21 @@
     white-space: nowrap;
   }
 
-  @media (max-width: 390px) {
+  @container pane (max-width: 420px) {
+    .slot-meta {
+      gap: 6px;
+    }
+    .slot-stats {
+      font-size: var(--text-sm);
+      gap: 2px 5px;
+    }
+    .overflow-dock-list .salvage-dock-row .row-actions {
+      width: 100%;
+      justify-content: space-between;
+    }
+  }
+
+  @container pane (max-width: 370px) {
     .overflow-dock-bar .row-actions button,
     .use-actions > button {
       font-size: var(--text-xs);

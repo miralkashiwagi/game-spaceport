@@ -20,17 +20,17 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-inline-size: 180px;
+    max-inline-size: min(180px, 100%);
   }
 
   .day-val {
-    font-size: clamp(1rem, 0.9rem + 0.4vw, 1.25rem);
+    font-size: clamp(0.9rem, 0.72rem + 0.7vi, 1.25rem);
     font-weight: 700;
     color: var(--accent);
   }
 
   .cr-val {
-    font-size: clamp(1rem, 0.9rem + 0.4vw, 1.25rem);
+    font-size: clamp(0.9rem, 0.72rem + 0.7vi, 1.25rem);
     font-weight: 700;
     color: var(--warn);
     text-shadow: var(--glow-warn);
@@ -41,13 +41,13 @@
     flex: 1 1 0;
     min-width: 0;
     min-height: 36px;
-    padding: 4px 4px;
-    font-size: 12.5px;
+    padding: 4px clamp(1px, 0.8cqi, 4px);
+    font-size: clamp(var(--text-xs), 0.55rem + 0.7cqi, 12.5px);
     font-weight: 700;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: clamp(2px, 0.8cqi, 4px);
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
@@ -75,8 +75,8 @@
   }
 
   .tab-dot {
-    width: 7px;
-    height: 7px;
+    width: clamp(6px, 1.6cqi, 7px);
+    height: clamp(6px, 1.6cqi, 7px);
     border-radius: 50%;
     background: var(--warn);
     box-shadow: 0 0 6px var(--warn);
@@ -212,7 +212,7 @@
     justify-content: center;
     width: auto;
     min-height: 28px;
-    padding: 4px 9px;
+    padding: 4px clamp(6px, 1.8cqi, 9px);
     text-align: left;
     white-space: nowrap;
     background: rgba(10, 20, 34, 0.9);
@@ -230,8 +230,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    font-size: var(--text-sm);
+    gap: clamp(4px, 1.3cqi, 6px);
+    font-size: clamp(var(--text-xs), 0.55rem + 0.6cqi, var(--text-sm));
     line-height: 1.2;
   }
 
@@ -296,14 +296,7 @@
     padding-inline-end: 78px;
   }
 
-  @media (max-width: 440px) {
-    .rank-pill {
-      padding: 4px 7px;
-    }
-    .rank-pill-top {
-      font-size: var(--text-xs);
-      gap: 4px;
-    }
+  @container header (max-width: 440px) {
     .rank-callout {
       top: calc(100% + 13px);
       font-size: 9.5px;
@@ -311,33 +304,6 @@
     }
     .app-header:has(.rank-callout) .news-ticker {
       padding-inline-end: 72px;
-    }
-    .prep-tab {
-      font-size: 11.5px;
-      padding: 4px 2px;
-      gap: 2px;
-    }
-    .tab-dot {
-      width: 6px;
-      height: 6px;
-    }
-  }
-
-  @media (max-width: 390px) {
-    .header-shop-sign {
-      max-inline-size: 100%;
-    }
-    .day-val,
-    .cr-val {
-      font-size: 0.9rem;
-    }
-    .rank-pill {
-      padding: 4px 6px;
-    }
-    .prep-tab {
-      font-size: var(--text-xs);
-      padding: 4px 1px;
-      gap: 2px;
     }
   }
 }

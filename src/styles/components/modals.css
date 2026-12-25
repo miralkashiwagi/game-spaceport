@@ -47,6 +47,7 @@
   }
 
   dialog.app-dialog {
+    container: dialog / inline-size;
     padding: 0;
     border: 1px solid var(--accent);
     border-radius: var(--radius-lg);
@@ -135,14 +136,6 @@
     );
     color: #fff3c4;
     text-shadow: 0 0 10px rgba(245, 197, 66, 0.45);
-  }
-
-  @media (max-width: 390px) {
-    .dialog-celebrate-banner {
-      padding: 4px 10px;
-      font-size: 10px;
-      letter-spacing: 0.05em;
-    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -437,9 +430,9 @@
 
   .gate-req-head {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 96px;
+    grid-template-columns: minmax(0, 1fr) clamp(86px, 24cqi, 96px);
     align-items: center;
-    gap: 8px;
+    gap: clamp(6px, 2cqi, 8px);
   }
 
   .gate-req-info {
@@ -709,28 +702,6 @@
     }
   }
 
-  @media (max-width: 390px) {
-    .gate-req-row {
-      padding: 8px 9px;
-      gap: 5px;
-    }
-    .gate-req-head {
-      grid-template-columns: minmax(0, 1fr) 86px;
-      gap: 6px;
-    }
-    .gate-req-meta--credits {
-      font-size: 11px;
-      gap: 2px 6px;
-    }
-    .gate-req-btn {
-      padding: 4px 6px;
-      font-size: 11.5px;
-    }
-    .gate-req-done-bar {
-      font-size: 11.5px;
-    }
-  }
-
   .use-menu-status {
     display: flex;
     align-items: center;
@@ -771,16 +742,6 @@
 
   .menu-modal-actions--compact {
     margin-top: 4px;
-  }
-
-  @media (max-width: 440px) {
-    .rebuild-controls .row-actions {
-      gap: 4px;
-    }
-    .rebuild-controls .row-actions button {
-      padding: 4px 7px;
-      font-size: 11.5px;
-    }
   }
 
   dialog.app-drawer {
@@ -946,7 +907,7 @@
 
   .story-card {
     margin: 10px 0;
-    padding: 10px 11px;
+    padding: clamp(9px, 2.4cqi, 10px) clamp(10px, 2.6cqi, 11px);
     background: rgba(7, 13, 23, 0.88);
     border: 1px solid var(--line);
     border-left: 3px solid var(--accent);
@@ -967,13 +928,13 @@
   .story-card-main {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: clamp(8px, 2.4cqi, 10px);
   }
 
   .story-portrait {
-    flex: 0 0 48px;
-    inline-size: 48px;
-    block-size: 48px;
+    flex: 0 0 clamp(42px, 12cqi, 48px);
+    inline-size: clamp(42px, 12cqi, 48px);
+    block-size: clamp(42px, 12cqi, 48px);
   }
 
   .story-portrait svg {
@@ -1010,7 +971,7 @@
 
   .story-text {
     margin: 4px 0 0;
-    font-size: var(--text-base);
+    font-size: clamp(12.5px, 0.7rem + 0.4cqi, var(--text-base));
     line-height: 1.55;
     color: var(--text);
     overflow-wrap: anywhere;
@@ -1076,23 +1037,6 @@
     line-height: 1.45;
   }
 
-  @media (max-width: 400px) {
-    .story-card {
-      padding: 9px 10px;
-    }
-    .story-card-main {
-      gap: 8px;
-    }
-    .story-portrait {
-      flex-basis: 42px;
-      inline-size: 42px;
-      block-size: 42px;
-    }
-    .story-text {
-      font-size: 12.5px;
-    }
-  }
-
   .story-dialogue-sequence {
     display: flex;
     flex-direction: column;
@@ -1101,12 +1045,6 @@
 
   .story-dialogue-sequence .story-card.is-compact {
     margin: 0;
-  }
-
-  @media (max-width: 390px) {
-    .dialog-inner {
-      padding: 13px;
-    }
   }
 
   .debug-badge {
@@ -1157,7 +1095,7 @@
 
   .debug-preset-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
     gap: 6px;
   }
 
@@ -1194,16 +1132,6 @@
   .debug-action-grid > button {
     flex: 1 1 auto;
     min-width: 96px;
-  }
-
-  @media (max-width: 390px) {
-    .debug-badge {
-      padding: 2px 5px;
-      font-size: 9.5px;
-    }
-    .debug-preset-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 
   .drone-history-bar {
@@ -1304,21 +1232,7 @@
     flex-shrink: 0;
     min-height: 34px;
     white-space: nowrap;
-  }
-
-  @media (max-width: 390px) {
-    .drone-protect-seg,
-    .warehouse-shelf-override-seg {
-      width: 100%;
-    }
-    .drone-protect-seg .seg-group-btn,
-    .warehouse-shelf-override-seg .seg-group-btn {
-      min-width: 0;
-      padding: 4px 6px;
-    }
-    .drone-item-action {
-      margin-inline-start: auto;
-    }
+    margin-inline-start: auto;
   }
 
   .banquet-item-title {
@@ -1361,9 +1275,61 @@
     font-weight: 700;
   }
 
-  @media (max-width: 390px) {
+  @container header (max-width: 390px) {
+    .debug-badge {
+      padding: 2px 5px;
+      font-size: 9.5px;
+    }
+  }
+
+  @container (max-width: 416px) {
+    .rebuild-controls .row-actions {
+      gap: 4px;
+    }
+    .rebuild-controls .row-actions button {
+      padding: 4px 7px;
+      font-size: 11.5px;
+    }
+  }
+
+  @container (max-width: 366px) {
+    .gate-req-row {
+      padding: 8px 9px;
+      gap: 5px;
+    }
+    .gate-req-meta--credits {
+      font-size: 11px;
+      gap: 2px 6px;
+    }
+    .gate-req-btn {
+      padding: 4px 6px;
+      font-size: 11.5px;
+    }
+    .gate-req-done-bar {
+      font-size: 11.5px;
+    }
     .banquet-source-chip {
       font-size: 10px;
+    }
+  }
+
+  @container dialog (max-width: 366px) {
+    .dialog-celebrate-banner {
+      padding: 4px 10px;
+      font-size: 10px;
+      letter-spacing: 0.05em;
+    }
+    .dialog-inner {
+      padding: 13px;
+    }
+    .drone-protect-seg,
+    .warehouse-shelf-override-seg {
+      width: 100%;
+    }
+    .drone-protect-seg .seg-group-btn,
+    .warehouse-shelf-override-seg .seg-group-btn {
+      min-width: 0;
+      padding: 4px 6px;
     }
   }
 }

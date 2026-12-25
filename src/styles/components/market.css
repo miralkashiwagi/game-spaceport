@@ -159,7 +159,7 @@
     min-inline-size: 36px;
   }
 
-  @media (max-width: 440px) {
+  @container pane (max-width: 420px) {
     .market-row .row-actions {
       gap: 4px;
     }
@@ -199,15 +199,6 @@
     border-left-color: var(--accent);
     background: var(--accent-bg-soft);
     box-shadow: var(--glow-accent);
-  }
-
-  @media (min-width: 1001px) {
-    .venue-card.is-desktop-active {
-      border-color: var(--accent);
-      border-left-color: var(--accent);
-      background: var(--accent-bg-soft);
-      box-shadow: var(--glow-accent);
-    }
   }
 
   .venue-card.is-highlight:not(.is-locked) {
@@ -293,6 +284,13 @@
   }
 
   @media (min-width: 1001px) {
+    .venue-card.is-desktop-active {
+      border-color: var(--accent);
+      border-left-color: var(--accent);
+      background: var(--accent-bg-soft);
+      box-shadow: var(--glow-accent);
+    }
+
     .venue-back-btn {
       display: none;
     }
