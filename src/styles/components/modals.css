@@ -195,7 +195,7 @@
     background: rgba(2, 5, 10, 0.86);
   }
 
-  @media (max-width: 720px), (pointer: coarse) {
+  @media (width <= 720px), (pointer: coarse) {
     dialog.app-dialog::backdrop {
       backdrop-filter: none;
       background: rgba(2, 5, 10, 0.86);
@@ -1275,14 +1275,14 @@
     font-weight: 700;
   }
 
-  @container header (max-width: 390px) {
+  @container header (width <= 390px) {
     .debug-badge {
       padding: 2px 5px;
       font-size: 9.5px;
     }
   }
 
-  @container (max-width: 416px) {
+  @container (width <= 416px) {
     .rebuild-controls .row-actions {
       gap: 4px;
     }
@@ -1292,7 +1292,7 @@
     }
   }
 
-  @container (max-width: 366px) {
+  @container (width <= 366px) {
     .gate-req-row {
       padding: 8px 9px;
       gap: 5px;
@@ -1313,7 +1313,7 @@
     }
   }
 
-  @container dialog (max-width: 366px) {
+  @container dialog (width <= 366px) {
     .dialog-celebrate-banner {
       padding: 4px 10px;
       font-size: 10px;

@@ -296,7 +296,7 @@
     padding-inline-end: 78px;
   }
 
-  @container header (max-width: 440px) {
+  @container header (width <= 440px) {
     .rank-callout {
       top: calc(100% + 13px);
       font-size: 9.5px;

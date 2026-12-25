@@ -132,7 +132,7 @@ function withMockFxGlobals(
       if (query === '(prefers-reduced-motion: reduce)') {
         return { matches: options.reducedMotion };
       }
-      if (query === '(max-width: 720px), (pointer: coarse)') {
+      if (query === '(width <= 720px), (pointer: coarse)') {
         return { matches: Boolean(options.compactDevice) };
       }
       return { matches: false };
@@ -870,7 +870,7 @@ test('CSS検証: modals.css と fx.css に祝賀モーダル・起動シーク�
   );
   assert.match(
     modalsCss,
-    /@media\s*\(max-width:\s*720px\),\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?dialog\.app-dialog::backdrop\s*\{[^}]*backdrop-filter:\s*none;[\s\S]*?dialog\.app-dialog\[data-celebration="gate"\]\s*\{[\s\S]*?dialog\.app-dialog\[data-celebration="ending"\]\s*\{/
+    /@media\s*\(width\s*<=\s*720px\),\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?dialog\.app-dialog::backdrop\s*\{[^}]*backdrop-filter:\s*none;[\s\S]*?dialog\.app-dialog\[data-celebration="gate"\]\s*\{[\s\S]*?dialog\.app-dialog\[data-celebration="ending"\]\s*\{/
   );
   assert.match(modalsCss, /\.dialog-celebrate-banner\.is-gate/);
   assert.match(modalsCss, /\.dialog-celebrate-banner\.is-ending/);
@@ -914,7 +914,7 @@ test('CSS検証: modals.css と fx.css に祝賀モーダル・起動シーク�
 
   assert.match(
     fxCss,
-    /@media\s*\(max-width:\s*720px\),\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\.fx-gate-sunburst\s*\{[\s\S]*?body\.fx-screen-shake,\s*body\.fx-screen-shake-ending\s*\{\s*animation:\s*none;/
+    /@media\s*\(width\s*<=\s*720px\),\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\.fx-gate-sunburst\s*\{[\s\S]*?body\.fx-screen-shake,\s*body\.fx-screen-shake-ending\s*\{\s*animation:\s*none;/
   );
   assert.match(fxCss, /body\.fx-screen-shake\s*\{/);
   assert.match(fxCss, /body\.fx-screen-shake-ending\s*\{/);

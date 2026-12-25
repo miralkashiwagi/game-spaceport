@@ -509,7 +509,7 @@
     white-space: nowrap;
   }
 
-  @container pane (max-width: 420px) {
+  @container pane (width <= 420px) {
     .slot-meta {
       gap: 6px;
     }
@@ -523,7 +523,7 @@
     }
   }
 
-  @container pane (max-width: 370px) {
+  @container pane (width <= 370px) {
     .overflow-dock-bar .row-actions button,
     .use-actions > button {
       font-size: var(--text-xs);

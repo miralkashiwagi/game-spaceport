@@ -159,7 +159,7 @@
     min-inline-size: 36px;
   }
 
-  @container pane (max-width: 420px) {
+  @container pane (width <= 420px) {
     .market-row .row-actions {
       gap: 4px;
     }
@@ -283,7 +283,7 @@
     min-width: 0;
   }
 
-  @media (min-width: 1001px) {
+  @media (width > 1000px) {
     .venue-card.is-desktop-active {
       border-color: var(--accent);
       border-left-color: var(--accent);

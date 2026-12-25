@@ -466,7 +466,7 @@
     transition: transform 0.16s ease, color 0.16s ease;
   }
 
-  @media (max-width: 1000px) {
+  @media (width <= 1000px) {
     .salvage-zone-toggle {
       pointer-events: auto;
       cursor: pointer;
@@ -531,27 +531,27 @@
     }
   }
 
-  @container pane (max-width: 520px) {
+  @container pane (width <= 520px) {
     .salvage-policy-summary {
       min-height: 2.8em;
     }
   }
 
-  @container pane (max-width: 460px) {
+  @container pane (width <= 460px) {
     .salvage-dispatch-btn {
       width: 100%;
       justify-content: center;
     }
   }
 
-  @container pane (max-width: 420px) {
+  @container pane (width <= 420px) {
     .salvage-dock-row {
       align-items: flex-start;
       flex-direction: column;
     }
   }
 
-  @container pane (max-width: 370px) {
+  @container pane (width <= 370px) {
     .salvage-zone-list .seg-toggle-opt {
       min-width: 0;
       padding: 3px 7px;

@@ -132,7 +132,7 @@
     border-top-color: var(--warn);
   }
 
-  @media (min-width: 1001px) {
+  @media (width > 1000px) {
     .view-grid-2col {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
@@ -147,7 +147,7 @@
     }
   }
 
-  @media (max-width: 1000px) {
+  @media (width <= 1000px) {
     .market-master-detail.is-lobby .market-detail-col {
       display: none;
     }

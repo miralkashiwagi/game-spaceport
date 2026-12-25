@@ -123,7 +123,7 @@
     white-space: nowrap;
   }
 
-  @container dock (min-width: 780px) {
+  @container dock (width >= 780px) {
     .ops-run-row .ops-btns {
       flex: 0 0 auto;
       flex-wrap: nowrap;
@@ -558,7 +558,7 @@
     }
   }
 
-  @media (max-width: 720px), (pointer: coarse) {
+  @media (width <= 720px), (pointer: coarse) {
     .fx-gate-charge {
       box-shadow: 0 0 10px rgba(77, 226, 197, 0.65);
     }

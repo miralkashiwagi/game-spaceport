@@ -54,7 +54,7 @@ export function prefersReducedMotion(): boolean {
 export function isCompactFxDevice(): boolean {
   return (
     typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(max-width: 720px), (pointer: coarse)').matches)
+    Boolean(window.matchMedia?.('(width <= 720px), (pointer: coarse)').matches)
   );
 }
 
