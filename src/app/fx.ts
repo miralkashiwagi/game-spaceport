@@ -17,11 +17,10 @@ export const FX_TIMING_CONFIG = Object.freeze({
   saleFlashCooldownMs: 220,
   mutationBurstCleanupMs: 1000,
   mutationBurstCooldownMs: 1200,
-  gateStageCleanupMs: 900,
-  gateEndingCleanupMs: 1400,
-  gateEndingModalDelayMs: 420,
-  gateStageSparkCount: 6,
-  gateEndingSparkCount: 8,
+  gateStageCleanupMs: 700,
+  gateEndingCleanupMs: 850,
+  gateStageSparkCount: 4,
+  gateEndingSparkCount: 6,
 });
 
 export type ToastTone = 'default' | 'unlock' | 'mutation';
@@ -30,10 +29,7 @@ export interface FxController {
   showToast(message: string, tone?: ToastTone): void;
   showUnlockNotice(notice: ItemUnlockNotice): void;
   triggerMutationFlash(kind: MutationKind, itemId: string, slotIndex?: number): void;
-  spawnGateCelebrationFx(
-    isEnding: boolean,
-    options?: { onRevealModal?: () => void }
-  ): void;
+  spawnGateCelebrationFx(isEnding: boolean): void;
   markSaleFlash(sales: readonly SaleEvent[] | undefined): void;
   spawnSaleFeedback(sales: readonly SaleEvent[] | undefined): void;
   scheduleCreditsAnimation(): void;
@@ -229,209 +225,50 @@ export function createFxController(ctx: AppContext): FxController {
     }
   }
 
-  function spawnGateCelebrationFx(
-    isEnding: boolean,
-    options?: { onRevealModal?: () => void }
-  ): void {
-    if (prefersReducedMotion()) {
-      options?.onRevealModal?.();
-      return;
-    }
-    if (typeof document === 'undefined') {
-      options?.onRevealModal?.();
-      return;
-    }
+  function spawnGateCelebrationFx(isEnding: boolean): void {
+    if (prefersReducedMotion()) return;
+    if (typeof document === 'undefined') return;
 
     cleanupActiveGateFx?.();
 
     let cleanedUp = false;
-    const localTimers = new Set<ReturnType<typeof setTimeout>>();
-
-    const addLocalTimer = (fn: () => void, ms: number): ReturnType<typeof setTimeout> => {
-      const id = setTimeout(() => {
-        localTimers.delete(id);
-        transientTimers.delete(id);
-        fn();
-      }, ms);
-      localTimers.add(id);
-      transientTimers.add(id);
-      return id;
-    };
-
-    const clearLocalTimer = (id: ReturnType<typeof setTimeout> | null) => {
-      if (id === null) return;
-      clearTimeout(id);
-      localTimers.delete(id);
-      transientTimers.delete(id);
-    };
-
-    const appendSparks = (
-      parent: HTMLElement,
-      endingMode: boolean,
-      baseDelayMs: number,
-      stepDelayMs: number
-    ) => {
-      const sparkCount = endingMode
-        ? FX_TIMING_CONFIG.gateEndingSparkCount
-        : FX_TIMING_CONFIG.gateStageSparkCount;
-      const sparkPalette = endingMode
-        ? ['#f472ff', '#f5c542', '#4de2c5', '#f9a8d4', '#fff1a8', '#22d3ee']
-        : ['#4de2c5', '#f5c542', '#7dd3fc', '#ffe27a'];
-
-      for (let i = 0; i < sparkCount; i += 1) {
-        const spark = document.createElement('div');
-        spark.className = 'fx-gate-spark';
-        const angleDeg = (360 / sparkCount) * i + (i % 2 === 0 ? -5 : 5);
-        const distPx = endingMode ? 115 + ((i * 37) % 130) : 90 + ((i * 29) % 95);
-        const delayMs = baseDelayMs + (i % 2) * stepDelayMs;
-        const sizePx = endingMode ? 8 + (i % 4) * 3 : 7 + (i % 3) * 3;
-        const rotDeg = (i % 2 === 0 ? 1 : -1) * (90 + (i % 3) * 60);
-        const color = sparkPalette[i % sparkPalette.length];
-
-        setCssCustomProp(spark, '--fx-angle', `${angleDeg.toFixed(1)}deg`);
-        setCssCustomProp(spark, '--fx-dist', `${distPx}px`);
-        setCssCustomProp(spark, '--fx-delay', `${delayMs}ms`);
-        setCssCustomProp(spark, '--fx-size', `${sizePx}px`);
-        setCssCustomProp(spark, '--fx-rot', `${rotDeg}deg`);
-        setCssCustomProp(spark, '--fx-color', color);
-        parent.appendChild(spark);
-      }
-    };
-
-    if (isEnding && options?.onRevealModal) {
-      const chargeStage = document.createElement('div');
-      chargeStage.className = 'fx-gate-stage is-ending is-charging is-waiting-reveal';
-      chargeStage.setAttribute?.('popover', 'manual');
-
-      const charge = document.createElement('div');
-      charge.className = 'fx-gate-charge';
-      chargeStage.appendChild(charge);
-
-      ctx.dom.fxLayer.appendChild(chargeStage);
-      showTopLayerPopover(chargeStage);
-      if (ctx.dom.toast.textContent) {
-        showTopLayerPopover(ctx.dom.toast);
-      }
-
-      let revealed = false;
-      let chargeStageRemoved = false;
-      let burstStage: HTMLElement | null = null;
-      let revealTimerId: ReturnType<typeof setTimeout> | null = null;
-
-      const onSkipClick = (event: Event) => {
-        event.preventDefault?.();
-        event.stopPropagation?.();
-        revealModal();
-      };
-
-      const onSkipKeydown = (event: KeyboardEvent) => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space') return;
-        event.preventDefault?.();
-        event.stopImmediatePropagation?.();
-        revealModal();
-      };
-
-      const detachRevealListeners = () => {
-        chargeStage.removeEventListener?.('click', onSkipClick as EventListener);
-        document.removeEventListener?.('keydown', onSkipKeydown as EventListener, true);
-      };
-
-      const removeChargeStage = () => {
-        if (chargeStageRemoved) return;
-        chargeStageRemoved = true;
-        chargeStage.classList?.remove('is-waiting-reveal');
-        hideTopLayerPopover(chargeStage);
-        chargeStage.remove();
-      };
-
-      const revealModal = () => {
-        if (revealed || cleanedUp) return;
-        revealed = true;
-        clearLocalTimer(revealTimerId);
-        revealTimerId = null;
-        detachRevealListeners();
-        removeChargeStage();
-
-        options.onRevealModal?.();
-
-        burstStage = document.createElement('div');
-        burstStage.className = 'fx-gate-stage is-ending is-burst';
-        burstStage.setAttribute?.('popover', 'manual');
-
-        const flash = document.createElement('div');
-        flash.className = 'fx-gate-flash is-ending';
-        burstStage.appendChild(flash);
-
-        for (let i = 1; i <= 2; i += 1) {
-          const ring = document.createElement('div');
-          ring.className = `fx-gate-ring ring-${i}`;
-          burstStage.appendChild(ring);
-        }
-
-        appendSparks(burstStage, true, 0, 40);
-
-        ctx.dom.fxLayer.appendChild(burstStage);
-        showTopLayerPopover(burstStage);
-
-        if (ctx.dom.toast.textContent) {
-          showTopLayerPopover(ctx.dom.toast);
-        }
-      };
-
-      chargeStage.addEventListener?.('click', onSkipClick as EventListener);
-      document.addEventListener?.('keydown', onSkipKeydown as EventListener, true);
-      revealTimerId = addLocalTimer(revealModal, FX_TIMING_CONFIG.gateEndingModalDelayMs);
-
-      const cleanup = () => {
-        if (cleanedUp) return;
-        cleanedUp = true;
-        for (const id of localTimers) {
-          clearTimeout(id);
-          transientTimers.delete(id);
-        }
-        localTimers.clear();
-        detachRevealListeners();
-        removeChargeStage();
-        if (burstStage) {
-          hideTopLayerPopover(burstStage);
-          burstStage.remove();
-          burstStage = null;
-        }
-        transientCleanups.delete(cleanup);
-        if (cleanupActiveGateFx === cleanup) {
-          cleanupActiveGateFx = null;
-        }
-      };
-
-      cleanupActiveGateFx = cleanup;
-      transientCleanups.add(cleanup);
-      addLocalTimer(cleanup, FX_TIMING_CONFIG.gateEndingCleanupMs);
-      return;
-    }
+    let timerId: ReturnType<typeof setTimeout> | null = null;
 
     const stage = document.createElement('div');
     stage.className = isEnding ? 'fx-gate-stage is-ending' : 'fx-gate-stage';
     stage.setAttribute?.('popover', 'manual');
 
-    const flash = document.createElement('div');
-    flash.className = isEnding ? 'fx-gate-flash is-ending' : 'fx-gate-flash';
-    stage.appendChild(flash);
+    const ring = document.createElement('div');
+    ring.className = 'fx-gate-ring ring-1';
+    stage.appendChild(ring);
 
-    if (isEnding) {
-      const charge = document.createElement('div');
-      charge.className = 'fx-gate-charge';
-      stage.appendChild(charge);
+    const sparkCount = isEnding
+      ? FX_TIMING_CONFIG.gateEndingSparkCount
+      : FX_TIMING_CONFIG.gateStageSparkCount;
+    const sparkPalette = isEnding
+      ? ['#f472ff', '#f5c542', '#4de2c5', '#f9a8d4', '#fff1a8', '#22d3ee']
+      : ['#4de2c5', '#f5c542', '#7dd3fc', '#ffe27a'];
+    const baseDelayMs = 0;
+    const stepDelayMs = 25;
+
+    for (let i = 0; i < sparkCount; i += 1) {
+      const spark = document.createElement('div');
+      spark.className = 'fx-gate-spark';
+      const angleDeg = (360 / sparkCount) * i + (i % 2 === 0 ? -5 : 5);
+      const distPx = isEnding ? 85 + ((i * 29) % 60) : 70 + ((i * 23) % 55);
+      const delayMs = baseDelayMs + (i % 2) * stepDelayMs;
+      const sizePx = isEnding ? 6 + (i % 3) : 5 + (i % 3);
+      const rotDeg = (i % 2 === 0 ? 1 : -1) * (90 + (i % 3) * 60);
+      const color = sparkPalette[i % sparkPalette.length];
+
+      setCssCustomProp(spark, '--fx-angle', `${angleDeg.toFixed(1)}deg`);
+      setCssCustomProp(spark, '--fx-dist', `${distPx}px`);
+      setCssCustomProp(spark, '--fx-delay', `${delayMs}ms`);
+      setCssCustomProp(spark, '--fx-size', `${sizePx}px`);
+      setCssCustomProp(spark, '--fx-rot', `${rotDeg}deg`);
+      setCssCustomProp(spark, '--fx-color', color);
+      stage.appendChild(spark);
     }
-
-    const ringCount = isEnding ? 2 : 1;
-    for (let i = 1; i <= ringCount; i += 1) {
-      const ring = document.createElement('div');
-      ring.className = `fx-gate-ring ring-${i}`;
-      stage.appendChild(ring);
-    }
-
-    appendSparks(stage, isEnding, isEnding ? 420 : 0, isEnding ? 40 : 35);
 
     ctx.dom.fxLayer.appendChild(stage);
     showTopLayerPopover(stage);
@@ -442,11 +279,11 @@ export function createFxController(ctx: AppContext): FxController {
     const cleanup = () => {
       if (cleanedUp) return;
       cleanedUp = true;
-      for (const id of localTimers) {
-        clearTimeout(id);
-        transientTimers.delete(id);
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        transientTimers.delete(timerId);
+        timerId = null;
       }
-      localTimers.clear();
       hideTopLayerPopover(stage);
       stage.remove();
       transientCleanups.delete(cleanup);
@@ -457,10 +294,11 @@ export function createFxController(ctx: AppContext): FxController {
 
     cleanupActiveGateFx = cleanup;
     transientCleanups.add(cleanup);
-    addLocalTimer(
+    timerId = setTimeout(
       cleanup,
       isEnding ? FX_TIMING_CONFIG.gateEndingCleanupMs : FX_TIMING_CONFIG.gateStageCleanupMs
     );
+    transientTimers.add(timerId);
   }
 
   function getEarliestSaleFlashExp(): number {

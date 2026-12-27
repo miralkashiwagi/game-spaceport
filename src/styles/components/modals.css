@@ -115,15 +115,15 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    dialog.app-dialog[data-celebration][open] {
-      animation: dialog-celebrate-pop 220ms ease-out both;
+    dialog.app-dialog[data-celebration][open] .dialog-body {
+      animation: dialog-celebrate-content-in 180ms ease-out both;
     }
   }
 
-  @keyframes dialog-celebrate-pop {
+  @keyframes dialog-celebrate-content-in {
     0% {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(4px);
     }
     100% {
       opacity: 1;

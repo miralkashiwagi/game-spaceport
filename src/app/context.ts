@@ -45,7 +45,6 @@ export interface AppContext {
     options?: {
       replaceModal?: boolean;
       toastTone?: 'default' | 'unlock' | 'mutation';
-      deferModal?: boolean;
     }
   ): void;
 }

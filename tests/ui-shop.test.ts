@@ -1209,7 +1209,7 @@ test('A-5: executeActionResultはmodal後にtoastを表示し、初回分岐変�
     renderTickFrame() {},
     syncHeaderOnDrawerChange() {},
     scrollToTop() {},
-    handleActionResult(res: ActionResult | null | undefined, options?: { replaceModal?: boolean; toastTone?: 'default' | 'unlock' | 'mutation'; deferModal?: boolean }) {
+    handleActionResult(res: ActionResult | null | undefined, options?: { replaceModal?: boolean; toastTone?: 'default' | 'unlock' | 'mutation' }) {
       executeActionResult(
         {
           ctx,

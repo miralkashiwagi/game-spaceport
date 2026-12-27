@@ -142,7 +142,6 @@ const ctx: AppContext = {
     options?: {
       replaceModal?: boolean;
       toastTone?: 'default' | 'unlock' | 'mutation';
-      deferModal?: boolean;
     }
   ): void {
     executeActionResult({ ctx, fx, modals }, result, options);

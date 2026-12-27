@@ -547,9 +547,9 @@ test('Top Layer対応: infoDialog.open時は本体フラッシュ＋popoverバ�
 });
 
 // ===========================================================================
-// 7. spawnGateCelebrationFx: 通常段階 (20〜80%) の超軽量構成（シェイクなし）
+// 7. spawnGateCelebrationFx: 通常段階 (20〜80%) の控えめ・即時発火構成
 // ===========================================================================
-test('spawnGateCelebrationFx(false): ステージ・フラッシュ・リング1本・星屑6個（計8要素）・シェイク無しで生成され clearFx で解除されること', () => {
+test('spawnGateCelebrationFx(false): ステージ・リング1本・スパーク4個（フラッシュ/チャージ/シェイク無し）で生成され clearFx で解除されること', () => {
   withMockFxGlobals({ reducedMotion: false, initialNow: 4000 }, ({ registerFx, body }) => {
     const { ctx, fxLayer } = createMockFxContext();
     const popoverCalls: string[] = [];
@@ -572,8 +572,9 @@ test('spawnGateCelebrationFx(false): ステージ・フラッシュ・リング1
 
     fx.spawnGateCelebrationFx(false);
 
-    assert.equal(FX_TIMING_CONFIG.gateStageCleanupMs, 900);
-    assert.equal(FX_TIMING_CONFIG.gateStageSparkCount, 6);
+    assert.equal(FX_TIMING_CONFIG.gateStageCleanupMs, 700);
+    assert.equal(FX_TIMING_CONFIG.gateStageSparkCount, 4);
+    assert.equal('gateEndingModalDelayMs' in FX_TIMING_CONFIG, false);
     assert.equal(fxLayer.children.length, 1);
     const stage = fxLayer.children[0];
     assert.equal(stage.className, 'fx-gate-stage');
@@ -583,10 +584,10 @@ test('spawnGateCelebrationFx(false): ステージ・フラッシュ・リング1
     assert.ok(popoverCalls.includes('show:fx-gate-stage'));
 
     const classes = stage.children.map((c) => c.className);
-    assert.equal(stage.children.length, 8);
-    assert.equal(classes.filter((c) => c === 'fx-gate-flash').length, 1);
+    assert.equal(stage.children.length, 5);
     assert.equal(classes.filter((c) => c === 'fx-gate-ring ring-1').length, 1);
     assert.equal(classes.filter((c) => c.startsWith('fx-gate-ring ')).length, 1);
+    assert.equal(classes.filter((c) => c.startsWith('fx-gate-flash')).length, 0);
     assert.equal(classes.filter((c) => c === 'fx-gate-charge').length, 0);
     assert.equal(classes.filter((c) => c === 'fx-gate-core').length, 0);
     assert.equal(classes.filter((c) => c === 'fx-gate-sunburst').length, 0);
@@ -594,8 +595,9 @@ test('spawnGateCelebrationFx(false): ステージ・フラッシュ・リング1
     const sparks = stage.children.filter((c) => c.className === 'fx-gate-spark');
     assert.equal(sparks.length, FX_TIMING_CONFIG.gateStageSparkCount);
     assert.equal(sparks[0].style['--fx-delay'], '0ms');
-    assert.equal(sparks[1].style['--fx-delay'], '35ms');
+    assert.equal(sparks[1].style['--fx-delay'], '25ms');
     assert.equal(sparks[2].style['--fx-delay'], '0ms');
+    assert.equal(sparks[3].style['--fx-delay'], '25ms');
     for (const prop of ['--fx-angle', '--fx-dist', '--fx-delay', '--fx-size', '--fx-rot', '--fx-color']) {
       assert.ok(Boolean(sparks[0].style[prop]), `spark should define ${prop}`);
     }
@@ -608,192 +610,114 @@ test('spawnGateCelebrationFx(false): ステージ・フラッシュ・リング1
 });
 
 // ===========================================================================
-// 8. spawnGateCelebrationFx(true): 2フェーズ分離・即座片付け・スキップ・タイマー発火・clearFx抑止
+// 8. spawnGateCelebrationFx(true): エンディング即時発火・自動クリーンアップ・再生成置換
 // ===========================================================================
-test('spawnGateCelebrationFx(true): Phase1はchargeのみ・reveal時に即片付け・Phase2はフラッシュ+リング2本+星屑8個・シェイク無しで動作すること', (t) => {
+test('spawnGateCelebrationFx(true): フラッシュ/チャージ無しのリング1本+スパーク6個で即時発火し、タイマーで自動クリーンアップされること', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
 
-  withMockFxGlobals(
-    { reducedMotion: false, initialNow: 5000 },
-    ({ registerFx, dispatchDocumentEvent, body }) => {
-      const { ctx, fxLayer } = createMockFxContext();
-      const events: string[] = [];
-      let nextStageId = 1;
-      const stageIds = new WeakMap<object, number>();
-      const removedStages: number[] = [];
+  withMockFxGlobals({ reducedMotion: false, initialNow: 5000 }, ({ registerFx, body }) => {
+    const { ctx, fxLayer } = createMockFxContext();
+    const events: string[] = [];
+    let nextStageId = 1;
+    const stageIds = new WeakMap<object, number>();
+    const removedStages: number[] = [];
 
-      const prevCreateElement = document.createElement.bind(document);
-      (document as unknown as { createElement: (tag: string) => unknown }).createElement = (
-        tag: string
-      ) => {
-        const el = prevCreateElement(tag) as unknown as MockFxElement & {
-          matches?: (sel: string) => boolean;
-          showPopover?: () => void;
-          hidePopover?: () => void;
-        };
-        let popoverOpen = false;
-        const origSetAttribute = el.setAttribute.bind(el);
-        el.setAttribute = (k: string, v: string) => {
-          origSetAttribute(k, v);
-          if (k === 'popover' && !stageIds.has(el)) {
-            stageIds.set(el, nextStageId++);
-          }
-        };
-        el.matches = (sel: string) => sel === ':popover-open' && popoverOpen;
-        el.showPopover = () => {
-          popoverOpen = true;
-          const id = stageIds.get(el) ?? 0;
-          events.push(`show#${id}:${el.className}`);
-        };
-        el.hidePopover = () => {
-          popoverOpen = false;
-          const id = stageIds.get(el) ?? 0;
-          events.push(`hide#${id}:${el.className}`);
-        };
-        el.remove = () => {
-          const id = stageIds.get(el);
-          if (id !== undefined) removedStages.push(id);
-        };
-        return el;
+    const prevCreateElement = document.createElement.bind(document);
+    (document as unknown as { createElement: (tag: string) => unknown }).createElement = (
+      tag: string
+    ) => {
+      const el = prevCreateElement(tag) as unknown as MockFxElement & {
+        matches?: (sel: string) => boolean;
+        showPopover?: () => void;
+        hidePopover?: () => void;
       };
+      let popoverOpen = false;
+      const origSetAttribute = el.setAttribute.bind(el);
+      el.setAttribute = (k: string, v: string) => {
+        origSetAttribute(k, v);
+        if (k === 'popover' && !stageIds.has(el)) {
+          stageIds.set(el, nextStageId++);
+        }
+      };
+      el.matches = (sel: string) => sel === ':popover-open' && popoverOpen;
+      el.showPopover = () => {
+        popoverOpen = true;
+        const id = stageIds.get(el) ?? 0;
+        events.push(`show#${id}:${el.className}`);
+      };
+      el.hidePopover = () => {
+        popoverOpen = false;
+        const id = stageIds.get(el) ?? 0;
+        events.push(`hide#${id}:${el.className}`);
+      };
+      el.remove = () => {
+        const id = stageIds.get(el);
+        if (id !== undefined) removedStages.push(id);
+      };
+      return el;
+    };
 
-      const fx = createFxController(ctx);
-      registerFx(fx);
+    const fx = createFxController(ctx);
+    registerFx(fx);
 
-      assert.equal(FX_TIMING_CONFIG.gateEndingCleanupMs, 1400);
-      assert.equal(FX_TIMING_CONFIG.gateEndingModalDelayMs, 420);
-      assert.equal(FX_TIMING_CONFIG.gateEndingSparkCount, 8);
+    assert.equal(FX_TIMING_CONFIG.gateEndingCleanupMs, 850);
+    assert.equal(FX_TIMING_CONFIG.gateEndingSparkCount, 6);
 
-      // A) Phase 1 (chargeStage) 生成 -> クリックで即座に chargeStage 片付け & revealModal -> Phase 2 (burstStage) 生成
-      let revealCount = 0;
-      fx.spawnGateCelebrationFx(true, {
-        onRevealModal: () => {
-          revealCount += 1;
-          events.push('reveal');
-        },
-      });
+    fx.spawnGateCelebrationFx(true);
 
-      assert.equal(fxLayer.children.length, 1);
-      const chargeStage = fxLayer.children[0];
-      const chargeId = stageIds.get(chargeStage);
-      assert.equal(chargeStage.className, 'fx-gate-stage is-ending is-charging is-waiting-reveal');
-      assert.equal(chargeStage.children.length, 1);
-      assert.equal(chargeStage.children.filter((c) => c.className === 'fx-gate-charge').length, 1);
-      assert.equal(chargeStage.children.filter((c) => c.className === 'fx-gate-core').length, 0);
-      assert.equal(events.filter((e) => e.startsWith(`show#${chargeId}:`)).length, 1);
-      assert.equal(events.filter((e) => e.startsWith(`hide#${chargeId}:`)).length, 0);
+    assert.equal(fxLayer.children.length, 1);
+    const stage = fxLayer.children[0];
+    const stageId = stageIds.get(stage)!;
+    assert.equal(stage.className, 'fx-gate-stage is-ending');
+    assert.equal(stage.getAttribute('popover'), 'manual');
+    assert.equal(stage.children.length, 7);
+    assert.equal(stage.children.filter((c) => c.className.startsWith('fx-gate-flash')).length, 0);
+    assert.equal(stage.children.filter((c) => c === c && c.className === 'fx-gate-charge').length, 0);
+    assert.equal(stage.children.filter((c) => c.className === 'fx-gate-ring ring-1').length, 1);
+    assert.equal(stage.children.filter((c) => c.className.startsWith('fx-gate-ring ')).length, 1);
 
-      chargeStage.dispatchEvent({
-        type: 'click',
-        preventDefault() {},
-        stopPropagation() {},
-      });
-      assert.equal(revealCount, 1);
-      assert.equal(chargeStage.classList.contains('is-waiting-reveal'), false);
+    const sparks = stage.children.filter((c) => c.className === 'fx-gate-spark');
+    assert.equal(sparks.length, FX_TIMING_CONFIG.gateEndingSparkCount);
+    assert.equal(sparks[0].style['--fx-delay'], '0ms');
+    assert.equal(sparks[1].style['--fx-delay'], '25ms');
+    assert.equal(sparks[2].style['--fx-delay'], '0ms');
+    assert.equal(events.filter((e) => e.startsWith(`show#${stageId}:`)).length, 1);
+    assert.equal(body.classList.contains('fx-screen-shake'), false);
+    assert.equal(body.classList.contains('fx-screen-shake-ending'), false);
 
-      // revealModal() 時に chargeStage が即座に hidePopover & remove され、レイヤー重複がないこと
-      assert.equal(events.filter((e) => e.startsWith(`show#${chargeId}:`)).length, 1);
-      assert.equal(events.filter((e) => e.startsWith(`hide#${chargeId}:`)).length, 1);
-      assert.ok(removedStages.includes(chargeId!));
-      assert.ok(events.indexOf(`hide#${chargeId}:fx-gate-stage is-ending is-charging`) < events.indexOf('reveal'));
+    // タイマー満了前はまだ残っており、gateEndingCleanupMs で自動クリーンアップされる
+    t.mock.timers.tick(FX_TIMING_CONFIG.gateEndingCleanupMs - 1);
+    assert.equal(removedStages.includes(stageId), false);
+    t.mock.timers.tick(1);
+    assert.equal(removedStages.includes(stageId), true);
+    assert.equal(events.filter((e) => e.startsWith(`hide#${stageId}:`)).length, 1);
 
-      // Phase 2 (burstStage) が生成され、1回だけ showPopover されていること
-      assert.equal(fxLayer.children.length, 2);
-      const burstStage = fxLayer.children[1];
-      const burstId = stageIds.get(burstStage);
-      assert.equal(burstStage.className, 'fx-gate-stage is-ending is-burst');
-      assert.equal(burstStage.children.filter((c) => c.className === 'fx-gate-flash is-ending').length, 1);
-      assert.equal(burstStage.children.filter((c) => c.className === 'fx-gate-sunburst').length, 0);
-      assert.equal(burstStage.children.filter((c) => c.className === 'fx-gate-ring ring-1').length, 1);
-      assert.equal(burstStage.children.filter((c) => c.className === 'fx-gate-ring ring-2').length, 1);
-      assert.equal(burstStage.children.filter((c) => c.className.startsWith('fx-gate-ring ')).length, 2);
-      const burstSparks = burstStage.children.filter((c) => c.className === 'fx-gate-spark');
-      assert.equal(burstSparks.length, FX_TIMING_CONFIG.gateEndingSparkCount);
-      assert.equal(burstSparks[0].style['--fx-delay'], '0ms');
-      assert.equal(burstSparks[1].style['--fx-delay'], '40ms');
-      assert.equal(burstSparks[2].style['--fx-delay'], '0ms');
-      assert.equal(events.filter((e) => e.startsWith(`show#${burstId}:`)).length, 1);
-      assert.ok(events.indexOf('reveal') < events.indexOf(`show#${burstId}:fx-gate-stage is-ending is-burst`));
-      assert.equal(body.classList.contains('fx-screen-shake'), false);
-      assert.equal(body.classList.contains('fx-screen-shake-ending'), false);
+    // 再生中に再呼び出しすると既存演出を即片付けて差し替える
+    fx.clearFx();
+    events.length = 0;
+    removedStages.length = 0;
+    fx.spawnGateCelebrationFx(false);
+    const firstId = stageIds.get(fxLayer.children[0])!;
+    fx.spawnGateCelebrationFx(true);
+    const secondId = stageIds.get(fxLayer.children[1])!;
+    assert.ok(removedStages.includes(firstId));
+    assert.equal(events.filter((e) => e.startsWith(`hide#${firstId}:`)).length, 1);
+    assert.equal(events.filter((e) => e.startsWith(`show#${secondId}:`)).length, 1);
 
-      // 二重スキップやタイマー経過で再実行されない
-      dispatchDocumentEvent('keydown', {
-        key: 'Enter',
-        preventDefault() {},
-        stopImmediatePropagation() {},
-      });
-      t.mock.timers.tick(FX_TIMING_CONFIG.gateEndingModalDelayMs);
-      assert.equal(revealCount, 1);
-      assert.equal(events.filter((e) => e.startsWith(`hide#${chargeId}:`)).length, 1);
-
-      // B) タイマー満了 (420ms) で自動開示され、chargeStage 即時片付け・シェイク無し・clearFx で burstStage 片付け
-      fx.clearFx();
-      events.length = 0;
-      removedStages.length = 0;
-      let timerRevealCount = 0;
-      fx.spawnGateCelebrationFx(true, {
-        onRevealModal: () => {
-          timerRevealCount += 1;
-        },
-      });
-      t.mock.timers.tick(FX_TIMING_CONFIG.gateEndingModalDelayMs - 1);
-      assert.equal(timerRevealCount, 0);
-      t.mock.timers.tick(1);
-      assert.equal(timerRevealCount, 1);
-      assert.equal(fxLayer.children.length, 2);
-      const timerChargeId = stageIds.get(fxLayer.children[0])!;
-      const timerBurstId = stageIds.get(fxLayer.children[1])!;
-      assert.ok(removedStages.includes(timerChargeId));
-      assert.equal(events.filter((e) => e.startsWith(`hide#${timerChargeId}:`)).length, 1);
-      assert.equal(body.classList.contains('fx-screen-shake-ending'), false);
-
-      // clearFx() で burstStage も hidePopover & remove され、chargeStage は二重 hide されないこと
-      fx.clearFx();
-      assert.equal(fxLayer.children.length, 0);
-      assert.equal(events.filter((e) => e.startsWith(`hide#${timerChargeId}:`)).length, 1);
-      assert.ok(events.some((e) => e.startsWith(`hide#${timerBurstId}:`)));
-      assert.ok(removedStages.includes(timerBurstId));
-
-      // C) Spaceキーでスキップ可能、かつ clearFx 後はキー/タイマーで発火しない
-      let spaceRevealCount = 0;
-      fx.spawnGateCelebrationFx(true, {
-        onRevealModal: () => {
-          spaceRevealCount += 1;
-        },
-      });
-      dispatchDocumentEvent('keydown', {
-        key: ' ',
-        code: 'Space',
-        preventDefault() {},
-        stopImmediatePropagation() {},
-      });
-      assert.equal(spaceRevealCount, 1);
-
-      fx.clearFx();
-      let cancelledRevealCount = 0;
-      fx.spawnGateCelebrationFx(true, {
-        onRevealModal: () => {
-          cancelledRevealCount += 1;
-        },
-      });
-      fx.clearFx();
-      dispatchDocumentEvent('keydown', {
-        key: 'Enter',
-        preventDefault() {},
-        stopImmediatePropagation() {},
-      });
-      t.mock.timers.tick(FX_TIMING_CONFIG.gateEndingCleanupMs);
-      assert.equal(cancelledRevealCount, 0);
-      assert.equal(body.classList.contains('fx-screen-shake-ending'), false);
-    }
-  );
+    // clearFx() で進行中の演出が即解除され、その後のタイマーで二重片付けされない
+    fx.clearFx();
+    assert.equal(fxLayer.children.length, 0);
+    assert.ok(removedStages.includes(secondId));
+    assert.equal(events.filter((e) => e.startsWith(`hide#${secondId}:`)).length, 1);
+    t.mock.timers.tick(FX_TIMING_CONFIG.gateEndingCleanupMs);
+    assert.equal(events.filter((e) => e.startsWith(`hide#${secondId}:`)).length, 1);
+  });
 });
 
 // ===========================================================================
-// 8b. spawnGateCelebrationFx: フォールバック及び PC/モバイル共通軽量構成
+// 8b. spawnGateCelebrationFx: モバイル環境でも同一軽量構成・シェイク無し
 // ===========================================================================
-test('spawnGateCelebrationFx: onRevealModal無しのフォールバック及びモバイル環境でも同一の超軽量構成・シェイク無しであること', (t) => {
+test('spawnGateCelebrationFx: モバイル環境でもPCと同一の軽量構成（リング1本・フラッシュ/チャージ/シェイク無し）であること', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
 
   withMockFxGlobals(
@@ -803,26 +727,28 @@ test('spawnGateCelebrationFx: onRevealModal無しのフォールバック及び�
       const fx = createFxController(ctx);
       registerFx(fx);
 
-      // 通常修復: 星屑6個、リング1本、シェイクなし
+      // 通常修復: リング1本 + スパーク4個
       fx.spawnGateCelebrationFx(false);
       assert.equal(fxLayer.children.length, 1);
-      assert.equal(fxLayer.children[0].children.filter((c) => c.className === 'fx-gate-spark').length, 6);
+      assert.equal(fxLayer.children[0].children.filter((c) => c.className === 'fx-gate-spark').length, 4);
       assert.equal(fxLayer.children[0].children.filter((c) => c.className.startsWith('fx-gate-ring ')).length, 1);
+      assert.equal(fxLayer.children[0].children.filter((c) => c.className.startsWith('fx-gate-flash')).length, 0);
+      assert.equal(fxLayer.children[0].children.filter((c) => c.className === 'fx-gate-charge').length, 0);
       assert.equal(body.classList.contains('fx-screen-shake'), false);
 
       fx.clearFx();
 
-      // onRevealModal 無しフォールバック (isEnding: true): flash(1) + charge(1) + ring1..2(2) + spark(8)
+      // エンディング: リング1本 + スパーク6個（フラッシュ/チャージ無し）
       fx.spawnGateCelebrationFx(true);
       assert.equal(fxLayer.children.length, 1);
       const stage = fxLayer.children[0];
       assert.equal(stage.className, 'fx-gate-stage is-ending');
-      assert.equal(stage.children.filter((c) => c.className === 'fx-gate-flash is-ending').length, 1);
-      assert.equal(stage.children.filter((c) => c.className === 'fx-gate-charge').length, 1);
+      assert.equal(stage.children.filter((c) => c.className.startsWith('fx-gate-flash')).length, 0);
+      assert.equal(stage.children.filter((c) => c.className === 'fx-gate-charge').length, 0);
       assert.equal(stage.children.filter((c) => c.className === 'fx-gate-core').length, 0);
       assert.equal(stage.children.filter((c) => c.className === 'fx-gate-sunburst').length, 0);
-      assert.equal(stage.children.filter((c) => c.className.startsWith('fx-gate-ring ')).length, 2);
-      assert.equal(stage.children.filter((c) => c.className === 'fx-gate-spark').length, 8);
+      assert.equal(stage.children.filter((c) => c.className.startsWith('fx-gate-ring ')).length, 1);
+      assert.equal(stage.children.filter((c) => c.className === 'fx-gate-spark').length, 6);
       assert.equal(body.classList.contains('fx-screen-shake-ending'), false);
 
       t.mock.timers.tick(FX_TIMING_CONFIG.gateEndingCleanupMs);
@@ -833,19 +759,14 @@ test('spawnGateCelebrationFx: onRevealModal無しのフォールバック及び�
 // ===========================================================================
 // 9. spawnGateCelebrationFx: prefersReducedMotion: true 時の挙動
 // ===========================================================================
-test('spawnGateCelebrationFx: prefers-reduced-motion: reduce 時は演出をスキップし onRevealModal を即座に呼ぶこと', () => {
+test('spawnGateCelebrationFx: prefers-reduced-motion: reduce 時は演出をスキップすること', () => {
   withMockFxGlobals({ reducedMotion: true, initialNow: 6000 }, ({ registerFx, body }) => {
     const { ctx, fxLayer } = createMockFxContext();
     const fx = createFxController(ctx);
     registerFx(fx);
 
-    let revealed = 0;
-    fx.spawnGateCelebrationFx(true, {
-      onRevealModal: () => {
-        revealed += 1;
-      },
-    });
-    assert.equal(revealed, 1);
+    fx.spawnGateCelebrationFx(false);
+    fx.spawnGateCelebrationFx(true);
     assert.equal(fxLayer.children.length, 0);
     assert.equal(body.classList.contains('fx-screen-shake'), false);
     assert.equal(body.classList.contains('fx-screen-shake-ending'), false);
@@ -853,9 +774,9 @@ test('spawnGateCelebrationFx: prefers-reduced-motion: reduce 時は演出をス�
 });
 
 // ===========================================================================
-// 10. CSS検証: modals.css と fx.css の超軽量祝賀・起動シークエンス定義
+// 10. CSS検証: modals.css と fx.css の軽量祝賀演出定義
 // ===========================================================================
-test('CSS検証: modals.css と fx.css に超軽量祝賀モーダル・ゲート演出・reduced-motion対応ルールが含まれ、重い演出が除去されていること', () => {
+test('CSS検証: modals.css と fx.css にダイアログ枠固定＋中身フェード切替・控えめなゲート演出・reduced-motion対応ルールが含まれ、重い演出が除去されていること', () => {
   const modalsCss = readFileSync(join(__dirname, '../src/styles/components/modals.css'), 'utf8');
   const fxCss = readFileSync(join(__dirname, '../src/styles/components/fx.css'), 'utf8');
 
@@ -872,62 +793,59 @@ test('CSS検証: modals.css と fx.css に超軽量祝賀モーダル・ゲー�
   assert.doesNotMatch(modalsCss, /720px/);
   assert.match(modalsCss, /\.dialog-celebrate-banner\.is-gate/);
   assert.match(modalsCss, /\.dialog-celebrate-banner\.is-ending/);
-  assert.match(modalsCss, /@keyframes dialog-celebrate-pop\s*\{[\s\S]*?translateY\(6px\)/);
+  assert.match(
+    modalsCss,
+    /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{[\s\S]*?dialog\.app-dialog\[data-celebration\]\[open\]\s+\.dialog-body\s*\{\s*animation:\s*dialog-celebrate-content-in 180ms ease-out both;/
+  );
+  assert.match(modalsCss, /@keyframes dialog-celebrate-content-in\s*\{[\s\S]*?translateY\(4px\)/);
+  assert.doesNotMatch(modalsCss, /dialog-celebrate-pop/);
+  assert.doesNotMatch(modalsCss, /dialog\.app-dialog\[data-celebration\]\[open\]\s*\{/);
   assert.doesNotMatch(modalsCss, /dialog-banner-shimmer/);
   assert.doesNotMatch(modalsCss, /\.dialog-celebrate-banner::after/);
 
   assert.match(fxCss, /\.fx-gate-stage\s*\{[^}]*contain:\s*layout style paint;/);
-  assert.match(fxCss, /\.fx-gate-stage\.is-waiting-reveal\s*\{/);
-  assert.match(fxCss, /\.fx-gate-flash\s*\{/);
-  assert.match(fxCss, /\.fx-gate-flash\.is-ending\s*\{/);
-  assert.match(fxCss, /\.fx-gate-charge\s*\{/);
   assert.match(fxCss, /\.fx-gate-ring\s*\{/);
+  assert.match(fxCss, /\.fx-gate-stage\.is-ending\s+\.fx-gate-ring\.ring-1\s*\{\s*border-color:\s*#f5c542;/);
   assert.match(fxCss, /\.fx-gate-spark\s*\{/);
-
-  const flashMatch = fxCss.match(/\.fx-gate-flash\s*\{([^}]*)\}/);
-  assert.ok(flashMatch);
-  assert.doesNotMatch(flashMatch[1], /radial-gradient/);
-  assert.doesNotMatch(flashMatch[1], /will-change/);
-
-  const flashEndingClsMatch = fxCss.match(/\.fx-gate-flash\.is-ending\s*\{([^}]*)\}/);
-  assert.ok(flashEndingClsMatch);
-  assert.doesNotMatch(flashEndingClsMatch[1], /radial-gradient/);
-
-  const chargeMatch = fxCss.match(/\.fx-gate-charge\s*\{([^}]*)\}/);
-  assert.ok(chargeMatch);
-  assert.doesNotMatch(chargeMatch[1], /box-shadow/);
-  assert.doesNotMatch(chargeMatch[1], /will-change/);
 
   const ringMatch = fxCss.match(/\.fx-gate-ring\s*\{([^}]*)\}/);
   assert.ok(ringMatch);
+  assert.match(ringMatch[1], /width:\s*96px;/);
+  assert.match(ringMatch[1], /height:\s*96px;/);
+  assert.match(ringMatch[1], /border:\s*1\.5px solid var\(--accent\);/);
   assert.doesNotMatch(ringMatch[1], /box-shadow/);
   assert.doesNotMatch(ringMatch[1], /will-change/);
+  assert.doesNotMatch(ringMatch[1], /clip-path/);
+  assert.doesNotMatch(ringMatch[1], /mask-image/);
 
   const sparkMatch = fxCss.match(/\.fx-gate-spark\s*\{([^}]*)\}/);
   assert.ok(sparkMatch);
   assert.doesNotMatch(sparkMatch[1], /clip-path/);
+  assert.doesNotMatch(sparkMatch[1], /mask-image/);
+  assert.doesNotMatch(sparkMatch[1], /box-shadow/);
   assert.doesNotMatch(sparkMatch[1], /will-change/);
   assert.match(sparkMatch[1], /border-radius:\s*2px;/);
 
+  assert.doesNotMatch(fxCss, /fx-gate-flash/);
+  assert.doesNotMatch(fxCss, /fx-gate-charge/);
+  assert.doesNotMatch(fxCss, /is-waiting-reveal/);
+  assert.doesNotMatch(fxCss, /is-burst/);
+  assert.doesNotMatch(fxCss, /fx-gate-ring\.ring-2/);
+  assert.doesNotMatch(fxCss, /fx-gate-ring\.ring-3/);
   assert.doesNotMatch(fxCss, /fx-gate-sunburst/);
   assert.doesNotMatch(fxCss, /fx-gate-core/);
   assert.doesNotMatch(fxCss, /fx-screen-shake/);
-  assert.doesNotMatch(fxCss, /fx-gate-ring\.ring-3/);
   assert.doesNotMatch(fxCss, /mask-image/);
   assert.doesNotMatch(fxCss, /clip-path/);
 
-  const flashPulseMatch = fxCss.match(/@keyframes fx-gate-flash-pulse\s*\{([\s\S]*?)\n  \}/);
-  assert.ok(flashPulseMatch);
-  assert.doesNotMatch(flashPulseMatch[1], /transform/);
+  assert.match(fxCss, /\.fx-gate-ring\.ring-1\s*\{\s*animation:\s*fx-gate-ring-expand 520ms cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\) 0ms both;/);
+  assert.match(fxCss, /\.fx-gate-stage\.is-ending\s+\.fx-gate-ring\.ring-1\s*\{\s*animation:\s*fx-gate-ring-expand-ending 640ms cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\) 0ms both;/);
+  assert.match(fxCss, /\.fx-gate-spark\s*\{\s*animation:\s*fx-gate-spark-burst 540ms cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\) var\(--fx-delay,\s*0ms\) both;/);
+  assert.match(fxCss, /\.fx-gate-stage\.is-ending\s+\.fx-gate-spark\s*\{\s*animation:\s*fx-gate-spark-burst 660ms cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\) var\(--fx-delay,\s*0ms\) both;/);
 
-  const flashEndingMatch = fxCss.match(/@keyframes fx-gate-flash-ending\s*\{([\s\S]*?)\n  \}/);
-  assert.ok(flashEndingMatch);
-  assert.doesNotMatch(flashEndingMatch[1], /transform/);
-
-  assert.match(fxCss, /\.fx-gate-stage\.is-ending\.is-burst\s+\.fx-gate-flash\.is-ending\s*\{\s*animation-delay:\s*0ms;/);
-  assert.match(fxCss, /\.fx-gate-stage\.is-ending\.is-burst\s+\.fx-gate-ring\.ring-1\s*\{\s*animation-delay:\s*0ms;/);
-  assert.match(fxCss, /\.fx-gate-stage\.is-ending\.is-burst\s+\.fx-gate-ring\.ring-2\s*\{\s*animation-delay:\s*90ms;/);
-  assert.match(fxCss, /\.fx-gate-stage\.is-ending\.is-burst\s+\.fx-gate-spark\s*\{\s*animation-delay:\s*var\(--fx-delay,\s*0ms\);/);
+  assert.match(fxCss, /@keyframes fx-gate-ring-expand\s*\{[\s\S]*?opacity:\s*0\.55;[\s\S]*?scale\(2\.0\)/);
+  assert.match(fxCss, /@keyframes fx-gate-ring-expand-ending\s*\{[\s\S]*?opacity:\s*0\.65;[\s\S]*?scale\(2\.2\)/);
+  assert.match(fxCss, /@keyframes fx-gate-spark-burst\s*\{[\s\S]*?opacity:\s*0\.78;[\s\S]*?opacity:\s*0\.62;/);
 
   assert.match(
     fxCss,

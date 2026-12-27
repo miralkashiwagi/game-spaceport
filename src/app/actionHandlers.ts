@@ -126,7 +126,6 @@ import {
 import type { AppContext } from './context.ts';
 import {
   getDominantMutationKind,
-  prefersReducedMotion,
   type FxController,
 } from './fx.ts';
 import type { GameLoopController } from './gameLoop.ts';
@@ -149,7 +148,6 @@ export function executeActionResult(
   options?: {
     replaceModal?: boolean;
     toastTone?: 'default' | 'unlock' | 'mutation';
-    deferModal?: boolean;
   }
 ): void {
   const { ctx, fx, modals } = deps;
@@ -165,9 +163,7 @@ export function executeActionResult(
     } else {
       playFanfareSound();
     }
-    if (!options?.deferModal) {
-      modals.showInfoDialog(result.modal, { replace: options?.replaceModal });
-    }
+    modals.showInfoDialog(result.modal, { replace: options?.replaceModal });
   }
   if (result && !result.ok) {
     fx.showToast(
@@ -1232,20 +1228,9 @@ function handleFacilityAndGateAction(
 
     case 'repair-gate': {
       const res = repairGateStage(ctx.state, ctx.runtime.running);
-      if (res.ok && ctx.state.end && res.modal) {
-        const endingModal = res.modal;
-        ctx.handleActionResult(res, { replaceModal: true, deferModal: true });
-        if (ctx.dom.infoDialog.open && !prefersReducedMotion()) {
-          ctx.dom.infoDialog.close();
-        }
-        fx.spawnGateCelebrationFx(true, {
-          onRevealModal: () => modals.showInfoDialog(endingModal, { replace: true }),
-        });
-      } else {
-        ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
-        if (res.ok) {
-          fx.spawnGateCelebrationFx(false);
-        }
+      ctx.handleActionResult(res, { replaceModal: Boolean(res.modal) });
+      if (res.ok) {
+        fx.spawnGateCelebrationFx(Boolean(ctx.state.end));
       }
       return true;
     }
