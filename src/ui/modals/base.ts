@@ -88,9 +88,18 @@ function renderModalFrame(options: ModalFrameOptions): string {
     </form>`;
 
   return `<div class="dialog-inner">
-    <h2 id="${escapeHtml(titleId)}" class="${escapeHtml(titleClass)}">${options.titleHtml}</h2>
-    ${options.bodyHtml}
-    ${footerHtml}
+    <header class="dialog-head">
+      <h2 id="${escapeHtml(titleId)}" class="${escapeHtml(titleClass)}">${options.titleHtml}</h2>
+      <form method="dialog" class="dialog-head-close-form">
+        <button type="submit" class="btn-sm dialog-close-btn" aria-label="閉じる">✕</button>
+      </form>
+    </header>
+    <div class="dialog-body">
+      ${options.bodyHtml}
+    </div>
+    <footer class="dialog-footer">
+      ${footerHtml}
+    </footer>
   </div>`;
 }
 
@@ -111,7 +120,7 @@ export function openModal(dialogEl: HTMLDialogElement, options: OpenModalOptions
   const wasOpen = dialogEl.open;
   const prevKey = wasOpen ? getModalIdentityKey(dialogEl) : null;
   const prevScrollTop = wasOpen
-    ? (dialogEl.querySelector?.<HTMLElement>('.dialog-inner')?.scrollTop ?? 0)
+    ? (dialogEl.querySelector?.<HTMLElement>('.dialog-body')?.scrollTop ?? 0)
     : 0;
 
   clearDialogContext(dialogEl);
@@ -121,9 +130,9 @@ export function openModal(dialogEl: HTMLDialogElement, options: OpenModalOptions
 
   dialogEl.innerHTML = renderModalFrame(options);
   showAndFocusDialog(dialogEl, options.focusOnReplace ?? false);
-  const inner = dialogEl.querySelector?.<HTMLElement>('.dialog-inner');
-  if (inner) {
-    inner.scrollTop = preserveScroll ? prevScrollTop : 0;
+  const body = dialogEl.querySelector?.<HTMLElement>('.dialog-body');
+  if (body) {
+    body.scrollTop = preserveScroll ? prevScrollTop : 0;
   }
 }
 

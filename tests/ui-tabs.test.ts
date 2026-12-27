@@ -939,7 +939,7 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   assert.equal(dialog.dataset.celebration, 'gate');
   assert.match(
     dialog.innerHTML,
-    /<h2[^>]*>星間ゲート修復 20% ― 外縁ビーコン＆補給処復旧<\/h2>\s*<div class="dialog-celebrate-banner is-gate">✦ GATE RESTORATION COMPLETE ✦<\/div>/
+    /<h2[^>]*>星間ゲート修復 20% ― 外縁ビーコン＆補給処復旧<\/h2>[\s\S]*?<div class="dialog-body">\s*<div class="dialog-celebrate-banner is-gate">✦ GATE RESTORATION COMPLETE ✦<\/div>/
   );
 
   openInfoDialog(dialog as unknown as HTMLDialogElement, {
@@ -950,7 +950,7 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   assert.equal(dialog.dataset.celebration, 'ending');
   assert.match(
     dialog.innerHTML,
-    /<h2[^>]*>星間ゲート再起動（100%）― 星間航路コア起動<\/h2>\s*<div class="dialog-celebrate-banner is-ending">★ INTERSTELLAR GATE ONLINE ★<\/div>/
+    /<h2[^>]*>星間ゲート再起動（100%）― 星間航路コア起動<\/h2>[\s\S]*?<div class="dialog-body">\s*<div class="dialog-celebrate-banner is-ending">★ INTERSTELLAR GATE ONLINE ★<\/div>/
   );
 
   openInfoDialog(dialog as unknown as HTMLDialogElement, {

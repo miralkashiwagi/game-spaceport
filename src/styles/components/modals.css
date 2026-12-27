@@ -155,17 +155,55 @@
   }
 
   .dialog-inner {
-    padding: 16px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
     max-height: calc(85dvh - 2px);
+    overflow: hidden;
+  }
+
+  .dialog-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
   }
 
   .dialog-title {
-    margin: 0 0 10px;
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 auto;
     color: var(--accent);
     font-size: 15px;
+  }
+
+  .dialog-head-close-form {
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  .dialog-close-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 8px;
+  }
+
+  .dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 12px 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dialog-footer {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
   }
 
   .dialog-title--item {
@@ -216,14 +254,14 @@
   }
 
   .dialog-close-form {
-    margin-top: 12px;
+    margin-top: 0;
   }
 
   .dialog-confirm-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 0;
   }
 
   .dialog-confirm-actions > * {
@@ -1261,8 +1299,14 @@
       font-size: 10px;
       letter-spacing: 0.05em;
     }
-    .dialog-inner {
-      padding: 13px;
+    .dialog-head {
+      padding: 9px 12px;
+    }
+    .dialog-body {
+      padding: 10px 12px;
+    }
+    .dialog-footer {
+      padding: 9px 12px;
     }
     .drone-protect-seg,
     .warehouse-shelf-override-seg {

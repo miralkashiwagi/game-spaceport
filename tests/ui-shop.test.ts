@@ -873,8 +873,8 @@ test('棚・倉庫メニューモーダル統一構造・二次モーダル戻�
   );
 });
 
-test('モーダル再描画時のdialog-innerスクロール維持とドロワーautofocus/scrollTop制御', () => {
-  // 1) モーダル再描画時の .dialog-inner スクロール維持（別モーダル遷移でリセット）
+test('モーダル再描画時のdialog-bodyスクロール維持・3段固定フレームとドロワーautofocus/scrollTop制御', () => {
+  // 1) モーダル再描画時の .dialog-body スクロール維持（別モーダル遷移でリセット）& 3段フレーム検証
   const dialogState = createMockDialog({ withInnerScroll: true });
   const state = createDefaultState();
   state.disc.food_r1_base = 1;
@@ -882,6 +882,16 @@ test('モーダル再描画時のdialog-innerスクロール維持とドロワ�
 
   openWarehouseMenuDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
   assert.equal(dialogState.open, true);
+  assert.match(
+    dialogState.innerHTML,
+    /<header class="dialog-head">[\s\S]*?<form method="dialog" class="dialog-head-close-form">[\s\S]*?<button type="submit" class="btn-sm dialog-close-btn" aria-label="閉じる">✕<\/button>[\s\S]*?<\/header>/
+  );
+  assert.doesNotMatch(
+    dialogState.innerHTML,
+    /<button[^>]*dialog-close-btn[^>]*autofocus/
+  );
+  assert.match(dialogState.innerHTML, /<div class="dialog-body">[\s\S]*?<\/div>\s*<footer class="dialog-footer">/);
+  assert.match(dialogState.innerHTML, /<footer class="dialog-footer">[\s\S]*?<form method="dialog" class="dialog-close-form">[\s\S]*?autofocus[^>]*>閉じる<\/button>/);
   dialogState.innerMock!.scrollTop = 185;
 
   openWarehouseMenuDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
@@ -889,6 +899,20 @@ test('モーダル再描画時のdialog-innerスクロール維持とドロワ�
 
   openDexDetailDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base', false, 'warehouse:food_r1_base');
   assert.equal(dialogState.innerMock!.scrollTop, 0);
+
+  // 確認モーダルでも .dialog-head の右上 ✕・.dialog-body・.dialog-footer が出力される
+  openDiscardInventoryConfirmDialog(dialogState as unknown as HTMLDialogElement, state, 'food_r1_base');
+  assert.equal(dialogState.innerMock!.scrollTop, 0);
+  assert.match(
+    dialogState.innerHTML,
+    /<header class="dialog-head">[\s\S]*?<form method="dialog" class="dialog-head-close-form">[\s\S]*?aria-label="閉じる">✕<\/button>[\s\S]*?<\/header>/
+  );
+  assert.doesNotMatch(dialogState.innerHTML, /<button[^>]*dialog-close-btn[^>]*autofocus/);
+  assert.match(dialogState.innerHTML, /<div class="dialog-body">[\s\S]*?<\/div>\s*<footer class="dialog-footer">/);
+  assert.match(
+    dialogState.innerHTML,
+    /<footer class="dialog-footer">[\s\S]*?class="dialog-confirm-actions"[\s\S]*?autofocus>キャンセル<\/button>/
+  );
 
   state.debt = 0;
   state.debtCleared = true;
