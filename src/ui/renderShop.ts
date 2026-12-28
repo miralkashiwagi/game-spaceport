@@ -156,11 +156,12 @@ function renderShelfSlotInnerHtml(
   const isZeroStock = Boolean(item && slot.q <= 0);
   const sold = item ? getSoldCount(state, item.id) : 0;
   const autoChipsHtml = item ? renderAutoSupplyChipsHtml(state, item.id, sold) : '';
+  const pickAriaLabel = item ? `${item.name}を変更` : '商品をセット';
 
   return `
-        <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}"${canEditShelf ? '' : ' disabled'}>
-          <span class="slot-pick-main">${item ? renderItemLabel(item.id) : `<span class="slot-pick-placeholder">${renderIcon('plus')} 商品をセット</span>`}</span>
-          <span class="slot-pick-action">変更 ${renderIcon('caret-down')}</span>
+        <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}" aria-label="${escapeHtml(pickAriaLabel)}"${canEditShelf ? '' : ' disabled'}>
+          <span class="slot-pick-main">${item ? `${renderItemLabel(item.id)}<span class="card-title-qty ${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">×${slot.q}</span>` : `<span class="slot-pick-placeholder">${renderIcon('plus')} 商品をセット</span>`}</span>
+          <span class="slot-pick-action">${renderIcon('caret-down')}</span>
         </button>
         ${
           item
@@ -173,10 +174,7 @@ function renderShelfSlotInnerHtml(
                 <div class="slot-stats">
                   ${renderGenreBadge(item.genre)}
                   <span><span class="price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
-                  <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  <span>棚在庫 <span class="${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
                   ${isZeroStock ? '<span class="status-chip is-sold-out">在庫切れ</span>' : ''}
-                  <span class="slot-stat-sep" aria-hidden="true">/</span>
                   ${renderSoldProgress(sold, item.id, { includeMilestone: false })}
                 </div>
                 ${autoChipsHtml}

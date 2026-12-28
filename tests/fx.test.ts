@@ -404,7 +404,7 @@ test('syncShelfSlotsDom: 既存 .slot-card 要素を再利用しつつクラス�
     assert.equal(cards[0].classList.contains('is-zero-stock'), false);
     assert.equal(cards[0].classList.contains('is-empty'), false);
     assert.equal(cards[1].classList.contains('is-empty'), true);
-    assert.match(cards[0].innerHTML, /棚在庫[\s\S]*?>3</);
+    assert.match(cards[0].innerHTML, /card-title-qty[^>]*>×3</);
 
     // 在庫0 & フラッシュ終了: 同一カードインスタンスを保持したままクラス・中身を更新
     const card0Ref = cards[0];

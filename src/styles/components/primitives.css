@@ -472,7 +472,7 @@
     background: rgba(10, 17, 28, 0.75);
     border: 1px solid var(--line);
     border-radius: 5px;
-    padding: 8px;
+    padding: var(--space-md);
     margin-bottom: 6px;
   }
 
@@ -606,7 +606,8 @@
     min-width: 0;
   }
 
-  .card-title-group > .card-title-qty {
+  .card-title-qty {
+    font-size: var(--text-xs);
     white-space: nowrap;
     flex-shrink: 0;
   }

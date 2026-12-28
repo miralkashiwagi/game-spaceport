@@ -87,6 +87,9 @@
     --radius-md: 6px;
     --radius-lg: 8px;
     --radius-pill: 999px;
+    --space-xs: 4px;
+    --space-sm: 6px;
+    --space-md: 8px;
     --icon-size: 24px;
 
     color-scheme: dark;
