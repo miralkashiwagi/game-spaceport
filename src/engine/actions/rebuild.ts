@@ -123,7 +123,6 @@ export function rebuildItem(
     return { ok: false, toast: `ENが不足しています（必要: ${energyCost} EN）` };
   }
 
-  const prevRebuilds = state.totalRebuilds;
   let normalAttempts = 0;
   let normalCount = 0;
   let mutationCount = 0;
@@ -235,12 +234,10 @@ export function rebuildItem(
     appendLog(state, `リビルド失敗: ${failCount}回（副産物 ${byproductCount}個回収）`, 'sys');
   }
 
-  const rewardStep = REBUILD_CONFIG.tpRewardEveryRebuilds;
-  const rewardCount =
-    rewardStep > 0
-      ? Math.floor(state.totalRebuilds / rewardStep) - Math.floor(prevRebuilds / rewardStep)
-      : 0;
-  const tpGain = Math.max(0, rewardCount) * REBUILD_CONFIG.tpRewardAmount;
+  const successIterations = iterations - failCount;
+  const successTpPerRebuild = REBUILD_CONFIG.tpRewardByDifficulty[recipe.difficulty];
+  const failTpPerRebuild = Math.floor(successTpPerRebuild * REBUILD_CONFIG.failTpRewardRate);
+  const tpGain = successIterations * successTpPerRebuild + failCount * failTpPerRebuild;
   if (tpGain > 0) {
     state.dayWorkshopTp += tpGain;
     appendLog(

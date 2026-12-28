@@ -97,7 +97,7 @@ export function openWorkshopStatusDialog(
     bodyHtml: `${renderGauge(state.workshopExp, needTp, '#4de2c5', `次の工房Lvまで ${formatNumber(state.workshopExp)} / ${formatNumber(needTp)} EXP`)}
     ${topStatsHtml}
     ${renderDetailSection('現在の自動成長ボーナス', bonusStatsHtml)}
-    <small class="hint workshop-status-hint">武具の完成品や解析系の変異品を「解析」するか、リビルド5回ごと・借金早期完済で工房EXPを獲得できます。獲得分は営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長します。</small>`,
+    <small class="hint workshop-status-hint">武具の完成品や解析系の変異品を「解析」するか、リビルド（加工難度が高いほど多く獲得・失敗時は半減）・借金早期完済で工房EXPを獲得できます。獲得分は営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長します。</small>`,
     onBeforeShow: () => {
       if (dialogEl.dataset) {
         dialogEl.dataset.workshopModal = '1';

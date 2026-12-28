@@ -448,47 +448,122 @@ test('getNextRebuildCostReductionBySold & マイルストーン通知: 動的文
   );
 });
 
-test('リビルド熟練ボーナス: 累計リビルド5回ごとにdayWorkshopTpへ+1 EXP蓄積（日中Lvアップなし・まとめ買い対応）', () => {
-  const state = createDefaultState();
-  state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
-  state.en = 500;
-  state.dayWorkshopTp = 5;
-  state.totalRebuilds = 8;
-  state.inv.food_r1_base = 100;
+test('リビルド熟練ボーナス: 難度別の成功・変異/失敗時EXPと大成功・一括混在（日中Lvアップなし）', () => {
+  assert.deepEqual(REBUILD_CONFIG.tpRewardByDifficulty, {
+    1: 1,
+    2: 2,
+    3: 3,
+    4: 5,
+    5: 8,
+  });
+  assert.equal(REBUILD_CONFIG.failTpRewardRate, 0.5);
 
-  assert.equal(REBUILD_CONFIG.tpRewardEveryRebuilds, 5);
-  assert.equal(REBUILD_CONFIG.tpRewardAmount, 1);
+  const cases = [
+    { itemId: 'food_g_base', difficulty: 1, expectedSuccessTp: 1, expectedFailTp: 0 },
+    { itemId: 'food_r1_base', difficulty: 2, expectedSuccessTp: 2, expectedFailTp: 1 },
+    { itemId: 'food_r1_mid', difficulty: 3, expectedSuccessTp: 3, expectedFailTp: 1 },
+    { itemId: 'food_r2_base', difficulty: 4, expectedSuccessTp: 5, expectedFailTp: 2 },
+    { itemId: 'food_r2_mid', difficulty: 5, expectedSuccessTp: 8, expectedFailTp: 4 },
+  ] as const;
 
-  const r9 = rebuildItem(state, 'food_r1_base', 1, false, createSequenceRng([0.0]));
-  assert.equal(r9.ok, true);
-  assert.equal(state.totalRebuilds, 9);
-  assert.equal(state.dayWorkshopTp, 5);
-  assert.equal(state.workshopLevel, 0);
-  assert.doesNotMatch(r9.toast ?? '', /工房EXP \+/);
+  for (const tc of cases) {
+    assert.equal(getItem(tc.itemId)?.rebuild?.difficulty, tc.difficulty);
 
-  const r10 = rebuildItem(state, 'food_r1_base', 1, false, createSequenceRng([0.99]));
-  assert.equal(r10.ok, true);
-  assert.equal(r10.failCount, 1);
-  assert.equal(state.totalRebuilds, 10);
-  assert.equal(state.dayWorkshopTp, 6);
-  assert.equal(state.workshopLevel, 0);
-  assert.match(r10.toast ?? '', /工房EXP \+1$/);
-  assert.ok(
-    state.log.some((entry) => entry.t.includes('リビルド熟練ボーナス: 工房EXP +1（本日獲得予定 6 EXP'))
+    const successState = createDefaultState();
+    successState.sold[tc.itemId] = SUPPLY_CONFIG.rebuildUnlockSold;
+    successState.en = 500;
+    successState.inv[tc.itemId] = 20;
+    const successRes = rebuildItem(
+      successState,
+      tc.itemId,
+      1,
+      false,
+      createSequenceRng([0.0, 0.99])
+    );
+    assert.equal(successRes.ok, true);
+    assert.equal(successRes.failCount, 0);
+    assert.equal(successState.dayWorkshopTp, tc.expectedSuccessTp);
+    assert.equal(successState.workshopLevel, 0);
+    assert.match(successRes.toast ?? '', new RegExp(`工房EXP \\+${tc.expectedSuccessTp}$`));
+    assert.ok(
+      successState.log.some((entry) =>
+        entry.t.includes(
+          `リビルド熟練ボーナス: 工房EXP +${tc.expectedSuccessTp}（本日獲得予定 ${tc.expectedSuccessTp} EXP`
+        )
+      )
+    );
+
+    const failState = createDefaultState();
+    failState.sold[tc.itemId] = SUPPLY_CONFIG.rebuildUnlockSold;
+    failState.en = 500;
+    failState.inv[tc.itemId] = 20;
+    const failRes = rebuildItem(failState, tc.itemId, 1, false, createSequenceRng([0.99]));
+    assert.equal(failRes.ok, true);
+    assert.equal(failRes.failCount, 1);
+    assert.equal(failState.dayWorkshopTp, tc.expectedFailTp);
+    assert.equal(failState.workshopLevel, 0);
+    if (tc.expectedFailTp === 0) {
+      assert.doesNotMatch(failRes.toast ?? '', /工房EXP \+/);
+      assert.equal(
+        failState.log.some((entry) => entry.t.includes('リビルド熟練ボーナス:')),
+        false
+      );
+    } else {
+      assert.match(failRes.toast ?? '', new RegExp(`工房EXP \\+${tc.expectedFailTp}$`));
+      assert.ok(
+        failState.log.some((entry) =>
+          entry.t.includes(
+            `リビルド熟練ボーナス: 工房EXP +${tc.expectedFailTp}（本日獲得予定 ${tc.expectedFailTp} EXP`
+          )
+        )
+      );
+    }
+  }
+
+  // 変異成功時も通常成功と同じ1回分
+  const mutState = createDefaultState();
+  mutState.sold.food_r1_mid = SUPPLY_CONFIG.rebuildUnlockSold;
+  mutState.en = 500;
+  mutState.inv.food_r1_mid = 10;
+  const mutRes = rebuildItem(mutState, 'food_r1_mid', 1, false, createSequenceRng([0.0, 0.0]));
+  assert.equal(mutRes.ok, true);
+  assert.equal(mutRes.mutationCount, 1);
+  assert.equal(mutState.dayWorkshopTp, 3);
+  assert.match(mutRes.toast ?? '', /工房EXP \+3$/);
+
+  // 大成功時も同一リビルド内の追加生成のため1回分（追加倍率なし）
+  const greatState = createDefaultState();
+  greatState.sold.food_g_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  greatState.en = 500;
+  greatState.inv.food_g_base = 10;
+  greatState.dayMedBuff = { successBonus: 60 };
+  const greatRes = rebuildItem(greatState, 'food_g_base', 1, false, createSequenceRng([0.0]));
+  assert.equal(greatRes.ok, true);
+  assert.equal(greatRes.greatSuccessCount, 1);
+  assert.equal(greatRes.normalCount, 2);
+  assert.equal(greatState.dayWorkshopTp, 1);
+  assert.match(greatRes.toast ?? '', /工房EXP \+1$/);
+
+  // 複数回一括実行（成功と失敗が混在するケース）で合算され、日中はworkshopLevelが上がらない
+  const batchState = createDefaultState();
+  batchState.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  batchState.en = 500;
+  batchState.dayWorkshopTp = 50;
+  batchState.inv.food_r1_base = 50;
+  const batchRes = rebuildItem(
+    batchState,
+    'food_r1_base',
+    5,
+    false,
+    createSequenceRng([0.0, 0.99, 0.0, 0.99, 0.0])
   );
-
-  const rBatch1 = rebuildItem(state, 'food_r1_base', 15, false, () => 0.0);
-  assert.equal(rBatch1.ok, true);
-  assert.equal(state.totalRebuilds, 25);
-  assert.equal(state.dayWorkshopTp, 9);
-  assert.match(rBatch1.toast ?? '', /工房EXP \+3$/);
-
-  const rBatch2 = rebuildItem(state, 'food_r1_base', 16, false, () => 0.0);
-  assert.equal(rBatch2.ok, true);
-  assert.equal(state.totalRebuilds, 41);
-  assert.equal(state.dayWorkshopTp, 12);
-  assert.equal(state.workshopLevel, 0);
-  assert.match(rBatch2.toast ?? '', /工房EXP \+3$/);
+  assert.equal(batchRes.ok, true);
+  assert.equal(batchRes.normalCount, 3);
+  assert.equal(batchRes.failCount, 2);
+  // 難度2: 成功3回(+6) + 失敗2回(+2) = +8
+  assert.equal(batchState.dayWorkshopTp, 58);
+  assert.equal(batchState.workshopLevel, 0);
+  assert.match(batchRes.toast ?? '', /工房EXP \+8$/);
 });
 
 // ===========================================================================
@@ -1062,13 +1137,12 @@ test('営業終了時の工房EXP集計: リビルド・解析・早期完済が
   const state = createDefaultState();
   state.day = 20;
   state.en = 500;
-  state.totalRebuilds = 4;
-  state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
-  state.inv.food_r1_base = 2;
+  state.sold.food_g_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.inv.food_g_base = 2;
   state.inv.arm_r1_final = 2;
 
-  // 1) リビルド5回目ボーナス (+1 TP)
-  rebuildItem(state, 'food_r1_base', 1, false, createSequenceRng([0.0]));
+  // 1) リビルド熟練ボーナス (難度1成功 +1 TP)
+  rebuildItem(state, 'food_g_base', 1, false, createSequenceRng([0.0]));
   assert.equal(state.dayWorkshopTp, 1);
   assert.equal(state.workshopLevel, 0);
 
