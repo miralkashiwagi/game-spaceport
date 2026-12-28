@@ -252,7 +252,7 @@
 
   .rank-callout {
     position: absolute;
-    top: calc(100% + 14px);
+    top: 100%;
     right: 0;
     z-index: 2;
     pointer-events: none;
@@ -266,7 +266,7 @@
     color: #09111d;
     font-size: 10px;
     font-weight: 800;
-    line-height: 1.25;
+    line-height: 1.2;
     white-space: nowrap;
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), 0 0 8px rgba(245, 197, 66, 0.45);
   }
@@ -290,20 +290,5 @@
 
   .rank-callout.is-subtle::before {
     border-bottom-color: rgba(245, 197, 66, 0.34);
-  }
-
-  .app-header:has(.rank-callout) .news-ticker {
-    padding-inline-end: 78px;
-  }
-
-  @container header (width <= 440px) {
-    .rank-callout {
-      top: calc(100% + 13px);
-      font-size: 9.5px;
-      padding: 1px 6px;
-    }
-    .app-header:has(.rank-callout) .news-ticker {
-      padding-inline-end: 72px;
-    }
   }
 }
