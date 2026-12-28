@@ -52,7 +52,7 @@
   }
 
   .dex-card.is-mastered .gauge-text {
-    color: #ffe8a3;
+    color: var(--warn-text);
   }
 
   .dex-card.is-undiscovered {
@@ -118,7 +118,7 @@
 
   .dex-use-lines p {
     margin: 3px 0;
-    font-size: 12.5px;
+    font-size: var(--text-sm);
   }
 
   .auto-supply-list {

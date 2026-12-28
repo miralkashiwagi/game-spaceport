@@ -80,7 +80,7 @@
   .btn-danger.is-armed {
     background: var(--err);
     border-color: var(--err);
-    color: #fff;
+    color: var(--text-on-danger);
     font-weight: 700;
   }
 
@@ -143,7 +143,7 @@
     min-block-size: 32px;
     min-width: 40px;
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     font-weight: 700;
     line-height: 1.2;
     border: 1px solid transparent;
@@ -189,7 +189,7 @@
     min-block-size: 32px;
     min-width: 44px;
     padding: 3px 8px;
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     font-weight: 700;
     line-height: 1.2;
     border: 1px solid transparent;
@@ -233,7 +233,7 @@
   .seg-group-btn.is-allow.is-active:hover:not(:disabled) {
     background: rgba(16, 185, 129, 0.16);
     border-color: rgba(16, 185, 129, 0.65);
-    color: #6ee7b7;
+    color: var(--positive-text);
     box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
   }
 
@@ -278,7 +278,7 @@
 
   .drone-protect-trigger-summary {
     font-size: var(--text-xs);
-    color: #7dd3fc;
+    color: var(--info-text);
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
@@ -295,10 +295,10 @@
     width: 100%;
     min-height: 44px;
     padding: 10px 14px;
-    font-size: 15px;
+    font-size: var(--text-lg);
     letter-spacing: 0.04em;
     background: linear-gradient(180deg, #5cf0d3, #38c9ad);
-    color: #031c18;
+    color: var(--text-on-accent);
     border: 0;
     border-radius: 5px;
     font-weight: 800;
@@ -399,7 +399,7 @@
   .tag-unknown {
     display: inline-block;
     font-size: var(--text-2xs);
-    color: #fb7;
+    color: var(--caution-text);
     border: 1px solid #fb7;
     background: rgba(255, 187, 119, 0.1);
     border-radius: var(--radius-xs);
@@ -536,7 +536,7 @@
 
   .info-banner-title {
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: var(--text-base);
   }
 
   .info-banner.is-accent .info-banner-title {
@@ -566,7 +566,7 @@
   }
 
   .info-banner.is-danger .info-banner-hint {
-    color: #ffd4d9;
+    color: var(--err-text);
   }
 
   .card-top {
@@ -651,7 +651,7 @@
     align-items: center;
     padding: 0 5px;
     border-radius: var(--radius-xs);
-    font-size: 10.5px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     line-height: 1.45;
     color: var(--warn);
@@ -689,7 +689,7 @@
   }
 
   .is-news-down {
-    color: #5ce6a0;
+    color: var(--positive);
     font-weight: 700;
   }
 
@@ -742,7 +742,7 @@
   }
 
   .status-chip.is-shelf-allow {
-    color: #6ee7b7;
+    color: var(--positive-text);
     border-color: rgba(16, 185, 129, 0.5);
     background: rgba(16, 185, 129, 0.14);
     white-space: nowrap;
@@ -761,7 +761,7 @@
   }
 
   .status-chip.is-unsold {
-    color: #d6c594;
+    color: var(--warn-text);
     border-color: rgba(245, 197, 66, 0.35);
     background: rgba(245, 197, 66, 0.07);
   }

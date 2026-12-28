@@ -24,13 +24,13 @@
   }
 
   .day-val {
-    font-size: clamp(0.9rem, 0.72rem + 0.7vi, 1.25rem);
+    font-size: clamp(var(--text-md), 0.72rem + 0.7vi, var(--text-2xl));
     font-weight: 700;
     color: var(--accent);
   }
 
   .cr-val {
-    font-size: clamp(0.9rem, 0.72rem + 0.7vi, 1.25rem);
+    font-size: clamp(var(--text-md), 0.72rem + 0.7vi, var(--text-2xl));
     font-weight: 700;
     color: var(--warn);
     text-shadow: var(--glow-warn);
@@ -42,7 +42,7 @@
     min-width: 0;
     min-height: 36px;
     padding: 4px clamp(1px, 0.8cqi, 4px);
-    font-size: clamp(var(--text-xs), 0.55rem + 0.7cqi, 12.5px);
+    font-size: clamp(var(--text-xs), 0.55rem + 0.7cqi, var(--text-sm));
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -91,7 +91,7 @@
     min-block-size: 32px;
     padding: 4px 0;
     color: var(--accent);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -111,7 +111,7 @@
 
   .news-ticker::before {
     content: "NEWS";
-    font-size: 9px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     letter-spacing: 0.08em;
     padding: 1px 5px;
@@ -262,8 +262,8 @@
     border-radius: var(--radius-pill);
     border: 1px solid rgba(255, 232, 150, 0.8);
     background: var(--warn);
-    color: #09111d;
-    font-size: 10px;
+    color: var(--text-on-accent);
+    font-size: var(--text-2xs);
     font-weight: 800;
     line-height: 1.2;
     white-space: nowrap;
@@ -282,7 +282,7 @@
   .rank-callout.is-subtle {
     border-color: rgba(245, 197, 66, 0.34);
     background: rgba(17, 29, 51, 0.94);
-    color: rgba(220, 232, 245, 0.88);
+    color: var(--text);
     font-weight: 600;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   }

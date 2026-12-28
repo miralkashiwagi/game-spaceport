@@ -40,6 +40,15 @@
     --err-text: #ff9aa4;
     --err-soft: rgba(255, 92, 108, 0.12);
     --err-border: rgba(255, 92, 108, 0.55);
+    --text-on-accent: #031c18;
+    --text-on-danger: #ffffff;
+    --positive: #5ce6a0;
+    --positive-text: #6ee7b7;
+    --caution-text: #f5a642;
+    --info-text: #7dd3fc;
+    --news-rumor-text: #e0e7ff;
+    --news-active-text: #d7fbe8;
+    --mut-key-text: #fff2fb;
 
     /* Elevation & Glow */
     --glow-accent: 0 0 12px rgba(77, 226, 197, 0.18);
@@ -61,14 +70,16 @@
     --gate-header-glow: 0 4px 16px rgba(0, 0, 0, 0.45);
     --gate-pane-corner: var(--accent);
 
-    /* Typography */
+    /* Typography (rem-based to respect browser font-size preferences) */
     --font-sans: "IBM Plex Mono", "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
-    --text-2xs: 10px;
-    --text-xs: 11px;
-    --text-sm: 12px;
-    --text-base: 13px;
-    --text-md: 14px;
-    --text-lg: 16px;
+    --text-2xs: 0.625rem;   /* 10px: 極小バッジ・チップ */
+    --text-xs: 0.6875rem;   /* 11px: ラベル・メタ・注記(.hint)・ゲージ文字 */
+    --text-sm: 0.75rem;     /* 12px: セクション見出し・コンパクト表/カード値・操作ボタン */
+    --text-base: 0.8125rem; /* 13px: 標準本文・カードタイトル・通常ボタン */
+    --text-md: 0.875rem;    /* 14px: モーダル/ドロワー/ペイン見出し・強調数値 */
+    --text-lg: 1rem;        /* 16px: 主CTA・大見出し */
+    --text-xl: 1.125rem;    /* 18px: 演出数値・大アイコン */
+    --text-2xl: 1.25rem;    /* 20px: 流動見出しの上限 */
 
     /* Layout & Spacing */
     --radius-xs: 3px;

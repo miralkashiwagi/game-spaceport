@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { BONUS_BANQUET_CONFIG, SUPPLY_CONFIG } from '../src/config/balance.ts';
@@ -369,3 +369,88 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   };
   assert.doesNotMatch(renderGateContentHtml(preBanquetState, false), forbidden);
 });
+
+// ===========================================================================
+// 4. CSSタイポグラフィ・文字色トークン統一ガードレール
+// ===========================================================================
+test('CSSタイポグラフィ(font-size)と文字色(color)がtokens.cssのトークンで統一されていること', () => {
+  const stylesDir = join(__dirname, '../src/styles');
+  const tokensPath = join(stylesDir, 'tokens.css');
+
+  const stripCssComments = (css: string): string =>
+    css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+
+  const collectCssFiles = (dir: string): string[] => {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    const files: string[] = [];
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        files.push(...collectCssFiles(fullPath));
+      } else if (entry.isFile() && entry.name.endsWith('.css') && fullPath !== tokensPath) {
+        files.push(fullPath);
+      }
+    }
+    return files.sort();
+  };
+
+  const tokensCss = stripCssComments(readFileSync(tokensPath, 'utf-8'));
+  const definedTokens = new Set<string>();
+  for (const match of tokensCss.matchAll(/(?:^|[;{\s])(--[a-z0-9-]+)\s*:/gm)) {
+    definedTokens.add(match[1]);
+  }
+
+  const allowedFontSizePatterns = [
+    /^var\(--text-[a-z0-9-]+\)$/,
+    /^inherit$/,
+    /^max\(\s*1rem\s*,\s*1em\s*\)$/,
+    /^clamp\(\s*var\(--text-[a-z0-9-]+\)\s*,\s*[^,]+\s*,\s*var\(--text-[a-z0-9-]+\)\s*\)$/,
+  ];
+  const allowedColorPatterns = [/^var\(--[a-z0-9-]+\)$/, /^inherit$/];
+
+  const cssFiles = collectCssFiles(stylesDir);
+  assert.ok(cssFiles.length > 0, 'src/styles/ 配下に検査対象のCSSファイルが存在すること');
+
+  const violations: string[] = [];
+  const referencedVars = new Set<string>();
+
+  for (const filePath of cssFiles) {
+    const relPath = relative(join(__dirname, '..'), filePath);
+    const cleaned = stripCssComments(readFileSync(filePath, 'utf-8'));
+    const lineOfOffset = (offset: number): number =>
+      cleaned.slice(0, offset).split('\n').length;
+
+    for (const match of cleaned.matchAll(/(?:^|[;{\s])font-size\s*:\s*([^;{}]+?)\s*;/gm)) {
+      const value = match[1].trim().replace(/\s+/g, ' ');
+      const line = lineOfOffset(match.index ?? 0);
+      if (!allowedFontSizePatterns.some((re) => re.test(value))) {
+        violations.push(`${relPath}:${line} 非トークン font-size: ${value}`);
+      }
+      for (const varMatch of value.matchAll(/var\((--[a-z0-9-]+)\)/g)) {
+        referencedVars.add(`${relPath}:${line}|${varMatch[1]}`);
+      }
+    }
+
+    for (const match of cleaned.matchAll(/(?:^|[;{\s])color\s*:\s*([^;{}]+?)\s*;/gm)) {
+      const value = match[1].trim().replace(/\s+/g, ' ');
+      const line = lineOfOffset(match.index ?? 0);
+      if (!allowedColorPatterns.some((re) => re.test(value))) {
+        violations.push(`${relPath}:${line} 直書き color: ${value}`);
+      }
+      for (const varMatch of value.matchAll(/var\((--[a-z0-9-]+)\)/g)) {
+        referencedVars.add(`${relPath}:${line}|${varMatch[1]}`);
+      }
+    }
+  }
+
+  for (const ref of referencedVars) {
+    const [loc, tokenName] = ref.split('|');
+    if (tokenName === '--c') continue;
+    if (!definedTokens.has(tokenName)) {
+      violations.push(`${loc} tokens.css に未定義のトークン参照: ${tokenName}`);
+    }
+  }
+
+  assert.deepEqual(violations, []);
+});
+
