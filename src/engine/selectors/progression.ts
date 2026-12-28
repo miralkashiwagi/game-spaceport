@@ -324,20 +324,8 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
     const interestCap = DEBT_CONFIG.overdueInterestDailyCap.toLocaleString();
     const canFullRepay = state.cr >= state.debt;
     const ready = state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt);
-    const canShowRepayCallout =
-      !canFullRepay &&
-      state.debt === DEBT_CONFIG.total &&
-      state.day >= DEBT_CONFIG.repayCalloutMinDay &&
-      state.cr >= Math.min(DEBT_CONFIG.partialRepayStep, state.debt) + DEBT_CONFIG.repayCalloutBuffer;
-    const callout = canFullRepay
-      ? '完済可能!'
-      : isOverdue
-        ? '期日超過中'
-        : canShowRepayCallout
-          ? '返済可能'
-          : null;
-    const calloutTone =
-      canFullRepay || isOverdue ? 'default' : canShowRepayCallout ? 'subtle' : null;
+    const callout = canFullRepay ? '完済可能!' : isOverdue ? '期日超過中' : null;
+    const calloutTone = canFullRepay || isOverdue ? 'default' : null;
     const summary = isOverdue
       ? `借金残 ${state.debt.toLocaleString()}CR（期日超過中・売上${overduePct}%自動天引き＋日利${interestPct}%・上限${interestCap}CRの延滞利息）`
       : `借金残 ${state.debt.toLocaleString()}CR（返済期日：Day ${dueDay} / 残り${daysRemaining}日）`;

@@ -55,8 +55,6 @@ export const DEBT_CONFIG = Object.freeze({
   overdueDeductionRoundUnit: 10,
   overdueInterestRate: 0.01,
   overdueInterestDailyCap: 100,
-  repayCalloutMinDay: 4,
-  repayCalloutBuffer: 2000,
 });
 
 export const WAREHOUSE_CONFIG = Object.freeze({

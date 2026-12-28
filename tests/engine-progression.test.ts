@@ -167,6 +167,31 @@ test('借金返済: 分割返済・早期完済ボーナス(残日数ティア�
     overdueRes.modal?.lines?.some((line) => line.includes('早期完済ボーナス')),
     false
   );
+
+  // 借金モードのコールアウト判定: 分割返済可能(Day4以降・余裕CRあり・未完済・期日内)は null
+  const partialEligibleState = createDefaultState();
+  partialEligibleState.day = 4;
+  partialEligibleState.cr = DEBT_CONFIG.partialRepayStep + 2000;
+  const partialEligibleProgress = getGateRepairProgress(partialEligibleState);
+  assert.equal(partialEligibleProgress.mode, 'debt');
+  assert.equal(partialEligibleProgress.ready, true);
+  assert.equal(partialEligibleProgress.callout, null);
+  assert.equal(partialEligibleProgress.calloutTone, null);
+
+  // 完済可能時・期日超過時のコールアウトは維持
+  const fullRepayReadyState = createDefaultState();
+  fullRepayReadyState.day = 4;
+  fullRepayReadyState.cr = DEBT_CONFIG.total;
+  const fullRepayProgress = getGateRepairProgress(fullRepayReadyState);
+  assert.equal(fullRepayProgress.callout, '完済可能!');
+  assert.equal(fullRepayProgress.calloutTone, 'default');
+
+  const overdueCalloutState = createDefaultState();
+  overdueCalloutState.day = DEBT_CONFIG.dueDay + 1;
+  overdueCalloutState.cr = DEBT_CONFIG.partialRepayStep + 2000;
+  const overdueCalloutProgress = getGateRepairProgress(overdueCalloutState);
+  assert.equal(overdueCalloutProgress.callout, '期日超過中');
+  assert.equal(overdueCalloutProgress.calloutTone, 'default');
 });
 
 test('借金延滞ペナルティ: Day 30は発生せず、Day 31以降は5%切り上げ自動天引き＋日利1%(上限100CR)', () => {
