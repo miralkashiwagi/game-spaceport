@@ -26,10 +26,6 @@
     background: var(--accent-bg-subtle);
   }
 
-  .card-item > .slot-auto-chips {
-    margin-top: 4px;
-  }
-
   .warehouse-toolbar {
     display: flex;
     align-items: center;
@@ -122,8 +118,10 @@
   .slot-auto-chips {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 4px;
+    margin-inline-start: auto;
   }
 
   .bustle-panel {

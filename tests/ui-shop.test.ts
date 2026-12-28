@@ -740,6 +740,70 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
   assert.doesNotMatch(onWarehouseHtml, /朝OFF/);
 });
 
+test('店頭カードレイアウト: ステータス／マイルストーンラベルが右側チップ枠(.slot-auto-chips)に配置される', () => {
+  const uiState = createUiState();
+
+  // 1) 未解放時 (sold=0): 「朝補充あと25個」が倉庫・陳列棚ともに右側 .slot-auto-chips に入り、stats枠には入らない
+  const initialState = createDefaultState();
+  initialState.inv = { food_r1_base: 2 };
+  initialState.sold = { food_r1_base: 0 };
+  initialState.shelf[0] = { id: 'food_r1_base', q: 3 };
+
+  const initialWarehouseHtml = renderWarehouseBodyHtml(initialState, false);
+  const initialWarehouseMeta = initialWarehouseHtml.match(
+    /<div class="card-meta-line">\s*<div class="card-meta-stats">([\s\S]*?)<\/div>\s*<div class="slot-auto-chips">([\s\S]*?)<\/div>\s*<\/div>/
+  );
+  assert.ok(initialWarehouseMeta, '倉庫カードの .card-meta-line に .card-meta-stats と .slot-auto-chips がある');
+  assert.doesNotMatch(initialWarehouseMeta[1], /朝補充あと|rebuild-remain-tag/);
+  assert.match(initialWarehouseMeta[2], /rebuild-remain-tag[^>]*>朝補充あと25個<\/span>/);
+
+  const initialShelfHtml = renderShelfSlotsHtml(initialState, uiState);
+  const initialShelfMeta = initialShelfHtml.match(
+    /<div class="slot-meta">\s*<div class="slot-stats">([\s\S]*?)<\/div>\s*<div class="slot-auto-chips">([\s\S]*?)<\/div>\s*<\/div>/
+  );
+  assert.ok(initialShelfMeta, '陳列棚カードの .slot-meta に .slot-stats と .slot-auto-chips がある');
+  assert.doesNotMatch(initialShelfMeta[1], /朝補充あと|rebuild-remain-tag/);
+  assert.match(initialShelfMeta[2], /rebuild-remain-tag[^>]*>朝補充あと25個<\/span>/);
+
+  // 2) 朝補充解放時 (sold=25, OFF): 「朝OFF」「リビルドあと25個」が右側 .slot-auto-chips に配置される
+  const unlockedOffState = createDefaultState();
+  unlockedOffState.inv = { food_r1_base: 2 };
+  unlockedOffState.sold = { food_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold };
+  unlockedOffState.autoMorning = { food_r1_base: false };
+  unlockedOffState.shelf[0] = { id: 'food_r1_base', q: 3 };
+
+  const offWarehouseMeta = renderWarehouseBodyHtml(unlockedOffState, false).match(
+    /<div class="card-meta-line">\s*<div class="card-meta-stats">([\s\S]*?)<\/div>\s*<div class="slot-auto-chips">([\s\S]*?)<\/div>\s*<\/div>/
+  );
+  assert.ok(offWarehouseMeta);
+  assert.doesNotMatch(offWarehouseMeta[1], /朝OFF|リビルドあと|rebuild-remain-tag/);
+  assert.match(offWarehouseMeta[2], /is-auto-off[^>]*>朝OFF<\/span>/);
+  assert.match(offWarehouseMeta[2], /rebuild-remain-tag[^>]*>リビルドあと25個<\/span>/);
+
+  // 3) 朝補充ON + リビルド解放時 (sold=50, ON デフォルト20): 「朝20」「効率化あと50個」が右側 .slot-auto-chips に配置される
+  const unlockedOnState = createDefaultState();
+  unlockedOnState.inv = { food_r1_base: 2 };
+  unlockedOnState.sold = { food_r1_base: SUPPLY_CONFIG.rebuildUnlockSold };
+  unlockedOnState.autoMorning = { food_r1_base: true };
+  unlockedOnState.shelf[0] = { id: 'food_r1_base', q: 3 };
+
+  const onWarehouseMeta = renderWarehouseBodyHtml(unlockedOnState, false).match(
+    /<div class="card-meta-line">\s*<div class="card-meta-stats">([\s\S]*?)<\/div>\s*<div class="slot-auto-chips">([\s\S]*?)<\/div>\s*<\/div>/
+  );
+  assert.ok(onWarehouseMeta);
+  assert.doesNotMatch(onWarehouseMeta[1], /朝20|効率化あと|rebuild-remain-tag/);
+  assert.match(onWarehouseMeta[2], /is-auto[^>]*>朝20<\/span>/);
+  assert.match(onWarehouseMeta[2], /rebuild-remain-tag[^>]*>効率化あと50個<\/span>/);
+
+  const onShelfMeta = renderShelfSlotsHtml(unlockedOnState, uiState).match(
+    /<div class="slot-meta">\s*<div class="slot-stats">([\s\S]*?)<\/div>\s*<div class="slot-auto-chips">([\s\S]*?)<\/div>\s*<\/div>/
+  );
+  assert.ok(onShelfMeta);
+  assert.doesNotMatch(onShelfMeta[1], /朝20|効率化あと|rebuild-remain-tag/);
+  assert.match(onShelfMeta[2], /is-auto[^>]*>朝20<\/span>/);
+  assert.match(onShelfMeta[2], /rebuild-remain-tag[^>]*>効率化あと50個<\/span>/);
+});
+
 test('リビルド必要素材軽減の動的表示 & 倉庫並び順・整頓ボタン・openPickDialog候補順', () => {
   const dialog = createMockDialog();
 

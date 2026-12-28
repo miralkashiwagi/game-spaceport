@@ -611,10 +611,19 @@
   .card-meta-line {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 4px;
+    gap: 4px 6px;
+    margin-block-start: 4px;
     font-size: var(--text-sm);
+  }
+
+  .card-meta-stats {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    min-inline-size: 0;
   }
 
   .sold-progress {

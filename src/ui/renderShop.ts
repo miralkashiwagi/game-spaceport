@@ -45,6 +45,7 @@ import {
   renderItemLabel,
   renderScannerSegmentToggle,
   renderSellPriceArrow,
+  renderSoldMilestoneTag,
   renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
@@ -114,8 +115,12 @@ function getAutoSupplyChips(state: GameState, itemId: string): string[] {
   return autoChips;
 }
 
-function renderAutoSupplyChipsHtml(state: GameState, itemId: string): string {
+function renderAutoSupplyChipsHtml(state: GameState, itemId: string, sold: number): string {
   const autoChips = getAutoSupplyChips(state, itemId);
+  const milestoneTag = renderSoldMilestoneTag(sold, itemId);
+  if (milestoneTag) {
+    autoChips.push(milestoneTag);
+  }
   return autoChips.length > 0 ? `<div class="slot-auto-chips">${autoChips.join('')}</div>` : '';
 }
 
@@ -148,7 +153,8 @@ function renderShelfSlotInnerHtml(
   const currentPrice = item ? getCurrentPrice(state, item.id) : 0;
   const priceArrow = item ? renderSellPriceArrow(currentPrice, item.sellPrice) : '';
   const isZeroStock = Boolean(item && slot.q <= 0);
-  const autoChipsHtml = item ? renderAutoSupplyChipsHtml(state, item.id) : '';
+  const sold = item ? getSoldCount(state, item.id) : 0;
+  const autoChipsHtml = item ? renderAutoSupplyChipsHtml(state, item.id, sold) : '';
 
   return `
         <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}"${canEditShelf ? '' : ' disabled'}>
@@ -170,7 +176,7 @@ function renderShelfSlotInnerHtml(
                   <span>棚在庫 <span class="mono ${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
                   ${isZeroStock ? '<span class="status-chip is-sold-out">在庫切れ</span>' : ''}
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  ${renderSoldProgress(getSoldCount(state, item.id), item.id)}
+                  ${renderSoldProgress(sold, item.id, { includeMilestone: false })}
                 </div>
                 ${autoChipsHtml}
               </div>`
@@ -408,6 +414,10 @@ export function renderWarehouseBodyHtml(
     const currentPrice = getCurrentPrice(state, item.id);
     const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
     const warehouseChips = getAutoSupplyChips(state, item.id);
+    const milestoneTag = renderSoldMilestoneTag(sold, item.id);
+    if (milestoneTag) {
+      warehouseChips.push(milestoneTag);
+    }
     const override = getAutoShelfOverride(state, item.id);
     if (override === 'lock') {
       warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動陳列しない（個別）</span>');
@@ -458,8 +468,10 @@ export function renderWarehouseBodyHtml(
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
-      <div class="card-meta-line">${renderGenreBadge(item.genre)}<span><span class="mono price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id)}</div>
-      ${autoChipsHtml}
+      <div class="card-meta-line">
+        <div class="card-meta-stats">${renderGenreBadge(item.genre)}<span><span class="mono price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id, { includeMilestone: false })}</div>
+        ${autoChipsHtml}
+      </div>
       ${useButtonsHtml}
       ${rebuildHtml}
     </div>`;

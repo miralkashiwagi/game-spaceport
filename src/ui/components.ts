@@ -157,23 +157,34 @@ export function renderUpgradeRow(options: UpgradeRowOptions): string {
   </div>`;
 }
 
-export function renderSoldProgress(sold: number, itemId?: string): string {
+export function renderSoldMilestoneTag(sold: number, itemId?: string): string {
+  const count = Math.max(0, Math.floor(sold));
+  const item = itemId ? getItem(itemId) : null;
+  if (count < SUPPLY_CONFIG.autoMorningUnlockSold) {
+    return `<span class="rebuild-remain-tag">朝補充あと${SUPPLY_CONFIG.autoMorningUnlockSold - count}個</span>`;
+  }
+  if (item?.rebuild && count < SUPPLY_CONFIG.rebuildUnlockSold) {
+    return `<span class="rebuild-remain-tag">リビルドあと${SUPPLY_CONFIG.rebuildUnlockSold - count}個</span>`;
+  }
+  if (item?.rebuild && count < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) {
+    return `<span class="rebuild-remain-tag">効率化あと${SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - count}個</span>`;
+  }
+  return '';
+}
+
+export function renderSoldProgress(
+  sold: number,
+  itemId?: string,
+  options?: { includeMilestone?: boolean }
+): string {
   const count = Math.max(0, Math.floor(sold));
   const target = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
-  const item = itemId ? getItem(itemId) : null;
-
-  let milestoneTagHtml = '';
-  if (count < SUPPLY_CONFIG.autoMorningUnlockSold) {
-    milestoneTagHtml = `<span class="rebuild-remain-tag">朝補充あと${SUPPLY_CONFIG.autoMorningUnlockSold - count}個</span>`;
-  } else if (item?.rebuild && count < SUPPLY_CONFIG.rebuildUnlockSold) {
-    milestoneTagHtml = `<span class="rebuild-remain-tag">リビルドあと${SUPPLY_CONFIG.rebuildUnlockSold - count}個</span>`;
-  } else if (item?.rebuild && count < SUPPLY_CONFIG.rebuildEfficiencyUnlockSold) {
-    milestoneTagHtml = `<span class="rebuild-remain-tag">効率化あと${SUPPLY_CONFIG.rebuildEfficiencyUnlockSold - count}個</span>`;
-  }
+  const includeMilestone = options?.includeMilestone ?? true;
 
   if (count >= target) {
     return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★卸解放</span>`;
   }
+  const milestoneTagHtml = includeMilestone ? renderSoldMilestoneTag(count, itemId) : '';
   return `<span class="sold-progress">販売 <span class="mono">${formatNumber(count)}/${target}</span></span>${milestoneTagHtml}`;
 }
 
