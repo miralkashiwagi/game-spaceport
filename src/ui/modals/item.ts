@@ -339,9 +339,9 @@ export function openDexDetailDialog(
   const currentPrice = getCurrentPrice(state, itemId);
   const sellDiffHtml =
     currentPrice > item.sellPrice
-      ? ` <span class="price-up">（現在 ${formatNumber(currentPrice)} CR）</span>`
+      ? `<span class="dialog-metric-sub price-up">（現在 ${formatNumber(currentPrice)} CR）</span>`
       : currentPrice < item.sellPrice
-        ? ` <span class="price-down">（現在 ${formatNumber(currentPrice)} CR）</span>`
+        ? `<span class="dialog-metric-sub price-down">（現在 ${formatNumber(currentPrice)} CR）</span>`
         : '';
 
   const marketPriceText =

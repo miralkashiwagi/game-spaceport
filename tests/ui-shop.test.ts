@@ -18,9 +18,11 @@ import {
   setDroneProtectRebuildable,
   sortWarehouseInventory,
 } from '../src/engine/actions.ts';
+import { getCurrentPrice } from '../src/engine/selectors.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import type { ActionResult } from '../src/types.ts';
+import { formatNumber } from '../src/ui/format.ts';
 import {
   formatAnalysisNextGoalText,
   renderDetailSection,
@@ -1822,8 +1824,21 @@ test('共通コンポーネントと3詳細モーダル(棚/倉庫メニュー�
   state.sold.food_r1_base = 300;
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   assert.doesNotMatch(dialog.innerHTML, /analysis-next-goal/);
+  assert.doesNotMatch(dialog.innerHTML, /dialog-metric-sub/);
   assert.match(dialog.innerHTML, /detail-section-title">卸発注<\/div>[\s\S]*?detail-section-meta">卸単価 <span class="detail-section-meta-val">14 CR\/個<\/span> ・ 所持 <span class="detail-section-meta-val">3,000 CR<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /dex-wholesale-meta/);
+
+  state.news = 'gourmet_fest';
+  state.newsPhase = 'active';
+  state.newsDaysLeft = 2;
+  openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
+  const boostedPrice = getCurrentPrice(state, 'food_r1_base');
+  assert.match(
+    dialog.innerHTML,
+    new RegExp(
+      `<b class="dialog-metric-value">${formatNumber(foodBase.sellPrice)} CR<span class="dialog-metric-sub price-up">（現在 ${formatNumber(boostedPrice)} CR）</span></b>`
+    )
+  );
 
   // 7) リビルド詳細: 上部5セルメトリクスカード
   openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
