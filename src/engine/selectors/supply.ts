@@ -56,7 +56,10 @@ export function getAutoShelfProtectReasons(
     const isGatePart =
       progress.mode === 'gate' &&
       progress.parts.some(
-        (part) => !part.deliveredComplete && part.matchingItemIds.includes(itemId)
+        (part) =>
+          part.requirement.kind === 'specific' &&
+          !part.deliveredComplete &&
+          part.matchingItemIds.includes(itemId)
       );
     const banquet = !isGatePart ? getBonusBanquetProgress(state) : null;
     const isBanquetItem =

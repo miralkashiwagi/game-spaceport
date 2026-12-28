@@ -189,12 +189,23 @@ export interface AutoProducerDef {
   readonly outputItemIds: readonly string[];
 }
 
-export interface GatePartRequirement {
+export interface SpecificGatePartRequirement {
   readonly kind: 'specific';
   readonly label: string;
   readonly itemId: string;
   readonly qty: number;
 }
+
+export interface CategoryGatePartRequirement {
+  readonly kind: 'category';
+  readonly label: string;
+  readonly minSellPrice: number;
+  readonly genre?: GenreId;
+  readonly excludeMutationKinds?: readonly MutationKind[];
+  readonly qty: number;
+}
+
+export type GatePartRequirement = SpecificGatePartRequirement | CategoryGatePartRequirement;
 
 export interface GateStageDef {
   readonly stage: Exclude<GateStage, 0>;

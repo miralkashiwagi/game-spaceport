@@ -41,6 +41,7 @@ import {
   getOwnedStockForRebuild,
   getRebuildCost,
   getRebuildEnergyCost,
+  getRootBaseItemForGatePart,
   getSoldCount,
   getStorageCapacity,
   getStorageUsed,
@@ -314,10 +315,45 @@ function getTargetItemsForNextGateStage(state: GameState): Set<string> {
     ...(state.gateStage === 3 ? getGatePartRequirementStatus(state, 5) : []),
   ];
   for (const part of parts) {
-    if (!part.fulfilled) {
+    if (part.fulfilled) continue;
+    if (part.requirement.kind === 'specific') {
       for (const id of part.matchingItemIds) {
         targets.add(id);
       }
+      continue;
+    }
+
+    const candidates = part.matchingItemIds
+      .filter((id) => {
+        const item = getItem(id);
+        return Boolean(item && (!item.isMutation || (state.inv[id] || 0) > 0));
+      })
+      .sort((a, b) => {
+        const aOwned = state.inv[a] || 0;
+        const bOwned = state.inv[b] || 0;
+        const aRoot = getRootBaseItemForGatePart(a);
+        const bRoot = getRootBaseItemForGatePart(b);
+        const aObtainable = aRoot
+          ? canBuyFromMarket(state, aRoot) ||
+            (aRoot.source === 'producer' &&
+              AUTO_PRODUCERS.some(
+                (p) => p.outputItemIds.includes(aRoot.id) && (state.autoProducers[p.id] || 0) > 0
+              ))
+          : false;
+        const bObtainable = bRoot
+          ? canBuyFromMarket(state, bRoot) ||
+            (bRoot.source === 'producer' &&
+              AUTO_PRODUCERS.some(
+                (p) => p.outputItemIds.includes(bRoot.id) && (state.autoProducers[p.id] || 0) > 0
+              ))
+          : false;
+        if (aObtainable !== bObtainable) return aObtainable ? -1 : 1;
+        if ((aOwned > 0) !== (bOwned > 0)) return aOwned > 0 ? -1 : 1;
+        if (aOwned !== bOwned) return bOwned - aOwned;
+        return (getItem(a)?.sellPrice ?? 0) - (getItem(b)?.sellPrice ?? 0);
+      });
+    for (const id of candidates.slice(0, 2)) {
+      targets.add(id);
     }
   }
   return targets;
@@ -374,12 +410,21 @@ function getSalvageTargetForZone(
   return candidates[0]?.id ?? null;
 }
 
-function deliverAvailableGateParts(state: GameState): void {
+function deliverAvailableGateParts(state: GameState, gateTargets?: ReadonlySet<string>): void {
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate') return;
   for (const part of progress.parts) {
-    if (!part.deliveredComplete && part.deliverable > 0) {
+    if (part.deliveredComplete || part.deliverable <= 0) continue;
+    if (part.requirement.kind === 'specific') {
       deliverGateRepairPart(state, part.index);
+      continue;
+    }
+    for (const id of part.matchingItemIds) {
+      const latest = getGateRepairProgress(state).parts[part.index];
+      if (!latest || latest.deliveredComplete) break;
+      if ((state.inv[id] || 0) > 0 || gateTargets?.has(id)) {
+        deliverGateRepairPart(state, part.index, false, { itemId: id });
+      }
     }
   }
 }
@@ -401,7 +446,8 @@ function runPrepStep(state: GameState, rng: RngFn): void {
   }
 
   // 1. ゲートパーツ納品＆修復（可能なら即納品・即修復）
-  deliverAvailableGateParts(state);
+  const initialTargets = getTargetItemsForNextGateStage(state);
+  deliverAvailableGateParts(state, initialTargets);
   if ((() => { const p = getGateRepairProgress(state); return p.mode === 'gate' && p.ready; })()) {
     repairGateStage(state);
     if (state.end) return;
@@ -584,7 +630,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     }
   }
 
-  deliverAvailableGateParts(state);
+  deliverAvailableGateParts(state, gateTargets);
   if ((() => { const p = getGateRepairProgress(state); return p.mode === 'gate' && p.ready; })()) {
     repairGateStage(state);
     if (state.end) return;

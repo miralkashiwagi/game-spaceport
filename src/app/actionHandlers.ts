@@ -1200,11 +1200,23 @@ function handleFacilityAndGateAction(
         rawPartIndex !== undefined && rawPartIndex !== ''
           ? Number(rawPartIndex)
           : Number.NaN;
+      const itemId = btn.dataset.itemId || undefined;
+      const rawQty = btn.dataset.qty;
+      const parsedQty =
+        rawQty !== undefined && rawQty !== '' ? Number(rawQty) : Number.NaN;
+      const deliverOptions =
+        itemId || Number.isFinite(parsedQty)
+          ? {
+              ...(itemId ? { itemId } : {}),
+              ...(Number.isFinite(parsedQty) ? { qty: parsedQty } : {}),
+            }
+          : undefined;
       const wasReady = getGateRepairProgress(ctx.state).ready;
       const res = deliverGateRepairPart(
         ctx.state,
         partIndex,
-        ctx.runtime.running
+        ctx.runtime.running,
+        deliverOptions
       );
       refreshGateProgressUi(deps, res, {
         playFeedbackSound: () => {

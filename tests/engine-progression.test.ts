@@ -26,6 +26,7 @@ import { grantItemWithDestination } from '../src/engine/inventory.ts';
 import { tryMorningAutoScavenge } from '../src/engine/recycling.ts';
 import {
   canBuyFromMarket,
+  getAutoShelfProtectReasons,
   getBaseCustomerCount,
   getBonusBanquetProgress,
   getCurrentPrice,
@@ -36,6 +37,7 @@ import {
   getGatePartialPayStep,
   getGatePartRequirementStatus,
   getGateRepairProgress,
+  getMatchingItemIdsForGatePart,
   getMaxPurchaseQty,
   getReactorEnergyBonus,
   getRootBaseItemForGatePart,
@@ -44,6 +46,7 @@ import {
   hasBonusBanquetPriceBuff,
   isAutoProducerUnlocked,
   isBonusBanquetCleared,
+  isProtectedFromAutoShelf,
 } from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay, processCustomer } from '../src/engine/simulation.ts';
 import { createDefaultState, normalizeState } from '../src/engine/state.ts';
@@ -283,10 +286,14 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
   assert.equal(getMaxPurchaseQty(state), 8);
   state.lv.mkt = 0;
 
-  // Stage 3
+  // Stage 3（カテゴリ指定: 所持のみでは ready にならず、選んで納品完了で修復可能）
   for (const id of ['gad_d2_final', 'med_d1_final']) {
     state.inv[id] = 10;
   }
+  assert.equal(getGatePartRequirementStatus(state, 3).every((p) => p.fulfilled), false);
+  assert.equal(getGateRepairProgress(state).ready, false);
+  assert.equal(deliverGateRepairPart(state, 0, false, { itemId: 'gad_d2_final' }).ok, true);
+  assert.equal(deliverGateRepairPart(state, 1, false, { itemId: 'med_d1_final' }).ok, true);
   assert.equal(getGatePartRequirementStatus(state, 3).every((p) => p.fulfilled), true);
   const s3Res = repairGateStage(state);
   assert.equal(s3Res.ok, true);
@@ -294,10 +301,14 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
   assert.equal(state.gateStage, 3);
   assert.equal(isAutoProducerUnlocked(state, 'debris'), true);
 
-  // Stage 4
+  // Stage 4（カテゴリ指定: 異なる完成品を組み合わせて20個納品可能）
   for (const id of ['med_r2_final', 'arm_r2_final']) {
     state.inv[id] = 10;
   }
+  assert.equal(getGatePartRequirementStatus(state, 4).every((p) => p.fulfilled), false);
+  assert.equal(deliverGateRepairPart(state, 0, false, { itemId: 'med_r2_final' }).ok, true);
+  assert.equal(deliverGateRepairPart(state, 0, false, { itemId: 'arm_r2_final' }).ok, true);
+  assert.equal(getGatePartRequirementStatus(state, 4).every((p) => p.fulfilled), true);
   const s4Res = repairGateStage(state);
   assert.equal(s4Res.ok, true);
   assert.equal(s4Res.modal?.celebration, 'gate');
@@ -656,13 +667,24 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   state.disc.gad_r1_mid = 1;
   assert.deepEqual(getSourceHints(), []);
 
-  // Stage 3: 掘り出し物等で基礎素材 med_d1_base を先行発見しても両方のヒントが残る
+  // Stage 2: 特定パーツ指定で未発見時にサルベージ入手先ヒントが返り、発見後は消える
+  state.gateStage = 1;
+  assert.deepEqual(getSourceHints(), ['サルベージ（近宙域）']);
+  state.disc.food_f1_mid = 1;
+  assert.deepEqual(getSourceHints(), ['サルベージ（近宙域）']);
+  state.disc.arm_f1_mid = 1;
+  assert.deepEqual(getSourceHints(), []);
+
+  // Stage 3 & 4: カテゴリ指定では未解禁店舗名等のネタバレヒントを返さない
   state.gateStage = 2;
   state.disc.med_d1_base = 1;
-  assert.deepEqual(getSourceHints(), [
-    '軌道軍需払い下げデポ',
-    'バイオ・メディカル商会',
-  ]);
+  assert.deepEqual(getSourceHints(), []);
+  assert.deepEqual(getUndiscoveredGatePartSourceHintEntries(state), []);
+  state.gateStage = 3;
+  assert.deepEqual(getSourceHints(), []);
+  assert.deepEqual(getUndiscoveredGatePartSourceHintEntries(state), []);
+
+  // buildOwnerGateHintLine のヒント結合・部分カバー・全カバーフォーマット検証
   const multiHintLine = buildOwnerGateHintLine(
     {
       gateStage: 2,
@@ -671,7 +693,10 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
         { name: '艦載用サブリアクター', remaining: 7 },
         { name: '医療用ナノマシン液', remaining: 7 },
       ],
-      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
+      undiscoveredPartSourceHints: [
+        { partName: '艦載用サブリアクター', source: '軌道軍需払い下げデポ' },
+        { partName: '医療用ナノマシン液', source: 'バイオ・メディカル商会' },
+      ],
     },
     0
   );
@@ -681,19 +706,6 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   // 未登録アイテム名（ネタバレ）が出ないこと
   assert.doesNotMatch(multiHintLine, /試作ナノ培養液|簡易/);
 
-  // 仮に納品品 med_d1_final 自体を発見済みでも、バイオ未契約ならヒントが残る
-  state.disc.med_d1_final = 1;
-  assert.deepEqual(getSourceHints(), [
-    '軌道軍需払い下げデポ',
-    'バイオ・メディカル商会',
-  ]);
-
-  // バイオ契約済み＆医療用ナノマシン液発見済み（ただし未納品）で艦載用サブリアクターのみ未発見のときは対象パーツ名を明記
-  state.unlockedShops.bio = true;
-  assert.deepEqual(getSourceHints(), ['軌道軍需払い下げデポ']);
-  assert.deepEqual(getUndiscoveredGatePartSourceHintEntries(state), [
-    { partName: '艦載用サブリアクター', source: '軌道軍需払い下げデポ' },
-  ]);
   const partialCoveredLine = buildOwnerGateHintLine(
     {
       gateStage: 2,
@@ -702,7 +714,9 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
         { name: '艦載用サブリアクター', remaining: 7 },
         { name: '医療用ナノマシン液', remaining: 7 },
       ],
-      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
+      undiscoveredPartSourceHints: [
+        { partName: '艦載用サブリアクター', source: '軌道軍需払い下げデポ' },
+      ],
     },
     0
   );
@@ -712,17 +726,14 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   assert.doesNotMatch(partialCoveredLine, /バイオ・メディカル商会/);
   assert.doesNotMatch(partialCoveredLine, /試作ナノ培養液|簡易/);
 
-  // 艦載用サブリアクターが 7/7 納品済みで残りパーツが医療用ナノマシン液のみのときは簡潔表記
-  state.unlockedShops.bio = false;
-  delete state.disc.med_d1_final;
-  state.gateRepair.partsDelivered = [7, 0];
-  assert.deepEqual(getSourceHints(), ['バイオ・メディカル商会']);
   const singleHintLine = buildOwnerGateHintLine(
     {
       gateStage: 2,
       remainingCr: 120000,
       remainingParts: [{ name: '医療用ナノマシン液', remaining: 7 }],
-      undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
+      undiscoveredPartSourceHints: [
+        { partName: '医療用ナノマシン液', source: 'バイオ・メディカル商会' },
+      ],
     },
     0
   );
@@ -1092,4 +1103,138 @@ test('おまけ目標『辺境の星間大宴会』: 解禁ストーリー発火
   assert.equal(processCustomer(simCleared, () => 0), true);
   assert.equal(simCleared.dayRev, getItem('med_e1_base')!.sellPrice);
 });
+
+// ===========================================================================
+// 8. Stage 3・Stage 4 カテゴリ指定ゲート修復パーツ仕様
+// ===========================================================================
+test('カテゴリ指定ゲート修復パーツ: 売値境界・[鍵]/mid除外・itemId/qty指定納品・誤消費防止・ドローン保護除外', () => {
+  // 1) getMatchingItemIdsForGatePart 境界・ソート・除外検証
+  const stage3Parts = GATE_STAGES[2].parts;
+  assert.equal(stage3Parts[0].kind, 'category');
+  assert.equal(stage3Parts[1].kind, 'category');
+
+  const gadMatches = getMatchingItemIdsForGatePart(stage3Parts[0]);
+  assert.ok(gadMatches.includes('gad_d1_final')); // 740 >= 700
+  assert.ok(gadMatches.includes('gad_e1_mut')); // 850 >= 700, profit変異品
+  assert.ok(gadMatches.includes('gad_d2_mut_b')); // 1550 >= 700, use変異品
+  assert.ok(gadMatches.includes('gad_g_mut')); // 1920 >= 700
+  assert.equal(gadMatches.includes('gad_f1_final'), false); // 540 < 700
+  assert.equal(gadMatches.includes('gad_r1_final'), false); // 390 < 700
+  assert.equal(gadMatches.includes('gad_r2_mid'), false); // mid (rebuild !== null)
+  assert.equal(gadMatches.includes('gad_f3_mut'), false); // [鍵] 除外
+  assert.equal(gadMatches.includes('med_d1_final'), false); // 他ジャンル除外
+  for (let i = 1; i < gadMatches.length; i += 1) {
+    const prev = getItem(gadMatches[i - 1])!;
+    const curr = getItem(gadMatches[i])!;
+    assert.ok(
+      prev.sellPrice < curr.sellPrice ||
+        (prev.sellPrice === curr.sellPrice && prev.id.localeCompare(curr.id) <= 0)
+    );
+  }
+
+  const medMatches = getMatchingItemIdsForGatePart(stage3Parts[1]);
+  assert.ok(medMatches.includes('med_d1_final')); // 830 >= 700
+  assert.ok(medMatches.includes('med_p1_final')); // 950 >= 700
+  assert.ok(medMatches.includes('med_d1_mut_a')); // 1750 >= 700
+  assert.equal(medMatches.includes('med_f1_final'), false); // 660 < 700
+  assert.equal(medMatches.includes('med_r2_mid'), false); // mid
+  assert.equal(medMatches.includes('med_f3_mut'), false); // [鍵]
+
+  const stage4Part = GATE_STAGES[3].parts[0];
+  assert.equal(stage4Part.kind, 'category');
+  const stage4Matches = getMatchingItemIdsForGatePart(stage4Part);
+  assert.ok(stage4Matches.includes('arm_d1_mut')); // 1800 境界ちょうど含む
+  assert.ok(stage4Matches.includes('med_r2_final')); // 1900
+  assert.ok(stage4Matches.includes('gad_g_mut')); // 1920
+  assert.ok(stage4Matches.includes('food_r2_final')); // 2050
+  assert.equal(stage4Matches.includes('med_d1_mut_a'), false); // 1750 < 1800
+  assert.equal(stage4Matches.includes('arm_g_mut'), false); // 1760 < 1800
+  assert.equal(stage4Matches.includes('gad_f3_mid'), false); // mid
+  for (const g of ['food', 'med', 'gad', 'arm'] as const) {
+    assert.equal(stage4Matches.includes(`${g}_f3_mut`), false); // [鍵] 除外
+  }
+
+  // 2) itemId / qty 指定納品（狙った品のみ倉庫優先消費・ログ/トーストにアイテム名・対象外拒否）
+  const state = createDefaultState();
+  state.debt = 0;
+  state.debtCleared = true;
+  state.gateStage = 2;
+  state.cr = GATE_STAGES[2].cost;
+  state.lv.drone = 1;
+
+  state.inv.gad_d1_final = 3;
+  state.inv.gad_d2_final = 2;
+  state.shelf[0] = { id: 'gad_d2_final', q: 4 };
+  state.inv.med_d1_final = 7;
+
+  // ドローンの gateParts 保護がカテゴリ指定（Stage 3/4）では発動しないこと
+  assert.deepEqual(getAutoShelfProtectReasons(state, 'gad_d1_final'), []);
+  assert.deepEqual(getAutoShelfProtectReasons(state, 'med_d1_final'), []);
+  assert.equal(isProtectedFromAutoShelf(state, 'gad_d1_final'), false);
+
+  // 対象外 itemId は拒否されること
+  const wrongGenreRes = deliverGateRepairPart(state, 0, false, { itemId: 'med_d1_final', qty: 1 });
+  assert.equal(wrongGenreRes.ok, false);
+  assert.equal(wrongGenreRes.toast, 'この納品枠の対象外アイテムです');
+
+  const belowPriceRes = deliverGateRepairPart(state, 0, false, { itemId: 'gad_f1_final', qty: 1 });
+  assert.equal(belowPriceRes.ok, false);
+  assert.equal(belowPriceRes.toast, 'この納品枠の対象外アイテムです');
+
+  const keyMutRes = deliverGateRepairPart(state, 0, false, { itemId: 'gad_f3_mut', qty: 1 });
+  assert.equal(keyMutRes.ok, false);
+
+  const emptyStockRes = deliverGateRepairPart(state, 0, false, { itemId: 'gad_r2_final', qty: 1 });
+  assert.equal(emptyStockRes.ok, false);
+  assert.match(emptyStockRes.toast ?? '', /の所持在庫がありません/);
+
+  // gad_d2_final を qty=1 で納品（倉庫優先で inv から1消費し、棚と gad_d1_final は無傷）
+  const partialRes = deliverGateRepairPart(state, 0, false, { itemId: 'gad_d2_final', qty: 1 });
+  assert.equal(partialRes.ok, true);
+  assert.equal(partialRes.deliveredQty, 1);
+  assert.equal(partialRes.deliveredTotal, 1);
+  assert.equal(partialRes.completed, false);
+  assert.equal(state.inv.gad_d2_final, 1);
+  assert.equal(state.shelf[0].q, 4);
+  assert.equal(state.inv.gad_d1_final, 3);
+  const d2Name = getItem('gad_d2_final')!.name;
+  assert.ok(partialRes.toast?.includes(d2Name));
+  assert.ok(state.log.some((entry) => entry.t.includes(`ゲート修復パーツ納品: ${d2Name} ×1`)));
+
+  // 残りの gad_d2_final (inv 1 + shelf 4 = 5) を納品して 6/7
+  const restD2Res = deliverGateRepairPart(state, 0, false, { itemId: 'gad_d2_final', qty: 10 });
+  assert.equal(restD2Res.ok, true);
+  assert.equal(restD2Res.deliveredQty, 5);
+  assert.equal(restD2Res.deliveredTotal, 6);
+  assert.equal('gad_d2_final' in state.inv, false);
+  assert.equal(state.shelf[0].q, 0);
+
+  // 最後に gad_d1_final を1個だけ消費して 7/7 完了（残り2個は手元に残る）
+  const finishGadRes = deliverGateRepairPart(state, 0, false, { itemId: 'gad_d1_final', qty: 5 });
+  assert.equal(finishGadRes.ok, true);
+  assert.equal(finishGadRes.deliveredQty, 1);
+  assert.equal(finishGadRes.completed, true);
+  assert.equal(state.inv.gad_d1_final, 2);
+  assert.ok(finishGadRes.toast?.includes(getItem('gad_d1_final')!.name));
+
+  // カテゴリ指定は未納品所持のみでは ready === false（誤消費防止）、納品完了で ready === true
+  assert.equal(getGateRepairProgress(state).ready, false);
+  assert.equal(repairGateStage(state).ok, false);
+  assert.equal(deliverGateRepairPart(state, 1, false, { itemId: 'med_d1_final' }).ok, true);
+  assert.equal(getGateRepairProgress(state).ready, true);
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 3);
+
+  // Stage 4 でもドローン gateParts 保護が発動せず、20個所持のみでは ready === false
+  state.cr = GATE_STAGES[3].cost;
+  state.inv.arm_d1_mut = 20;
+  assert.deepEqual(getAutoShelfProtectReasons(state, 'arm_d1_mut'), []);
+  assert.equal(getGateRepairProgress(state).ready, false);
+  assert.equal(repairGateStage(state).ok, false);
+  assert.equal(deliverGateRepairPart(state, 0, false, { itemId: 'arm_d1_mut', qty: 20 }).ok, true);
+  assert.equal(getGateRepairProgress(state).ready, true);
+  assert.equal(repairGateStage(state).ok, true);
+  assert.equal(state.gateStage, 4);
+});
+
 

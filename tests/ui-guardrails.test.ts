@@ -324,25 +324,36 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   assert.match(lv0DroneDialog.innerHTML, /data-id="gad_r1_base"[^>]*>陳列OKにする/);
   assert.match(lv0DroneDialog.innerHTML, /リビルド対象/);
 
-  // 店主ヒントバナー: 未発見基礎素材の入手店舗のみ示し、未登録アイテム名は先出ししない
+  // 店主ヒントバナー: Stage 3（カテゴリ指定）では未解禁店舗名やアイテム名を先出ししない
   const hintState = createDefaultState();
   hintState.debt = 0;
   hintState.debtCleared = true;
   hintState.gateStage = 2;
-  hintState.disc.med_d1_base = 1;
-  const bannerHtml = renderShopStatusBannerHtml(hintState);
-  assert.match(bannerHtml, /軌道軍需払い下げデポ/);
-  assert.match(bannerHtml, /バイオ・メディカル商会/);
-  assert.doesNotMatch(bannerHtml, /試作ナノ培養液|簡易/);
+  const stage3BannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.doesNotMatch(stage3BannerHtml, /軌道軍需払い下げデポ|バイオ・メディカル商会|深宇宙ブローカー/);
+  assert.doesNotMatch(stage3BannerHtml, /試作ナノ培養液|簡易|艦載用サブリアクター/);
 
-  hintState.unlockedShops.bio = true;
-  hintState.disc.med_d1_final = 1;
-  const partialBannerHtml = renderShopStatusBannerHtml(hintState);
-  assert.ok(
-    partialBannerHtml.includes('艦載用サブリアクターの素材は軌道軍需払い下げデポで手に入りそうだ。')
-  );
-  assert.doesNotMatch(partialBannerHtml, /バイオ・メディカル商会/);
-  assert.doesNotMatch(partialBannerHtml, /試作ナノ培養液|簡易/);
+  // 特定パーツ指定（Stage 2）では未発見基礎素材の入手ルートのみ示し、未登録アイテム名は先出ししない
+  hintState.gateStage = 1;
+  const stage2BannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.match(stage2BannerHtml, /サルベージ（近宙域）/);
+  assert.doesNotMatch(stage2BannerHtml, /漂流非常食缶|破損した船外カッター/);
+
+  hintState.disc.food_f1_mid = 1;
+  hintState.disc.arm_f1_mid = 1;
+  const stage2DiscoveredBannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.doesNotMatch(stage2DiscoveredBannerHtml, /サルベージ（近宙域）/);
+
+  // Stage 5（特定パーツ複数入手先）でも、一部未発見時は該当パーツ名と入手ルートのみ示す
+  hintState.gateStage = 4;
+  hintState.disc.gad_f3_mut = 1;
+  hintState.disc.arm_f3_mut = 1;
+  hintState.salvageExp = 75;
+  hintState.salvageReturnedCounts.f2 = 1;
+  const stage5PartialBannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.match(stage5PartialBannerHtml, /サルベージ（深宙域）/);
+  assert.doesNotMatch(stage5PartialBannerHtml, /古代星間ゲート主動力コアの素材は/);
+  assert.doesNotMatch(stage5PartialBannerHtml, /休眠果実種|星屑結晶|破損コア|イージス合金片/);
 
   // おまけ目標『辺境の星間大宴会』: 解禁前は名称・必要アイテムがUIに出ないこと
   const preBanquetState = createDefaultState();

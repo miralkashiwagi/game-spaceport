@@ -17,6 +17,7 @@ import {
 import {
   claimAllOverflowDock,
   deliverBonusBanquetItem,
+  deliverGateRepairPart,
   discardInventoryItem,
   payBonusBanquet,
   repairGateStage,
@@ -290,20 +291,39 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
     const prevStage = state.gateStage;
     const prepRes = prepareNextMilestone(state);
     assert.equal(prepRes.ok, true, `${presetId} prepareNextMilestone should succeed`);
+    const progressBeforeDeliver = getGateRepairProgress(state);
+    const hasCategoryPart = progressBeforeDeliver.parts.some(
+      (part) => part.requirement.kind === 'category'
+    );
+    if (hasCategoryPart) {
+      assert.equal(
+        progressBeforeDeliver.ready,
+        false,
+        `${presetId} category stage must require explicit delivery before ready`
+      );
+      for (const part of progressBeforeDeliver.parts) {
+        if (part.requirement.kind === 'category' && !part.deliveredComplete) {
+          assert.equal(deliverGateRepairPart(state, part.index).ok, true);
+        }
+      }
+    }
     assert.equal(getGateRepairProgress(state).ready, true, `${presetId} should be ready to repair`);
     const repairRes = repairGateStage(state);
     assert.equal(repairRes.ok, true, `${presetId} repairGateStage should succeed`);
     assert.equal(state.gateStage, prevStage + 1);
   }
 
-  // 倉庫・棚が満杯のときは grantItemOrDock により容量超過せず overflowDock へ入り、回収後に修復できること
+  // 倉庫・棚が満杯のときは grantItemOrDock により容量超過せず overflowDock へ入り、回収・納品後に修復できること
   const fullState = createDebugPresetState('gate_3');
+  const stage4Part = getGateRepairProgress(fullState).parts[0];
+  const stage4TargetId = stage4Part.matchingItemIds[0];
+  const stage4Shortage = Math.max(0, stage4Part.required - stage4Part.current);
+  assert.ok(stage4Shortage > 0);
   const fillerIds: string[] = [];
   for (const item of ITEMS) {
     if (getStorageUsed(fullState) >= getStorageCapacity(fullState)) break;
     if (
-      item.id !== 'med_r2_final' &&
-      item.id !== 'arm_r2_final' &&
+      !stage4Part.matchingItemIds.includes(item.id) &&
       !fullState.inv[item.id] &&
       !fullState.shelf.some((s) => s.id === item.id)
     ) {
@@ -317,11 +337,11 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
   const prepFull = prepareNextMilestone(fullState);
   assert.equal(prepFull.ok, true);
   assert.equal(getStorageUsed(fullState), getStorageCapacity(fullState));
-  assert.equal(fullState.overflowDock.med_r2_final, 10);
-  assert.equal(fullState.overflowDock.arm_r2_final, 10);
+  assert.equal(fullState.overflowDock[stage4TargetId], stage4Shortage);
   assert.equal(discardInventoryItem(fullState, fillerIds[0]).ok, true);
-  assert.equal(discardInventoryItem(fullState, fillerIds[1]).ok, true);
   assert.equal(claimAllOverflowDock(fullState).ok, true);
+  assert.equal(getGateRepairProgress(fullState).ready, false);
+  assert.equal(deliverGateRepairPart(fullState, 0).ok, true);
   assert.equal(getGateRepairProgress(fullState).ready, true);
   assert.equal(repairGateStage(fullState).ok, true);
   assert.equal(fullState.gateStage, 4);

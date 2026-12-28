@@ -762,9 +762,78 @@
     font-size: var(--text-xs);
   }
 
+  .gate-req-candidates {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 2px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .gate-req-candidate {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel);
+  }
+
+  .gate-req-candidate-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 160px;
+    min-inline-size: 0;
+  }
+
+  .gate-req-candidate-info .item-label {
+    min-inline-size: 0;
+  }
+
+  .gate-req-candidate-info .item-name {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .gate-req-candidate-meta {
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+  }
+
+  .gate-req-candidate-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+  }
+
+  .gate-req-candidate-btn {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .gate-req-candidates-empty {
+    padding: 4px 2px;
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+    line-height: 1.45;
+  }
+
   @media (pointer: coarse) {
     .gate-req-btn,
-    .gate-req-done-bar {
+    .gate-req-done-bar,
+    .gate-req-candidate-btn {
       min-height: 44px;
     }
   }

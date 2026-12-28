@@ -24,6 +24,7 @@ import {
   cancelSalvage,
   changeSalvagePolicy,
   changeSalvageTarget,
+  deliverGateRepairPart,
   dispatchSalvage,
   installTraderBeacon,
   removeShelfSlot,
@@ -216,6 +217,7 @@ test('店舗契約・定期行商: 契約と入荷、ビーコン周期短縮、
   roundState.trader.nextArrivalDay = 56;
   roundState.inv.med_r2_final = 10;
   roundState.inv.arm_r2_final = 10;
+  assert.equal(deliverGateRepairPart(roundState, 0).ok, true);
   assert.equal(repairGateStage(roundState).ok, true);
   assert.equal(roundState.trader.nextArrivalDay, 50 + TRADER_CONFIG.cycleDaysByGateStage[4]);
 

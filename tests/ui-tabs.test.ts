@@ -828,6 +828,51 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
   const stage5PaidHtml = renderGateContentHtml(state, false);
   assert.match(stage5PaidHtml, /data-action="repair-gate"[^>]*>🚀 星間ゲート再起動<\/button>/);
   assert.doesNotMatch(stage5PaidHtml, /−1,000,000 CR/);
+
+  // Stage 3/4 カテゴリ指定UI: 未所持時案内・候補一覧・+1/納品+Nボタン・完了時非表示・営業中disabled
+  const catState = createDefaultState();
+  catState.debt = 0;
+  catState.debtCleared = true;
+  catState.gateStage = 2;
+  catState.cr = GATE_STAGES[2].cost;
+
+  const emptyCatHtml = renderGateContentHtml(catState, false);
+  assert.match(emptyCatHtml, /機器完成品（基準売値700 CR以上）/);
+  assert.match(emptyCatHtml, /薬品完成品（基準売値700 CR以上）/);
+  assert.match(emptyCatHtml, /所持中の対象品なし（リビルド最終段階の完成品・変異品が対象）/);
+  assert.match(emptyCatHtml, /<div class="gate-req-action-slot"><\/div>/);
+  assert.match(emptyCatHtml, /data-action="repair-gate" disabled/);
+
+  catState.inv.gad_d1_final = 1; // maxQty === 1 -> [納品 +1] のみ
+  catState.inv.gad_d2_final = 10; // maxQty === 7 -> [+1] と [納品 +7]
+  catState.inv.med_d1_final = 7;
+  const filledCatHtml = renderGateContentHtml(catState, false);
+  assert.match(filledCatHtml, /所持 1 \/ 売値 740 CR/);
+  assert.match(
+    filledCatHtml,
+    /data-action="deliver-gate-part" data-part-index="0" data-item-id="gad_d1_final" data-qty="1">納品 \+1<\/button>/
+  );
+  assert.match(
+    filledCatHtml,
+    /data-action="deliver-gate-part" data-part-index="0" data-item-id="gad_d2_final" data-qty="1">\+1<\/button>/
+  );
+  assert.match(
+    filledCatHtml,
+    /data-action="deliver-gate-part" data-part-index="0" data-item-id="gad_d2_final" data-qty="7">納品 \+7<\/button>/
+  );
+  assert.match(filledCatHtml, /data-action="repair-gate" disabled/);
+
+  const runningCatHtml = renderGateContentHtml(catState, true);
+  assert.match(
+    runningCatHtml,
+    /data-action="deliver-gate-part" data-part-index="0" data-item-id="gad_d2_final" data-qty="7" disabled/
+  );
+
+  assert.equal(deliverGateRepairPart(catState, 0, false, { itemId: 'gad_d2_final', qty: 7 }).ok, true);
+  const partialDoneCatHtml = renderGateContentHtml(catState, false);
+  assert.match(partialDoneCatHtml, /<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済<\/span>/);
+  assert.doesNotMatch(partialDoneCatHtml, /data-part-index="0" data-item-id=/);
+  assert.match(partialDoneCatHtml, /data-part-index="1" data-item-id="med_d1_final"/);
 });
 
 // ===========================================================================
@@ -1547,6 +1592,18 @@ test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・format
       dataset: { action: 'set-salvage-policy', zone: 'f1' },
     } as unknown as HTMLButtonElement);
     assert.equal(actionState.salvagePolicies.f1, 'normal');
+
+    // deliver-gate-part の itemId / qty 指定納品が actionHandlers 経由で通ること
+    actionState.gateStage = 2;
+    actionState.gateRepair = { creditsPaid: 0, partsDelivered: [0, 0] };
+    actionState.inv.gad_d1_final = 2;
+    actionState.inv.gad_d2_final = 3;
+    dispatch({
+      dataset: { action: 'deliver-gate-part', partIndex: '0', itemId: 'gad_d2_final', qty: '1' },
+    } as unknown as HTMLButtonElement);
+    assert.equal(actionState.gateRepair.partsDelivered[0], 1);
+    assert.equal(actionState.inv.gad_d2_final, 2);
+    assert.equal(actionState.inv.gad_d1_final, 2);
   } finally {
     (globalThis as Record<string, unknown>).document = prevDocument;
   }
@@ -1565,7 +1622,9 @@ test('C-6 & C-15: Stage5統計と工房成長サマリの共通化およびwrap�
   state.sold.food_r2_final = 88;
   state.disc.food_r2_final = 1;
   for (const part of GATE_STAGES[4].parts) {
-    state.inv[part.itemId] = part.qty;
+    if (part.kind === 'specific') {
+      state.inv[part.itemId] = part.qty;
+    }
   }
 
   const stage5Res = repairGateStage(state);

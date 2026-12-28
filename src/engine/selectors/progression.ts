@@ -125,6 +125,25 @@ export function isFacilityLevelUnlocked(
   return true;
 }
 
+export function getMatchingItemIdsForGatePart(part: GatePartRequirement): string[] {
+  if (part.kind === 'specific') {
+    return [part.itemId];
+  }
+  return ITEMS.filter(
+    (item) =>
+      item.rebuild === null &&
+      item.sellPrice >= part.minSellPrice &&
+      (!part.genre || item.genre === part.genre) &&
+      !(
+        part.excludeMutationKinds &&
+        item.mutationKind &&
+        part.excludeMutationKinds.includes(item.mutationKind)
+      )
+  )
+    .sort((a, b) => a.sellPrice - b.sellPrice || a.id.localeCompare(b.id))
+    .map((item) => item.id);
+}
+
 export function getGatePartRequirementStatus(
   state: GameState,
   stage: Exclude<GateStage, 0>
@@ -140,7 +159,7 @@ export function getGatePartRequirementStatus(
       0,
       Math.min(part.qty, Math.floor(Number.isFinite(rawDelivered) ? rawDelivered : 0))
     );
-    const matchingItemIds = [part.itemId];
+    const matchingItemIds = getMatchingItemIdsForGatePart(part);
     let owned = 0;
     for (const itemId of matchingItemIds) {
       owned += getTotalOwnedCount(state, itemId);
@@ -149,7 +168,7 @@ export function getGatePartRequirementStatus(
     const deliverable = Math.min(owned, remaining);
     const current = delivered + owned;
     const deliveredComplete = delivered >= part.qty;
-    const fulfilled = current >= part.qty;
+    const fulfilled = part.kind === 'category' ? deliveredComplete : current >= part.qty;
 
     return {
       index,
@@ -495,6 +514,7 @@ export function getUndiscoveredGatePartSourceHintEntries(state: GameState): Gate
   const entries: GatePartSourceHint[] = [];
   const seen = new Set<string>();
   for (const part of progress.parts) {
+    if (part.requirement.kind !== 'specific') continue;
     if (part.deliveredComplete || part.remaining <= 0) continue;
     for (const itemId of part.matchingItemIds) {
       const rootItem = getRootBaseItemForGatePart(itemId);

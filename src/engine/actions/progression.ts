@@ -2,7 +2,7 @@
  * 借金返済および星間ゲート5段階修復アクション（DOM非依存）。
  */
 import { BONUS_BANQUET_CONFIG, DEBT_CONFIG } from '../../config/balance.ts';
-import { ITEMS } from '../../data/registry.ts';
+import { ITEMS, getItem } from '../../data/registry.ts';
 import { getDebtDroneEarlyClearLine, getStoryBeat } from '../../data/stories.ts';
 import { formatNumber } from '../../shared/format.ts';
 import type {
@@ -191,7 +191,8 @@ export function payGateRepairCredits(
 export function deliverGateRepairPart(
   state: GameState,
   partIndex: number,
-  isRunning = false
+  isRunning = false,
+  options?: { itemId?: string; qty?: number }
 ): GateDeliverActionResult {
   if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
   if (!Number.isInteger(partIndex) || partIndex < 0) return { ok: false };
@@ -204,12 +205,38 @@ export function deliverGateRepairPart(
   if (partStatus.deliveredComplete) {
     return { ok: false, toast: `${partStatus.label}はすでに納品完了しています` };
   }
-  if (partStatus.deliverable <= 0) {
-    return { ok: false, toast: `${partStatus.label}の所持在庫がありません` };
+
+  let deliverQty: number;
+  let deliveredName = partStatus.label;
+
+  if (options?.itemId !== undefined) {
+    if (!partStatus.matchingItemIds.includes(options.itemId)) {
+      return { ok: false, toast: 'この納品枠の対象外アイテムです' };
+    }
+    const item = getItem(options.itemId);
+    deliveredName = item?.name ?? partStatus.label;
+    const owned = getTotalOwnedCount(state, options.itemId);
+    const requestedQty =
+      options.qty !== undefined && Number.isFinite(options.qty)
+        ? Math.max(1, Math.floor(options.qty))
+        : partStatus.remaining;
+    deliverQty = Math.min(owned, partStatus.remaining, requestedQty);
+    if (deliverQty <= 0) {
+      return { ok: false, toast: `${deliveredName}の所持在庫がありません` };
+    }
+    consumeGatePartsFromStorageFirst(state, [options.itemId], deliverQty);
+  } else {
+    if (partStatus.deliverable <= 0) {
+      return { ok: false, toast: `${partStatus.label}の所持在庫がありません` };
+    }
+    const requestedQty =
+      options?.qty !== undefined && Number.isFinite(options.qty)
+        ? Math.max(1, Math.floor(options.qty))
+        : partStatus.deliverable;
+    deliverQty = Math.min(partStatus.deliverable, requestedQty);
+    consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, deliverQty);
   }
 
-  const deliverQty = partStatus.deliverable;
-  consumeGatePartsFromStorageFirst(state, partStatus.matchingItemIds, deliverQty);
   const nextDeliveredList = progress.parts.map((p) => p.delivered);
   nextDeliveredList[partIndex] = partStatus.delivered + deliverQty;
   state.gateRepair.partsDelivered = nextDeliveredList;
@@ -217,13 +244,13 @@ export function deliverGateRepairPart(
   const nextDelivered = nextDeliveredList[partIndex];
   appendLog(
     state,
-    `ゲート修復パーツ納品: ${partStatus.label} ×${deliverQty}（${nextDelivered}/${partStatus.required}）`,
+    `ゲート修復パーツ納品: ${deliveredName} ×${deliverQty}（${nextDelivered}/${partStatus.required}）`,
     'sys'
   );
   const toast =
     nextDelivered >= partStatus.required
-      ? `${partStatus.label} の納品が完了しました（${nextDelivered}/${partStatus.required}）`
-      : `${partStatus.label} を ${deliverQty}個 納品しました（${nextDelivered}/${partStatus.required}）`;
+      ? `${deliveredName} の納品が完了しました（${nextDelivered}/${partStatus.required}）`
+      : `${deliveredName} を ${deliverQty}個 納品しました（${nextDelivered}/${partStatus.required}）`;
   return {
     ok: true,
     toast,

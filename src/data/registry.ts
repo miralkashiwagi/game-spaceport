@@ -249,8 +249,30 @@ export function validateMasterData(): string[] {
 
   for (const stage of GATE_STAGES) {
     for (const part of stage.parts) {
-      if (!itemMap.has(part.itemId)) {
-        errors.push(`Gate stage ${stage.stage} references unknown item "${part.itemId}"`);
+      if (part.kind === 'specific') {
+        if (!itemMap.has(part.itemId)) {
+          errors.push(`Gate stage ${stage.stage} references unknown item "${part.itemId}"`);
+        }
+      } else {
+        if (!Number.isFinite(part.minSellPrice) || part.minSellPrice <= 0) {
+          errors.push(
+            `Gate stage ${stage.stage} category "${part.label}" has invalid minSellPrice "${part.minSellPrice}"`
+          );
+        }
+        const hasMatchingItem = ITEMS.some(
+          (item) =>
+            item.rebuild === null &&
+            item.sellPrice >= part.minSellPrice &&
+            (!part.genre || item.genre === part.genre) &&
+            !(
+              part.excludeMutationKinds &&
+              item.mutationKind &&
+              part.excludeMutationKinds.includes(item.mutationKind)
+            )
+        );
+        if (!hasMatchingItem) {
+          errors.push(`Gate stage ${stage.stage} category "${part.label}" matches no items`);
+        }
       }
     }
   }

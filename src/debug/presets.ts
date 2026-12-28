@@ -227,7 +227,10 @@ export function prepareNextMilestone(state: GameState): ActionResult {
     const shortage = Math.max(0, partStatus.required - partStatus.current);
     if (shortage <= 0) continue;
 
-    const targetItemId = partStatus.requirement.itemId;
+    const targetItemId =
+      partStatus.requirement.kind === 'specific'
+        ? partStatus.requirement.itemId
+        : partStatus.matchingItemIds[0];
     if (!targetItemId || !getItem(targetItemId)) continue;
 
     const grant = grantItemOrDock(state, targetItemId, shortage);

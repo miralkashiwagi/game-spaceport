@@ -3,7 +3,7 @@
  * 設備タブ右ペインとゲート修復モーダルの両方から参照される。
  */
 import { BONUS_BANQUET_CONFIG, GATE_STAGES } from '../config/balance.ts';
-import { ITEMS } from '../data/registry.ts';
+import { ITEMS, getItem } from '../data/registry.ts';
 import { getStoryBeat } from '../data/stories.ts';
 import {
   buildGateCompleteStats,
@@ -12,6 +12,8 @@ import {
   getDiscoveredCount,
   getGatePartialPayStep,
   getGateRepairProgress,
+  getTotalOwnedCount,
+  type GatePartStatus,
 } from '../engine/selectors.ts';
 import type { GameState } from '../types.ts';
 import {
@@ -132,6 +134,8 @@ interface PartRequirementRowParams {
   readonly isRunning: boolean;
   readonly isUpdated: boolean;
   readonly feedback?: GateDialogFeedback;
+  readonly hidePendingAction?: boolean;
+  readonly candidatesHtml?: string;
 }
 
 function renderPartRequirementRowHtml(params: PartRequirementRowParams): string {
@@ -147,6 +151,8 @@ function renderPartRequirementRowHtml(params: PartRequirementRowParams): string 
     isRunning,
     isUpdated,
     feedback,
+    hidePendingAction = false,
+    candidatesHtml = '',
   } = params;
   const deltaHtml =
     isUpdated && feedback
@@ -157,7 +163,9 @@ function renderPartRequirementRowHtml(params: PartRequirementRowParams): string 
     : `${formatNumber(delivered)} / ${formatNumber(required)}${owned > 0 ? `<span class="gate-req-owned">所持 ${formatNumber(owned)}</span>` : ''}${deltaHtml}`;
   const actionHtml = completed
     ? '<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済</span>'
-    : `<button type="button" class="btn-pri gate-req-btn" ${actionAttrsHtml}${!isRunning && deliverableQty > 0 ? '' : ' disabled'}>${deliverableQty > 0 ? `納品 +${formatNumber(deliverableQty)}` : '納品'}</button>`;
+    : hidePendingAction
+      ? ''
+      : `<button type="button" class="btn-pri gate-req-btn" ${actionAttrsHtml}${!isRunning && deliverableQty > 0 ? '' : ' disabled'}>${deliverableQty > 0 ? `納品 +${formatNumber(deliverableQty)}` : '納品'}</button>`;
   const pct = required > 0 ? Math.min(100, (delivered / required) * 100) : 100;
   const rowClasses = [
     'gate-req-row',
@@ -181,7 +189,49 @@ function renderPartRequirementRowHtml(params: PartRequirementRowParams): string 
       <div class="gate-req-action-slot">${actionHtml}</div>
     </div>
     <div class="gate-req-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    ${candidatesHtml}
   </div>`;
+}
+
+function renderCategoryPartCandidatesHtml(
+  state: GameState,
+  part: GatePartStatus,
+  isRunning: boolean
+): string {
+  if (part.requirement.kind !== 'category' || part.deliveredComplete) {
+    return '';
+  }
+
+  const candidateRows = part.matchingItemIds
+    .flatMap((id) => {
+      const owned = getTotalOwnedCount(state, id);
+      if (owned <= 0) return [];
+      const item = getItem(id);
+      if (!item) return [];
+      const maxQty = Math.min(owned, part.remaining);
+      const disabledAttr = isRunning ? ' disabled' : '';
+      const escapedId = escapeHtml(id);
+      const buttonsHtml =
+        maxQty > 1
+          ? `<button type="button" class="btn-pri gate-req-candidate-btn" data-action="deliver-gate-part" data-part-index="${part.index}" data-item-id="${escapedId}" data-qty="1"${disabledAttr}>+1</button><button type="button" class="btn-pri gate-req-candidate-btn" data-action="deliver-gate-part" data-part-index="${part.index}" data-item-id="${escapedId}" data-qty="${maxQty}"${disabledAttr}>納品 +${formatNumber(maxQty)}</button>`
+          : `<button type="button" class="btn-pri gate-req-candidate-btn" data-action="deliver-gate-part" data-part-index="${part.index}" data-item-id="${escapedId}" data-qty="1"${disabledAttr}>納品 +1</button>`;
+
+      return [
+        `<div class="gate-req-candidate">
+          <div class="gate-req-candidate-info">
+            ${renderItemLabel(id, { small: true })}
+            <span class="gate-req-candidate-meta">所持 ${formatNumber(owned)} / 売値 ${formatNumber(item.sellPrice)} CR</span>
+          </div>
+          <div class="gate-req-candidate-actions">${buttonsHtml}</div>
+        </div>`,
+      ];
+    })
+    .join('');
+
+  return `<div class="gate-req-candidates">${
+    candidateRows ||
+    '<div class="gate-req-candidates-empty">所持中の対象品なし（リビルド最終段階の完成品・変異品が対象）</div>'
+  }</div>`;
 }
 
 export function renderGateContentHtml(
@@ -362,6 +412,8 @@ export function renderGateContentHtml(
         isRunning,
         isUpdated: feedback?.kind === 'part' && feedback.partIndex === part.index,
         feedback,
+        hidePendingAction: part.requirement.kind === 'category',
+        candidatesHtml: renderCategoryPartCandidatesHtml(state, part, isRunning),
       })
     )
     .join('');
