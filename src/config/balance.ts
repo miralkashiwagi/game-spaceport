@@ -307,14 +307,15 @@ export const REBUILD_CONFIG = Object.freeze({
   failByproductLowDifficultyMax: 3, // 難度1〜3: g base, 難度4〜5: g mid
   greatSuccessOvercapRatio: 0.75,
   greatSuccessMaxRate: 50,
+  tpPointsPerWorkshopExp: 4, // 熟練ポイント制: 4ptごとに工房EXP +1（端数持ち越し）
   tpRewardByDifficulty: Object.freeze<Record<1 | 2 | 3 | 4 | 5, number>>({
     1: 1,
     2: 2,
     3: 3,
     4: 5,
     5: 8,
-  }),
-  failTpRewardRate: 0.5, // 失敗時は半減（切り捨て）
+  }), // 難度別の獲得熟練ポイント
+  failTpRewardRate: 0.5, // 失敗時は熟練ポイントを半減（切り捨て）
 });
 
 export const WORKSHOP_LEVEL_CONFIG = Object.freeze({

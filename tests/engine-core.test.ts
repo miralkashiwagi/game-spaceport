@@ -207,6 +207,7 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(state.workshopLevel, 0);
   assert.equal(state.workshopExp, 0);
   assert.equal(state.dayWorkshopTp, 0);
+  assert.equal(state.rebuildTpRemainder, 0);
   assert.deepEqual(state.workshopGrowthCounts, {
     enEfficiency: 0,
     successRate: 0,
@@ -229,6 +230,7 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
     workshopLevel: 5,
     workshopExp: 9999,
     dayWorkshopTp: 7,
+    rebuildTpRemainder: 99,
     workshopGrowthCounts: { enEfficiency: 2, successRate: 1, mutationRate: 1, reputation: 1 },
     workshopGrowthBag: ['reputation', 'invalid', 'reputation', 'mutationRate', 'enEfficiency'],
     dayMedBuff: { successBonus: 999 },
@@ -236,6 +238,9 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(wsNormalized.workshopLevel, 5);
   assert.equal(wsNormalized.workshopExp, 30 + 5 * 20 - 1);
   assert.equal(wsNormalized.dayWorkshopTp, 7);
+  assert.equal(wsNormalized.rebuildTpRemainder, REBUILD_CONFIG.tpPointsPerWorkshopExp - 1);
+  assert.equal(normalizeState({ rebuildTpRemainder: -3 }).rebuildTpRemainder, 0);
+  assert.equal(normalizeState({ rebuildTpRemainder: 2 }).rebuildTpRemainder, 2);
   assert.deepEqual(wsNormalized.workshopGrowthCounts, {
     enEfficiency: 2,
     successRate: 1,

@@ -309,6 +309,7 @@ export interface GameState {
   workshopLevel: number;
   workshopExp: number;
   dayWorkshopTp: number;
+  rebuildTpRemainder: number;
   workshopGrowthCounts: Record<WorkshopGrowthKey, number>;
   workshopGrowthBag: WorkshopGrowthKey[];
   en: number;

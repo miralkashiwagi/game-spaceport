@@ -79,6 +79,7 @@ export function createDebugPresetState(presetId: DebugPresetId): GameState {
   raw.workshopLevel = spec.workshopLevel;
   raw.workshopExp = spec.workshopExp ?? 0;
   raw.dayWorkshopTp = 0;
+  raw.rebuildTpRemainder = 0;
   const bagKeys = WORKSHOP_LEVEL_CONFIG.growthBagKeys;
   const bagSize = bagKeys.length;
   const fullCycles = Math.floor(spec.workshopLevel / bagSize);

@@ -235,9 +235,13 @@ export function rebuildItem(
   }
 
   const successIterations = iterations - failCount;
-  const successTpPerRebuild = REBUILD_CONFIG.tpRewardByDifficulty[recipe.difficulty];
-  const failTpPerRebuild = Math.floor(successTpPerRebuild * REBUILD_CONFIG.failTpRewardRate);
-  const tpGain = successIterations * successTpPerRebuild + failCount * failTpPerRebuild;
+  const successPtsPerRebuild = REBUILD_CONFIG.tpRewardByDifficulty[recipe.difficulty];
+  const failPtsPerRebuild = Math.floor(successPtsPerRebuild * REBUILD_CONFIG.failTpRewardRate);
+  const gainedPts = successIterations * successPtsPerRebuild + failCount * failPtsPerRebuild;
+  const pointsPerExp = Math.max(1, REBUILD_CONFIG.tpPointsPerWorkshopExp);
+  const totalPts = (state.rebuildTpRemainder || 0) + gainedPts;
+  const tpGain = Math.floor(totalPts / pointsPerExp);
+  state.rebuildTpRemainder = totalPts % pointsPerExp;
   if (tpGain > 0) {
     state.dayWorkshopTp += tpGain;
     appendLog(

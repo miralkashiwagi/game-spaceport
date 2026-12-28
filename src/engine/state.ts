@@ -123,6 +123,7 @@ export function createDefaultState(): GameState {
     workshopLevel: 0,
     workshopExp: 0,
     dayWorkshopTp: 0,
+    rebuildTpRemainder: 0,
     workshopGrowthCounts: {
       enEfficiency: 0,
       successRate: 0,
@@ -913,6 +914,10 @@ export function normalizeState(raw: unknown): GameState {
     workshopLevel,
     workshopExp,
     dayWorkshopTp: toNonNegInt(r.dayWorkshopTp, 0),
+    rebuildTpRemainder: Math.min(
+      toNonNegInt(r.rebuildTpRemainder, 0),
+      Math.max(0, REBUILD_CONFIG.tpPointsPerWorkshopExp - 1)
+    ),
     nextDayMaxEnBonus: toNonNegInt(r.nextDayMaxEnBonus, 0),
     dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
     mutOff: Boolean(r.mutOff),

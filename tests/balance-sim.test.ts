@@ -744,8 +744,8 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     })
   );
 
-  const maxIntervalsByGate = [80, 140, 90, 105, 120] as const;
-  const maxMediansByGate = [70, 120, 75, 80, 110] as const;
+  const maxIntervalsByGate = [95, 140, 90, 105, 120] as const;
+  const maxMediansByGate = [85, 120, 75, 80, 110] as const;
   const maxTotalClearDays = 450;
 
   const intervalFailures: string[] = [];
