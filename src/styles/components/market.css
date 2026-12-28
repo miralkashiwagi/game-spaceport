@@ -40,8 +40,10 @@
   }
 
   .market-row.is-bargain {
+    margin-block: 3px;
     background: rgba(245, 197, 66, 0.06);
     box-shadow: inset 0 0 0 1px var(--warn-border);
+    border-bottom-color: transparent;
     padding-inline: 8px;
     border-radius: var(--radius-sm);
   }
@@ -192,9 +194,8 @@
   button.venue-card {
     position: relative;
     padding-inline-end: 44px;
-    background: linear-gradient(180deg, rgba(18, 33, 54, 0.92), rgba(11, 20, 35, 0.95));
+    background: rgba(14, 24, 40, 0.9);
     border-color: var(--accent-border);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.06s ease, box-shadow 0.15s ease;
   }

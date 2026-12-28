@@ -487,13 +487,12 @@
 
     .salvage-zone-list .salvage-zone-card {
       border-color: var(--accent-border);
-      background: linear-gradient(180deg, rgba(18, 33, 54, 0.92), rgba(11, 20, 35, 0.95));
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
+      background: rgba(14, 24, 40, 0.9);
     }
 
     .salvage-zone-list .salvage-zone-card.is-expanded {
       border-color: var(--accent);
-      box-shadow: inset 0 1px 0 rgba(77, 226, 197, 0.16), var(--glow-accent);
+      box-shadow: var(--glow-accent);
     }
 
     .salvage-zone-chevron {
@@ -566,8 +565,13 @@
 
   @container pane (width <= 420px) {
     .salvage-dock-row {
-      align-items: flex-start;
+      align-items: stretch;
       flex-direction: column;
+    }
+
+    .salvage-dock-row > div {
+      flex: 0 1 auto;
+      width: 100%;
     }
   }
 

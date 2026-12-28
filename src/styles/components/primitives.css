@@ -440,8 +440,10 @@
   }
 
   .row.is-affordable {
+    margin-block: 3px;
     background: var(--accent-bg-faint);
     box-shadow: inset 0 0 0 1px var(--accent-border);
+    border-bottom-color: transparent;
     padding-inline: 8px;
     border-radius: var(--radius-sm);
   }
