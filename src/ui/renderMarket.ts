@@ -145,8 +145,8 @@ function renderTraderBannerHtml(state: GameState): string {
     return renderInfoBanner({
       tone: 'accent',
       titleHtml: '📡 定期行商ビーコン稼働中',
-      bodyHtml: `<small class="hint info-banner-hint">初回は翌朝に入港予定（2回目以降は <b class="mono">${cycleDays}</b>日周期）</small>`,
-      actionHtml: '<span class="venue-badge mono">初回 翌朝入港</span>',
+      bodyHtml: `<small class="hint info-banner-hint">初回は翌朝に入港予定（2回目以降は <b>${cycleDays}</b>日周期）</small>`,
+      actionHtml: '<span class="venue-badge">初回 翌朝入港</span>',
     });
   }
 
@@ -154,8 +154,8 @@ function renderTraderBannerHtml(state: GameState): string {
   return renderInfoBanner({
     tone: 'accent',
     titleHtml: '📡 定期行商ビーコン稼働中',
-    bodyHtml: `<small class="hint info-banner-hint">次回入港まであと <b class="mono">${days}</b>日（${cycleDays}日周期）</small>`,
-    actionHtml: `<span class="venue-badge mono">次回あと${days}日</span>`,
+    bodyHtml: `<small class="hint info-banner-hint">次回入港まであと <b>${days}</b>日（${cycleDays}日周期）</small>`,
+    actionHtml: `<span class="venue-badge">次回あと${days}日</span>`,
   });
 }
 
@@ -233,13 +233,13 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
       <div class="market-meta-line">
         <span class="market-price-wrap">
           <span class="market-price-label">仕入</span>
-          <small class="market-price-line mono${diffClass}">${formatNumber(price)} CR${arrow}</small>
+          <small class="market-price-line${diffClass}">${formatNumber(price)} CR${arrow}</small>
         </span>
-        <small class="market-sell-line">売値 <span class="mono">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>
+        <small class="market-sell-line">売値 <span class="market-sell-val">${formatNumber(sellPrice)} CR</span>${sellArrow}</small>
       </div>
       <div class="stock-meter">
-        <span class="stock-label mono ${soldOut ? 'is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
-        <span class="owned-label mono ${ownedQty > 0 ? 'qty-accent' : ''}">所持 ${formatNumber(ownedQty)}</span>
+        <span class="stock-label${soldOut ? ' is-empty' : ''}">${soldOut ? 'SOLD OUT' : `在庫 ${stock}`}</span>
+        <span class="owned-label${ownedQty > 0 ? ' qty-accent' : ''}">所持 ${formatNumber(ownedQty)}</span>
       </div>
     </div>
     <span class="lock-run row-actions">
@@ -347,7 +347,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       return `<div class="venue-card is-locked">
         <div class="venue-card-top">
           <span class="venue-name">${escapeHtml(shop.name)}</span>
-          <span class="venue-badge mono">未契約</span>
+          <span class="venue-badge">未契約</span>
         </div>
         <span class="venue-flavor">${escapeHtml(shop.description)}</span>
         <div class="venue-unlock-action">
@@ -390,7 +390,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
       : isTraderFirstArrivalPending(state)
         ? '初回 翌朝入港'
         : `次回あと${Math.max(1, state.trader.nextArrivalDay - state.day)}日`;
-    const badgeClass = arrived ? 'venue-badge is-highlight mono' : 'venue-badge mono';
+    const badgeClass = arrived ? 'venue-badge is-highlight' : 'venue-badge';
     return `<button type="button" class="${cls}" data-action="enter-venue" data-venue="trader">
       <span class="venue-card-top">
         <span class="venue-name">定期行商ドック</span>
@@ -442,8 +442,8 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
           ${
             detailMeta.id === 'trader'
               ? isTraderArrived(state)
-                ? '<span class="venue-badge is-highlight mono">★ 入港中</span>'
-                : '<span class="venue-badge mono">入港待ち</span>'
+                ? '<span class="venue-badge is-highlight">★ 入港中</span>'
+                : '<span class="venue-badge">入港待ち</span>'
               : '<span class="venue-badge is-available">毎日入荷</span>'
           }
         </div>

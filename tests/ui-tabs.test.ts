@@ -495,8 +495,8 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   assert.match(cancelRightHtml, /<span class="status-chip is-muted">おまかせ<\/span>/);
   assert.match(cancelRightHtml, /<span class="status-chip is-warn">出発待機中<\/span>/);
   assert.match(cancelRightHtml, /<span class="status-chip is-warn">自動再派遣・出発待機中<\/span>/);
-  assert.match(cancelRightHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+105 CR<\/span> 返金）/);
-  assert.match(cancelRightHtml, /営業開始で発進・開始前なら取消可（<span class="mono">\+500 CR<\/span> 返金）/);
+  assert.match(cancelRightHtml, /営業開始で発進・開始前なら取消可（\+105 CR 返金）/);
+  assert.match(cancelRightHtml, /営業開始で発進・開始前なら取消可（\+500 CR 返金）/);
   assert.match(
     cancelRightHtml,
     /data-action="cancel-salvage" data-mission-id="m1" aria-label="近宙域 探査機1 派遣キャンセル">派遣キャンセル<\/button>/
@@ -859,10 +859,10 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   const dialog = createMockDialog();
   state.disc.food_r1_final = 1;
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
-  assert.match(dialog.innerHTML, /解析進捗[\s\S]*?<div class="detail-section-meta"><span class="mono">25 \/ 50 \/ 100 \/ 300<\/span><\/div>/);
+  assert.match(dialog.innerHTML, /解析進捗[\s\S]*?<div class="detail-section-meta"><span class="detail-section-meta-val">25 \/ 50 \/ 100 \/ 300<\/span><\/div>/);
   assert.match(dialog.innerHTML, /<p class="analysis-next-goal">朝イチ自動仕入れ解放まであと15個<\/p>/);
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
-  assert.match(dialog.innerHTML, /解析進捗[\s\S]*?<div class="detail-section-meta"><span class="mono">25 \/ 300<\/span><\/div>/);
+  assert.match(dialog.innerHTML, /解析進捗[\s\S]*?<div class="detail-section-meta"><span class="detail-section-meta-val">25 \/ 300<\/span><\/div>/);
 
   // 図鑑の一括設定（U-1: 全ONボタン廃止、ON中がある場合のみ全OFFを表示）
   const bulkState = createDefaultState();

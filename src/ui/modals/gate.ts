@@ -59,13 +59,11 @@ export function openWorkshopStatusDialog(
     {
       label: '現在の工房レベル',
       value: `Lv${state.workshopLevel}`,
-      mono: true,
       className: 'qty-accent',
     },
     {
       label: '本日獲得予定（営業終了時に集計）',
       value: `+${formatNumber(state.dayWorkshopTp)} EXP`,
-      mono: true,
     },
   ]);
 
@@ -73,17 +71,14 @@ export function openWorkshopStatusDialog(
     {
       label: '消費EN効率',
       value: `-${getWorkshopEnReductionPercent(state).toFixed(1)}%（${counts.enEfficiency}回）`,
-      mono: true,
     },
     {
       label: '基礎成功率',
       value: `+${getWorkshopSuccessBonus(state).toFixed(1)}%（${counts.successRate}回）`,
-      mono: true,
     },
     {
       label: '基礎変異率',
       value: `+${getWorkshopMutationBonus(state).toFixed(1)}%（${counts.mutationRate}回）`,
-      mono: true,
     },
     {
       label: '工房の評判',

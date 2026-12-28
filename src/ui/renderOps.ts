@@ -48,7 +48,7 @@ export function renderOpsBox(
     const alertHtml = runtime.soldOutPaused
       ? '<div class="ops-alert">⚠ 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>'
       : '';
-    const liveClass = `live-bustle mono${isBoom ? ' is-boom' : hasSynergy ? ' is-synergy' : ''}`;
+    const liveClass = `live-bustle${isBoom ? ' is-boom' : hasSynergy ? ' is-synergy' : ''}`;
     container.innerHTML = `
       <div class="ops-run-row">
         <div class="ops-btns">
@@ -60,12 +60,12 @@ export function renderOpsBox(
           <button type="button" class="btn-warn ops-skip-btn" data-action="skip-day">${runtime.soldOutPaused ? '⏭ 本日終了' : '⏭ スキップ'}</button>
         </div>
         <div class="clock-row">
-          <div class="clock-time mono" id="clock-time">${formatClock(runtime.tick)}</div>
+          <div class="clock-time" id="clock-time">${formatClock(runtime.tick)}</div>
           <div class="clock-bar">
             ${renderGauge(runtime.tick, BUSINESS_DAY_CONFIG.totalTicks, '#4de2c5', '営業時間 10:00 - 22:00', 'clock-bar-fill')}
           </div>
           <div class="live-metrics">
-            <div class="live-rev mono" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
+            <div class="live-rev" id="live-rev">+${formatNumber(state.dayRev)} CR</div>
             <div class="${liveClass}" id="live-bustle">${liveText}</div>
           </div>
         </div>
@@ -79,17 +79,17 @@ export function renderOpsBox(
         ? ` <span class="ops-end-badge">${escapeHtml(formatClock(summary.endTick))} 完売終了</span>`
         : '';
     const summaryHtml = summary
-      ? `<div class="ops-summary mono">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span class="ops-profit ${summary.profit >= 0 ? 'is-pos' : 'is-neg'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span>${endBadgeHtml}</div>`
+      ? `<div class="ops-summary">前日(Day ${summary.finishedDay}): 売上 ${formatNumber(summary.revenue)} CR / 純利益 <span class="ops-profit ${summary.profit >= 0 ? 'is-pos' : 'is-neg'}">${summary.profit >= 0 ? '+' : ''}${formatNumber(summary.profit)} CR</span>${endBadgeHtml}</div>`
       : '';
     const inlineBustleHtml = isBoom
-      ? `<span class="mono ops-bustle-inline is-boom">🔥 ブーム中 100%（残${boomDaysLeft}日）</span>`
-      : `<span class="mono ops-bustle-inline">${bustle}%</span>`;
+      ? `<span class="ops-bustle-inline is-boom">🔥 ブーム中 100%（残${boomDaysLeft}日）</span>`
+      : `<span class="ops-bustle-inline">${bustle}%</span>`;
     container.innerHTML = `
       <div class="ops-prep-row">
         <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
         <div class="ops-prep-meta">
           ${summaryHtml}
-          <small class="ops-meta-line">本日支出: <span class="mono">${formatNumber(state.dayExp)} CR</span> <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: ${inlineBustleHtml}</small>
+          <small class="ops-meta-line">本日支出: ${formatNumber(state.dayExp)} CR <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: ${inlineBustleHtml}</small>
         </div>
       </div>`;
   }

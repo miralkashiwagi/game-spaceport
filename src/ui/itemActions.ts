@@ -33,9 +33,9 @@ export function formatRebuildSuccessRateText(breakdown: RebuildSuccessBreakdown)
 }
 
 export function formatRebuildSuccessRateHtml(breakdown: RebuildSuccessBreakdown): string {
-  const base = `<span class="mono">${formatPercentValue(breakdown.successRate)}%</span>`;
+  const base = `${formatPercentValue(breakdown.successRate)}%`;
   return breakdown.greatSuccessRate > 0
-    ? `${base}（大成功 <span class="mono">${breakdown.greatSuccessRate}%</span>）`
+    ? `${base}（大成功 ${breakdown.greatSuccessRate}%）`
     : base;
 }
 
@@ -226,10 +226,10 @@ export function renderRebuildActionBlockHtml(
 
   const metaParts = [
     `消費 ${cost}個`,
-    `<span class="mono${isEnReduced ? ' is-news-down' : ''}">${energy}EN</span>`,
+    isEnReduced ? `<span class="is-news-down">${energy}EN</span>` : `${energy}EN`,
   ];
   if (showCurrentEn) {
-    metaParts.push(`残EN <span class="mono">${state.en}</span>`);
+    metaParts.push(`残EN ${state.en}`);
   }
   metaParts.push(`成功率 ${formatRebuildSuccessRateHtml(breakdown)}`);
 

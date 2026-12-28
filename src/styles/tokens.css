@@ -62,8 +62,7 @@
     --gate-pane-corner: var(--accent);
 
     /* Typography */
-    --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --font-sans: "IBM Plex Mono", "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
     --text-2xs: 10px;
     --text-xs: 11px;
     --text-sm: 12px;

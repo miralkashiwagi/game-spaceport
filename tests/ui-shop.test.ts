@@ -299,7 +299,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   state.bustle = 37;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_d2_base', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="charge_en"[^>]*>⚡ EN回復 \+35<\/button>/);
-  assert.match(dialog.innerHTML, /detail-section-meta">EN <span class="mono">45 \/ 100<\/span>/);
+  assert.match(dialog.innerHTML, /detail-section-meta">EN <span class="detail-section-meta-val">45 \/ 100<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
   assert.doesNotMatch(dialog.innerHTML, /残\d|本日上限/);
 
@@ -308,7 +308,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 賑わいUP \+40%<\/button>/);
-  assert.match(dialog.innerHTML, /detail-section-meta">賑わい <span class="mono">37%<\/span>/);
+  assert.match(dialog.innerHTML, /detail-section-meta">賑わい <span class="detail-section-meta-val">37%<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
   assert.doesNotMatch(dialog.innerHTML, /本日済/);
 
@@ -353,7 +353,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(combinedWarehouseHtml, /🧪 成功率UP \+45%/);
   assert.match(combinedWarehouseHtml, /🧪 成功率UP \+60%/);
   // food_r1_base (85%) + 45% = 130% -> 大成功 22%
-  assert.match(combinedWarehouseHtml, /（大成功 <span class="mono">22%<\/span>）/);
+  assert.match(combinedWarehouseHtml, /（大成功 22%）/);
 
   openRebuildDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   assert.doesNotMatch(dialog.innerHTML, /大成功/);
@@ -415,7 +415,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   const pendingTpHtml = renderWarehouseBodyHtml(state, false);
   assert.match(
     pendingTpHtml,
-    /<button[^>]*data-action="open-workshop-modal"[^>]*>工房Lv <span class="mono">3<\/span><\/button>/
+    /<button[^>]*data-action="open-workshop-modal"[^>]*>工房Lv 3<\/button>/
   );
   assert.doesNotMatch(pendingTpHtml, /workshop-pending-tp/);
 
@@ -440,9 +440,9 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.doesNotMatch(dialog.innerHTML, /is-news-down/);
 
   enNewsState.newsPhase = 'active';
-  assert.match(renderWarehouseBodyHtml(enNewsState, false), /class="mono is-news-down">9EN<\/span>/);
+  assert.match(renderWarehouseBodyHtml(enNewsState, false), /class="is-news-down">9EN<\/span>/);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false, false);
-  assert.match(dialog.innerHTML, /class="mono is-news-down">9EN<\/span>/);
+  assert.match(dialog.innerHTML, /class="is-news-down">9EN<\/span>/);
   openRebuildDialog(dialog as unknown as HTMLDialogElement, enNewsState, 'med_r1_base', false);
   assert.match(dialog.innerHTML, /is-news-down">9 EN/);
 });
@@ -666,11 +666,11 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   });
   assert.match(
     dialog.innerHTML,
-    /<button[^>]*data-action="undo-drone-rules"[^>]*title="元に戻す: 未納品ゲートパーツ保護をOFF \(Ctrl\+Z\)">↶ 元に戻す <span class="mono">\(2\)<\/span><\/button>/
+    /<button[^>]*data-action="undo-drone-rules"[^>]*title="元に戻す: 未納品ゲートパーツ保護をOFF \(Ctrl\+Z\)">↶ 元に戻す \(2\)<\/button>/
   );
   assert.match(
     dialog.innerHTML,
-    /<button[^>]*data-action="redo-drone-rules"[^>]*title="やり直す: リビルド保護を解放済 \(Ctrl\+Y\)">↷ やり直す <span class="mono">\(1\)<\/span><\/button>/
+    /<button[^>]*data-action="redo-drone-rules"[^>]*title="やり直す: リビルド保護を解放済 \(Ctrl\+Y\)">↷ やり直す \(1\)<\/button>/
   );
   assert.doesNotMatch(dialog.innerHTML, /data-action="undo-drone-rules"[^>]*disabled/);
   assert.doesNotMatch(dialog.innerHTML, /data-action="redo-drone-rules"[^>]*disabled/);
@@ -727,7 +727,7 @@ test('朝補充チップ: 未解禁は非表示、解禁済みOFFは朝OFF、解
     renderWarehouseBodyHtml(offState, false),
   ]) {
     assert.match(html, /is-auto-off[^>]*>朝OFF/);
-    assert.doesNotMatch(html, /class="status-chip is-auto(?:\s+mono)?">朝/);
+    assert.doesNotMatch(html, /class="status-chip is-auto">朝/);
   }
 
   const onState = createDefaultState();
@@ -892,7 +892,7 @@ test('棚・倉庫メニューモーダル統一構造・二次モーダル戻�
   assert.match(dialog.innerHTML, /累計販売/);
   assert.match(dialog.innerHTML, /dialog-metric-footer is-completed">★ 解析完了（卸解放済み）/);
   assert.match(dialog.innerHTML, /リビルド/);
-  assert.match(dialog.innerHTML, /detail-section-meta">残EN <span class="mono">100<\/span>/);
+  assert.match(dialog.innerHTML, /detail-section-meta">残EN <span class="detail-section-meta-val">100<\/span>/);
   assert.match(dialog.innerHTML, /data-action="shelf-rebuild"[^>]*data-id="food_r1_base"[^>]*data-slot="0"/);
   assert.match(dialog.innerHTML, /class="btn-sm shelf-rebuild-detail-btn" data-action="open-rebuild" data-id="food_r1_base"[^>]*data-return-menu="shelf:0"[^>]*>詳細<\/button>/);
   assert.doesNotMatch(dialog.innerHTML, /リビルド詳細（成果物・確率）/);
@@ -1303,13 +1303,13 @@ test('ドローン陳列ルール: クリックディスパッチャ経由で変
   assert.equal(state.droneProtect.gateParts, false);
   assert.equal(state.droneProtect.rebuildable, 'unlocked');
   assert.equal(state.autoShelfOverride.food_r1_mid, 'allow');
-  assert.match(infoDialog.innerHTML, /↶ 元に戻す <span class="mono">\(3\)<\/span>/);
+  assert.match(infoDialog.innerHTML, /↶ 元に戻す \(3\)/);
 
   dispatch({ dataset: { action: 'undo-drone-rules' } } as unknown as HTMLButtonElement);
   assert.equal(state.autoShelfOverride.food_r1_mid, undefined);
   assert.match(results.at(-1)?.toast ?? '', /^元に戻しました: 「.+」を陳列OK$/);
-  assert.match(infoDialog.innerHTML, /↶ 元に戻す <span class="mono">\(2\)<\/span>/);
-  assert.match(infoDialog.innerHTML, /↷ やり直す <span class="mono">\(1\)<\/span>/);
+  assert.match(infoDialog.innerHTML, /↶ 元に戻す \(2\)/);
+  assert.match(infoDialog.innerHTML, /↷ やり直す \(1\)/);
 
   dispatch({ dataset: { action: 'redo-drone-rules' } } as unknown as HTMLButtonElement);
   assert.equal(state.autoShelfOverride.food_r1_mid, 'allow');
@@ -1745,16 +1745,16 @@ test('共通コンポーネントと3詳細モーダル(棚/倉庫メニュー�
   const richSection = renderDetailSection('リビルド', '<p>内容</p>', {
     tag: 'div',
     titleBadgeHtml: '<span class="tag-unknown">未知の成果物あり</span>',
-    headerMetaHtml: '残EN <span class="mono">80</span>',
+    headerMetaHtml: '残EN <span class="detail-section-meta-val">80</span>',
   });
   assert.match(richSection, /^<div class="detail-section">/);
   assert.match(richSection, /detail-section-title-group[\s\S]*?リビルド[\s\S]*?tag-unknown">未知の成果物あり/);
-  assert.match(richSection, /<div class="detail-section-meta">残EN <span class="mono">80<\/span><\/div>/);
+  assert.match(richSection, /<div class="detail-section-meta">残EN <span class="detail-section-meta-val">80<\/span><\/div>/);
 
   // 3) renderMetricCard（span-2・フッター有無）
   const cardNoFooter = renderMetricCard([
-    { label: '所持数', value: '5 個', mono: true },
-    { label: '成功率', valueHtml: '<span class="mono">90%</span>', span: 2, color: 'var(--accent)' },
+    { label: '所持数', value: '5 個' },
+    { label: '成功率', valueHtml: '90%', span: 2, color: 'var(--accent)' },
   ]);
   assert.match(cardNoFooter, /class="dialog-metric-card"/);
   assert.match(cardNoFooter, /class="dialog-metric-grid"/);
@@ -1763,7 +1763,7 @@ test('共通コンポーネントと3詳細モーダル(棚/倉庫メニュー�
   assert.doesNotMatch(cardNoFooter, /dialog-metric-footers/);
 
   const cardWithFooter = renderMetricCard(
-    [{ label: '売値', value: '100 CR', mono: true }],
+    [{ label: '売値', value: '100 CR' }],
     [{ text: '★ 解析完了（卸解放済み）', className: 'is-completed' }]
   );
   assert.match(cardWithFooter, /<div class="dialog-metric-footers"><div class="dialog-metric-footer is-completed">★ 解析完了（卸解放済み）<\/div><\/div>/);
@@ -1802,9 +1802,9 @@ test('共通コンポーネントと3詳細モーダル(棚/倉庫メニュー�
   const dialog = createMockDialog();
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /detail-section-title">リビルド<\/div>\s*<span class="tag-unknown">未知の成果物あり<\/span>/);
-  assert.match(dialog.innerHTML, /detail-section-meta">残EN <span class="mono">75<\/span>/);
+  assert.match(dialog.innerHTML, /detail-section-meta">残EN <span class="detail-section-meta-val">75<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /shelf-rebuild-box[\s\S]*?tag-unknown/);
-  assert.match(dialog.innerHTML, /detail-section-title">自動補充設定<\/div>[\s\S]*?detail-section-meta"><span class="mono">18 CR\/個<\/span>/);
+  assert.match(dialog.innerHTML, /detail-section-title">自動補充設定<\/div>[\s\S]*?detail-section-meta"><span class="detail-section-meta-val">18 CR\/個<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /自動補充単価:/);
   assert.match(dialog.innerHTML, /data-action="toggle-auto-morning"/);
 
@@ -1822,7 +1822,7 @@ test('共通コンポーネントと3詳細モーダル(棚/倉庫メニュー�
   state.sold.food_r1_base = 300;
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
   assert.doesNotMatch(dialog.innerHTML, /analysis-next-goal/);
-  assert.match(dialog.innerHTML, /detail-section-title">卸発注<\/div>[\s\S]*?detail-section-meta">卸単価 <span class="mono">14 CR\/個<\/span> ・ 所持 <span class="mono">3,000 CR<\/span>/);
+  assert.match(dialog.innerHTML, /detail-section-title">卸発注<\/div>[\s\S]*?detail-section-meta">卸単価 <span class="detail-section-meta-val">14 CR\/個<\/span> ・ 所持 <span class="detail-section-meta-val">3,000 CR<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /dex-wholesale-meta/);
 
   // 7) リビルド詳細: 上部5セルメトリクスカード

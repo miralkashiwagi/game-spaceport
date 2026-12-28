@@ -103,8 +103,8 @@ function renderCreditsRequirementRowHtml(params: CreditsRequirementRowParams): s
       ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
       : '';
   const metaHtml = paid
-    ? `<span class="mono gate-req-done">${formatNumber(requiredAmount)} / ${formatNumber(requiredAmount)} CR ✓</span>`
-    : `<span class="mono gate-req-progress">${formatNumber(paidAmount)} / ${formatNumber(requiredAmount)} CR</span><span class="gate-req-owned">所持 <span class="mono">${formatNumber(currentCredits)} CR</span></span>`;
+    ? `<span class="gate-req-done">${formatNumber(requiredAmount)} / ${formatNumber(requiredAmount)} CR ✓</span>`
+    : `<span class="gate-req-progress">${formatNumber(paidAmount)} / ${formatNumber(requiredAmount)} CR</span><span class="gate-req-owned">所持 ${formatNumber(currentCredits)} CR</span>`;
   const actionHtml = paid
     ? '<div class="gate-req-done-bar">✓ 支払済</div>'
     : partialAmount < remainingAmount
@@ -153,8 +153,8 @@ function renderPartRequirementRowHtml(params: PartRequirementRowParams): string 
       ? `<span class="gate-req-delta${feedback.completed ? ' is-complete' : ''}">${escapeHtml(feedback.badgeText)}</span>`
       : '';
   const metaHtml = completed
-    ? `<span class="mono gate-req-done">${formatNumber(delivered)} / ${formatNumber(required)} ✓</span>${deltaHtml}`
-    : `<span class="mono">${formatNumber(delivered)} / ${formatNumber(required)}</span>${owned > 0 ? `<span class="gate-req-owned">所持 <span class="mono">${formatNumber(owned)}</span></span>` : ''}${deltaHtml}`;
+    ? `<span class="gate-req-done">${formatNumber(delivered)} / ${formatNumber(required)} ✓</span>${deltaHtml}`
+    : `${formatNumber(delivered)} / ${formatNumber(required)}${owned > 0 ? `<span class="gate-req-owned">所持 ${formatNumber(owned)}</span>` : ''}${deltaHtml}`;
   const actionHtml = completed
     ? '<span class="gate-req-done-bar gate-req-done-bar--compact">✓ 納品済</span>'
     : `<button type="button" class="btn-pri gate-req-btn" ${actionAttrsHtml}${!isRunning && deliverableQty > 0 ? '' : ' disabled'}>${deliverableQty > 0 ? `納品 +${formatNumber(deliverableQty)}` : '納品'}</button>`;
@@ -211,7 +211,6 @@ export function renderGateContentHtml(
       : {
           label: '返済期日',
           value: `Day ${debt.dueDay}（残り${debt.daysRemaining}日）`,
-          mono: true,
         };
     const hintText = debt.isOverdue
       ? `期日超過中：日次売上の${debt.overdueDeductionPct}%（1の位切り上げ）を自動天引きし、残債に毎日${debt.overdueInterestPct}%（上限${interestCap} CR）の延滞利息が加算されます。借金を完済すると正規ショップ認可が下り、「星間ゲート修復プロジェクト」が解禁されます。`
@@ -223,8 +222,8 @@ export function renderGateContentHtml(
         ${renderGauge(debt.paid, debt.total, '#4de2c5', `返済済 ${formatNumber(debt.paid)} / ${formatNumber(debt.total)} CR`)}
       </div>
       ${renderStatList([
-        { label: '残り借金', valueHtml: `${formatNumber(debt.debt)} CR${debtDeltaHtml}`, mono: true },
-        { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
+        { label: '残り借金', valueHtml: `${formatNumber(debt.debt)} CR${debtDeltaHtml}` },
+        { label: '現在所持CR', value: `${formatNumber(state.cr)} CR` },
         deadlineRow,
       ])}
       <small class="hint">${escapeHtml(hintText)}</small>`,

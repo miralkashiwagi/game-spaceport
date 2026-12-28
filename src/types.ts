@@ -362,7 +362,6 @@ export interface ModalStatRow {
   readonly label: string;
   readonly value: string;
   readonly color?: string;
-  readonly mono?: boolean;
   readonly wrap?: boolean;
 }
 

@@ -48,7 +48,7 @@ function renderAutoSupplyBlock(options: AutoSupplyBlockOptions): string {
       <label class="auto-qty-label" for="${inputId}">目標在庫</label>
       <div class="auto-qty-controls">
         ${presetsHtml}
-        <input type="number" id="${inputId}" class="auto-qty-input mono" min="${SUPPLY_CONFIG.minTargetQty}" max="${SUPPLY_CONFIG.maxTargetQty}" step="1" inputmode="numeric" value="${options.targetQty}" data-auto-qty-input="${options.kind}" data-id="${escapedId}">
+        <input type="number" id="${inputId}" class="auto-qty-input" min="${SUPPLY_CONFIG.minTargetQty}" max="${SUPPLY_CONFIG.maxTargetQty}" step="1" inputmode="numeric" value="${options.targetQty}" data-auto-qty-input="${options.kind}" data-id="${escapedId}">
       </div>
     </div>
     ${options.hintHtml ?? ''}

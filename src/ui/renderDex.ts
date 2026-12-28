@@ -110,8 +110,8 @@ function renderDexCard(state: GameState, item: ItemDef): string {
       </span>
     </div>
     <div class="dex-meta-row">
-      <small>売値 <span class="mono">${formatNumber(item.sellPrice)} CR</span></small>
-      <small>販売 <span class="mono">${formatNumber(sold)}</span>個</small>
+      <small>売値 ${formatNumber(item.sellPrice)} CR</small>
+      <small>販売 ${formatNumber(sold)}個</small>
     </div>`;
 
   html += renderGauge(
@@ -170,7 +170,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
   let html = `<section class="pane" aria-label="商品図鑑・卸発注">
     <div class="pane-head dex-pane-head">
       <h2 class="pane-title">商品図鑑</h2>
-      <span class="dex-count mono">登録 ${getDiscoveredCount(state)} / ${ITEMS.length} ・ 販売済 ${getSoldItemCount(state)}</span>
+      <span class="dex-count">登録 ${getDiscoveredCount(state)} / ${ITEMS.length} ・ 販売済 ${getSoldItemCount(state)}</span>
     </div>
     <div class="bulk-auto-controls">
       <span class="hint">自動補充の一括設定</span>

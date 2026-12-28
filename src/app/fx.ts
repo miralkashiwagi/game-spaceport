@@ -401,8 +401,8 @@ export function createFxController(ctx: AppContext): FxController {
       const isHighlight = Boolean(sale.isBulk || sale.isHighValue);
       const floater = document.createElement('span');
       floater.className = isHighlight
-        ? `sale-float fx-float-sale mono${sale.isHighValue ? ' is-high-value' : ''}`
-        : 'sale-float mono';
+        ? `sale-float fx-float-sale${sale.isHighValue ? ' is-high-value' : ''}`
+        : 'sale-float';
       floater.textContent = isHighlight
         ? `+${formatNumber(sale.revenue)} CR!`
         : `+${formatNumber(sale.revenue)} CR`;

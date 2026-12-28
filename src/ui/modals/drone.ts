@@ -73,10 +73,8 @@ export function openDroneProtectDialog(
   const redoTitle = counts.nextRedoLabel
     ? `やり直す: ${counts.nextRedoLabel} (Ctrl+Y)`
     : 'やり直す (Ctrl+Y)';
-  const undoCountHtml =
-    counts.undoCount > 0 ? ` <span class="mono">(${counts.undoCount})</span>` : '';
-  const redoCountHtml =
-    counts.redoCount > 0 ? ` <span class="mono">(${counts.redoCount})</span>` : '';
+  const undoCountHtml = counts.undoCount > 0 ? ` (${counts.undoCount})` : '';
+  const redoCountHtml = counts.redoCount > 0 ? ` (${counts.redoCount})` : '';
   const historyBarHtml = `<div class="drone-history-bar" role="group" aria-label="陳列ルール履歴操作">
     <button type="button" class="btn-sm drone-history-btn" data-action="undo-drone-rules" title="${escapeHtml(undoTitle)}"${undoDisabledAttr}>↶ 元に戻す${undoCountHtml}</button>
     <button type="button" class="btn-sm drone-history-btn" data-action="redo-drone-rules" title="${escapeHtml(redoTitle)}"${redoDisabledAttr}>↷ やり直す${redoCountHtml}</button>

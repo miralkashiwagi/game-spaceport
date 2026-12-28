@@ -525,15 +525,15 @@ export function buildGateCompleteStats(state: GameState): ModalStatRow[] {
   }
 
   const stats: ModalStatRow[] = [
-    { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日`, mono: true },
-    { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+    { label: '修復完了までの日数', value: `${formatNumber(state.clearDay ?? state.day)} 日` },
+    { label: '累計リビルド回数', value: `${formatNumber(state.totalRebuilds)} 回` },
     {
       label: '一番売った看板商品',
       value: topSoldQty > 0 ? `${topItemName}（${formatNumber(topSoldQty)}個）` : 'なし',
       wrap: true,
     },
-    { label: '総売上', value: `${formatNumber(state.total)} CR`, mono: true },
-    { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種`, mono: true },
+    { label: '総売上', value: `${formatNumber(state.total)} CR` },
+    { label: '図鑑コンプリート', value: `${disc} / ${ITEMS.length} 種` },
   ];
   if (banquet.cleared) {
     stats.push({

@@ -103,13 +103,13 @@ function getAutoSupplyChips(state: GameState, itemId: string): string[] {
   if (isMorningAutoUnlocked(state, itemId)) {
     autoChips.push(
       state.autoMorning[itemId]
-        ? `<span class="status-chip is-auto mono">朝${getMorningAutoTargetQty(state, itemId)}</span>`
+        ? `<span class="status-chip is-auto">朝${getMorningAutoTargetQty(state, itemId)}</span>`
         : '<span class="status-chip is-auto-off">朝OFF</span>'
     );
   }
   if (isRealtimeAutoUnlocked(state, itemId) && state.autoRealtime[itemId]) {
     autoChips.push(
-      `<span class="status-chip is-auto mono">随時${getRealtimeAutoTargetQty(state, itemId)}</span>`
+      `<span class="status-chip is-auto">随時${getRealtimeAutoTargetQty(state, itemId)}</span>`
     );
   }
   return autoChips;
@@ -171,9 +171,9 @@ function renderShelfSlotInnerHtml(
             ? `<div class="slot-meta">
                 <div class="slot-stats">
                   ${renderGenreBadge(item.genre)}
-                  <span><span class="mono price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
+                  <span><span class="price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
-                  <span>棚在庫 <span class="mono ${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
+                  <span>棚在庫 <span class="${slot.q > 0 ? 'qty-accent' : 'qty-zero'}">${slot.q}</span></span>
                   ${isZeroStock ? '<span class="status-chip is-sold-out">在庫切れ</span>' : ''}
                   <span class="slot-stat-sep" aria-hidden="true">/</span>
                   ${renderSoldProgress(sold, item.id, { includeMilestone: false })}
@@ -332,7 +332,7 @@ export function renderOverflowDockHtml(state: GameState, isRunning = false): str
       return `<div class="salvage-dock-row">
         <div>
           ${renderItemLabel(itemId, { small: true })}
-          <span class="mono qty-accent">×${qty}</span>
+          <span class="qty-accent">×${qty}</span>
         </div>
         <div class="row-actions">
           <button type="button" class="btn-sm btn-pri lock-run" data-action="claim-dock-item" data-id="${escapedId}" data-qty="${qty}"${isRunning ? ' disabled' : ''}>回収</button>
@@ -382,10 +382,10 @@ export function renderWarehouseBodyHtml(
 
   const statusBarHtml = `<div class="warehouse-status-bar">
     <div class="warehouse-status-chips">
-      <span class="status-chip mono">枠 ${used}/${cap}</span>
+      <span class="status-chip">枠 ${used}/${cap}</span>
       ${formatMedBuffChip(state)}
     </div>
-    <button type="button" class="btn-sm btn-pri" data-action="open-workshop-modal" title="工房レベル・自動成長ボーナスを確認">工房Lv <span class="mono">${state.workshopLevel}</span></button>
+    <button type="button" class="btn-sm btn-pri" data-action="open-workshop-modal" title="工房レベル・自動成長ボーナスを確認">工房Lv ${state.workshopLevel}</button>
   </div>`;
 
   let invBody =
@@ -464,12 +464,12 @@ export function renderWarehouseBodyHtml(
       <div class="card-top">
         <button type="button" class="card-title-group stock-to-shelf" data-action="stock-to-shelf" data-id="${escapedId}" aria-label="${escapeHtml(stockActionLabel)}">
           ${renderItemLabel(item.id)}
-          <span class="mono ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
+          <span class="card-title-qty ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
         </button>
         <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
       </div>
       <div class="card-meta-line">
-        <div class="card-meta-stats">${renderGenreBadge(item.genre)}<span><span class="mono price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id, { includeMilestone: false })}</div>
+        <div class="card-meta-stats">${renderGenreBadge(item.genre)}<span><span class="price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id, { includeMilestone: false })}</div>
         ${autoChipsHtml}
       </div>
       ${useButtonsHtml}

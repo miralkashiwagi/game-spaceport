@@ -74,7 +74,7 @@ export function renderDrawer(
 
   const drawerStats: StatRow[] = [
     { label: '看板名称', value: signName, wrap: true },
-    { label: 'ゲート修復', value: gateStatusText, mono: true, wrap: true },
+    { label: 'ゲート修復', value: gateStatusText, wrap: true },
   ];
   if (isBonusBanquetCleared(state)) {
     drawerStats.push({
@@ -85,18 +85,17 @@ export function renderDrawer(
   }
   const needWorkshopTp = getNeedWorkshopTp(state.workshopLevel);
   drawerStats.push(
-    { label: '累計売上', value: `${formatNumber(state.total)} CR`, mono: true },
-    { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回`, mono: true },
+    { label: '累計売上', value: `${formatNumber(state.total)} CR` },
+    { label: '累計リビルド', value: `${formatNumber(state.totalRebuilds)} 回` },
     {
       label: '工房レベル',
       value: `Lv${state.workshopLevel}（${formatNumber(state.workshopExp)}/${formatNumber(needWorkshopTp)} EXP${state.dayWorkshopTp > 0 ? `・本日+${formatNumber(state.dayWorkshopTp)} EXP` : ''}）`,
-      mono: true,
       wrap: true,
     },
-    { label: '工房エネルギー', value: `${state.en} / ${energyMax}`, mono: true },
-    { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠`, mono: true },
-    { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠`, mono: true },
-    { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)`, mono: true }
+    { label: '工房エネルギー', value: `${state.en} / ${energyMax}` },
+    { label: '倉庫枠', value: `${storageUsed} / ${storageCap} 枠` },
+    { label: '棚稼働', value: `${stockedShelves} / ${state.shelf.length} 枠` },
+    { label: '図鑑達成率', value: `${discovered} / ${ITEMS.length} (${discPct}%)` }
   );
 
   const nextHtml = `<div class="drawer-inner">

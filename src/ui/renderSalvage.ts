@@ -41,13 +41,13 @@ function renderSalvageLevelStatusHtml(state: GameState): string {
   return `<div class="salvage-level-panel">
     <div class="salvage-level-head">
       <div class="salvage-level-title">
-        <b>探索Lv <span class="mono">${progress.level}</span> / ${progress.maxLevel}</b>
+        <b>探索Lv ${progress.level} / ${progress.maxLevel}</b>
       </div>
-      <span class="status-chip mono">派遣中 ${activeCount}/${maxSlots}機</span>
+      <span class="status-chip">派遣中 ${activeCount}/${maxSlots}機</span>
     </div>
     <div class="salvage-level-bar-row">
       <progress class="salvage-exp-progress" value="${progressValue}" max="${progressMax}" aria-label="次の探索レベルまでの進捗"></progress>
-      <small class="mono salvage-exp-text">${escapeHtml(expText)}</small>
+      <small class="salvage-exp-text">${escapeHtml(expText)}</small>
     </div>
   </div>`;
 }
@@ -122,7 +122,7 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
               ? (() => {
                   const refundCost = getSalvageCancelRefund(state, mission);
                   return `<div class="salvage-cancel-row">
-                    <small class="hint">営業開始で発進・開始前なら取消可（<span class="mono">+${formatNumber(refundCost)} CR</span> 返金）</small>
+                    <small class="hint">営業開始で発進・開始前なら取消可（+${formatNumber(refundCost)} CR 返金）</small>
                     <button type="button" class="btn-sm btn-danger salvage-cancel-btn" data-action="cancel-salvage" data-mission-id="${escapeHtml(mission.id)}" aria-label="${escapeHtml(cancelAriaLabel)}">派遣キャンセル</button>
                   </div>`;
                 })()
@@ -131,7 +131,7 @@ function renderSalvageMissionsPaneHtml(state: GameState): string {
             return `<div class="salvage-active-status${isStandby ? ' is-standby' : ''}">
               <div class="salvage-active-status-head">
                 <span class="salvage-active-title"><b>${escapeHtml(displayTitle)}</b> ${statusChipHtml}</span>
-                <small class="salvage-mission-eta mono">${escapeHtml(etaText)}</small>
+                <small class="salvage-mission-eta">${escapeHtml(etaText)}</small>
               </div>
               <div class="salvage-mission-main">
                 <span class="status-chip${mission.policy === 'deep' ? ' is-warn' : ''}">${policyLabel}</span>
@@ -268,7 +268,7 @@ function renderSalvageDispatchBodyHtml(
       return `<div class="card-item is-locked">
         <div class="salvage-zone-head">
           <b>🔒 ${escapeHtml(zone.name)}</b>
-          <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
+          <span class="salvage-duration-badge">所要 ${durationDays}日</span>
         </div>
         <small class="hint salvage-lock-hint">${escapeHtml(lockText)}</small>
       </div>`;
@@ -289,12 +289,15 @@ function renderSalvageDispatchBodyHtml(
         ? `深層スキャン: 持ち帰り ${deepMin}〜${deepMax}個（高確率でmid品・低確率で上位素材）`
         : `通常回収: 基礎素材 ${normalMin}〜${normalMax}個を安定回収`;
 
+    const dispatchCostHtml = diffClass
+      ? `<span class="${diffClass.trim()}">${formatNumber(dispatchCost)} CR</span>`
+      : `${formatNumber(dispatchCost)} CR`;
     const buttonHtml = isSlotFull
       ? '<button type="button" class="btn-sm salvage-dispatch-btn" disabled>枠満杯</button>'
-      : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''} salvage-dispatch-btn" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>${escapeHtml(zone.name)}へ派遣 <span class="mono${diffClass}">${formatNumber(dispatchCost)} CR</span>${arrow}</button>`;
+      : `<button type="button" class="btn-sm ${canDispatch ? 'btn-pri' : ''} salvage-dispatch-btn" data-action="dispatch-salvage" data-zone="${zoneId}"${canDispatch ? '' : ' disabled'}>${escapeHtml(zone.name)}へ派遣 ${dispatchCostHtml}${arrow}</button>`;
 
     const activeZoneChipHtml = hasActiveMissions
-      ? `<span class="status-chip is-accent mono">派遣中 ${zoneMissions.length}機</span>`
+      ? `<span class="status-chip is-accent">派遣中 ${zoneMissions.length}機</span>`
       : '';
 
     const isTargetDisabled = isSlotFull || policy === 'deep';
@@ -322,9 +325,9 @@ function renderSalvageDispatchBodyHtml(
         <div class="salvage-zone-info">
           <div class="salvage-zone-head">
             <b>${escapeHtml(zone.name)}</b>
-            <span class="salvage-duration-badge mono">所要 ${durationDays}日</span>
-            <span class="status-chip mono">探索EXP +${zone.expReward}</span>
-            <span class="status-chip mono">派遣済 ${dispatchCount}回</span>
+            <span class="salvage-duration-badge">所要 ${durationDays}日</span>
+            <span class="status-chip">探索EXP +${zone.expReward}</span>
+            <span class="status-chip">派遣済 ${dispatchCount}回</span>
             ${activeZoneChipHtml}
           </div>
           <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>

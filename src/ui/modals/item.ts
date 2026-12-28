@@ -83,7 +83,7 @@ function renderPickOptionRowHtml(params: PickOptionRowParams): string {
     <span class="pick-opt-main">
       ${params.mainHtml}
     </span>
-    <span class="mono ${qtyClass} pick-opt-qty">在庫 ${params.qty}</span>
+    <span class="${qtyClass} pick-opt-qty">在庫 ${params.qty}</span>
   </button>`;
 }
 
@@ -139,19 +139,17 @@ export function openRebuildDialog(
   const mutTargetsText = formatMutationTargetsText(state, item, { includeSellPrice: true });
 
   const topCells: MetricCardCell[] = [
-    { label: '所持数', value: `${formatNumber(count)} 個`, mono: true },
-    { label: '消費数', value: `${cost} 個`, mono: true },
+    { label: '所持数', value: `${formatNumber(count)} 個` },
+    { label: '消費数', value: `${cost} 個` },
     {
       label: '消費EN',
       value: `${energy} EN`,
-      mono: true,
       className: isEnReduced ? 'is-news-down' : undefined,
     },
-    { label: '残EN', value: `${state.en} EN`, mono: true },
+    { label: '残EN', value: `${state.en} EN` },
     {
       label: 'リビルド成功率',
       value: formatRebuildSuccessRateText(breakdown),
-      mono: true,
       color: successRate >= 90 ? 'var(--accent)' : successRate < 50 ? 'var(--warn)' : undefined,
       span: 2,
     },
@@ -173,14 +171,13 @@ export function openRebuildDialog(
     previewRows.push({
       label: '大成功ボーナス',
       value: `発生率 ${greatSuccessRate}%（通常成果物 +1個追加）`,
-      mono: false,
       wrap: true,
     });
   }
   if (hasMutation) {
     previewRows.push(
       { label: '変異枠', value: mutTargetsText, wrap: true },
-      { label: '変異発生率', value: `${mutationRate}%`, mono: true }
+      { label: '変異発生率', value: `${mutationRate}%` }
     );
   } else {
     previewRows.push({ label: '変異', value: '変異なし' });
@@ -267,7 +264,7 @@ export function openPickDialog(
           slotIndex,
           itemId: item.id,
           mainHtml: `${renderItemLabel(item.id, { small: true })}
-            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 <span class="mono">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${rebuildChipHtml}</small>`,
+            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 ${formatNumber(currentPrice)} CR${priceArrow}</span>${rebuildChipHtml}</small>`,
           qty,
         });
       })
@@ -309,7 +306,7 @@ export function openSwapShelfDialog(
               slotIndex,
               itemId,
               mainHtml: `<span class="pick-opt-shelf-row">
-                <span class="slot-num mono">#${slotIndex + 1}</span>
+                <span class="slot-num">#${slotIndex + 1}</span>
                 ${renderItemLabel(shelfItem.id, { small: true })}
               </span>`,
               qty: slot.q,
@@ -395,7 +392,7 @@ export function openDexDetailDialog(
         : `解析 ${formatNumber(analysis.current)} / ${formatNumber(analysis.target)}`
     )}${analysisNextGoalHtml}`,
     {
-      headerMetaHtml: `<span class="mono">${analysisMilestones.join(' / ')}</span>`,
+      headerMetaHtml: `<span class="detail-section-meta-val">${analysisMilestones.join(' / ')}</span>`,
     }
   );
 
@@ -420,17 +417,16 @@ export function openDexDetailDialog(
     const mutTargetsText = formatMutationTargetsText(state, item);
 
     const rebuildRows: StatRow[] = [
-      { label: 'リビルド解放', value: rebuildStatusText, mono: true },
-      { label: '加工難度', value: `Lv.${item.rebuild.difficulty}`, mono: true },
+      { label: 'リビルド解放', value: rebuildStatusText },
+      { label: '加工難度', value: `Lv.${item.rebuild.difficulty}` },
     ];
     if (rebuildUnlocked) {
       const breakdown = getRebuildSuccessBreakdown(state, itemId);
       rebuildRows.push(
-        { label: '消費個数', value: `${formatNumber(getRebuildCost(state, itemId))} 個`, mono: true },
+        { label: '消費個数', value: `${formatNumber(getRebuildCost(state, itemId))} 個` },
         {
           label: '現在成功率',
           value: formatRebuildSuccessRateText(breakdown),
-          mono: true,
           wrap: breakdown.greatSuccessRate > 0,
         }
       );
@@ -454,8 +450,8 @@ export function openDexDetailDialog(
         const totalCost = item.wholesalePrice * qty;
         const disabled = isRunning || dockLocked || state.cr < totalCost;
         return `<button type="button" class="dex-wholesale-btn${qty === 100 ? ' btn-pri' : ''}" data-action="buy-wholesale" data-id="${escapeHtml(itemId)}" data-qty="${qty}"${disabled ? ' disabled' : ''}>
-          <span class="dex-wholesale-qty mono">+${qty}</span>
-          <span class="dex-wholesale-cost mono">${formatNumber(totalCost)} CR</span>
+          <span class="dex-wholesale-qty">+${qty}</span>
+          <span class="dex-wholesale-cost">${formatNumber(totalCost)} CR</span>
         </button>`;
       })
       .join('');
@@ -466,7 +462,7 @@ export function openDexDetailDialog(
       ${dockLocked ? '<small class="hint is-warn-hint">※ 一時保管ドックの未回収品を先に片付けてください（陳列棚・倉庫にある商品は購入可）</small>' : ''}
       ${isRunning ? '<small class="hint">※ 営業中は卸発注を行えません</small>' : ''}`,
       {
-        headerMetaHtml: `卸単価 <span class="mono">${formatNumber(item.wholesalePrice)} CR/個</span> ・ 所持 <span class="mono">${formatNumber(state.cr)} CR</span>`,
+        headerMetaHtml: `卸単価 <span class="detail-section-meta-val">${formatNumber(item.wholesalePrice)} CR/個</span> ・ 所持 <span class="detail-section-meta-val">${formatNumber(state.cr)} CR</span>`,
       }
     );
   }
@@ -476,16 +472,14 @@ export function openDexDetailDialog(
       {
         label: '倉庫在庫',
         value: `${formatNumber(invQty)} 個`,
-        mono: true,
         className: invQty > 0 ? 'qty-accent' : 'qty-zero',
       },
       {
         label: '棚在庫',
         value: `${formatNumber(shelfQty)} 個`,
-        mono: true,
         className: shelfQty > 0 ? 'qty-accent' : 'qty-zero',
       },
-      { label: '累計販売', value: `${formatNumber(sold)} 個`, mono: true },
+      { label: '累計販売', value: `${formatNumber(sold)} 個` },
     ],
     [{ text: `入手元: ${renderItemSource(item)}` }]
   );
@@ -497,10 +491,9 @@ export function openDexDetailDialog(
         {
           label: '売値',
           valueHtml: `${formatNumber(item.sellPrice)} CR${sellDiffHtml}`,
-          mono: true,
         },
-        { label: '市場仕入値', value: marketPriceText, mono: true },
-        { label: '卸単価', value: wholesaleCellText, mono: true },
+        { label: '市場仕入値', value: marketPriceText },
+        { label: '卸単価', value: wholesaleCellText },
       ],
       priceFooters
     )
@@ -549,12 +542,12 @@ function renderUseMenuButtonsHtml(
 
   let headerMetaHtml = '';
   if (actions.includes('charge_en')) {
-    headerMetaHtml = `EN <span class="mono">${state.en} / ${getDailyEnergyMax(state)}</span>`;
+    headerMetaHtml = `EN <span class="detail-section-meta-val">${state.en} / ${getDailyEnergyMax(state)}</span>`;
   } else if (actions.includes('boost_buzz')) {
     const bustleText = isBustleBoomActive(state)
       ? '100%（ブーム中）'
       : `${Math.round(getBustle(state))}%`;
-    headerMetaHtml = `賑わい <span class="mono">${bustleText}</span>`;
+    headerMetaHtml = `賑わい <span class="detail-section-meta-val">${bustleText}</span>`;
   }
 
   return renderDetailSection(
@@ -590,7 +583,7 @@ function openItemMenuDialog(
   const escapedReturnMenu = escapeHtml(returnMenu);
 
   const titlePrefix = isShelf
-    ? `<span class="slot-num mono">#${(slotIndex ?? 0) + 1}</span> `
+    ? `<span class="slot-num">#${(slotIndex ?? 0) + 1}</span> `
     : '';
   const titleHtml = `${titlePrefix}${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}`;
 
@@ -599,15 +592,13 @@ function openItemMenuDialog(
       {
         label: '売値',
         valueHtml: `${formatNumber(currentPrice)} CR${priceArrow}`,
-        mono: true,
       },
       {
         label: isShelf ? '棚在庫' : '倉庫在庫',
         value: `${formatNumber(qty)} 個`,
-        mono: true,
         className: qty > 0 ? 'qty-accent' : 'qty-zero',
       },
-      { label: '累計販売', value: `${formatNumber(sold)} 個`, mono: true },
+      { label: '累計販売', value: `${formatNumber(sold)} 個` },
     ],
     [
       {
@@ -641,7 +632,7 @@ function openItemMenuDialog(
           titleBadgeHtml: hasUnknownRebuild
             ? '<span class="tag-unknown">未知の成果物あり</span>'
             : undefined,
-          headerMetaHtml: `残EN <span class="mono">${state.en}</span>`,
+          headerMetaHtml: `残EN <span class="detail-section-meta-val">${state.en}</span>`,
         }
       )
     : '';
@@ -789,7 +780,7 @@ export function openDiscardInventoryConfirmDialog(
     lines: ['倉庫からこの商品の枠と在庫を削除します。'],
     stats: [
       { label: '対象商品', valueHtml: renderItemLabel(item.id, { small: true }) },
-      { label: '廃棄される在庫', value: `${formatNumber(qty)} 個`, mono: true },
+      { label: '廃棄される在庫', value: `${formatNumber(qty)} 個` },
     ],
     confirmLabel: '廃棄する',
     confirmAction: 'confirm-discard-item',
@@ -814,7 +805,7 @@ export function openDiscardShelfConfirmDialog(
     lines: ['倉庫がいっぱいのため戻せません。棚からこの商品を廃棄します。'],
     stats: [
       { label: '対象商品', valueHtml: renderItemLabel(item.id, { small: true }) },
-      { label: '廃棄される在庫', value: `${formatNumber(slot.q)} 個`, mono: true },
+      { label: '廃棄される在庫', value: `${formatNumber(slot.q)} 個` },
     ],
     confirmLabel: '廃棄する',
     confirmAction: 'confirm-discard-shelf-slot',
@@ -841,7 +832,6 @@ export function openDiscardAllDockConfirmDialog(
       {
         label: '破棄対象',
         value: `${entries.length}種 / 計${formatNumber(totalQty)}個`,
-        mono: true,
       },
     ],
     confirmLabel: 'すべて破棄する',
@@ -870,7 +860,7 @@ export function openDiscardDockItemConfirmDialog(
     ],
     stats: [
       { label: '対象商品', valueHtml: renderItemLabel(item.id, { small: true }) },
-      { label: '破棄する数量', value: `${formatNumber(amount)} 個`, mono: true },
+      { label: '破棄する数量', value: `${formatNumber(amount)} 個` },
     ],
     confirmLabel: '破棄する',
     confirmAction: 'confirm-discard-dock-item',

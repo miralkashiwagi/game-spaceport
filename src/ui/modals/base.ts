@@ -198,7 +198,7 @@ export function renderAutoSupplySectionHtml(
         ? ` <span class="detail-section-meta-sub">(${offPct}%OFF)</span>`
         : ' <span class="detail-section-meta-sub">(卸価格)</span>';
   }
-  const headerMetaHtml = `<span class="mono">${formatNumber(effectivePrice)} CR/個</span>${discountMetaHtml}`;
+  const headerMetaHtml = `<span class="detail-section-meta-val">${formatNumber(effectivePrice)} CR/個</span>${discountMetaHtml}`;
   return renderDetailSection(
     title,
     renderAutoSupplyControlsHtml(state, item.id, idPrefix),

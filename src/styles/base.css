@@ -25,6 +25,7 @@
     background-size: 100% 100%, 100% 100%, 24px 24px, 24px 24px;
     color: var(--text);
     font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
     font-size: 0.90rem;
     line-height: 1.48;
     display: flex;
@@ -98,12 +99,6 @@
     --gate-header-border: rgba(244, 114, 255, 0.7);
     --gate-header-glow: 0 4px 26px rgba(244, 114, 255, 0.22), 0 2px 14px rgba(77, 226, 197, 0.16);
     --gate-pane-corner: #f472ff;
-  }
-
-  .mono,
-  .gauge-text {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
   }
 
   small,

@@ -72,7 +72,6 @@ export function openInfoDialog(dialogEl: HTMLDialogElement, payload: InfoModalPa
         payload.stats.map((row) => ({
           label: row.label,
           value: row.value,
-          mono: row.mono ?? !row.wrap,
           color: row.color,
           wrap: row.wrap,
         }))
@@ -286,7 +285,6 @@ export function openStartDayConfirmDialog(
     stats.push({
       label: '未セットの棚:',
       value: `${emptyLabels}（${warnings.emptySlots.length}枠）`,
-      mono: true,
       wrap: true,
     });
   }
@@ -321,8 +319,8 @@ export function openImportSaveConfirmDialog(
     lines: ['現在のセーブデータは読み込んだ内容で上書きされます。'],
     stats: [
       { label: 'ファイル名', value: fileName, wrap: true },
-      { label: '進行日数', value: `${formatNumber(importedState.day)} 日目`, mono: true },
-      { label: '所持金', value: `${formatNumber(importedState.cr)} CR`, mono: true },
+      { label: '進行日数', value: `${formatNumber(importedState.day)} 日目` },
+      { label: '所持金', value: `${formatNumber(importedState.cr)} CR` },
     ],
     confirmLabel: '置き換える',
     confirmAction: 'confirm-import-save',

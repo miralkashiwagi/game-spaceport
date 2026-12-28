@@ -40,13 +40,11 @@ export function openDebugDialog(
     {
       label: '所持CR / 工房Lv',
       value: `${formatNumber(state.cr)} CR / Lv${state.workshopLevel} (${formatNumber(state.workshopExp)}/${formatNumber(getNeedWorkshopTp(state.workshopLevel))} EXP)`,
-      mono: true,
       wrap: true,
     },
     {
       label: 'EN / 賑わい',
       value: `${state.en}/${maxEn} EN / ${bustle}%${isBustleBoomActive(state) ? ` (ブーム残${state.boomDaysLeft}日)` : ''}`,
-      mono: true,
     },
   ]);
 

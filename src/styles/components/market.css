@@ -85,7 +85,7 @@
     white-space: nowrap;
   }
 
-  .market-sell-line .mono {
+  .market-sell-val {
     color: var(--text);
     font-weight: 600;
   }

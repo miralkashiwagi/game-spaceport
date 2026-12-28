@@ -61,13 +61,13 @@ export function renderHeaderTop(
     <div class="header-left">
       <button type="button" class="btn-icon" data-action="open-drawer" aria-label="メニューを開く" aria-controls="nav-drawer" aria-expanded="${uiState.drawerOpen}">☰</button>
       <div class="header-day-wrap">
-        <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="mono day-val">${state.day}</b></div>
+        <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="day-val">${state.day}</b></div>
         <div class="header-shop-sign" title="${escapeHtml(signName)}">${escapeHtml(signName)}</div>
       </div>
       ${debugBadgeHtml}
     </div>
     <div class="header-credits">
-      <span class="mono cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span><span class="inline-unit">CR</span>
+      <span class="cr-val" id="credits-val">${formatNumber(uiState.displayCredits)}</span><span class="inline-unit">CR</span>
     </div>
     <div class="header-goal">${renderCompactGoal(state, isRunning)}</div>`;
 }

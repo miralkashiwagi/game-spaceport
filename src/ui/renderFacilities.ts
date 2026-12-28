@@ -45,7 +45,7 @@ export function renderFacilityListHtml(state: GameState): string {
     const lockLabel = '借金完済で解放';
 
     const actionHtml = isMax
-      ? '<span class="mono qty-accent">MAX</span>'
+      ? '<span class="qty-accent">MAX</span>'
       : !nextUnlocked
         ? `<span class="lock-run">
             <button type="button" disabled>${lockLabel}</button>
@@ -91,7 +91,7 @@ export function renderAutoProducerListHtml(state: GameState): string {
         : '';
 
     const actionHtml = isHardMax
-      ? '<span class="mono qty-accent">MAX</span>'
+      ? '<span class="qty-accent">MAX</span>'
       : isDebtCapped
         ? `<span class="lock-run">
             <button type="button" disabled>完済で最大${producer.maxCount}台</button>

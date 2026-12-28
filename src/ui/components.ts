@@ -146,11 +146,14 @@ export function renderUpgradeRow(options: UpgradeRowOptions): string {
   ]
     .filter(Boolean)
     .join(' ');
-  const levelCls = options.levelAccent === false ? 'mono' : 'mono qty-accent';
+  const levelHtml =
+    options.levelAccent === false
+      ? `<span>${escapeHtml(options.levelText)}</span>`
+      : `<span class="qty-accent">${escapeHtml(options.levelText)}</span>`;
   return `<div class="${rowCls}">
     <div class="row-main">
       <b>${escapeHtml(options.title)}</b>
-      <span class="${levelCls}">${escapeHtml(options.levelText)}</span>
+      ${levelHtml}
       <small class="upgrade-row-desc">${escapeHtml(options.description)}</small>
       ${options.extraHtml ?? ''}
     </div>
@@ -183,10 +186,10 @@ export function renderSoldProgress(
   const includeMilestone = options?.includeMilestone ?? true;
 
   if (count >= target) {
-    return `<span class="sold-progress is-mastered">販売 <span class="mono">${formatNumber(count)}/${target}</span> ★卸解放</span>`;
+    return `<span class="sold-progress is-mastered">販売 <span class="sold-progress-count">${formatNumber(count)}/${target}</span> ★卸解放</span>`;
   }
   const milestoneTagHtml = includeMilestone ? renderSoldMilestoneTag(count, itemId) : '';
-  return `<span class="sold-progress">販売 <span class="mono">${formatNumber(count)}/${target}</span></span>${milestoneTagHtml}`;
+  return `<span class="sold-progress">販売 <span class="sold-progress-count">${formatNumber(count)}/${target}</span></span>${milestoneTagHtml}`;
 }
 
 export function renderMutationKindBadge(kind: MutationKind | null | undefined): string {
@@ -249,7 +252,6 @@ export interface StatRow {
   readonly label: string;
   readonly value?: string | number;
   readonly valueHtml?: string;
-  readonly mono?: boolean;
   readonly color?: string;
   readonly className?: string;
   readonly wrap?: boolean;
@@ -261,7 +263,6 @@ export function renderStatList(rows: readonly StatRow[]): string {
   const rowsHtml = rows
     .map((row) => {
       const classes = [
-        row.mono ? 'mono' : '',
         row.wrap ? 'dialog-stat-value-wrap' : '',
         row.className ?? '',
       ]
@@ -289,7 +290,6 @@ export interface MetricCardCell {
   readonly label: string;
   readonly value?: string | number;
   readonly valueHtml?: string;
-  readonly mono?: boolean;
   readonly color?: string;
   readonly className?: string;
   readonly span?: 2;
@@ -312,7 +312,6 @@ export function renderMetricCard(
       const cellCls = cell.span === 2 ? 'dialog-metric-cell is-span-2' : 'dialog-metric-cell';
       const valueClasses = [
         'dialog-metric-value',
-        cell.mono ? 'mono' : '',
         cell.className ?? '',
       ]
         .filter(Boolean)

@@ -584,7 +584,7 @@
     min-width: 0;
   }
 
-  .card-title-group > .mono {
+  .card-title-group > .card-title-qty {
     white-space: nowrap;
     flex-shrink: 0;
   }
@@ -632,7 +632,7 @@
     white-space: nowrap;
   }
 
-  .sold-progress .mono {
+  .sold-progress-count {
     color: var(--text);
     font-weight: 600;
   }
@@ -642,7 +642,7 @@
     font-weight: 700;
   }
 
-  .sold-progress.is-mastered .mono {
+  .sold-progress.is-mastered .sold-progress-count {
     color: var(--accent);
   }
 
@@ -829,7 +829,7 @@
     overflow-wrap: anywhere;
   }
 
-  .detail-section-meta .mono {
+  .detail-section-meta-val {
     color: var(--accent);
     font-weight: 700;
   }
