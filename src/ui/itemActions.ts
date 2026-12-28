@@ -51,85 +51,80 @@ export function getUseActionButtonMeta(
     case 'charge_en': {
       if (state.en >= getDailyEnergyMax(state)) {
         return {
-          label:
-            variant === 'menu' ? '⚡ リアクター給電（すでにEN MAX）' : '⚡ EN MAX',
+          label: variant === 'menu' ? '⚡ すでにEN満タン' : '⚡ EN満タン',
           disabledReason: 'すでにエネルギーがMAXです',
         };
       }
-      if (variant === 'menu') {
-        let detail = '';
-        if (effect?.kind === 'charge_en') {
-          if (effect.fullEn) {
-            detail = effect.nextDayMaxEnBonus
-              ? `EN全回復 + 翌日上限+${effect.nextDayMaxEnBonus}`
-              : 'EN全回復';
-          } else {
-            detail = effect.nextDayMaxEnBonus
-              ? `+${effect.enAmount ?? 0} EN + 翌日上限+${effect.nextDayMaxEnBonus}`
-              : `+${effect.enAmount ?? 0} EN`;
-          }
+      if (effect?.kind !== 'charge_en') {
+        return { label: '⚡ EN回復', disabledReason: null };
+      }
+      if (effect.fullEn) {
+        if (effect.nextDayMaxEnBonus) {
+          return {
+            label:
+              variant === 'menu'
+                ? `⚡ EN全回復・翌日EN上限 +${effect.nextDayMaxEnBonus}`
+                : `⚡ EN全回復・翌日上限+${effect.nextDayMaxEnBonus}`,
+            disabledReason: null,
+          };
         }
+        return { label: '⚡ EN全回復', disabledReason: null };
+      }
+      if (effect.nextDayMaxEnBonus) {
         return {
-          label: detail ? `⚡ リアクター給電に使う (${detail})` : '⚡ リアクター給電に使う',
+          label:
+            variant === 'menu'
+              ? `⚡ EN回復 +${effect.enAmount ?? 0}・翌日EN上限 +${effect.nextDayMaxEnBonus}`
+              : `⚡ EN回復 +${effect.enAmount ?? 0}・翌日上限+${effect.nextDayMaxEnBonus}`,
           disabledReason: null,
         };
       }
-      let detail = '給電';
-      if (effect?.kind === 'charge_en') {
-        if (effect.fullEn) {
-          detail = effect.nextDayMaxEnBonus ? '給電(全回復+翌日上限UP)' : '給電(EN全回復)';
-        } else {
-          detail = `給電(+${effect.enAmount ?? 0}EN)`;
-        }
-      }
-      return { label: `⚡ ${detail}`, disabledReason: null };
+      return {
+        label: `⚡ EN回復 +${effect.enAmount ?? 0}`,
+        disabledReason: null,
+      };
     }
     case 'boost_buzz': {
       if (isBustleBoomActive(state)) {
         return {
-          label:
-            variant === 'menu' ? '🍽 店頭振る舞い（すでにブーム中）' : '🔥 ブーム中',
+          label: variant === 'menu' ? '🍽 すでにブーム中' : '🍽 ブーム中',
           disabledReason: 'すでにブーム中です',
         };
       }
-      if (variant === 'menu') {
-        const detail =
-          effect?.kind === 'boost_buzz'
-            ? effect.maxBuzz
-              ? '賑わいMAX'
-              : `賑わい +${effect.buzzAmount ?? 0}%`
-            : '';
+      if (effect?.kind !== 'boost_buzz') {
+        return { label: '🍽 賑わいUP', disabledReason: null };
+      }
+      if (effect.maxBuzz) {
         return {
-          label: detail ? `🍽 店頭振る舞いに使う (${detail})` : '🍽 店頭振る舞いに使う',
+          label: variant === 'menu' ? '🍽 ブーム発動（賑わい100%）' : '🍽 ブーム発動',
           disabledReason: null,
         };
       }
-      let detail = '振る舞い';
-      if (effect?.kind === 'boost_buzz') {
-        detail = effect.maxBuzz ? '振る舞い(賑わいMAX)' : `振る舞い(+${effect.buzzAmount ?? 0}%)`;
-      }
-      return { label: `🍽 ${detail}`, disabledReason: null };
+      return {
+        label: `🍽 賑わいUP +${effect.buzzAmount ?? 0}%`,
+        disabledReason: null,
+      };
     }
     case 'tune_success': {
       if (isDayMedBuffMaxed(state)) {
         return {
-          label: variant === 'menu' ? '🧪 工房チューニング（すでにバフMAX）' : '🧪 バフMAX',
+          label: variant === 'menu' ? '🧪 リビルド成功率（本日上限）' : '🧪 成功率上限',
           disabledReason: 'すでにチューニング効果がMAXです',
         };
       }
       const bonus = effect?.kind === 'tune_success' ? effect.successBonus : 0;
-      if (variant === 'menu') {
-        return {
-          label: `🧪 工房チューニングに使う (成功率 +${bonus}%)`,
-          disabledReason: null,
-        };
-      }
-      return { label: `🧪 調合(成功率+${bonus}%)`, disabledReason: null };
+      return {
+        label:
+          variant === 'menu'
+            ? `🧪 リビルド成功率UP +${bonus}%`
+            : `🧪 成功率UP +${bonus}%`,
+        disabledReason: null,
+      };
     }
     case 'analyze_tp': {
       const tp = getItemAnalyzeTp(item.id);
       return {
-        label: variant === 'menu' ? `🔬 技術解析する (+${tp} 工房EXP)` : `🔬 解析(+${tp}EXP)`,
+        label: variant === 'menu' ? `🔬 工房EXP獲得 +${tp}` : `🔬 工房EXP +${tp}`,
         disabledReason: null,
       };
     }
