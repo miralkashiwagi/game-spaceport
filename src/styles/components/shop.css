@@ -99,6 +99,13 @@
     border-color: #324d78;
   }
 
+  .slot-pick:disabled,
+  body.is-running:not(.is-paused) .slot-pick.lock-shelf {
+    opacity: 1;
+    background: transparent;
+    border-color: var(--line-subtle);
+  }
+
   .slot-pick-main {
     display: flex;
     align-items: center;
@@ -119,6 +126,11 @@
     color: var(--text-dim);
   }
 
+  .slot-pick:disabled .slot-pick-placeholder,
+  body.is-running:not(.is-paused) .slot-pick.lock-shelf .slot-pick-placeholder {
+    opacity: 0.45;
+  }
+
   .slot-pick-action {
     display: inline-flex;
     align-items: center;
@@ -127,6 +139,11 @@
     color: var(--accent);
     white-space: nowrap;
     flex-shrink: 0;
+  }
+
+  .slot-pick:disabled .slot-pick-action,
+  body.is-running:not(.is-paused) .slot-pick.lock-shelf .slot-pick-action {
+    opacity: 0.25;
   }
 
   .slot-auto-chips {
