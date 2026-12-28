@@ -49,6 +49,7 @@ import {
   renderSoldProgress,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderIcon } from './icons.ts';
 import { getUseActionButtonMeta, renderRebuildActionBlockHtml } from './itemActions.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
@@ -158,12 +159,12 @@ function renderShelfSlotInnerHtml(
 
   return `
         <button type="button" class="lock-shelf slot-pick" data-action="open-pick" data-slot="${index}"${canEditShelf ? '' : ' disabled'}>
-          <span class="slot-pick-main">${item ? renderItemLabel(item.id) : '<span class="slot-pick-placeholder">＋ 商品をセット</span>'}</span>
-          <span class="slot-pick-action">変更 ▾</span>
+          <span class="slot-pick-main">${item ? renderItemLabel(item.id) : `<span class="slot-pick-placeholder">${renderIcon('plus')} 商品をセット</span>`}</span>
+          <span class="slot-pick-action">変更 ${renderIcon('caret-down')}</span>
         </button>
         ${
           item
-            ? `<button type="button" class="btn-icon btn-menu-more" data-action="open-shelf-menu" data-slot="${index}" aria-label="棚 #${index + 1} のメニュー">⋮</button>`
+            ? `<button type="button" class="btn-icon btn-menu-more" data-action="open-shelf-menu" data-slot="${index}" aria-label="棚 #${index + 1} のメニュー">${renderIcon('dots-three-vertical')}</button>`
             : ''
         }
         ${
@@ -420,11 +421,17 @@ export function renderWarehouseBodyHtml(
     }
     const override = getAutoShelfOverride(state, item.id);
     if (override === 'lock') {
-      warehouseChips.push('<span class="status-chip is-shelf-lock">🔒 自動陳列しない（個別）</span>');
+      warehouseChips.push(
+        `<span class="status-chip is-shelf-lock">${renderIcon('lock-simple')} 自動陳列しない（個別）</span>`
+      );
     } else if (override === 'allow') {
-      warehouseChips.push('<span class="status-chip is-shelf-allow">🔓 自動陳列OK</span>');
+      warehouseChips.push(
+        `<span class="status-chip is-shelf-allow">${renderIcon('lock-simple-open')} 自動陳列OK</span>`
+      );
     } else if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id)) {
-      warehouseChips.push('<span class="status-chip is-auto-protect">🔒 自動陳列しない</span>');
+      warehouseChips.push(
+        `<span class="status-chip is-auto-protect">${renderIcon('lock-simple')} 自動陳列しない</span>`
+      );
     }
     const autoChipsHtml =
       warehouseChips.length > 0 ? `<div class="slot-auto-chips">${warehouseChips.join('')}</div>` : '';
@@ -466,7 +473,7 @@ export function renderWarehouseBodyHtml(
           ${renderItemLabel(item.id)}
           <span class="card-title-qty ${qty > 0 ? 'qty-accent' : 'qty-zero'}">×${qty}</span>
         </button>
-        <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">⋮</button>
+        <button type="button" class="btn-icon btn-menu-more" data-action="open-warehouse-menu" data-id="${escapedId}" aria-label="${escapeHtml(item.name)}のメニュー">${renderIcon('dots-three-vertical')}</button>
       </div>
       <div class="card-meta-line">
         <div class="card-meta-stats">${renderGenreBadge(item.genre)}<span><span class="price-val">${formatNumber(currentPrice)} CR</span>${priceArrow}</span>${renderSoldProgress(sold, item.id, { includeMilestone: false })}</div>

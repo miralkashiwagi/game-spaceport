@@ -505,7 +505,7 @@
       border: 1px solid var(--accent-border);
       background: var(--accent-bg-subtle);
       color: var(--accent);
-      font-size: var(--text-lg);
+      font-size: var(--text-base);
     }
 
     .salvage-zone-card.is-expanded .salvage-zone-chevron {

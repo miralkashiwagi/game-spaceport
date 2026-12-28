@@ -6,6 +6,7 @@ import { getBoomDaysLeft, getBustle, isBustleBoomActive } from '../engine/select
 import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderEmptyHint, renderGauge } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
+import { renderIcon } from './icons.ts';
 
 function getLiveBustleDisplay(state: GameState): {
   readonly isBoom: boolean;
@@ -46,14 +47,14 @@ export function renderOpsBox(
   if (runtime.running) {
     container.classList.toggle('is-soldout-paused', runtime.soldOutPaused);
     const alertHtml = runtime.soldOutPaused
-      ? '<div class="ops-alert">⚠ 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>'
+      ? `<div class="ops-alert">${renderIcon('warning')} 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>`
       : '';
     const liveClass = `live-bustle${isBoom ? ' is-boom' : hasSynergy ? ' is-synergy' : ''}`;
     container.innerHTML = `
       <div class="ops-run-row">
         <div class="ops-btns">
           <button type="button" class="${runtime.paused ? 'btn-pri' : ''}" data-action="toggle-pause">
-            ${runtime.paused ? '▶ 再開' : '⏸ 停止'}
+            ${runtime.paused ? `${renderIcon('play')} 再開` : `${renderIcon('pause')} 停止`}
           </button>
           <button type="button" class="ops-speed-btn" data-action="set-speed" data-speed="1"${runtime.speed === 1 ? ' disabled' : ''}>×1</button>
           <button type="button" class="ops-speed-btn" data-action="set-speed" data-speed="2"${runtime.speed === 2 ? ' disabled' : ''}>×2</button>
@@ -86,7 +87,7 @@ export function renderOpsBox(
       : `<span class="ops-bustle-inline">${bustle}%</span>`;
     container.innerHTML = `
       <div class="ops-prep-row">
-        <button type="button" class="btn-go" data-action="start-day">▶ 営業開始（Day ${state.day}）</button>
+        <button type="button" class="btn-go" data-action="start-day">${renderIcon('play')} 営業開始（Day ${state.day}）</button>
         <div class="ops-prep-meta">
           ${summaryHtml}
           <small class="ops-meta-line">本日支出: ${formatNumber(state.dayExp)} CR <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: ${inlineBustleHtml}</small>

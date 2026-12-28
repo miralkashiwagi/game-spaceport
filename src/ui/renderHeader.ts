@@ -17,6 +17,7 @@ import {
 import type { GameState, PrepTab, SalvageZoneId, UiState } from '../types.ts';
 import { resolveNewsDisplayInfo } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderIcon } from './icons.ts';
 
 function renderCompactGoal(state: GameState, isRunning = false): string {
   const progress = getGateRepairProgress(state);
@@ -36,7 +37,7 @@ function renderCompactGoal(state: GameState, isRunning = false): string {
   return `<button type="button" class="rank-pill ${progress.ready ? 'is-ready' : ''}" data-action="open-gate-modal" title="${escapeHtml(actionTitle)}" aria-label="${escapeHtml(actionTitle)}">
     <span class="rank-pill-top">
       <span class="rank-badge">${escapeHtml(badgeText)}</span>
-      <span class="rank-arrow" aria-hidden="true">▸</span>
+      <span class="rank-arrow" aria-hidden="true">${renderIcon('caret-right')}</span>
     </span>
     ${calloutHtml}
   </button>`;
@@ -59,7 +60,7 @@ export function renderHeaderTop(
 
   container.innerHTML = `
     <div class="header-left">
-      <button type="button" class="btn-icon" data-action="open-drawer" aria-label="メニューを開く" aria-controls="nav-drawer" aria-expanded="${uiState.drawerOpen}">☰</button>
+      <button type="button" class="btn-icon" data-action="open-drawer" aria-label="メニューを開く" aria-controls="nav-drawer" aria-expanded="${uiState.drawerOpen}">${renderIcon('list')}</button>
       <div class="header-day-wrap">
         <div class="header-day"><span class="stat-lbl-inline">DAY</span><b class="day-val">${state.day}</b></div>
         <div class="header-shop-sign" title="${escapeHtml(signName)}">${escapeHtml(signName)}</div>

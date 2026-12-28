@@ -189,16 +189,16 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
   const initialHtml = renderSalvageViewHtml(state);
 
   // 未解禁宙域は解放条件のみ（ネタバレなし）
-  assert.match(initialHtml, /🔒 中宙域/);
+  assert.match(initialHtml, /data-icon="lock-simple"[\s\S]*?中宙域/);
   assert.match(initialHtml, /探索Lv 3 で解放（現在 Lv 1）/);
-  assert.match(initialHtml, /🔒 深宙域/);
+  assert.match(initialHtml, /data-icon="lock-simple"[\s\S]*?深宙域/);
   assert.match(initialHtml, /探索Lv 6 ＆ 中宙域から1回帰還で解放（現在 Lv 1）/);
-  assert.match(initialHtml, /🔒 深宙域[\s\S]*?所要 3日/);
+  assert.match(initialHtml, /data-icon="lock-simple"[\s\S]*?深宙域[\s\S]*?所要 3日/);
 
   const stage4LockedState = createDefaultState();
   stage4LockedState.gateStage = 4;
   const stage4LockedHtml = renderSalvageViewHtml(stage4LockedState);
-  assert.match(stage4LockedHtml, /🔒 深宙域[\s\S]*?所要 2日/);
+  assert.match(stage4LockedHtml, /data-icon="lock-simple"[\s\S]*?深宙域[\s\S]*?所要 2日/);
 
   state.salvageExp = 75;
   const lv6NoF2Html = renderSalvageViewHtml(state);

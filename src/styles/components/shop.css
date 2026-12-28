@@ -105,10 +105,16 @@
   }
 
   .slot-pick-placeholder {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     color: var(--text-dim);
   }
 
   .slot-pick-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     font-size: var(--text-xs);
     color: var(--accent);
     white-space: nowrap;

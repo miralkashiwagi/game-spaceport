@@ -25,6 +25,7 @@ import {
   type FilterBarItem,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderIcon } from './icons.ts';
 
 const ZONE_ORDER: readonly SalvageZoneId[] = ['f1', 'f2', 'f3'];
 
@@ -267,7 +268,7 @@ function renderSalvageDispatchBodyHtml(
       const lockText = getSalvageZoneUnlockRequirementText(state, zoneId);
       return `<div class="card-item is-locked">
         <div class="salvage-zone-head">
-          <b>🔒 ${escapeHtml(zone.name)}</b>
+          <b>${renderIcon('lock-simple')} ${escapeHtml(zone.name)}</b>
           <span class="salvage-duration-badge">所要 ${durationDays}日</span>
         </div>
         <small class="hint salvage-lock-hint">${escapeHtml(lockText)}</small>
@@ -332,7 +333,7 @@ function renderSalvageDispatchBodyHtml(
           </div>
           <small class="salvage-zone-desc">${escapeHtml(zone.description)}</small>
         </div>
-        <span class="salvage-zone-chevron" aria-hidden="true">›</span>
+        <span class="salvage-zone-chevron" aria-hidden="true">${renderIcon('caret-right')}</span>
       </button>
       <div class="salvage-zone-body">
         ${policyControlsHtml}

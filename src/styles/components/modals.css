@@ -186,9 +186,13 @@
   }
 
   .dialog-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 34px;
     min-height: 34px;
     padding: 4px 8px;
+    font-size: var(--text-md);
     line-height: 1;
     text-align: center;
   }

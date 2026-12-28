@@ -54,6 +54,7 @@ import {
   type StatRow,
 } from '../components.ts';
 import { escapeHtml, formatNumber } from '../format.ts';
+import { renderIcon } from '../icons.ts';
 import {
   formatRebuildSuccessRateText,
   getItemUseEffectDescriptions,
@@ -234,10 +235,10 @@ export function openPickDialog(
     const isZeroStock = slot.q <= 0;
     const canReturn = canReturnShelfSlotToStorage(state, slotIndex);
     const removeLabel = isZeroStock
-      ? '✕ 棚から撤去'
+      ? `${renderIcon('x')} 棚から撤去`
       : canReturn
-        ? '✕ 棚から外して倉庫へ戻す'
-        : '✕ 棚から外して廃棄（倉庫満杯）';
+        ? `${renderIcon('x')} 棚から外して倉庫へ戻す`
+        : `${renderIcon('x')} 棚から外して廃棄（倉庫満杯）`;
     listHtml += `<button type="button" class="pick-opt btn-danger" data-action="pick-slot-item" data-slot="${slotIndex}" data-id="">
       <span>${removeLabel}</span>
     </button>`;

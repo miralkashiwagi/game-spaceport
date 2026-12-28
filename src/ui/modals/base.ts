@@ -13,6 +13,7 @@ import {
   type StatRow,
 } from '../components.ts';
 import { escapeHtml, formatNumber } from '../format.ts';
+import { renderIcon } from '../icons.ts';
 import { renderAutoSupplyControlsHtml } from '../supplyControls.ts';
 
 export const MODAL_IDENTITY_DATASET_KEYS = [
@@ -48,7 +49,7 @@ export function renderReturnOrCloseFooterHtml(
   if (!returnMenu) return undefined;
   const autofocusAttr = closeAutofocus ? ' autofocus' : '';
   return `<div class="dialog-confirm-actions">
-    <button type="button" class="btn-full" data-action="return-to-menu" data-return-menu="${escapeHtml(returnMenu)}">← メニューに戻る</button>
+    <button type="button" class="btn-full" data-action="return-to-menu" data-return-menu="${escapeHtml(returnMenu)}">${renderIcon('arrow-left')} メニューに戻る</button>
     <form method="dialog" class="dialog-confirm-form">
       <button type="submit" class="btn-full"${autofocusAttr}>閉じる</button>
     </form>
@@ -91,7 +92,7 @@ function renderModalFrame(options: ModalFrameOptions): string {
     <header class="dialog-head">
       <h2 id="${escapeHtml(titleId)}" class="${escapeHtml(titleClass)}">${options.titleHtml}</h2>
       <form method="dialog" class="dialog-head-close-form">
-        <button type="submit" class="btn-sm dialog-close-btn" aria-label="閉じる">✕</button>
+        <button type="submit" class="btn-sm dialog-close-btn" aria-label="閉じる">${renderIcon('x')}</button>
       </form>
     </header>
     <div class="dialog-body">

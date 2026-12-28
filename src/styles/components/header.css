@@ -245,6 +245,8 @@
   }
 
   .rank-arrow {
+    display: inline-flex;
+    align-items: center;
     color: var(--text-dim);
     font-size: var(--text-xs);
   }

@@ -204,9 +204,7 @@
     transform: translateY(1px);
   }
 
-  button.venue-card::after {
-    content: "›";
-    content: "›" / "";
+  button.venue-card .venue-card-chevron {
     position: absolute;
     inset-inline-end: 10px;
     inset-block-start: 50%;
@@ -220,7 +218,7 @@
     border: 1px solid var(--accent-border);
     background: var(--accent-bg-subtle);
     color: var(--accent);
-    font-size: var(--text-lg);
+    font-size: var(--text-base);
     line-height: 1;
     pointer-events: none;
   }
@@ -242,7 +240,7 @@
     background: var(--warn-bg-subtle);
   }
 
-  button.venue-card.is-highlight:not(.is-locked):not(.is-active)::after {
+  button.venue-card.is-highlight:not(.is-locked):not(.is-active) .venue-card-chevron {
     border-color: var(--warn-border);
     background: var(--warn-bg-subtle);
     color: var(--warn);

@@ -23,6 +23,7 @@ import {
   type StatRow,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderIcon } from './icons.ts';
 
 const lastDrawerHtml = new WeakMap<HTMLDialogElement, string>();
 
@@ -105,7 +106,7 @@ export function renderDrawer(
         <small class="hint drawer-subtitle">${escapeHtml(signName)}</small>
       </div>
       <form method="dialog">
-        <button type="submit" class="btn-sm" aria-label="メニューを閉じる"${closeAutofocusAttr}>✕</button>
+        <button type="submit" class="btn-sm dialog-close-btn" aria-label="メニューを閉じる"${closeAutofocusAttr}>${renderIcon('x')}</button>
       </form>
     </div>
 
@@ -128,7 +129,7 @@ export function renderDrawer(
     <section class="drawer-section" aria-label="サウンド設定">
       <div class="drawer-section-title">サウンド設定</div>
       ${renderSegmentToggle({
-        labelHtml: `${uiState.muted ? '🔇' : '🔊'} 効果音`,
+        labelHtml: `${renderIcon(uiState.muted ? 'speaker-slash' : 'speaker-high')} 効果音`,
         ariaLabel: '効果音',
         action: 'toggle-mute',
         enabled: !uiState.muted,

@@ -22,6 +22,7 @@ import type {
   StorySpeakerId,
 } from '../types.ts';
 import { escapeHtml, formatNumber, formatPercentValue } from './format.ts';
+import { renderIcon } from './icons.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 export const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
@@ -552,10 +553,10 @@ export function renderDroneProtectButton(state: GameState, className?: string): 
   return `<div class="${escapeHtml(cls)}">
     <button type="button" class="drone-protect-trigger" data-action="open-drone-protect-modal">
       <span class="drone-protect-trigger-main">
-        <span class="drone-protect-trigger-title">⚙ ドローン陳列ルール設定</span>
+        <span class="drone-protect-trigger-title">${renderIcon('gear-six')} ドローン陳列ルール設定</span>
         <span class="drone-protect-trigger-summary">${escapeHtml(summary)}</span>
       </span>
-      <span class="drone-protect-trigger-action" aria-hidden="true">変更 ›</span>
+      <span class="drone-protect-trigger-action" aria-hidden="true">変更 ${renderIcon('caret-right')}</span>
     </button>
   </div>`;
 }

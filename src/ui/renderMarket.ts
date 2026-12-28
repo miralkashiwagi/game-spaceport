@@ -33,6 +33,7 @@ import {
   renderSellPriceArrow,
 } from './components.ts';
 import { escapeHtml, formatNumber } from './format.ts';
+import { renderIcon } from './icons.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 type ActiveMarketVenue = Exclude<MarketVenue, 'lobby'>;
@@ -137,7 +138,7 @@ function renderTraderBannerHtml(state: GameState): string {
       titleHtml: `🚀 定期行商 入港中【${escapeHtml(routeLabel)}】`,
       bodyHtml: `<div class="info-banner-text">「${escapeHtml(greeting)}」</div>`,
       actionHtml:
-        '<button type="button" class="btn-warn" data-action="enter-venue" data-venue="trader">行商を見る ▸</button>',
+        `<button type="button" class="btn-warn" data-action="enter-venue" data-venue="trader">行商を見る ${renderIcon('caret-right')}</button>`,
     });
   }
 
@@ -163,7 +164,7 @@ function renderOverflowLockBannerHtml(state: GameState): string {
   if (!hasOverflowDockItems(state)) return '';
   return renderInfoBanner({
     tone: 'danger',
-    titleHtml: '⚠ 一時保管ドックに未回収品があります',
+    titleHtml: `${renderIcon('warning')} 一時保管ドックに未回収品があります`,
     bodyHtml:
       '<small class="hint info-banner-hint">ドックの未回収品を回収・処分するまで、新規商品の仕入れはロックされます（陳列棚・倉庫にある商品は購入可）。</small>',
     actionHtml:
@@ -371,6 +372,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
         <span class="venue-badge is-available">契約済</span>
       </span>
       <span class="venue-flavor">${escapeHtml(shop.description)}</span>
+      <span class="venue-card-chevron" aria-hidden="true">${renderIcon('caret-right')}</span>
     </button>`;
   }).join('');
 
@@ -397,6 +399,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
         <span class="${badgeClass}">${escapeHtml(badgeText)}</span>
       </span>
       <span class="venue-flavor">希少ルート品・掘り出し物を積んで来航する宇宙商船</span>
+      <span class="venue-card-chevron" aria-hidden="true">${renderIcon('caret-right')}</span>
     </button>`;
   })();
 
@@ -433,7 +436,7 @@ export function renderMarketViewHtml(state: GameState, uiState: UiState): string
 
     <section class="pane market-detail-col" aria-label="${escapeHtml(detailMeta.name)}">
       <div class="venue-nav-bar">
-        <button type="button" class="btn-sm venue-back-btn" data-action="enter-venue" data-venue="lobby">← 商業区</button>
+        <button type="button" class="btn-sm venue-back-btn" data-action="enter-venue" data-venue="lobby">${renderIcon('arrow-left')} 商業区</button>
         ${supplierChipsHtml}
       </div>
       <div class="venue-header">

@@ -21,6 +21,7 @@ import {
   renderSegmentGroup,
 } from '../components.ts';
 import { escapeHtml } from '../format.ts';
+import { renderIcon } from '../icons.ts';
 import { openModal } from './base.ts';
 
 function renderRebuildModeSegment(
@@ -170,8 +171,8 @@ export function openDroneProtectDialog(
               const ov = getAutoShelfOverride(state, item.id);
               const chipHtml =
                 ov === 'lock'
-                  ? '<span class="status-chip is-shelf-lock">🔒 自動陳列しない（個別）</span>'
-                  : '<span class="status-chip is-shelf-allow">🔓 自動陳列OK</span>';
+                  ? `<span class="status-chip is-shelf-lock">${renderIcon('lock-simple')} 自動陳列しない（個別）</span>`
+                  : `<span class="status-chip is-shelf-allow">${renderIcon('lock-simple-open')} 自動陳列OK</span>`;
               return `<div class="drone-item-row">
                 <div class="drone-item-main">
                   ${renderItemLabel(item.id, { small: true })}
@@ -185,7 +186,7 @@ export function openDroneProtectDialog(
       : renderEmptyHint('個別に設定しているアイテムはありません。');
 
   openModal(dialogEl, {
-    titleHtml: '⚙ ドローン陳列ルール設定',
+    titleHtml: `${renderIcon('gear-six')} ドローン陳列ルール設定`,
     bodyHtml: `
       ${historyBarHtml}
       ${renderDetailSection('自動陳列しないルール', rulesHtml)}
