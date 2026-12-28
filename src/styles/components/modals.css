@@ -188,6 +188,8 @@
     min-width: 34px;
     min-height: 34px;
     padding: 4px 8px;
+    line-height: 1;
+    text-align: center;
   }
 
   .dialog-body {
