@@ -40,9 +40,10 @@
   }
 
   .market-row.is-bargain {
-    border-left: 3px solid var(--warn);
-    padding-left: 8px;
-    background: rgba(245, 197, 66, 0.04);
+    background: rgba(245, 197, 66, 0.06);
+    box-shadow: inset 0 0 0 1px var(--warn-border);
+    padding-inline: 8px;
+    border-radius: var(--radius-sm);
   }
 
   .market-trader-note {
@@ -185,7 +186,6 @@
     padding: 10px;
     background: rgba(10, 17, 28, 0.82);
     border: 1px solid var(--line);
-    border-left: 3px solid var(--line-strong);
     border-radius: var(--radius-sm);
   }
 
@@ -196,13 +196,13 @@
 
   .venue-card.is-active {
     border-color: var(--accent);
-    border-left-color: var(--accent);
     background: var(--accent-bg-soft);
     box-shadow: var(--glow-accent);
   }
 
-  .venue-card.is-highlight:not(.is-locked) {
-    border-left-color: var(--warn);
+  .venue-card.is-highlight:not(.is-locked):not(.is-active) {
+    border-color: var(--warn-border);
+    background: var(--warn-bg-subtle);
   }
 
   .venue-card.is-locked {
@@ -286,7 +286,6 @@
   @media (width > 1000px) {
     .venue-card.is-desktop-active {
       border-color: var(--accent);
-      border-left-color: var(--accent);
       background: var(--accent-bg-soft);
       box-shadow: var(--glow-accent);
     }
