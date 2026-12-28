@@ -52,7 +52,6 @@
   .prep-tabs {
     display: flex;
     gap: 4px;
-    margin-top: 4px;
     padding: 4px 0;
     border-top: 1px solid var(--line);
   }
