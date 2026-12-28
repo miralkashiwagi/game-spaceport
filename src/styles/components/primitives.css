@@ -433,12 +433,14 @@
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
-    padding: 8px 4px;
-    border-bottom: 1px solid var(--line-subtle);
+    padding: 8px;
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--radius-sm);
+    margin-block-end: 6px;
   }
 
   .row:last-child {
-    border-bottom: 0;
+    margin-block-end: 0;
   }
 
   .row-main {
@@ -454,12 +456,8 @@
   }
 
   .row.is-affordable {
-    margin-block: 3px;
     background: var(--accent-bg-faint);
-    box-shadow: inset 0 0 0 1px var(--accent-border);
-    border-bottom-color: transparent;
-    padding-inline: 8px;
-    border-radius: var(--radius-sm);
+    border-color: var(--accent-border);
   }
 
   .row.is-locked-teaser {
