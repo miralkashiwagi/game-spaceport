@@ -641,10 +641,6 @@ export function finishBusinessDay(
 
   refreshTraderForDay(state, rng);
   advanceNewsState(state, rng);
-  const morningAutoProducers = runMorningAutoProducers(state, rng);
-  const autoRequeueMissions: SalvageMission[] = [];
-  const salvageArrivedCount = resolveArrivingSalvage(state, rng, autoRequeueMissions);
-  runMorningAutoSalvageDispatch(state, autoRequeueMissions);
   refreshMarketStockForDay(state);
 
   const morningAutoOrders: MorningAutoOrderNotice[] = [];
@@ -661,6 +657,10 @@ export function finishBusinessDay(
     }
   }
 
+  const morningAutoProducers = runMorningAutoProducers(state, rng);
+  const autoRequeueMissions: SalvageMission[] = [];
+  const salvageArrivedCount = resolveArrivingSalvage(state, rng, autoRequeueMissions);
+  runMorningAutoSalvageDispatch(state, autoRequeueMissions);
   const morningAutoScavenge = tryMorningAutoScavenge(state, rng);
 
   return {

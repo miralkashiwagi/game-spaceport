@@ -56,8 +56,10 @@ import {
   getCurrentPrice,
   getCurrentSalvageDispatchCost,
   getCurrentTraderPrice,
+  getEffectiveAutoBuyPrice,
   getEffectiveDemand,
   getEligibleNewsEvents,
+  getEmptyShelfSlotCount,
   getMarketDailyStock,
   getMarketStock,
   getNewsCustomerMultiplier,
@@ -69,6 +71,8 @@ import {
   getSalvageMaxSlots,
   getSalvageQtyRange,
   getShopItems,
+  getStorageCapacity,
+  getStorageUsed,
   getTraderCycleDays,
   isAutoProducerUnlocked,
   isBustleBoomActive,
@@ -1576,3 +1580,89 @@ test('shelfStreak: 連続陳列で需要上昇(上限75/元75以上不変)・1�
     arm_f3_mut: 25,
   });
 });
+
+// ===========================================================================
+// 7. 翌朝処理順序（朝イチ自動仕入れ → 自動生産 → 探査帰還 → 探査自動再派遣）
+// ===========================================================================
+test('翌朝処理順序: 朝イチ自動仕入れ優先（倉庫/ドック競合・資金優先度）', () => {
+  // ケース1（倉庫/ドック競合）: 残り倉庫空き枠1（棚満杯）で、新規倉庫枠が必要な朝補充・自動生産・探査帰還が競合する場合
+  const slotState = createDefaultState();
+  slotState.cr = 100000;
+  fillShelfAndStorage(slotState, 'med_r1');
+  const invKeys = Object.keys(slotState.inv);
+  assert.ok(invKeys.length > 0);
+  delete slotState.inv[invKeys[invKeys.length - 1]];
+
+  assert.equal(getEmptyShelfSlotCount(slotState), 0);
+  assert.equal(getStorageUsed(slotState), getStorageCapacity(slotState) - 1);
+  assert.equal('med_r1_base' in slotState.inv, false);
+  assert.equal('food_p1_base' in slotState.inv, false);
+  assert.equal('food_f1_base' in slotState.inv, false);
+  assert.equal(slotState.shelf.some((s) => s.id === 'food_p1_base' || s.id === 'food_f1_base'), false);
+
+  slotState.sold.med_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  slotState.autoMorning.med_r1_base = true;
+  slotState.autoMorningQty.med_r1_base = 5;
+
+  slotState.autoProducers.hydroponic = 1;
+  slotState.autoProducerEnabled.hydroponic = true;
+
+  slotState.salvageMissions.push({
+    id: 'm1',
+    zoneId: 'f1',
+    policy: 'normal',
+    targetItemId: null,
+    autoDispatch: false,
+    launchedDay: slotState.day,
+    arrivalDay: slotState.day + 1,
+  });
+
+  const slotSummary = finishBusinessDay(slotState, createRuntimeState(), () => 0.0);
+  assert.equal(slotState.inv.med_r1_base, 5);
+  assert.equal(getStorageUsed(slotState), getStorageCapacity(slotState));
+  assert.equal(slotSummary.morningAutoOrders?.length, 1);
+  assert.equal(slotSummary.morningAutoOrders?.[0].qty, 5);
+  assert.equal(slotSummary.morningAutoProducers?.length, 1);
+  assert.equal(slotSummary.morningAutoProducers?.[0].storedToOverflow, true);
+  assert.equal(slotSummary.salvageArrivedCount, 1);
+  assert.equal('food_p1_base' in slotState.inv, false);
+  assert.equal('food_f1_base' in slotState.inv, false);
+  assert.ok((slotState.overflowDock.food_p1_base || 0) > 0);
+  assert.ok((slotState.overflowDock.food_f1_base || 0) > 0);
+
+  // ケース2（資金優先度）: 朝イチ自動仕入れ分は足りるが探査自動再派遣分は残らない資金状態
+  const fundState = createDefaultState();
+  fundState.shelf[0] = { id: 'food_r1_base', q: 0 };
+  fundState.sold.food_r1_base = SUPPLY_CONFIG.autoMorningUnlockSold;
+  fundState.autoMorning.food_r1_base = true;
+  fundState.autoMorningQty.food_r1_base = 5;
+
+  const unitPrice = getEffectiveAutoBuyPrice(fundState, 'food_r1_base');
+  const orderCost = unitPrice * 5;
+  const dispatchCost = getCurrentSalvageDispatchCost(fundState, 'f1');
+  assert.ok(orderCost > 0);
+  assert.ok(dispatchCost > 1);
+  fundState.cr = orderCost + dispatchCost - 1;
+
+  fundState.salvageMissions.push({
+    id: 'm1',
+    zoneId: 'f1',
+    policy: 'normal',
+    targetItemId: null,
+    autoDispatch: true,
+    launchedDay: fundState.day,
+    arrivalDay: fundState.day + 1,
+  });
+
+  const fundSummary = finishBusinessDay(fundState, createRuntimeState(), () => 0.0);
+  assert.equal(fundSummary.morningAutoOrders?.length, 1);
+  assert.equal(fundSummary.morningAutoOrders?.[0].qty, 5);
+  assert.equal(fundState.shelf[0].q, 5);
+  assert.equal(fundSummary.salvageArrivedCount, 1);
+  assert.equal(fundState.salvageMissions.length, 0);
+  assert.equal(fundState.cr, dispatchCost - 1);
+  assert.ok(
+    fundState.log.some((entry) => entry.t === 'サルベージ自動再派遣見送り: 近宙域（資金不足）')
+  );
+});
+
