@@ -783,7 +783,7 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
   fresh.cr = 10000;
   fresh.salvageDiscovered.med_f1_base = 1;
   assert.equal(dispatchSalvage(fresh, 'f1', 'normal').ok, true);
-  assert.equal(fresh.salvageMissions[0].autoDispatch, false);
+  assert.equal(fresh.salvageMissions[0].autoDispatch, true);
 
   // 派遣中でも次回派遣用の方針・狙い撃ちを変更できる
   assert.equal(changeSalvagePolicy(fresh, 'f1', 'deep').ok, true);
@@ -792,9 +792,9 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
   const missionId = fresh.salvageMissions[0].id;
   assert.equal(toggleSalvageAutoDispatch(fresh, missionId, true).ok, false);
   assert.equal(toggleSalvageAutoDispatch(fresh, missionId).ok, true);
-  assert.equal(fresh.salvageMissions[0].autoDispatch, true);
-  assert.equal(toggleSalvageAutoDispatch(fresh, missionId).ok, true);
   assert.equal(fresh.salvageMissions[0].autoDispatch, false);
+  assert.equal(toggleSalvageAutoDispatch(fresh, missionId).ok, true);
+  assert.equal(fresh.salvageMissions[0].autoDispatch, true);
 
   // 同宙域2機のうち1機だけ自動再派遣ON -> 翌朝1機だけ同じ設定で再派遣され、次回用設定は上書きされない
   const state = createDefaultState();
@@ -808,8 +808,9 @@ test('サルベージ機体別自動再派遣・正規化: 同宙域複数正規
 
   const m1 = state.salvageMissions[0];
   const m2 = state.salvageMissions[1];
-  assert.equal(toggleSalvageAutoDispatch(state, m1.id).ok, true);
-  assert.equal(m2.autoDispatch, false);
+  assert.equal(m1.autoDispatch, true);
+  assert.equal(toggleSalvageAutoDispatch(state, m2.id).ok, true);
+  assert.equal(state.salvageMissions[1].autoDispatch, false);
 
   // プレイヤーが次回派遣用の設定を変更
   assert.equal(changeSalvagePolicy(state, 'f1', 'normal').ok, true);
@@ -948,7 +949,7 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   autoState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2 (2日) 解放
   assert.equal(dispatchSalvage(autoState, 'f1', 'normal').ok, true);
   assert.equal(autoState.salvageMissions[0].autoRequeued, undefined);
-  assert.equal(toggleSalvageAutoDispatch(autoState, autoState.salvageMissions[0].id).ok, true);
+  assert.equal(autoState.salvageMissions[0].autoDispatch, true);
   finishBusinessDay(autoState, createRuntimeState(), () => 0.0);
   assert.equal(autoState.day, 2);
   assert.equal(autoState.salvageMissions.length, 1);

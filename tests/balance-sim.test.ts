@@ -495,7 +495,9 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       if (z === 'f1' || z === 'f3') {
         changeSalvageTarget(state, z, target);
       }
-      dispatchSalvage(state, z, z === 'f3' && state.gateStage < 4 ? 'deep' : 'normal');
+      dispatchSalvage(state, z, z === 'f3' && state.gateStage < 4 ? 'deep' : 'normal', false, {
+        autoDispatch: false,
+      });
     }
   }
 

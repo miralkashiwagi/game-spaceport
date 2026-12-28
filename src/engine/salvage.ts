@@ -140,11 +140,11 @@ export function dispatchSalvageMission(
     rawTarget && isValidSalvageTargetItem(zoneId, rawTarget) && state.salvageDiscovered?.[rawTarget]
       ? rawTarget
       : null;
-  const autoDispatch = Boolean(options?.autoDispatch);
+  const autoDispatch = options?.autoDispatch ?? true;
 
   state.cr -= dispatchCost;
   state.dayExp += dispatchCost;
-  if (!autoDispatch) {
+  if (!options?.autoRequeued) {
     state.salvagePolicies[zoneId] = resolvedPolicy;
   }
   state.salvageCounts[zoneId] = (state.salvageCounts[zoneId] || 0) + 1;
