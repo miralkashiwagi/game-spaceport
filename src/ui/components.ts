@@ -11,6 +11,7 @@ import {
   getDaysUntilNewsUpdate,
   getScannerMutationSummary,
   type AutoShelfProtectReason,
+  type ItemAnalysisProgress,
 } from '../engine/selectors.ts';
 import type {
   GameState,
@@ -275,14 +276,99 @@ export function renderStatList(rows: readonly StatRow[]): string {
   return `<div class="dialog-stats">${rowsHtml}</div>`;
 }
 
+/** アイテム解析進捗の次目標テキストを整形する。 */
+export function formatAnalysisNextGoalText(progress: ItemAnalysisProgress): string {
+  if (progress.completed) {
+    return '★ 解析完了（卸解放済み）';
+  }
+  const remain = Math.max(0, progress.target - progress.current);
+  return `${progress.nextGoal}まであと${formatNumber(remain)}個`;
+}
+
+export interface MetricCardCell {
+  readonly label: string;
+  readonly value?: string | number;
+  readonly valueHtml?: string;
+  readonly mono?: boolean;
+  readonly color?: string;
+  readonly className?: string;
+  readonly span?: 2;
+}
+
+export interface MetricCardFooter {
+  readonly text?: string;
+  readonly html?: string;
+  readonly className?: string;
+}
+
+/** コンパクトな複数列メトリクスカード（.dialog-metric-card）を描画する。 */
+export function renderMetricCard(
+  cells: readonly MetricCardCell[],
+  footers: readonly MetricCardFooter[] = []
+): string {
+  if (cells.length === 0 && footers.length === 0) return '';
+  const cellsHtml = cells
+    .map((cell) => {
+      const cellCls = cell.span === 2 ? 'dialog-metric-cell is-span-2' : 'dialog-metric-cell';
+      const valueClasses = [
+        'dialog-metric-value',
+        cell.mono ? 'mono' : '',
+        cell.className ?? '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const styleAttr = cell.color ? ` style="color:${escapeHtml(cell.color)}"` : '';
+      const valueHtml = cell.valueHtml ?? escapeHtml(cell.value ?? '');
+      return `<div class="${cellCls}">
+        <span class="dialog-metric-label">${escapeHtml(cell.label)}</span>
+        <b class="${escapeHtml(valueClasses)}"${styleAttr}>${valueHtml}</b>
+      </div>`;
+    })
+    .join('');
+
+  const gridHtml = cells.length > 0 ? `<div class="dialog-metric-grid">${cellsHtml}</div>` : '';
+  const footersHtml =
+    footers.length > 0
+      ? `<div class="dialog-metric-footers">${footers
+          .map((footer) => {
+            const footerCls = ['dialog-metric-footer', footer.className ?? '']
+              .filter(Boolean)
+              .join(' ');
+            const contentHtml = footer.html ?? escapeHtml(footer.text ?? '');
+            return `<div class="${escapeHtml(footerCls)}">${contentHtml}</div>`;
+          })
+          .join('')}</div>`
+      : '';
+
+  return `<div class="dialog-metric-card">
+    ${gridHtml}
+    ${footersHtml}
+  </div>`;
+}
+
+export interface DetailSectionOptions {
+  readonly tag?: 'section' | 'div';
+  readonly titleBadgeHtml?: string;
+  readonly headerMetaHtml?: string;
+}
+
 /** モーダルや詳細ペイン内の見出し付きセクションを描画する。 */
 export function renderDetailSection(
   title: string,
   bodyHtml: string,
-  { tag = 'section' }: { tag?: 'section' | 'div' } = {}
+  { tag = 'section', titleBadgeHtml = '', headerMetaHtml = '' }: DetailSectionOptions = {}
 ): string {
+  const metaHtml = headerMetaHtml
+    ? `<div class="detail-section-meta">${headerMetaHtml}</div>`
+    : '';
   return `<${tag} class="detail-section">
-    <div class="detail-section-title">${escapeHtml(title)}</div>
+    <div class="detail-section-head">
+      <div class="detail-section-title-group">
+        <div class="detail-section-title">${escapeHtml(title)}</div>
+        ${titleBadgeHtml}
+      </div>
+      ${metaHtml}
+    </div>
     ${bodyHtml}
   </${tag}>`;
 }

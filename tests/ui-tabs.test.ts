@@ -859,9 +859,10 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   const dialog = createMockDialog();
   state.disc.food_r1_final = 1;
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false);
-  assert.match(dialog.innerHTML, /解析進捗（25 \/ 50 \/ 100 \/ 300）/);
+  assert.match(dialog.innerHTML, /解析進捗[\s\S]*?<div class="detail-section-meta"><span class="mono">25 \/ 50 \/ 100 \/ 300<\/span><\/div>/);
+  assert.match(dialog.innerHTML, /<p class="analysis-next-goal">朝イチ自動仕入れ解放まであと15個<\/p>/);
   openDexDetailDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
-  assert.match(dialog.innerHTML, /解析進捗（25 \/ 300）/);
+  assert.match(dialog.innerHTML, /解析進捗[\s\S]*?<div class="detail-section-meta"><span class="mono">25 \/ 300<\/span><\/div>/);
 
   // 図鑑の一括設定（U-1: 全ONボタン廃止、ON中がある場合のみ全OFFを表示）
   const bulkState = createDefaultState();
@@ -1409,8 +1410,8 @@ test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・format
   const expectedOffPct = Math.round((1 - shopItem.wholesalePrice / shopItem.buyPrice) * 100);
   openDexDetailDialog(modalDialog as unknown as HTMLDialogElement, wholesaleState, 'food_r1_base', false);
   assert.doesNotMatch(modalDialog.innerHTML, /卸単価（55%）|卸割引 55%/);
-  assert.match(modalDialog.innerHTML, new RegExp(`通常比 ${expectedOffPct}%OFF`));
-  assert.match(modalDialog.innerHTML, new RegExp(`卸割引 ${expectedOffPct}%OFF適用中`));
+  assert.match(modalDialog.innerHTML, new RegExp(`卸割引: 通常比 ${expectedOffPct}%OFF`));
+  assert.match(modalDialog.innerHTML, new RegExp(`\\(${expectedOffPct}%OFF\\)`));
 
   const midItem = getItem('food_r1_mid')!;
   const expectedMidOffPct = Math.round((1 - midItem.wholesalePrice / midItem.buyPrice) * 100);

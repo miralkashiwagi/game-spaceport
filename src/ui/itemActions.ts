@@ -183,6 +183,8 @@ export interface RebuildActionBlockOptions {
   readonly action: 'rebuild' | 'shelf-rebuild' | 'warehouse-menu-rebuild';
   readonly slotIndex?: number;
   readonly showCurrentEn?: boolean;
+  readonly showUnknownTag?: boolean;
+  readonly detailButtonHtml?: string;
 }
 
 /** リビルド操作ボタン群とメタ情報行を描画する（倉庫カード / 棚・倉庫メニュー共通）。 */
@@ -190,7 +192,16 @@ export function renderRebuildActionBlockHtml(
   state: GameState,
   options: RebuildActionBlockOptions
 ): string {
-  const { item, qty, isRunning, action, slotIndex, showCurrentEn = false } = options;
+  const {
+    item,
+    qty,
+    isRunning,
+    action,
+    slotIndex,
+    showCurrentEn = false,
+    showUnknownTag = true,
+    detailButtonHtml = '',
+  } = options;
   if (!item.rebuild || !isRebuildUnlocked(state, item.id)) {
     return '';
   }
@@ -210,7 +221,8 @@ export function renderRebuildActionBlockHtml(
   const canRun = !isRunning && qty >= cost && state.en >= energy;
   const slotAttr = slotIndex !== undefined ? ` data-slot="${slotIndex}"` : '';
   const actionAttrs = `data-action="${action}" data-id="${escapedId}"${slotAttr}`;
-  const unknownTagHtml = hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
+  const unknownTagHtml =
+    showUnknownTag && hasUnknown ? '<span class="tag-unknown">未知の成果物あり</span>' : '';
 
   const metaParts = [
     `消費 ${cost}個`,
@@ -227,6 +239,7 @@ export function renderRebuildActionBlockHtml(
       <button type="button" class="btn-sm" ${actionAttrs} data-count="all"${canRun ? '' : ' disabled'}>全リビルド</button>
     </span>
     ${unknownTagHtml}
+    ${detailButtonHtml}
   </div>
   <small class="rebuild-meta">${metaParts.join(' / ')}${remainingText}</small>`;
 }

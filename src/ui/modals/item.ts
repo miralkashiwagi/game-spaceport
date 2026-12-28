@@ -11,7 +11,6 @@ import {
   getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
-  getEffectiveAutoBuyPrice,
   getInventoryCount,
   getItemAnalysisProgress,
   getItemUseActions,
@@ -37,6 +36,7 @@ import {
 } from '../../engine/selectors.ts';
 import type { GameState, ItemDef } from '../../types.ts';
 import {
+  formatAnalysisNextGoalText,
   formatAutoShelfProtectReasonLabel,
   formatMutationTargetsText,
   renderDetailSection,
@@ -44,10 +44,13 @@ import {
   renderGauge,
   renderGenreBadge,
   renderItemLabel,
+  renderMetricCard,
   renderScannerSegmentToggle,
   renderSegmentGroup,
   renderSellPriceArrow,
   renderStatList,
+  type MetricCardCell,
+  type MetricCardFooter,
   type StatRow,
 } from '../components.ts';
 import { escapeHtml, formatNumber } from '../format.ts';
@@ -135,38 +138,33 @@ export function openRebuildDialog(
   const mutationRate = hasMutation ? (getMutationProbability(state, itemId) * 100).toFixed(1) : '0.0';
   const mutTargetsText = formatMutationTargetsText(state, item, { includeSellPrice: true });
 
-  const topStats: StatRow[] = [
-    { label: '現在所持数', value: `${formatNumber(count)} 個`, mono: true },
-    { label: '1回あたり消費', value: `${cost} 個`, mono: true },
-  ];
-  if (nextReduction) {
-    topStats.push({
-      label: `消費${nextReduction.nextCost}個化まで`,
-      value: `あと ${formatNumber(nextReduction.remainingSold)} 個販売`,
-      mono: true,
-    });
-  }
-  topStats.push(
+  const topCells: MetricCardCell[] = [
+    { label: '所持数', value: `${formatNumber(count)} 個`, mono: true },
+    { label: '消費数', value: `${cost} 個`, mono: true },
     {
-      label: '消費EN / 回',
+      label: '消費EN',
       value: `${energy} EN`,
       mono: true,
       className: isEnReduced ? 'is-news-down' : undefined,
     },
-    { label: '現在の残EN', value: `${state.en} EN`, mono: true },
+    { label: '残EN', value: `${state.en} EN`, mono: true },
     {
       label: 'リビルド成功率',
       value: formatRebuildSuccessRateText(breakdown),
       mono: true,
       color: successRate >= 90 ? 'var(--accent)' : successRate < 50 ? 'var(--warn)' : undefined,
-      wrap: greatSuccessRate > 0,
-    }
-  );
+      span: 2,
+    },
+  ];
+  const topFooters: MetricCardFooter[] = [];
+  if (nextReduction) {
+    topFooters.push({
+      text: `消費${nextReduction.nextCost}個化まであと ${formatNumber(nextReduction.remainingSold)} 個販売`,
+    });
+  }
   if (state.dayMedBuff) {
-    topStats.push({
-      label: '当日薬品バフ',
-      value: `成功率 +${state.dayMedBuff.successBonus}%${isDayMedBuffMaxed(state) ? '（MAX）' : ''}`,
-      wrap: true,
+    topFooters.push({
+      text: `当日薬品バフ: 成功率 +${state.dayMedBuff.successBonus}%${isDayMedBuffMaxed(state) ? '（MAX）' : ''}`,
     });
   }
 
@@ -199,7 +197,7 @@ export function openRebuildDialog(
 
   openModal(dialogEl, {
     titleHtml: `${escapeHtml(item.name)} — リビルド詳細`,
-    bodyHtml: `${renderStatList(topStats)}
+    bodyHtml: `${renderMetricCard(topCells, topFooters)}
       ${renderDetailSection(
         '成果物プレビュー',
         `${scannerToggleHtml}${renderStatList(previewRows)}
@@ -351,26 +349,25 @@ export function openDexDetailDialog(
 
   const marketPriceText =
     item.source === 'shop' && item.buyPrice > 0 ? `${formatNumber(item.buyPrice)} CR` : '—';
-  let wholesalePriceText = '—';
+  const wholesaleCellText =
+    item.wholesalePrice > 0 ? `${formatNumber(item.wholesalePrice)} CR` : '—';
+
+  const priceFooters: MetricCardFooter[] = [];
   if (item.wholesalePrice > 0) {
     if (item.buyPrice > 0 && item.wholesalePrice < item.buyPrice) {
       const offPct = Math.round((1 - item.wholesalePrice / item.buyPrice) * 100);
-      wholesalePriceText =
-        offPct > 0
-          ? `${formatNumber(item.wholesalePrice)} CR（通常比 ${offPct}%OFF）`
-          : `${formatNumber(item.wholesalePrice)} CR`;
+      if (offPct > 0) {
+        priceFooters.push({ text: `卸割引: 通常比 ${offPct}%OFF` });
+      }
     } else {
       const sellRatePct = Math.round(SUPPLY_CONFIG.wholesaleBuyPriceRate * 100);
-      wholesalePriceText = `${formatNumber(item.wholesalePrice)} CR（売値の${sellRatePct}%）`;
+      priceFooters.push({ text: `卸単価: 売値の${sellRatePct}%` });
     }
   }
-  const effectiveAutoPrice = getEffectiveAutoBuyPrice(state, itemId);
-  const autoBuyPriceText =
-    item.buyPrice > 0
-      ? effectiveAutoPrice < item.buyPrice
-        ? `${formatNumber(effectiveAutoPrice)} CR（卸割引適用）`
-        : `${formatNumber(effectiveAutoPrice)} CR`
-      : '—';
+  const hasBanquetBuff = hasBonusBanquetPriceBuff(state, itemId);
+  if (hasBanquetBuff) {
+    priceFooters.push({ text: '大宴会ボーナス: +10% 適用中', className: 'price-up' });
+  }
 
   const analysis = getItemAnalysisProgress(state, itemId);
   const analysisMilestones = item.rebuild
@@ -384,8 +381,11 @@ export function openDexDetailDialog(
         SUPPLY_CONFIG.autoMorningUnlockSold,
         SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
       ];
+  const analysisNextGoalHtml = !analysis.completed
+    ? `<p class="analysis-next-goal">${escapeHtml(formatAnalysisNextGoalText(analysis))}</p>`
+    : '';
   const analysisSectionHtml = renderDetailSection(
-    `解析進捗（${analysisMilestones.join(' / ')}）`,
+    '解析進捗',
     `${renderGauge(
       analysis.current,
       analysis.target,
@@ -393,8 +393,10 @@ export function openDexDetailDialog(
       analysis.completed
         ? '★ 解析完了（卸解放）'
         : `解析 ${formatNumber(analysis.current)} / ${formatNumber(analysis.target)}`
-    )}
-    ${renderStatList([{ label: '次の解放目標', value: analysis.nextGoal }])}`
+    )}${analysisNextGoalHtml}`,
+    {
+      headerMetaHtml: `<span class="mono">${analysisMilestones.join(' / ')}</span>`,
+    }
   );
 
   const useDescs = getItemUseEffectDescriptions(item);
@@ -460,43 +462,48 @@ export function openDexDetailDialog(
 
     wholesaleSectionHtml = renderDetailSection(
       '卸発注',
-      `<div class="dex-wholesale-meta">
-        <small class="hint">卸単価: <span class="mono">${formatNumber(item.wholesalePrice)} CR/個</span></small>
-        <small class="hint">所持CR: <span class="mono">${formatNumber(state.cr)} CR</span></small>
-      </div>
-      <div class="dex-wholesale-actions">${buttonsHtml}</div>
+      `<div class="dex-wholesale-actions">${buttonsHtml}</div>
       ${dockLocked ? '<small class="hint is-warn-hint">※ 一時保管ドックの未回収品を先に片付けてください（陳列棚・倉庫にある商品は購入可）</small>' : ''}
-      ${isRunning ? '<small class="hint">※ 営業中は卸発注を行えません</small>' : ''}`
+      ${isRunning ? '<small class="hint">※ 営業中は卸発注を行えません</small>' : ''}`,
+      {
+        headerMetaHtml: `卸単価 <span class="mono">${formatNumber(item.wholesalePrice)} CR/個</span> ・ 所持 <span class="mono">${formatNumber(state.cr)} CR</span>`,
+      }
     );
   }
 
-  const topStatsHtml = renderStatList([
-    { label: '入手元', value: renderItemSource(item) },
-    {
-      label: '累計販売数',
-      value: sold > 0 ? `${formatNumber(sold)} 個` : '0 個（未販売）',
-      mono: true,
-    },
-    { label: '現在在庫', value: `倉庫 ${formatNumber(invQty)}個 / 棚 ${formatNumber(shelfQty)}個`, mono: true },
-    { label: '現在所持CR', value: `${formatNumber(state.cr)} CR`, mono: true },
-  ]);
+  const topStatsHtml = renderMetricCard(
+    [
+      {
+        label: '倉庫在庫',
+        value: `${formatNumber(invQty)} 個`,
+        mono: true,
+        className: invQty > 0 ? 'qty-accent' : 'qty-zero',
+      },
+      {
+        label: '棚在庫',
+        value: `${formatNumber(shelfQty)} 個`,
+        mono: true,
+        className: shelfQty > 0 ? 'qty-accent' : 'qty-zero',
+      },
+      { label: '累計販売', value: `${formatNumber(sold)} 個`, mono: true },
+    ],
+    [{ text: `入手元: ${renderItemSource(item)}` }]
+  );
 
-  const hasBanquetBuff = hasBonusBanquetPriceBuff(state, itemId);
   const priceSectionHtml = renderDetailSection(
     '価格情報',
-    renderStatList([
-      {
-        label: '売値',
-        valueHtml: `${formatNumber(item.sellPrice)} CR${sellDiffHtml}`,
-        mono: true,
-      },
-      ...(hasBanquetBuff
-        ? [{ label: '大宴会ボーナス', value: '+10% 適用中', className: 'price-up' }]
-        : []),
-      { label: '市場仕入値', value: marketPriceText, mono: true },
-      { label: '卸単価', value: wholesalePriceText, mono: true },
-      { label: '自動補充単価', value: autoBuyPriceText, mono: true },
-    ])
+    renderMetricCard(
+      [
+        {
+          label: '売値',
+          valueHtml: `${formatNumber(item.sellPrice)} CR${sellDiffHtml}`,
+          mono: true,
+        },
+        { label: '市場仕入値', value: marketPriceText, mono: true },
+        { label: '卸単価', value: wholesaleCellText, mono: true },
+      ],
+      priceFooters
+    )
   );
 
   openModal(dialogEl, {
@@ -540,22 +547,20 @@ function renderUseMenuButtonsHtml(
     })
     .join('');
 
-  let statusTextHtml = '';
+  let headerMetaHtml = '';
   if (actions.includes('charge_en')) {
-    statusTextHtml = `現在EN <span class="mono">${state.en} / ${getDailyEnergyMax(state)}</span>`;
+    headerMetaHtml = `EN <span class="mono">${state.en} / ${getDailyEnergyMax(state)}</span>`;
   } else if (actions.includes('boost_buzz')) {
     const bustleText = isBustleBoomActive(state)
       ? '100%（ブーム中）'
       : `${Math.round(getBustle(state))}%`;
-    statusTextHtml = `現在の賑わい <span class="mono">${bustleText}</span>`;
+    headerMetaHtml = `賑わい <span class="mono">${bustleText}</span>`;
   }
-  const statusHtml = statusTextHtml
-    ? `<div class="use-menu-status">${statusTextHtml}</div>`
-    : '';
 
   return renderDetailSection(
     '「使う」アクション',
-    `${statusHtml}<div class="menu-modal-actions menu-modal-actions--compact">${buttons}</div>`
+    `<div class="menu-modal-actions menu-modal-actions--compact">${buttons}</div>`,
+    headerMetaHtml ? { headerMetaHtml } : undefined
   );
 }
 
@@ -589,37 +594,55 @@ function openItemMenuDialog(
     : '';
   const titleHtml = `${titlePrefix}${renderItemLabel(item.id)} ${renderGenreBadge(item.genre)}`;
 
-  const statsHtml = renderStatList([
-    {
-      label: '売値',
-      valueHtml: `${formatNumber(currentPrice)} CR${priceArrow}`,
-      mono: true,
-    },
-    {
-      label: isShelf ? '棚在庫' : '倉庫在庫',
-      value: `${formatNumber(qty)} 個`,
-      mono: true,
-      className: qty > 0 ? 'qty-accent' : 'qty-zero',
-    },
-    { label: '累計販売数', value: `${formatNumber(sold)} 個`, mono: true },
-    { label: '次の販売解放目安', value: analysis.nextGoal, wrap: true },
-  ]);
+  const statsHtml = renderMetricCard(
+    [
+      {
+        label: '売値',
+        valueHtml: `${formatNumber(currentPrice)} CR${priceArrow}`,
+        mono: true,
+      },
+      {
+        label: isShelf ? '棚在庫' : '倉庫在庫',
+        value: `${formatNumber(qty)} 個`,
+        mono: true,
+        className: qty > 0 ? 'qty-accent' : 'qty-zero',
+      },
+      { label: '累計販売', value: `${formatNumber(sold)} 個`, mono: true },
+    ],
+    [
+      {
+        text: formatAnalysisNextGoalText(analysis),
+        className: analysis.completed ? 'is-completed' : undefined,
+      },
+    ]
+  );
 
   const useSectionHtml = renderUseMenuButtonsHtml(state, item, isRunning);
 
+  const mutIds = item.rebuild?.mutationIds ?? [];
+  const hasUnknownRebuild = Boolean(
+    item.rebuild && (!state.disc[item.rebuild.to] || mutIds.some((mutId) => !state.disc[mutId]))
+  );
   const rebuildControlsHtml = renderRebuildActionBlockHtml(state, {
     item,
     qty,
     isRunning,
     action: isShelf ? 'shelf-rebuild' : 'warehouse-menu-rebuild',
     slotIndex: isShelf ? (slotIndex ?? 0) : undefined,
-    showCurrentEn: true,
+    showCurrentEn: false,
+    showUnknownTag: false,
+    detailButtonHtml: `<button type="button" class="btn-sm shelf-rebuild-detail-btn" data-action="open-rebuild" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}">詳細</button>`,
   });
   const rebuildSectionHtml = rebuildControlsHtml
     ? renderDetailSection(
         'リビルド',
-        `<div class="shelf-rebuild-box">${rebuildControlsHtml}</div>
-        <button type="button" class="btn-full shelf-rebuild-detail-btn" data-action="open-rebuild" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}">リビルド詳細（成果物・確率）</button>`
+        `<div class="shelf-rebuild-box">${rebuildControlsHtml}</div>`,
+        {
+          titleBadgeHtml: hasUnknownRebuild
+            ? '<span class="tag-unknown">未知の成果物あり</span>'
+            : undefined,
+          headerMetaHtml: `残EN <span class="mono">${state.en}</span>`,
+        }
       )
     : '';
 
@@ -693,8 +716,10 @@ function openItemMenuDialog(
     ${autoHtml}
     ${shelfLockHtml}
     <div class="menu-modal-actions">
-      <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細を見る</button>
-      ${placementBtnHtml}
+      <div class="menu-modal-actions-pair">
+        <button type="button" class="btn-full" data-action="open-dex-detail" data-id="${escapedId}" data-return-menu="${escapedReturnMenu}"${state.disc[item.id] ? '' : ' disabled'}>図鑑詳細</button>
+        ${placementBtnHtml}
+      </div>
       ${dangerBtnHtml}
     </div>`,
     onBeforeShow: () => {

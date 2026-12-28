@@ -190,17 +190,18 @@ export function renderAutoSupplySectionHtml(
     return '';
   }
   const effectivePrice = getEffectiveAutoBuyPrice(state, item.id);
-  let discountHint = '';
+  let discountMetaHtml = '';
   if (effectivePrice < item.buyPrice && item.buyPrice > 0) {
     const offPct = Math.round((1 - effectivePrice / item.buyPrice) * 100);
-    discountHint =
+    discountMetaHtml =
       offPct > 0
-        ? `（卸割引 ${offPct}%OFF適用中 / 通常 ${formatNumber(item.buyPrice)} CR）`
-        : `（卸価格適用中 / 通常 ${formatNumber(item.buyPrice)} CR）`;
+        ? ` <span class="detail-section-meta-sub">(${offPct}%OFF)</span>`
+        : ' <span class="detail-section-meta-sub">(卸価格)</span>';
   }
+  const headerMetaHtml = `<span class="mono">${formatNumber(effectivePrice)} CR/個</span>${discountMetaHtml}`;
   return renderDetailSection(
     title,
-    `<small class="hint">自動補充単価: <span class="mono">${formatNumber(effectivePrice)} CR/個</span>${discountHint}</small>
-    ${renderAutoSupplyControlsHtml(state, item.id, idPrefix)}`
+    renderAutoSupplyControlsHtml(state, item.id, idPrefix),
+    { headerMetaHtml }
   );
 }
