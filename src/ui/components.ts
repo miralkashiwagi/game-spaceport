@@ -22,7 +22,7 @@ import type {
   StorySpeakerId,
 } from '../types.ts';
 import { escapeHtml, formatNumber, formatPercentValue } from './format.ts';
-import { renderIcon } from './icons.ts';
+import { renderIcon, type UiIconName } from './icons.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 export const NEWS_PHASE_LABEL: Readonly<Record<NewsPhase, string>> = {
@@ -486,6 +486,7 @@ export function renderScannerSegmentToggle(state: GameState, className?: string)
 
 export interface SegmentGroupOption {
   readonly label: string;
+  readonly icon?: UiIconName;
   readonly active: boolean;
   readonly attrs: Readonly<Record<string, string | number>>;
   readonly tone?: 'default' | 'off' | 'lock' | 'allow';
@@ -512,7 +513,10 @@ export function renderSegmentGroup(config: SegmentGroupOptions): string {
       ]
         .filter(Boolean)
         .join(' ');
-      return `<button type="button" class="${escapeHtml(btnCls)}"${attrsHtml} aria-pressed="${option.active}">${escapeHtml(option.label)}</button>`;
+      const contentHtml = option.icon
+        ? `${renderIcon(option.icon)}${escapeHtml(option.label)}`
+        : escapeHtml(option.label);
+      return `<button type="button" class="${escapeHtml(btnCls)}"${attrsHtml} aria-pressed="${option.active}">${contentHtml}</button>`;
     })
     .join('');
   return `<div class="${escapeHtml(cls)}" role="group" aria-label="${escapeHtml(config.ariaLabel)}">${buttonsHtml}</div>`;

@@ -551,28 +551,44 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
   assert.match(dialog.innerHTML, /role="group" aria-label="ドローン自動陳列"/);
-  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="auto" aria-pressed="true">ルール/);
-  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="lock" aria-pressed="false">しない/);
-  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="allow" aria-pressed="false">OK/);
+  assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="auto" aria-pressed="true">ルール<\/button>/);
+  assert.match(
+    dialog.innerHTML,
+    /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="lock" aria-pressed="false">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?しない<\/button>/
+  );
+  assert.match(
+    dialog.innerHTML,
+    /data-action="set-auto-shelf-override" data-id="food_r1_base" data-mode="allow" aria-pressed="false">[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?OK<\/button>/
+  );
   assert.match(dialog.innerHTML, /ドローン陳列ルールに従います/);
   assert.doesNotMatch(renderWarehouseBodyHtml(state, false), /is-shelf-lock|is-shelf-allow/);
 
   assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'lock').ok, true);
+  const lockWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(
-    renderWarehouseBodyHtml(state, false),
-    /is-shelf-lock[^>]*>[\s\S]*?data-icon="lock-simple"[\s\S]*?自動陳列しない（個別）</
+    lockWarehouseHtml,
+    /<span class="status-chip is-icon-only is-shelf-lock" role="img" aria-label="自動陳列しない（個別）" title="自動陳列しない（個別）">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
   );
+  assert.doesNotMatch(lockWarehouseHtml, />[^<]*(?:自動陳列しない|自動陳列OK)[^<]*</);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
-  assert.match(dialog.innerHTML, /data-mode="lock" aria-pressed="true">しない/);
+  assert.match(
+    dialog.innerHTML,
+    /data-mode="lock" aria-pressed="true">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?しない<\/button>/
+  );
   assert.match(dialog.innerHTML, /ルールに関わらずドローンで自動陳列しません/);
 
   assert.equal(setAutoShelfOverride(state, 'food_r1_base', 'allow').ok, true);
+  const allowWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(
-    renderWarehouseBodyHtml(state, false),
-    /is-shelf-allow[^>]*>[\s\S]*?data-icon="lock-simple-open"[\s\S]*?自動陳列OK</
+    allowWarehouseHtml,
+    /<span class="status-chip is-icon-only is-shelf-allow" role="img" aria-label="自動陳列OK" title="自動陳列OK">[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?<\/span>/
   );
+  assert.doesNotMatch(allowWarehouseHtml, />[^<]*(?:自動陳列しない|自動陳列OK)[^<]*</);
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_base', false, false);
-  assert.match(dialog.innerHTML, /data-mode="allow" aria-pressed="true">OK/);
+  assert.match(
+    dialog.innerHTML,
+    /data-mode="allow" aria-pressed="true">[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?OK<\/button>/
+  );
   assert.match(dialog.innerHTML, /ルール対象でも例外としてドローンで自動陳列します/);
 
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
@@ -581,7 +597,10 @@ test('ON/OFFトグルの単一ボタン化とアイテム詳細3択オーバー�
 
   assert.equal(setAutoShelfOverride(state, 'med_r1_base', 'lock').ok, true);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
-  assert.match(dialog.innerHTML, /data-mode="lock" aria-pressed="true"/);
+  assert.match(
+    dialog.innerHTML,
+    /data-mode="lock" aria-pressed="true">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?しない<\/button>/
+  );
 });
 
 test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアログ・3種チップ・Lv0非表示を検証', () => {
@@ -599,14 +618,14 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   // ドローンLv0: 設定ボタン・自動陳列しないチップ・メニュー注記は出ない
   const lv0WarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.doesNotMatch(lv0WarehouseHtml, /data-action="open-drone-protect-modal"/);
-  assert.doesNotMatch(lv0WarehouseHtml, /自動陳列しない</);
+  assert.doesNotMatch(lv0WarehouseHtml, /is-auto-protect|is-shelf-lock|is-shelf-allow|自動陳列しない|自動陳列OK/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
   assert.doesNotMatch(dialog.innerHTML, /現在はルールにより自動陳列しません/);
   openShelfMenuDialog(dialog as unknown as HTMLDialogElement, state, 0, false, false);
   assert.doesNotMatch(dialog.innerHTML, /現在はルールにより自動陳列しません/);
 
-  // ドローンLv1: 倉庫上部ボタン表示（サマリ付）、🔒自動陳列しない表示、メニューに理由付き注記表示
+  // ドローンLv1: 倉庫上部ボタン表示（サマリ付）、🔒自動陳列しない(アイコン専用)表示、メニューに理由付き注記表示
   state.lv.drone = 1;
   const lv1DefaultWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(lv1DefaultWarehouseHtml, /data-action="open-drone-protect-modal"/);
@@ -614,9 +633,10 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   assert.match(lv1DefaultWarehouseHtml, /納品パーツ \/ リビルド\(効率化済\)/);
   assert.match(
     lv1DefaultWarehouseHtml,
-    /is-auto-protect[^>]*>[\s\S]*?data-icon="lock-simple"[\s\S]*?自動陳列しない</
+    /<span class="status-chip is-icon-only is-auto-protect" role="img" aria-label="自動陳列しない" title="自動陳列しない">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
   );
-  assert.equal((lv1DefaultWarehouseHtml.match(/自動陳列しない</g) ?? []).length, 1);
+  assert.equal((lv1DefaultWarehouseHtml.match(/is-auto-protect/g) ?? []).length, 1);
+  assert.doesNotMatch(lv1DefaultWarehouseHtml, />[^<]*(?:自動陳列しない|自動陳列OK)[^<]*</);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_mid', false, false);
   assert.match(dialog.innerHTML, /現在はルールにより自動陳列しません（納品パーツ）/);
@@ -634,18 +654,20 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   assert.match(threeChipsHtml, /納品パーツ \/ リビルド\(効率化済\) ・ 個別2件/);
   assert.match(
     threeChipsHtml,
-    /is-auto-protect[^>]*>[\s\S]*?data-icon="lock-simple"[\s\S]*?自動陳列しない</
+    /<span class="status-chip is-icon-only is-auto-protect" role="img" aria-label="自動陳列しない" title="自動陳列しない">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
   );
   assert.match(
     threeChipsHtml,
-    /is-shelf-lock[^>]*>[\s\S]*?data-icon="lock-simple"[\s\S]*?自動陳列しない（個別）</
+    /<span class="status-chip is-icon-only is-shelf-lock" role="img" aria-label="自動陳列しない（個別）" title="自動陳列しない（個別）">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
   );
   assert.match(
     threeChipsHtml,
-    /is-shelf-allow[^>]*>[\s\S]*?data-icon="lock-simple-open"[\s\S]*?自動陳列OK</
+    /<span class="status-chip is-icon-only is-shelf-allow" role="img" aria-label="自動陳列OK" title="自動陳列OK">[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?<\/span>/
   );
-  assert.equal((threeChipsHtml.match(/自動陳列しない</g) ?? []).length, 1);
-  assert.equal((threeChipsHtml.match(/自動陳列しない（個別）</g) ?? []).length, 1);
+  assert.equal((threeChipsHtml.match(/is-auto-protect/g) ?? []).length, 1);
+  assert.equal((threeChipsHtml.match(/is-shelf-lock/g) ?? []).length, 1);
+  assert.equal((threeChipsHtml.match(/is-shelf-allow/g) ?? []).length, 1);
+  assert.doesNotMatch(threeChipsHtml, />[^<]*(?:自動陳列しない|自動陳列OK)[^<]*</);
 
   // openDroneProtectDialog: ルール2項目、倉庫ルール対象プレビュー（所持品のみ）、個別設定一覧、Undo/Redoバー
   openDroneProtectDialog(dialog as unknown as HTMLDialogElement, state);
@@ -675,11 +697,11 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
   assert.match(dialog.innerHTML, /個別設定中のアイテム（2種）/);
   assert.match(
     dialog.innerHTML,
-    /is-shelf-lock[^>]*>[\s\S]*?data-icon="lock-simple"[\s\S]*?自動陳列しない（個別）</
+    /is-shelf-lock[^>]*>[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?自動陳列しない（個別）</
   );
   assert.match(
     dialog.innerHTML,
-    /is-shelf-allow[^>]*>[\s\S]*?data-icon="lock-simple-open"[\s\S]*?自動陳列OK</
+    /is-shelf-allow[^>]*>[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?自動陳列OK</
   );
   assert.match(dialog.innerHTML, /data-action="set-auto-shelf-override" data-id="med_r1_base" data-mode="auto">ルールに戻す/);
 
@@ -715,7 +737,7 @@ test('ドローン陳列ルール: 倉庫ボタン・ルール設定ダイアロ
 
   const allOffWarehouseHtml = renderWarehouseBodyHtml(state, false);
   assert.match(allOffWarehouseHtml, /ルールなし/);
-  assert.doesNotMatch(allOffWarehouseHtml, /自動陳列しない</);
+  assert.doesNotMatch(allOffWarehouseHtml, /is-auto-protect|is-shelf-lock|is-shelf-allow|自動陳列しない|自動陳列OK/);
 });
 
 // ===========================================================================

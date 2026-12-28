@@ -171,8 +171,8 @@ export function openDroneProtectDialog(
               const ov = getAutoShelfOverride(state, item.id);
               const chipHtml =
                 ov === 'lock'
-                  ? `<span class="status-chip is-shelf-lock">${renderIcon('lock-simple')} 自動陳列しない（個別）</span>`
-                  : `<span class="status-chip is-shelf-allow">${renderIcon('lock-simple-open')} 自動陳列OK</span>`;
+                  ? `<span class="status-chip is-shelf-lock">${renderIcon('lock-simple-fill')} 自動陳列しない（個別）</span>`
+                  : `<span class="status-chip is-shelf-allow">${renderIcon('lock-simple-open-fill')} 自動陳列OK</span>`;
               return `<div class="drone-item-row">
                 <div class="drone-item-main">
                   ${renderItemLabel(item.id, { small: true })}

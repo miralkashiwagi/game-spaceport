@@ -664,12 +664,14 @@ function openItemMenuDialog(
         },
         {
           label: 'しない',
+          icon: 'lock-simple-fill',
           active: override === 'lock',
           tone: 'lock',
           attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'lock' },
         },
         {
           label: 'OK',
+          icon: 'lock-simple-open-fill',
           active: override === 'allow',
           tone: 'allow',
           attrs: { 'data-action': 'set-auto-shelf-override', 'data-id': item.id, 'data-mode': 'allow' },

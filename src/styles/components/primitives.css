@@ -202,6 +202,10 @@
   }
 
   .seg-group-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
     min-block-size: 32px;
     min-width: 44px;
     padding: 3px 8px;
@@ -213,6 +217,10 @@
     background: transparent;
     color: var(--text-dim);
     white-space: nowrap;
+  }
+
+  .seg-group-btn .ui-icon {
+    vertical-align: 0;
   }
 
   .seg-group-btn:hover:not(:disabled):not(.is-active) {
@@ -247,7 +255,7 @@
 
   .seg-group-btn.is-allow.is-active,
   .seg-group-btn.is-allow.is-active:hover:not(:disabled) {
-    background: rgba(16, 185, 129, 0.16);
+    background: var(--positive-soft);
     border-color: rgba(16, 185, 129, 0.65);
     color: var(--positive-text);
     box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
@@ -768,8 +776,30 @@
   .status-chip.is-shelf-allow {
     color: var(--positive-text);
     border-color: rgba(16, 185, 129, 0.5);
-    background: rgba(16, 185, 129, 0.14);
+    background: var(--positive-soft);
     white-space: nowrap;
+  }
+
+  .status-chip.is-icon-only {
+    padding: 2px 5px;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    border-color: transparent;
+  }
+
+  .status-chip.is-icon-only .ui-icon {
+    vertical-align: 0;
+  }
+
+  .status-chip.is-icon-only.is-shelf-lock,
+  .status-chip.is-icon-only.is-auto-protect {
+    background: var(--warn-soft);
+    border-color: transparent;
+  }
+
+  .status-chip.is-icon-only.is-shelf-allow {
+    background: var(--positive-soft);
+    border-color: transparent;
   }
 
   .status-chip.is-sold-out {
