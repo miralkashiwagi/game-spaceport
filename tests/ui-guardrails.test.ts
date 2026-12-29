@@ -190,9 +190,9 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
 
   // 未解禁宙域は解放条件のみ（ネタバレなし）
   assert.match(initialHtml, /data-icon="lock-simple"[\s\S]*?中宙域/);
-  assert.match(initialHtml, /探索Lv 3 で解放（現在 Lv 1）/);
+  assert.match(initialHtml, /探索Lv 5 で解放（現在 Lv 1）/);
   assert.match(initialHtml, /data-icon="lock-simple"[\s\S]*?深宙域/);
-  assert.match(initialHtml, /探索Lv 6 ＆ 中宙域から1回帰還で解放（現在 Lv 1）/);
+  assert.match(initialHtml, /探索Lv 10 ＆ 中宙域から1回帰還で解放（現在 Lv 1）/);
   assert.match(initialHtml, /data-icon="lock-simple"[\s\S]*?深宙域[\s\S]*?所要 3日/);
 
   const stage4LockedState = createDefaultState();
@@ -200,9 +200,9 @@ test('ネタバレ防止: 探査機の未発見アイテム名・未解禁宙域
   const stage4LockedHtml = renderSalvageViewHtml(stage4LockedState);
   assert.match(stage4LockedHtml, /data-icon="lock-simple"[\s\S]*?深宙域[\s\S]*?所要 2日/);
 
-  state.salvageExp = 75;
-  const lv6NoF2Html = renderSalvageViewHtml(state);
-  assert.match(lv6NoF2Html, /中宙域から1回帰還で解放（探索Lv 6 達成済）/);
+  state.salvageExp = 193;
+  const lv10NoF2Html = renderSalvageViewHtml(state);
+  assert.match(lv10NoF2Html, /中宙域から1回帰還で解放（探索Lv 10 達成済）/);
   state.salvageExp = 0;
 
   // 未回収品が1つもない時は「おまかせ」＋「？？？」4個＋控えめ案内のみ、未回収アイテム名は非表示
@@ -348,7 +348,7 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   hintState.gateStage = 4;
   hintState.disc.gad_f3_mut = 1;
   hintState.disc.arm_f3_mut = 1;
-  hintState.salvageExp = 75;
+  hintState.salvageExp = 193;
   hintState.salvageReturnedCounts.f2 = 1;
   const stage5PartialBannerHtml = renderShopStatusBannerHtml(hintState);
   assert.match(stage5PartialBannerHtml, /サルベージ（深宙域）/);

@@ -496,9 +496,9 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   // probe Lv0 (1枠) のため2機目は枠上限で不可
   assert.equal(dispatchSalvage(state, 'f1', 'normal').ok, false);
 
-  // EXP加算でLv3到達＆f2解放
+  // EXP加算でLv5到達＆f2解放
   state.salvageMissions = [];
-  state.salvageExp = 19;
+  state.salvageExp = 52;
   state.salvageMissions.push({
     id: 'm1',
     zoneId: 'f1',
@@ -510,9 +510,9 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   });
   state.day += 1;
   assert.equal(resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0])), 1);
-  assert.equal(state.salvageExp, 20);
+  assert.equal(state.salvageExp, 53);
   assert.equal(state.salvageReturnedCounts.f1, 1);
-  assert.equal(getSalvageLevel(state), 3);
+  assert.equal(getSalvageLevel(state), 5);
   assert.equal(isSalvageZoneUnlocked(state, 'f2'), true);
   assert.equal(state.salvageDiscovered.food_f1_base, 1);
   assert.ok(
@@ -540,9 +540,9 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   assert.equal(changeSalvagePolicy(state, 'f1', 'normal').ok, true);
   assert.equal(state.salvageMissions[1].policy, 'deep');
 
-  // f1だけでLv6(EXP 75)に達しても中宙域未帰還なら深宙域未解放
+  // f1だけでLv10(EXP 193)に達しても中宙域未帰還なら深宙域未解放
   state.salvageMissions = [];
-  state.salvageExp = 74;
+  state.salvageExp = 192;
   state.salvageReturnedCounts.f2 = 0;
   state.salvageMissions.push({
     id: 'm1',
@@ -555,7 +555,7 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   });
   state.day += 1;
   resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
-  assert.equal(getSalvageLevel(state), 6);
+  assert.equal(getSalvageLevel(state), 10);
   assert.equal(state.salvageReturnedCounts.f2, 0);
   assert.equal(isSalvageZoneUnlocked(state, 'f3'), false);
   assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, false);
@@ -573,7 +573,7 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   state.day += 2;
   resolveArrivingSalvage(state, createSequenceRng([0.0, 0.0]));
   assert.equal(state.salvageReturnedCounts.f2, 1);
-  assert.equal(state.salvageExp, 78);
+  assert.equal(state.salvageExp, 196);
   assert.equal(isSalvageZoneUnlocked(state, 'f3'), true);
   assert.ok(state.log.some((entry) => entry.t === '新宙域が解放されました！（深宙域）'));
 
@@ -589,15 +589,15 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
 
   // 距離別持ち帰り個数成長
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // Lv3
-  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [4, 6]);
-  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [3, 4]);
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [4, 7]);
 
-  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5]; // Lv6
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[4]; // Lv5 (f2解放)
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [4, 6]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f2', 'deep'), [3, 4]);
+
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[9]; // Lv10 (f3解放)
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [5, 8]);
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [3, 5]);
-
-  state.salvageExp = SALVAGE_CONFIG.levelThresholds[9]; // Lv10
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [8, 12]);
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'deep'), [5, 8]);
   assert.equal(rollSalvageRewardWithQty(state, 'f1', 'normal', createSequenceRng([0.0, 0.0]))?.qty, 8);
@@ -607,7 +607,7 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
 
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[14]; // Lv15
   assert.deepEqual(getSalvageQtyRange(state, 'f2', 'normal'), [8, 12]);
-  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [7, 11]);
+  assert.deepEqual(getSalvageQtyRange(state, 'f3', 'normal'), [7, 10]);
   assert.deepEqual(getSalvageQtyRange(state, 'f3', 'deep'), [4, 7]);
 
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[19]; // Lv20
@@ -698,7 +698,7 @@ test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆�
 
   const preGate4 = createDefaultState();
   preGate4.cr = 10000;
-  preGate4.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  preGate4.salvageExp = SALVAGE_CONFIG.levelThresholds[9];
   preGate4.salvageReturnedCounts.f2 = 1;
   preGate4.gateStage = 3;
   preGate4.day = 10;
@@ -707,7 +707,7 @@ test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆�
 
   const gate4 = createDefaultState();
   gate4.cr = 10000;
-  gate4.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  gate4.salvageExp = SALVAGE_CONFIG.levelThresholds[9];
   gate4.salvageReturnedCounts.f2 = 1;
   gate4.gateStage = 4;
   gate4.day = 10;
@@ -952,7 +952,7 @@ test('サルベージ派遣キャンセル: 当日全額返金(ニュース倍�
   // 3) 朝イチ自動再派遣されたミッションは autoRequeued: true が付与され翌朝の営業開始前ならキャンセル可能
   const autoState = createDefaultState();
   autoState.cr = 5000;
-  autoState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2 (2日) 解放
+  autoState.salvageExp = SALVAGE_CONFIG.levelThresholds[4]; // f2 (2日) 解放
   assert.equal(dispatchSalvage(autoState, 'f1', 'normal').ok, true);
   assert.equal(autoState.salvageMissions[0].autoRequeued, undefined);
   assert.equal(autoState.salvageMissions[0].autoDispatch, true);

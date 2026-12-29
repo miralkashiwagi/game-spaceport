@@ -179,7 +179,7 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   assert.equal(debtCleared.gateStage, 0);
   assert.equal(debtCleared.traderBeacon, true);
   assert.equal(debtCleared.unlockedShops.bio, false);
-  assert.equal(isSalvageZoneUnlocked(debtCleared, 'f2'), true);
+  assert.equal(isSalvageZoneUnlocked(debtCleared, 'f2'), false);
   assert.ok(debtCleared.seenStories.includes('first_trader_visit'));
   assert.ok(debtCleared.seenStories.includes('first_mutation'));
   assert.ok(debtCleared.seenStories.includes('debt_cleared'));
@@ -190,8 +190,10 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   assert.equal(gate1.unlockedShops.bio, true);
   assert.equal(gate1.unlockedShops.defense, false);
   assert.ok((gate1.autoProducers.scrap ?? 0) >= 1);
+  assert.equal(isSalvageZoneUnlocked(gate1, 'f2'), true);
+  assert.equal(isSalvageZoneUnlocked(gate1, 'f3'), false);
   assert.ok(gate1.seenStories.includes('gate_stage_1'));
-  assert.ok(gate1.seenStories.includes('salvage_deep_unlock'));
+  assert.equal(gate1.seenStories.includes('salvage_deep_unlock'), false);
 
   const gate2 = createDebugPresetState('gate_2');
   assert.equal(gate2.debtCleared, true);
@@ -199,13 +201,16 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   assert.equal(gate2.unlockedShops.defense, true);
   assert.ok((gate2.lv.drone ?? 0) >= 1);
   assert.equal(gate2.autoProducers.scrap, SCRAP_PRODUCER_MAX_COUNT);
+  assert.equal(isSalvageZoneUnlocked(gate2, 'f3'), false);
   assert.ok(gate2.seenStories.includes('gate_stage_2'));
+  assert.equal(gate2.seenStories.includes('salvage_deep_unlock'), false);
 
   const gate3 = createDebugPresetState('gate_3');
   assert.equal(gate3.debtCleared, true);
   assert.equal(gate3.gateStage, 3);
   assert.equal(gate3.unlockedShops.deepSpace, true);
   assert.equal(isSalvageZoneUnlocked(gate3, 'f3'), true);
+  assert.ok(gate3.seenStories.includes('salvage_deep_unlock'));
   assert.equal(gate3.workshopLevel, 12);
   assert.deepEqual(gate3.workshopGrowthCounts, {
     enEfficiency: 3,

@@ -97,12 +97,16 @@ const F1_SALVAGE_DISCOVERED: readonly string[] = [
   'arm_f1_base',
 ];
 
-const ALL_SALVAGE_BASE_DISCOVERED: readonly string[] = [
+const F1_F2_SALVAGE_DISCOVERED: readonly string[] = [
   ...F1_SALVAGE_DISCOVERED,
   'food_f2_base',
   'med_f2_base',
   'gad_f2_base',
   'arm_f2_base',
+];
+
+const ALL_SALVAGE_BASE_DISCOVERED: readonly string[] = [
+  ...F1_F2_SALVAGE_DISCOVERED,
   'food_f3_base',
   'med_f3_base',
   'gad_f3_base',
@@ -300,8 +304,8 @@ const gate1 = extendPreset(debtCleared, {
   autoProducers: { hydroponic: 5, solar: 5, scrap: 1 },
   workshopLevel: 4,
   salvageExp: 80,
-  salvageCounts: { f1: 52, f2: 5, f3: 7 },
-  salvageDiscovered: ALL_SALVAGE_BASE_DISCOVERED,
+  salvageCounts: { f1: 56, f2: 8, f3: 0 },
+  salvageDiscovered: F1_F2_SALVAGE_DISCOVERED,
   shelf: [
     { id: 'food_r1_final', q: 20 },
     { id: 'med_d1_mid', q: 18 },
@@ -340,7 +344,7 @@ const gate1 = extendPreset(debtCleared, {
     med_d1_base: true,
     gad_r1_base: true,
   },
-  appendStories: ['gate_stage_1', 'salvage_deep_unlock'],
+  appendStories: ['gate_stage_1'],
 });
 
 const gate2 = extendPreset(gate1, {
@@ -356,7 +360,7 @@ const gate2 = extendPreset(gate1, {
   autoProducers: { scrap: SCRAP_PRODUCER_MAX_COUNT, nano: 2 },
   workshopLevel: 8,
   salvageExp: 161,
-  salvageCounts: { f1: 62, f2: 15, f3: 22 },
+  salvageCounts: { f1: 62, f2: 33, f3: 0 },
   shelf: [
     { id: 'gad_g_final', q: 18 },
     { id: 'med_d1_final', q: 18 },
@@ -372,7 +376,7 @@ const gate2 = extendPreset(gate1, {
     med_d2_base: 14,
     food_f2_base: 12,
     gad_f2_base: 12,
-    food_f3_base: 10,
+    med_f2_base: 10,
     med_e1_base: 10,
     food_p1_base: 20,
     gad_p1_base: 16,
@@ -394,7 +398,7 @@ const gate2 = extendPreset(gate1, {
     gad_g_base: 160,
     arm_g_base: 140,
     food_f2_base: 130,
-    food_f3_base: 45,
+    gad_f2_base: 45,
     food_p1_base: 310,
   },
   extraDisc: ['food_e1_base', 'gad_e1_base', 'arm_e1_base', 'med_d1_mut_a', 'arm_g_mut'],
@@ -423,6 +427,7 @@ const gate3 = extendPreset(gate2, {
   workshopLevel: 12,
   salvageExp: 219,
   salvageCounts: { f1: 64, f2: 32, f3: 32 },
+  salvageDiscovered: ALL_SALVAGE_BASE_DISCOVERED,
   shelf: [
     { id: 'gad_d2_final', q: 28 },
     { id: 'arm_d2_final', q: 24 },
@@ -471,7 +476,7 @@ const gate3 = extendPreset(gate2, {
     med_d1_base: true,
     gad_d2_base: true,
   },
-  appendStories: ['gate_stage_3'],
+  appendStories: ['salvage_deep_unlock', 'gate_stage_3'],
 });
 
 const gate4 = extendPreset(gate3, {

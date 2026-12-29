@@ -341,11 +341,11 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
     /data-item-id="food_f1_base"[^>]*aria-pressed="true"[^>]*>漂流非常食缶/
   );
 
-  // 探索Lv6 (EXP=75) でも中宙域未帰還なら深宙域ロック、中宙域1回帰還で解放
-  state.salvageExp = 75;
+  // 探索Lv10 (EXP=193) でも中宙域未帰還なら深宙域ロック、中宙域1回帰還で解放
+  state.salvageExp = 193;
   assert.match(
     renderSalvageViewHtml(state),
-    /中宙域から1回帰還で解放（探索Lv 6 達成済）/
+    /中宙域から1回帰還で解放（探索Lv 10 達成済）/
   );
   state.salvageReturnedCounts.f2 = 1;
 
@@ -379,7 +379,7 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   const missionsPaneHtml = dispatchedViewHtml.slice(missionsSplitIdx);
 
   // 宙域カードは新規派遣専用（派遣中カード/トグル/キャンセルなし、ヘッダに派遣中チップのみ維持）
-  assert.match(dispatchPaneHtml, /探索Lv[\s\S]*?6[\s\S]*?\/ 20/);
+  assert.match(dispatchPaneHtml, /探索Lv[\s\S]*?10[\s\S]*?\/ 20/);
   assert.match(dispatchPaneHtml, /派遣中 2\/3機/);
   assert.match(dispatchPaneHtml, /派遣中 2機/);
   assert.doesNotMatch(dispatchPaneHtml, /salvage-active-list|salvage-active-status/);
@@ -435,7 +435,7 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
   // 枠満杯 (3/3機) でも探索方針・狙うアイテムはis-disabled＆ボタンdisabledでDOM維持（レイアウトシフト防止）
   const cancelUiState = createDefaultState();
   cancelUiState.lv.probe = 2;
-  cancelUiState.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f2解放
+  cancelUiState.salvageExp = SALVAGE_CONFIG.levelThresholds[4]; // f2解放
   cancelUiState.day = 5;
   cancelUiState.salvagePolicies.f2 = 'deep';
   cancelUiState.salvageMissions = [
@@ -545,7 +545,7 @@ test('探査機: 探索Lv表示・宙域/派遣中ペイン分離・レイアウ
 
 test('探査機: 宙域カードのアコーディオン開閉(aria-expanded / .is-expanded / .salvage-zone-body)・排他切替・満杯自動クローズを検証', () => {
   const state = createDefaultState();
-  state.salvageExp = SALVAGE_CONFIG.levelThresholds[2]; // f1, f2 解放（f3 はロック中）
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[4]; // f1, f2 解放（f3 はロック中）
   state.lv.probe = 1; // 同時派遣枠 2機
   state.cr = 5000;
 

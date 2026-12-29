@@ -775,7 +775,7 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   assert.deepEqual(getSourceHints(), ['サルベージ（深宙域）']);
 
   // 深宙域（f3）も解放済みなら空になる
-  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[9];
   state.salvageReturnedCounts.f2 = 1;
   assert.deepEqual(getSourceHints(), []);
 
@@ -872,10 +872,10 @@ test('collectPendingPostDayStories: first_day_end不発火・first_trader_visit/
   assert.equal(hasSeenStory(state, 'first_trader_visit'), true);
   assert.deepEqual(collectPendingPostDayStories(state), []);
 
-  // 探索Lv6到達＋中宙域1回帰還で salvage_deep_unlock が初回のみ発火
-  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5] - 1;
+  // 探索Lv10到達＋中宙域1回帰還で salvage_deep_unlock が初回のみ発火
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[9] - 1;
   assert.deepEqual(collectPendingPostDayStories(state), []);
-  state.salvageExp = SALVAGE_CONFIG.levelThresholds[5];
+  state.salvageExp = SALVAGE_CONFIG.levelThresholds[9];
   assert.deepEqual(collectPendingPostDayStories(state), []);
   state.salvageReturnedCounts.f2 = 1;
   const salvageStories = collectPendingPostDayStories(state);
