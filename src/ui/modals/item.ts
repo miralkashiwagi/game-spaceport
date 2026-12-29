@@ -39,6 +39,7 @@ import {
   formatAnalysisNextGoalText,
   formatAutoShelfProtectReasonLabel,
   formatMutationTargetsText,
+  renderAutoShelfLockIconChip,
   renderDetailSection,
   renderEmptyHint,
   renderGauge,
@@ -48,6 +49,7 @@ import {
   renderScannerSegmentToggle,
   renderSegmentGroup,
   renderSellPriceArrow,
+  renderSoldMilestoneTag,
   renderStatList,
   type MetricCardCell,
   type MetricCardFooter,
@@ -217,6 +219,14 @@ export function openRebuildDialog(
   });
 }
 
+function renderPickOptionMetaHtml(state: GameState, item: ItemDef): string {
+  const currentPrice = getCurrentPrice(state, item.id);
+  const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
+  const milestoneTagHtml = renderSoldMilestoneTag(getSoldCount(state, item.id), item.id);
+  const lockChipHtml = renderAutoShelfLockIconChip(state, item.id);
+  return `<small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 ${formatNumber(currentPrice)} CR${priceArrow}</span>${milestoneTagHtml}${lockChipHtml}</small>`;
+}
+
 export function openPickDialog(
   dialogEl: HTMLDialogElement,
   state: GameState,
@@ -250,22 +260,12 @@ export function openPickDialog(
     listHtml += candidates
       .map((item) => {
         const qty = getInventoryCount(state, item.id);
-        const currentPrice = getCurrentPrice(state, item.id);
-        const priceArrow = renderSellPriceArrow(currentPrice, item.sellPrice);
-        let rebuildChipHtml = '';
-        if (item.rebuild) {
-          const remain = SUPPLY_CONFIG.rebuildUnlockSold - getSoldCount(state, item.id);
-          rebuildChipHtml =
-            remain > 0
-              ? `<span class="status-chip is-rebuild-locked">リビルドあと${remain}個</span>`
-              : '<span class="status-chip is-rebuild-ready">リビルド可</span>';
-        }
         return renderPickOptionRowHtml({
           action: 'pick-slot-item',
           slotIndex,
           itemId: item.id,
           mainHtml: `${renderItemLabel(item.id, { small: true })}
-            <small class="pick-opt-meta">${renderGenreBadge(item.genre)}<span>売値 ${formatNumber(currentPrice)} CR${priceArrow}</span>${rebuildChipHtml}</small>`,
+            ${renderPickOptionMetaHtml(state, item)}`,
           qty,
         });
       })
@@ -309,7 +309,8 @@ export function openSwapShelfDialog(
               mainHtml: `<span class="pick-opt-shelf-row">
                 <span class="slot-num">#${slotIndex + 1}</span>
                 ${renderItemLabel(shelfItem.id, { small: true })}
-              </span>`,
+              </span>
+              ${renderPickOptionMetaHtml(state, shelfItem)}`,
               qty: slot.q,
             })
           )

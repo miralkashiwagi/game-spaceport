@@ -44,6 +44,7 @@ import {
   openPickDialog,
   openRebuildDialog,
   openShelfMenuDialog,
+  openSwapShelfDialog,
   openWarehouseMenuDialog,
 } from '../src/ui/modals/item.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
@@ -1912,3 +1913,166 @@ test('共通コンポーネントと3詳細モーダル(棚/倉庫メニュー�
   assert.match(dialog.innerHTML, /dialog-metric-label">残EN<\/span>[\s\S]*?75 EN/);
   assert.match(dialog.innerHTML, /dialog-metric-cell is-span-2[\s\S]*?dialog-metric-label">リビルド成功率<\/span>/);
 });
+
+test('棚入れ替えダイアログ(openPickDialog / openSwapShelfDialog): 販売マイルストーン・ロックアイコン・メタ情報を表示する', () => {
+  const dialog = createMockDialog();
+
+  // 1) 販売数に応じたマイルストーンタグ（朝補充あと / リビルドあと / 効率化あと / 達成後非表示）
+  //    および ドローンLv0かつ個別設定なしではロックアイコン非表示
+  const milestoneCases = [
+    {
+      sold: 0,
+      expectedTag: '朝補充あと25個',
+    },
+    {
+      sold: SUPPLY_CONFIG.autoMorningUnlockSold,
+      expectedTag: 'リビルドあと25個',
+    },
+    {
+      sold: SUPPLY_CONFIG.rebuildUnlockSold,
+      expectedTag: '効率化あと50個',
+    },
+    {
+      sold: SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
+      expectedTag: null,
+    },
+  ] as const;
+
+  for (const { sold, expectedTag } of milestoneCases) {
+    // openPickDialog: 倉庫側候補を表示
+    const pickState = createDefaultState();
+    pickState.inv = { food_r1_base: 3 };
+    pickState.sold = { food_r1_base: sold };
+    openPickDialog(dialog as unknown as HTMLDialogElement, pickState, 0);
+
+    assert.match(dialog.innerHTML, /<small class="pick-opt-meta">/);
+    assert.match(dialog.innerHTML, /class="badge"[^>]*>食品<\/span>/);
+    assert.match(dialog.innerHTML, /売値 \d[\d,]* CR/);
+    assert.doesNotMatch(dialog.innerHTML, /is-rebuild-locked|is-rebuild-ready|リビルド可/);
+    assert.doesNotMatch(dialog.innerHTML, /is-shelf-lock|is-shelf-allow|is-auto-protect/);
+    if (expectedTag) {
+      assert.match(dialog.innerHTML, new RegExp(`<span class="rebuild-remain-tag">${expectedTag}</span>`));
+    } else {
+      assert.doesNotMatch(dialog.innerHTML, /rebuild-remain-tag/);
+    }
+
+    // openSwapShelfDialog: 棚側商品を表示（ジャンル・売値・マイルストーン・ロックアイコン非表示）
+    const swapState = createDefaultState();
+    swapState.inv = { med_r1_base: 2 };
+    swapState.shelf[0] = { id: 'food_r1_base', q: 4 };
+    swapState.sold = { food_r1_base: sold };
+    openSwapShelfDialog(dialog as unknown as HTMLDialogElement, swapState, 'med_r1_base');
+
+    assert.match(dialog.innerHTML, /pick-opt-shelf-row[\s\S]*?#1[\s\S]*?<small class="pick-opt-meta">/);
+    assert.match(dialog.innerHTML, /class="badge"[^>]*>食品<\/span>/);
+    assert.match(dialog.innerHTML, /売値 \d[\d,]* CR/);
+    assert.doesNotMatch(dialog.innerHTML, /is-rebuild-locked|is-rebuild-ready|リビルド可/);
+    assert.doesNotMatch(dialog.innerHTML, /is-shelf-lock|is-shelf-allow|is-auto-protect/);
+    if (expectedTag) {
+      assert.match(dialog.innerHTML, new RegExp(`<span class="rebuild-remain-tag">${expectedTag}</span>`));
+    } else {
+      assert.doesNotMatch(dialog.innerHTML, /rebuild-remain-tag/);
+    }
+  }
+
+  // 2) ドローンLv1以上での自動棚だしロックアイコン（個別lock / 個別allow / 自動保護 / 通常品非表示）
+  //    openPickDialog で 4パターンの候補を同時に確認
+  const lockPickState = createDefaultState();
+  lockPickState.debt = 0;
+  lockPickState.debtCleared = true;
+  lockPickState.lv.drone = 1;
+  lockPickState.inv = {
+    food_r1_mid: 2, // 未納品ゲートパーツ -> 自動保護 (is-auto-protect)
+    med_r1_base: 2, // 個別ロック (is-shelf-lock)
+    gad_r1_base: 2, // 効率化済 + 個別OK (is-shelf-allow)
+    arm_r1_base: 2, // 通常品（保護対象外・個別設定なし -> アイコンなし）
+  };
+  lockPickState.sold.gad_r1_base = SUPPLY_CONFIG.rebuildEfficiencyUnlockSold;
+  assert.equal(setAutoShelfOverride(lockPickState, 'med_r1_base', 'lock').ok, true);
+  assert.equal(setAutoShelfOverride(lockPickState, 'gad_r1_base', 'allow').ok, true);
+
+  openPickDialog(dialog as unknown as HTMLDialogElement, lockPickState, 0);
+  const pickButtons = dialog.innerHTML.split('<button type="button" class="pick-opt"').slice(1);
+  assert.equal(pickButtons.length, 4);
+
+  const pickAutoProtect = pickButtons.find((b) => b.includes('data-id="food_r1_mid"')) ?? '';
+  assert.match(
+    pickAutoProtect,
+    /<span class="status-chip is-icon-only is-auto-protect" role="img" aria-label="自動陳列しない" title="自動陳列しない">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
+  );
+  const pickShelfLock = pickButtons.find((b) => b.includes('data-id="med_r1_base"')) ?? '';
+  assert.match(
+    pickShelfLock,
+    /<span class="status-chip is-icon-only is-shelf-lock" role="img" aria-label="自動陳列しない（個別）" title="自動陳列しない（個別）">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
+  );
+  const pickShelfAllow = pickButtons.find((b) => b.includes('data-id="gad_r1_base"')) ?? '';
+  assert.match(
+    pickShelfAllow,
+    /<span class="status-chip is-icon-only is-shelf-allow" role="img" aria-label="自動陳列OK" title="自動陳列OK">[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?<\/span>/
+  );
+  const pickPlain = pickButtons.find((b) => b.includes('data-id="arm_r1_base"')) ?? '';
+  assert.doesNotMatch(pickPlain, /is-auto-protect|is-shelf-lock|is-shelf-allow/);
+
+  // 3) openSwapShelfDialog でも同じ4パターン（ジャンル・売値・マイルストーン・ロックアイコン）を確認
+  const lockSwapState = createDefaultState();
+  lockSwapState.debt = 0;
+  lockSwapState.debtCleared = true;
+  lockSwapState.lv.drone = 1;
+  lockSwapState.inv = { food_g_base: 1 };
+  lockSwapState.shelf = [
+    { id: 'food_r1_mid', q: 3 },
+    { id: 'med_r1_base', q: 3 },
+    { id: 'gad_r1_base', q: 3 },
+    { id: 'arm_r1_base', q: 3 },
+  ];
+  lockSwapState.sold = {
+    food_r1_mid: 10,
+    med_r1_base: SUPPLY_CONFIG.autoMorningUnlockSold,
+    gad_r1_base: SUPPLY_CONFIG.rebuildEfficiencyUnlockSold,
+    arm_r1_base: SUPPLY_CONFIG.rebuildUnlockSold,
+  };
+  assert.equal(setAutoShelfOverride(lockSwapState, 'med_r1_base', 'lock').ok, true);
+  assert.equal(setAutoShelfOverride(lockSwapState, 'gad_r1_base', 'allow').ok, true);
+
+  openSwapShelfDialog(dialog as unknown as HTMLDialogElement, lockSwapState, 'food_g_base');
+  const swapButtons = dialog.innerHTML.split('<button type="button" class="pick-opt"').slice(1);
+  assert.equal(swapButtons.length, 4);
+
+  const swapSlot0 = swapButtons.find((b) => b.includes('data-slot="0"')) ?? '';
+  assert.match(swapSlot0, /#1/);
+  assert.match(swapSlot0, /class="badge"[^>]*>食品<\/span>/);
+  assert.match(swapSlot0, /売値 \d[\d,]* CR/);
+  assert.match(swapSlot0, /<span class="rebuild-remain-tag">朝補充あと15個<\/span>/);
+  assert.match(
+    swapSlot0,
+    /<span class="status-chip is-icon-only is-auto-protect" role="img" aria-label="自動陳列しない" title="自動陳列しない">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
+  );
+
+  const swapSlot1 = swapButtons.find((b) => b.includes('data-slot="1"')) ?? '';
+  assert.match(swapSlot1, /#2/);
+  assert.match(swapSlot1, /class="badge"[^>]*>薬品<\/span>/);
+  assert.match(swapSlot1, /売値 \d[\d,]* CR/);
+  assert.match(swapSlot1, /<span class="rebuild-remain-tag">リビルドあと25個<\/span>/);
+  assert.match(
+    swapSlot1,
+    /<span class="status-chip is-icon-only is-shelf-lock" role="img" aria-label="自動陳列しない（個別）" title="自動陳列しない（個別）">[\s\S]*?data-icon="lock-simple-fill"[\s\S]*?<\/span>/
+  );
+
+  const swapSlot2 = swapButtons.find((b) => b.includes('data-slot="2"')) ?? '';
+  assert.match(swapSlot2, /#3/);
+  assert.match(swapSlot2, /class="badge"[^>]*>機器<\/span>/);
+  assert.match(swapSlot2, /売値 \d[\d,]* CR/);
+  assert.doesNotMatch(swapSlot2, /rebuild-remain-tag/);
+  assert.match(
+    swapSlot2,
+    /<span class="status-chip is-icon-only is-shelf-allow" role="img" aria-label="自動陳列OK" title="自動陳列OK">[\s\S]*?data-icon="lock-simple-open-fill"[\s\S]*?<\/span>/
+  );
+
+  const swapSlot3 = swapButtons.find((b) => b.includes('data-slot="3"')) ?? '';
+  assert.match(swapSlot3, /#4/);
+  assert.match(swapSlot3, /class="badge"[^>]*>武具<\/span>/);
+  assert.match(swapSlot3, /売値 \d[\d,]* CR/);
+  assert.match(swapSlot3, /<span class="rebuild-remain-tag">効率化あと50個<\/span>/);
+  assert.doesNotMatch(swapSlot3, /is-auto-protect|is-shelf-lock|is-shelf-allow/);
+});
+

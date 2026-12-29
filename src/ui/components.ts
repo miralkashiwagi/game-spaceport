@@ -10,6 +10,7 @@ import {
   getCurrentPrice,
   getDaysUntilNewsUpdate,
   getScannerMutationSummary,
+  isAutoProtectedFromAutoShelf,
   type AutoShelfProtectReason,
   type ItemAnalysisProgress,
 } from '../engine/selectors.ts';
@@ -547,6 +548,20 @@ export function formatDroneProtectSummary(state: GameState): string {
     (id) => getAutoShelfOverride(state, id) !== null
   ).length;
   return overrideCount > 0 ? `${ruleSummary} ・ 個別${overrideCount}件` : ruleSummary;
+}
+
+export function renderAutoShelfLockIconChip(state: GameState, itemId: string): string {
+  const override = getAutoShelfOverride(state, itemId);
+  if (override === 'lock') {
+    return `<span class="status-chip is-icon-only is-shelf-lock" role="img" aria-label="自動陳列しない（個別）" title="自動陳列しない（個別）">${renderIcon('lock-simple-fill')}</span>`;
+  }
+  if (override === 'allow') {
+    return `<span class="status-chip is-icon-only is-shelf-allow" role="img" aria-label="自動陳列OK" title="自動陳列OK">${renderIcon('lock-simple-open-fill')}</span>`;
+  }
+  if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, itemId)) {
+    return `<span class="status-chip is-icon-only is-auto-protect" role="img" aria-label="自動陳列しない" title="自動陳列しない">${renderIcon('lock-simple-fill')}</span>`;
+  }
+  return '';
 }
 
 /** 自動陳列ドローン導入時のみ、保護ルール設定モーダルを開くボタンを描画する。 */

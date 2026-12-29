@@ -9,7 +9,6 @@ import {
   buildOwnerGateHintLine,
 } from '../data/stories.ts';
 import {
-  getAutoShelfOverride,
   getBonusBanquetProgress,
   getBustle,
   getCurrentPrice,
@@ -32,12 +31,12 @@ import {
   hasStorageSlot,
   isBustleBoomActive,
   isDayMedBuffMaxed,
-  isAutoProtectedFromAutoShelf,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, UiState } from '../types.ts';
 import {
+  renderAutoShelfLockIconChip,
   renderDroneProtectButton,
   renderEmptyHint,
   renderGauge,
@@ -418,19 +417,9 @@ export function renderWarehouseBodyHtml(
     if (milestoneTag) {
       warehouseChips.push(milestoneTag);
     }
-    const override = getAutoShelfOverride(state, item.id);
-    if (override === 'lock') {
-      warehouseChips.push(
-        `<span class="status-chip is-icon-only is-shelf-lock" role="img" aria-label="自動陳列しない（個別）" title="自動陳列しない（個別）">${renderIcon('lock-simple-fill')}</span>`
-      );
-    } else if (override === 'allow') {
-      warehouseChips.push(
-        `<span class="status-chip is-icon-only is-shelf-allow" role="img" aria-label="自動陳列OK" title="自動陳列OK">${renderIcon('lock-simple-open-fill')}</span>`
-      );
-    } else if ((state.lv.drone || 0) > 0 && isAutoProtectedFromAutoShelf(state, item.id)) {
-      warehouseChips.push(
-        `<span class="status-chip is-icon-only is-auto-protect" role="img" aria-label="自動陳列しない" title="自動陳列しない">${renderIcon('lock-simple-fill')}</span>`
-      );
+    const lockChip = renderAutoShelfLockIconChip(state, item.id);
+    if (lockChip) {
+      warehouseChips.push(lockChip);
     }
     const autoChipsHtml =
       warehouseChips.length > 0 ? `<div class="slot-auto-chips">${warehouseChips.join('')}</div>` : '';
