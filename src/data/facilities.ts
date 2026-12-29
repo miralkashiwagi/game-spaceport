@@ -1,6 +1,6 @@
 /**
  * 設備投資定義（v2）。
- * 店舗・工房設備7種を定義する。
+ * 店舗・工房設備8種を定義する。
  */
 import {
   AUTO_PRODUCERS,
@@ -25,6 +25,9 @@ const reactorMaxEn =
 const scannerBasePct = Math.round(REBUILD_CONFIG.baseMutationRate * 100);
 const scannerStepPct = Math.round(REBUILD_CONFIG.scannerBonusPerLevel * 100);
 const scannerMaxPct = scannerBasePct + scannerStepPct * FACILITY_COSTS.scan.length;
+const stabilizerEnDivisor = REBUILD_ENERGY_CONFIG.stabilizerEnDivisor;
+const stabilizerEnEfficiencyPct = stabilizerEnDivisor * 100;
+const stabilizerSuccessMult = REBUILD_CONFIG.stabilizerSuccessRateMultiplier;
 
 export const FACILITIES: readonly FacilityDef[] = Object.freeze([
   Object.freeze({
@@ -82,6 +85,15 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '探査ドローン増設',
     costs: FACILITY_COSTS.probe,
     description: `探査機の同時派遣枠を+${SALVAGE_CONFIG.slotsPerProbeLevel}機拡張（初期${SALVAGE_CONFIG.baseMissionSlots}機→最大${SALVAGE_CONFIG.maxMissionSlots}機）`,
+    toggle: null,
+  }),
+  Object.freeze({
+    id: 'stabilizer',
+    name: '超精密リビルド安定器',
+    costs: FACILITY_COSTS.stabilizer,
+    description: `リビルド消費ENを1/${stabilizerEnDivisor}（EN効率${stabilizerEnEfficiencyPct}%・最小1EN）・基礎成功率${stabilizerSuccessMult}倍（変異率には影響しない）`,
+    requiresDebtCleared: true,
+    hideWhenLocked: true,
     toggle: null,
   }),
 ]);

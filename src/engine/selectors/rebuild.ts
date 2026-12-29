@@ -168,7 +168,9 @@ export function getRebuildEnergyCost(state: GameState, itemId: string): number {
     ? (getCurrentNews(state).rebuildEnergyMultiplier ?? 1)
     : 1;
   const workshopEnMult = 1 - getWorkshopEnReductionPercent(state) / 100;
-  return Math.max(1, Math.round(baseCost * newsMult * workshopEnMult));
+  const stabilizerMult =
+    (state.lv.stabilizer || 0) > 0 ? 1 / REBUILD_ENERGY_CONFIG.stabilizerEnDivisor : 1;
+  return Math.max(1, Math.round(baseCost * newsMult * workshopEnMult * stabilizerMult));
 }
 
 export function isRebuildEnergyReduced(state: GameState): boolean {
@@ -191,11 +193,15 @@ export function getRebuildSuccessBreakdown(
   if (!item?.rebuild) {
     return { rawRate: 0, successRate: 0, greatSuccessRate: 0 };
   }
-  const rawRate =
+  const baseRawRate =
     REBUILD_CONFIG.baseSuccessRateAtDifficulty1 -
     (item.rebuild.difficulty - 1) * REBUILD_CONFIG.successRatePenaltyPerDifficulty +
     getWorkshopSuccessBonus(state) +
     (state.dayMedBuff?.successBonus ?? 0);
+  const rawRate =
+    (state.lv.stabilizer || 0) > 0
+      ? baseRawRate * REBUILD_CONFIG.stabilizerSuccessRateMultiplier
+      : baseRawRate;
   const successRate = Math.max(
     REBUILD_CONFIG.minSuccessRate,
     Math.min(REBUILD_CONFIG.maxSuccessRate, rawRate)

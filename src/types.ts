@@ -19,7 +19,7 @@ export type TraderRoute = 'e1' | 'e2';
 
 export type GateStage = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type FacilityId = 'shelf' | 'store' | 'reactor' | 'scan' | 'drone' | 'mkt' | 'probe';
+export type FacilityId = 'shelf' | 'store' | 'reactor' | 'scan' | 'drone' | 'mkt' | 'probe' | 'stabilizer';
 
 export type AutoProducerId = 'hydroponic' | 'solar' | 'scrap' | 'nano' | 'debris';
 
@@ -174,6 +174,7 @@ export interface FacilityDef {
   readonly costs: readonly number[];
   readonly description: string;
   readonly requiresDebtCleared?: boolean;
+  readonly hideWhenLocked?: boolean;
   readonly toggle: FacilityToggleDef | null;
 }
 

@@ -109,7 +109,7 @@ test('マスターデータ整合性: 174アイテム・エラー0・全10ルー
   assert.deepEqual(validateMasterData(), []);
 
   assert.equal(GENRES.length, 4);
-  assert.equal(FACILITIES.length, 7);
+  assert.equal(FACILITIES.length, 8);
   assert.equal(AUTO_PRODUCERS.length, 5);
   assert.equal(AUTO_PRODUCER_MAX_COUNT, 5);
   assert.equal(WORKSHOP_LEVEL_CONFIG.growthBagKeys.length, 4);

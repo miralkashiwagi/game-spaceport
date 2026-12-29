@@ -39,13 +39,17 @@ import {
   getGateRepairProgress,
   getMatchingItemIdsForGatePart,
   getMaxPurchaseQty,
+  getMutationProbability,
   getReactorEnergyBonus,
+  getRebuildEnergyCost,
+  getRebuildSuccessBreakdown,
   getRootBaseItemForGatePart,
   getTraderCycleDays,
   getUndiscoveredGatePartSourceHintEntries,
   hasBonusBanquetPriceBuff,
   isAutoProducerUnlocked,
   isBonusBanquetCleared,
+  isFacilityLevelUnlocked,
   isProtectedFromAutoShelf,
 } from '../src/engine/selectors.ts';
 import { createRuntimeState, finishBusinessDay, processCustomer } from '../src/engine/simulation.ts';
@@ -1301,4 +1305,87 @@ test('カテゴリ指定ゲート修復パーツ: 売値境界・[鍵]/mid除外
   assert.equal(state.gateStage, 4);
 });
 
+// ===========================================================================
+// 9. 超精密リビルド安定器（stabilizer）
+// ===========================================================================
+test('超精密リビルド安定器: 借金完済前ロック・25,000,000 CR購入・消費EN 1/10(最小1EN)・基礎成功率2倍・変異率不変', () => {
+  assert.deepEqual(FACILITY_COSTS.stabilizer, [25_000_000]);
+  const stabilizerDef = FACILITIES.find((f) => f.id === 'stabilizer');
+  assert.ok(stabilizerDef);
+  assert.equal(stabilizerDef.requiresDebtCleared, true);
+  assert.equal(stabilizerDef.hideWhenLocked, true);
+  assert.equal(stabilizerDef.toggle, null);
 
+  const state = createDefaultState();
+  state.cr = 30_000_000;
+
+  // 借金完済前はロックされ、upgradeFacility が失敗する
+  assert.equal(isFacilityLevelUnlocked(state, 'stabilizer', 1), false);
+  const lockedUpgrade = upgradeFacility(state, 'stabilizer');
+  assert.equal(lockedUpgrade.ok, false);
+  assert.equal(lockedUpgrade.toast, '借金完済で解放されます');
+  assert.equal(state.lv.stabilizer, 0);
+  assert.equal(state.cr, 30_000_000);
+
+  // 購入前（難度1・難度5）の基準値と変異率を記録
+  assert.equal(getRebuildEnergyCost(state, 'food_g_base'), 6);
+  assert.equal(getRebuildEnergyCost(state, 'med_r2_mid'), 30);
+  assert.deepEqual(getRebuildSuccessBreakdown(state, 'food_g_base'), {
+    rawRate: 95,
+    successRate: 95,
+    greatSuccessRate: 0,
+  });
+  assert.deepEqual(getRebuildSuccessBreakdown(state, 'med_r2_mid'), {
+    rawRate: 55,
+    successRate: 55,
+    greatSuccessRate: 0,
+  });
+  const mutBeforeMid = getMutationProbability(state, 'food_r1_mid');
+  const mutBeforeBranch = getMutationProbability(state, 'food_f2_base');
+
+  // 借金完済後は 25,000,000 CR で購入でき、Lv1上限で追加購入できない
+  state.debt = 0;
+  state.debtCleared = true;
+  assert.equal(isFacilityLevelUnlocked(state, 'stabilizer', 1), true);
+  const buyRes = upgradeFacility(state, 'stabilizer');
+  assert.equal(buyRes.ok, true);
+  assert.equal(state.lv.stabilizer, 1);
+  assert.equal(state.cr, 5_000_000);
+  assert.equal(upgradeFacility(state, 'stabilizer').ok, false);
+
+  // 購入後: 消費EN 1/10（最小 1 EN）
+  assert.equal(getRebuildEnergyCost(state, 'food_g_base'), 1); // 難度1: 6 / 10 = 0.6 -> 最小 1 EN
+  assert.equal(getRebuildEnergyCost(state, 'med_r2_mid'), 3); // 難度5: 30 / 10 = 3 EN
+
+  // 購入後: rawRate 2倍・successRate上限100%・greatSuccessRate上限50%
+  // 難度1 (95 * 2 = 190): successRate 100%, greatSuccessRate floor((190-100)*0.75)=67 -> 上限50%
+  assert.deepEqual(getRebuildSuccessBreakdown(state, 'food_g_base'), {
+    rawRate: 190,
+    successRate: 100,
+    greatSuccessRate: 50,
+  });
+  // 難度5 (55 * 2 = 110): successRate 100%, greatSuccessRate floor((110-100)*0.75)=7%
+  assert.deepEqual(getRebuildSuccessBreakdown(state, 'med_r2_mid'), {
+    rawRate: 110,
+    successRate: 100,
+    greatSuccessRate: 7,
+  });
+  // 難度4 (65 * 2 = 130): successRate 100%, greatSuccessRate floor((130-100)*0.75)=22%
+  assert.deepEqual(getRebuildSuccessBreakdown(state, 'food_r2_base'), {
+    rawRate: 130,
+    successRate: 100,
+    greatSuccessRate: 22,
+  });
+
+  // 購入前後で変異発生率は変化しない
+  assert.equal(getMutationProbability(state, 'food_r1_mid'), mutBeforeMid);
+  assert.equal(getMutationProbability(state, 'food_f2_base'), mutBeforeBranch);
+  state.lv.scan = 3;
+  const mutWithScan = getMutationProbability(state, 'food_r1_mid');
+  state.lv.stabilizer = 0;
+  assert.equal(getMutationProbability(state, 'food_r1_mid'), mutWithScan);
+
+  // normalizeState のクランプ確認
+  assert.equal(normalizeState({}).lv.stabilizer, 0);
+  assert.equal(normalizeState({ debt: 0, debtCleared: true, lv: { stabilizer: 2 } }).lv.stabilizer, 1);
+});

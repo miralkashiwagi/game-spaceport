@@ -72,6 +72,7 @@ export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = O
   drone: Object.freeze([20000] as const),
   mkt: Object.freeze([5000, 25000, 110000, 400000, 1200000] as const),
   probe: Object.freeze([8000, 60000] as const),
+  stabilizer: Object.freeze([25_000_000] as const),
 });
 
 export interface ShopConfig {
@@ -290,6 +291,7 @@ export const REBUILD_ENERGY_CONFIG = Object.freeze({
   baseMaxEn: INITIAL_STATE_CONFIG.baseMaxEn,
   reactorBonusByLevel: Object.freeze([60, 70, 80, 90, 100] as const),
   enCostPerDifficulty: 6, // 難度1=6EN 〜 難度5=30EN
+  stabilizerEnDivisor: 10,
 });
 
 export const REBUILD_CONFIG = Object.freeze({
@@ -298,6 +300,7 @@ export const REBUILD_CONFIG = Object.freeze({
   minSuccessRate: 20,
   maxSuccessRate: 100,
   maxDayMedBuffBonus: 60,
+  stabilizerSuccessRateMultiplier: 2,
   baseMutationRate: 0.05, // 5%
   branchMutationBaseRate: 0.30, // 再リビルド可能な初期分岐mut用の基礎変異率 30%
   shortBranchMutationBaseRate: 0.20, // 1段階短縮分岐 med_r1_base 用の基礎変異率 20%

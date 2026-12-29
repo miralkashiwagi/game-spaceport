@@ -663,7 +663,7 @@ test('探査機: 宙域カードのアコーディオン開閉(aria-expanded / .
 // ===========================================================================
 // 4. 設備＆ゲート修復UI
 // ===========================================================================
-test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペインゲート修復パネルを検証', () => {
+test('設備: 左ペイン2セクション(設備8種+自動生産5種)と右ペインゲート修復パネルを検証', () => {
   const state = createDefaultState();
   const leftHtml = renderFacilitiesLeftPaneHtml(state);
   assert.match(leftHtml, /店舗・工房設備/);
@@ -681,6 +681,8 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   ]) {
     assert.match(facHtml, new RegExp(name));
   }
+  assert.doesNotMatch(facHtml, /超精密リビルド安定器/);
+  assert.doesNotMatch(facHtml, /data-id="stabilizer"/);
   assert.match(facHtml, /自動陳列ドローン[\s\S]*?<button[^>]*disabled[^>]*>借金完済で解放/);
   assert.match(facHtml, /data-action="upgrade-facility" data-id="scan"[^>]*disabled/);
 
@@ -695,7 +697,18 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   const richFacHtml = renderFacilityListHtml(richClearedState);
   assert.match(richFacHtml, /data-action="upgrade-facility" data-id="shelf"[^>]*>\s*3,000 CR/);
   assert.match(richFacHtml, /data-action="upgrade-facility" data-id="drone"[^>]*>\s*20,000 CR/);
+  assert.match(richFacHtml, /超精密リビルド安定器/);
+  assert.match(richFacHtml, /data-action="upgrade-facility" data-id="stabilizer"[^>]*disabled[^>]*>\s*25,000,000 CR/);
   assert.doesNotMatch(richFacHtml, /data-action="open-drone-protect-modal"/);
+
+  richClearedState.cr = 25_000_000;
+  const stabilizerReadyFacHtml = renderFacilityListHtml(richClearedState);
+  assert.match(stabilizerReadyFacHtml, /data-action="upgrade-facility" data-id="stabilizer">\s*25,000,000 CR/);
+
+  richClearedState.lv.stabilizer = 1;
+  const stabilizerMaxFacHtml = renderFacilityListHtml(richClearedState);
+  assert.match(stabilizerMaxFacHtml, /超精密リビルド安定器[\s\S]*?Lv1\/1[\s\S]*?<span class="qty-accent">MAX<\/span>/);
+  assert.doesNotMatch(stabilizerMaxFacHtml, /data-action="toggle-facility" data-id="stabilizer"/);
 
   richClearedState.lv.drone = 1;
   const droneOnFacHtml = renderFacilityListHtml(richClearedState);

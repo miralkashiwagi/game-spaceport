@@ -1,5 +1,5 @@
 /**
- * 設備タブ左ペイン（店舗・工房設備7種 ＋ 自動生産ユニット5種）描画（v2）。
+ * 設備タブ左ペイン（店舗・工房設備8種 ＋ 自動生産ユニット5種）描画（v2）。
  */
 import { AUTO_PRODUCERS, FACILITIES } from '../data/registry.ts';
 import {
@@ -18,12 +18,15 @@ import {
 import { escapeHtml, formatNumber } from './format.ts';
 
 export function renderFacilityListHtml(state: GameState): string {
-  return FACILITIES.map((facility) => {
+  return FACILITIES.flatMap((facility) => {
     const lv = state.lv[facility.id] || 0;
     const maxLv = facility.costs.length;
     const isMax = lv >= maxLv;
     const nextLv = lv + 1;
     const nextUnlocked = isMax || isFacilityLevelUnlocked(state, facility.id, nextLv);
+    if (facility.hideWhenLocked && lv === 0 && !nextUnlocked) {
+      return [];
+    }
     const affordable = !isMax && nextUnlocked && state.cr >= facility.costs[lv];
 
     let toggleHtml = '';
@@ -56,15 +59,17 @@ export function renderFacilityListHtml(state: GameState): string {
             </button>
           </span>`;
 
-    return renderUpgradeRow({
-      title: facility.name,
-      levelText: `Lv${lv}/${maxLv}`,
-      description: facility.description,
-      affordable,
-      locked: !nextUnlocked,
-      extraHtml: toggleHtml,
-      actionHtml,
-    });
+    return [
+      renderUpgradeRow({
+        title: facility.name,
+        levelText: `Lv${lv}/${maxLv}`,
+        description: facility.description,
+        affordable,
+        locked: !nextUnlocked,
+        extraHtml: toggleHtml,
+        actionHtml,
+      }),
+    ];
   }).join('');
 }
 
