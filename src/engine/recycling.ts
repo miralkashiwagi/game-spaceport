@@ -26,7 +26,7 @@ export function generateFailureByproduct(
   state: GameState,
   genre: GenreId,
   difficulty: number
-): { itemId: string; destination: GrantOrDockDestination } | null {
+): { itemId: string; destination: GrantOrDockDestination; mergedFromDock?: number } | null {
   const tier = getFailureByproductTier(difficulty);
   const itemId = `${genre}_g_${tier}`;
   const item = getItem(itemId);
@@ -42,7 +42,9 @@ export function generateFailureByproduct(
         ? '（陳列棚へ配置）'
         : '';
   appendLog(state, `失敗副産物: ${item.name} ×1${suffix}`, 'sys');
-  return { itemId, destination: grant.destination };
+  return grant.mergedFromDock && grant.mergedFromDock > 0
+    ? { itemId, destination: grant.destination, mergedFromDock: grant.mergedFromDock }
+    : { itemId, destination: grant.destination };
 }
 
 function hasAnyOwnedStock(state: GameState): boolean {

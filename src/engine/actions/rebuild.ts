@@ -156,6 +156,7 @@ export function rebuildItem(
       if (bp) {
         byproductCount += 1;
         if (bp.destination === 'dock') dockedCount += 1;
+        if (bp.mergedFromDock) dockedCount = Math.max(0, dockedCount - bp.mergedFromDock);
         if (bp.destination === 'shelf_new') placedOnEmptyShelf = true;
       }
       continue;
@@ -176,6 +177,7 @@ export function rebuildItem(
           mutationKinds.push(mutItem.mutationKind);
         }
         if (grant.destination === 'dock') dockedCount += 1;
+        if (grant.mergedFromDock) dockedCount = Math.max(0, dockedCount - grant.mergedFromDock);
         if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
       }
     } else {
@@ -184,6 +186,7 @@ export function rebuildItem(
       if (grant.ok) {
         normalCount += 1;
         if (grant.destination === 'dock') dockedCount += 1;
+        if (grant.mergedFromDock) dockedCount = Math.max(0, dockedCount - grant.mergedFromDock);
         if (grant.destination === 'shelf_new') placedOnEmptyShelf = true;
       }
     }
@@ -194,6 +197,9 @@ export function rebuildItem(
         greatSuccessCount += 1;
         normalCount += 1;
         if (extraGrant.destination === 'dock') dockedCount += 1;
+        if (extraGrant.mergedFromDock) {
+          dockedCount = Math.max(0, dockedCount - extraGrant.mergedFromDock);
+        }
         if (extraGrant.destination === 'shelf_new') placedOnEmptyShelf = true;
       }
     }

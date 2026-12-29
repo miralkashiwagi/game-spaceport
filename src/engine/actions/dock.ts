@@ -25,7 +25,7 @@ export function claimOverflowDockItem(
     return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
   }
 
-  const grant = grantItemWithDestination(state, itemId, amount);
+  const grant = grantItemWithDestination(state, itemId, amount, { mergeFromDock: false });
   if (!grant.ok) {
     return { ok: false, toast: '倉庫と陳列棚に空きがありません' };
   }
@@ -70,7 +70,7 @@ export function claimAllOverflowDock(state: GameState, isRunning = false): Actio
       remainingItems += 1;
       continue;
     }
-    const grant = grantItemWithDestination(state, itemId, qty);
+    const grant = grantItemWithDestination(state, itemId, qty, { mergeFromDock: false });
     if (!grant.ok) {
       remainingItems += 1;
       continue;

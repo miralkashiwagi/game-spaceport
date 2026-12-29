@@ -17,14 +17,20 @@ export type GrantDestination = 'shelf_existing' | 'storage_existing' | 'storage_
 export type GrantOrDockDestination = GrantDestination | 'dock';
 export type ConsumeStockSource = 'shelf' | 'storage';
 
+export interface GrantItemOptions {
+  readonly mergeFromDock?: boolean;
+}
+
 export interface GrantItemResult {
   readonly ok: boolean;
   readonly destination?: GrantDestination;
+  readonly mergedFromDock?: number;
 }
 
 export interface GrantOrDockResult {
   readonly ok: boolean;
   readonly destination?: GrantOrDockDestination;
+  readonly mergedFromDock?: number;
 }
 
 export interface ConsumeStockResult {
@@ -155,7 +161,8 @@ function registerDiscovered(state: GameState, itemId: string, itemName: string):
 export function grantItemWithDestination(
   state: GameState,
   itemId: string,
-  qty: number
+  qty: number,
+  options?: GrantItemOptions
 ): GrantItemResult {
   if (!Number.isFinite(qty) || qty <= 0) return { ok: false };
   const amount = Math.floor(qty);
@@ -165,9 +172,11 @@ export function grantItemWithDestination(
   if (!item) return { ok: false };
 
   let destination: GrantDestination;
+  let targetShelfSlot: ShelfSlot | null = null;
   const existingShelfSlot = getShelfSlotByItemId(state, itemId);
   if (existingShelfSlot) {
     existingShelfSlot.q += amount;
+    targetShelfSlot = existingShelfSlot;
     destination = 'shelf_existing';
   } else if (hasStorageSlot(state, itemId)) {
     state.inv[itemId] = (state.inv[itemId] || 0) + amount;
@@ -180,11 +189,28 @@ export function grantItemWithDestination(
     if (!emptyShelfSlot) return { ok: false };
     emptyShelfSlot.id = itemId;
     emptyShelfSlot.q = amount;
+    targetShelfSlot = emptyShelfSlot;
     destination = 'shelf_new';
   }
 
+  let mergedFromDock: number | undefined;
+  if (options?.mergeFromDock !== false) {
+    const dockQty = Math.floor(state.overflowDock[itemId] || 0);
+    if (dockQty > 0) {
+      if (targetShelfSlot) {
+        targetShelfSlot.q += dockQty;
+      } else {
+        state.inv[itemId] = (state.inv[itemId] || 0) + dockQty;
+      }
+      delete state.overflowDock[itemId];
+      mergedFromDock = dockQty;
+    }
+  }
+
   registerDiscovered(state, itemId, item.name);
-  return { ok: true, destination };
+  return mergedFromDock !== undefined
+    ? { ok: true, destination, mergedFromDock }
+    : { ok: true, destination };
 }
 
 /**
@@ -205,7 +231,9 @@ export function grantItemOrDock(
 
   const direct = grantItemWithDestination(state, itemId, amount);
   if (direct.ok && direct.destination) {
-    return { ok: true, destination: direct.destination };
+    return direct.mergedFromDock !== undefined
+      ? { ok: true, destination: direct.destination, mergedFromDock: direct.mergedFromDock }
+      : { ok: true, destination: direct.destination };
   }
 
   state.overflowDock[itemId] = (state.overflowDock[itemId] || 0) + amount;

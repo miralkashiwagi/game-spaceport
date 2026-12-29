@@ -756,6 +756,82 @@ test('一時保管ドック: 満杯時の副産物・自動生産・サルベー
   assert.equal(hasOverflowDockItems(state), false);
 });
 
+test('一時保管ドック自動合流: 倉庫/棚への格納時に同一アイテムが自動合流し、部分回収時は指定数のみ回収される', () => {
+  // 1) grantItemWithDestination: 倉庫（新規枠・既存枠）への格納時にドックから自動合流
+  const storageState = createDefaultState();
+  storageState.overflowDock = { food_r1_base: 3, med_r1_base: 2 };
+
+  const newStorageGrant = grantItemWithDestination(storageState, 'food_r1_base', 2);
+  assert.equal(newStorageGrant.ok, true);
+  assert.equal(newStorageGrant.destination, 'storage_new');
+  assert.equal(newStorageGrant.mergedFromDock, 3);
+  assert.equal(storageState.inv.food_r1_base, 5);
+  assert.equal('food_r1_base' in storageState.overflowDock, false);
+
+  storageState.inv.med_r1_base = 1;
+  const existingStorageGrant = grantItemWithDestination(storageState, 'med_r1_base', 4);
+  assert.equal(existingStorageGrant.ok, true);
+  assert.equal(existingStorageGrant.destination, 'storage_existing');
+  assert.equal(existingStorageGrant.mergedFromDock, 2);
+  assert.equal(storageState.inv.med_r1_base, 7);
+  assert.equal('med_r1_base' in storageState.overflowDock, false);
+
+  // 2) grantItemWithDestination: 陳列棚（既存枠・空き枠）への格納時にドックから自動合流
+  const shelfState = createDefaultState();
+  shelfState.shelf[0] = { id: 'med_r1_base', q: 1 };
+  shelfState.inv = {
+    food_r1_base: 1,
+    food_r1_mid: 1,
+    food_r1_final: 1,
+    med_r1_mid: 1,
+    med_r1_final: 1,
+    arm_r1_mid: 1,
+    arm_r1_final: 1,
+    gad_r1_base: 1,
+  };
+  shelfState.overflowDock = { med_r1_base: 4, arm_r1_base: 2 };
+
+  const existingShelfGrant = grantItemWithDestination(shelfState, 'med_r1_base', 2);
+  assert.equal(existingShelfGrant.ok, true);
+  assert.equal(existingShelfGrant.destination, 'shelf_existing');
+  assert.equal(existingShelfGrant.mergedFromDock, 4);
+  assert.equal(shelfState.shelf[0].q, 7);
+  assert.equal('med_r1_base' in shelfState.overflowDock, false);
+
+  const newShelfGrant = grantItemWithDestination(shelfState, 'arm_r1_base', 1);
+  assert.equal(newShelfGrant.ok, true);
+  assert.equal(newShelfGrant.destination, 'shelf_new');
+  assert.equal(newShelfGrant.mergedFromDock, 2);
+  assert.deepEqual(shelfState.shelf[1], { id: 'arm_r1_base', q: 3 });
+  assert.equal('arm_r1_base' in shelfState.overflowDock, false);
+
+  // 3) grantItemOrDock: 直接格納成功時に mergedFromDock が引き継がれる
+  const orDockState = createDefaultState();
+  orDockState.overflowDock = { gad_r1_base: 5 };
+  const orDockRes = grantItemOrDock(orDockState, 'gad_r1_base', 1);
+  assert.equal(orDockRes.ok, true);
+  assert.equal(orDockRes.destination, 'storage_new');
+  assert.equal(orDockRes.mergedFromDock, 5);
+  assert.equal(orDockState.inv.gad_r1_base, 6);
+  assert.equal('gad_r1_base' in orDockState.overflowDock, false);
+
+  // 4) claimOverflowDockItem の部分回収は従来どおり指定数のみ回収される（倉庫・棚とも二重加算なし）
+  const partialState = createDefaultState();
+  partialState.overflowDock = { food_r1_mid: 5, med_r1_mid: 4 };
+  assert.equal(claimOverflowDockItem(partialState, 'food_r1_mid', 2).ok, true);
+  assert.equal(partialState.inv.food_r1_mid, 2);
+  assert.equal(partialState.overflowDock.food_r1_mid, 3);
+
+  assert.equal(claimOverflowDockItem(partialState, 'food_r1_mid', 1).ok, true);
+  assert.equal(partialState.inv.food_r1_mid, 3);
+  assert.equal(partialState.overflowDock.food_r1_mid, 2);
+
+  partialState.shelf[0] = { id: 'med_r1_mid', q: 1 };
+  assert.equal(claimOverflowDockItem(partialState, 'med_r1_mid', 2).ok, true);
+  assert.equal(partialState.shelf[0].q, 3);
+  assert.equal(partialState.overflowDock.med_r1_mid, 2);
+});
+
 // ===========================================================================
 // 5. 倉庫並び順＆整頓
 // ===========================================================================

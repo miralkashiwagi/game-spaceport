@@ -1309,4 +1309,37 @@ test('営業終了時の工房EXP集計: リビルド・解析・早期完済が
   });
 });
 
+test('連続リビルド前半で一時保管ドックへ入った完成品が、素材消費による倉庫空きで自動合流する', () => {
+  const state = createDefaultState();
+  state.en = 500;
+  state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
 
+  // 棚・倉庫を満杯にし、完成品(food_r1_mid)は未所持・素材(food_r1_base)は倉庫に6個（自動補充OFF）
+  state.shelf[0] = { id: 'med_r1_base', q: 1 };
+  state.shelf[1] = { id: 'arm_r1_base', q: 1 };
+  state.inv = {
+    food_r1_base: 6,
+    med_r1_mid: 1,
+    med_r1_final: 1,
+    arm_r1_mid: 1,
+    arm_r1_final: 1,
+    gad_r1_base: 1,
+    gad_r1_mid: 1,
+    gad_r1_final: 1,
+  };
+
+  const res = rebuildItem(
+    state,
+    'food_r1_base',
+    3,
+    false,
+    createSequenceRng([0.0, 0.0, 0.0])
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.normalCount, 3);
+  assert.equal(res.dockedCount, 0);
+  assert.equal('food_r1_base' in state.inv, false);
+  assert.equal(state.inv.food_r1_mid, 3);
+  assert.deepEqual(state.overflowDock, {});
+  assert.equal(res.toast?.includes('一時保管ドック'), false);
+});
