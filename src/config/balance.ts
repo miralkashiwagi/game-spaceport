@@ -410,7 +410,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'hydroponic' as AutoProducerId,
     name: '水耕バイオ培養槽',
-    description: `毎朝「軌道スピルリナ株」×4〜6を自動生産（定額・借金中最大${AUTO_PRODUCER_DEBT_MAX_COUNT}台／完済後最大${AUTO_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
+    description: `「軌道スピルリナ株」×4〜6を生産（借金中最大${AUTO_PRODUCER_DEBT_MAX_COUNT}台／完済後最大${AUTO_PRODUCER_MAX_COUNT}台）`,
     baseCost: 1000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     maxCountWhileInDebt: AUTO_PRODUCER_DEBT_MAX_COUNT,
@@ -421,7 +421,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'solar' as AutoProducerId,
     name: 'ソーラー蓄電ラック',
-    description: `毎朝「太陽光蓄電セル」×3〜5を自動生産（定額・借金中最大${AUTO_PRODUCER_DEBT_MAX_COUNT}台／完済後最大${AUTO_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
+    description: `「太陽光蓄電セル」×3〜5を生産（借金中最大${AUTO_PRODUCER_DEBT_MAX_COUNT}台／完済後最大${AUTO_PRODUCER_MAX_COUNT}台）`,
     baseCost: 2000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     maxCountWhileInDebt: AUTO_PRODUCER_DEBT_MAX_COUNT,
@@ -432,7 +432,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'scrap' as AutoProducerId,
     name: 'スクラップ回収ドローン',
-    description: `毎朝「ジャンク系基礎素材（ランダム）」×3〜5を自動回収（定額・最大${SCRAP_PRODUCER_MAX_COUNT}台・維持費 0 CR）`,
+    description: `「ジャンク系基礎素材（ランダム）」×3〜5を回収（最大${SCRAP_PRODUCER_MAX_COUNT}台）`,
     baseCost: 3000,
     maxCount: SCRAP_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
@@ -442,7 +442,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'nano' as AutoProducerId,
     name: '無重力菌糸ラボ',
-    description: '毎朝「発光マイセリウム」×2〜4を自動培養（定額・最大5台・維持費 0 CR）',
+    description: `「発光マイセリウム」×2〜4を培養（最大${AUTO_PRODUCER_MAX_COUNT}台）`,
     baseCost: 12000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 0,
@@ -452,7 +452,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'debris' as AutoProducerId,
     name: '星間ダスト凝縮炉',
-    description: '毎朝「星間ダスト結晶塊」×2〜4を自動凝縮（ゲート修復60%で解禁・定額・最大5台）',
+    description: `「星間ダスト結晶塊」×2〜4を凝縮（ゲート修復60%で解禁・最大${AUTO_PRODUCER_MAX_COUNT}台）`,
     baseCost: 36000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 3,

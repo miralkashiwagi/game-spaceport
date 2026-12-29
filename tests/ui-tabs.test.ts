@@ -724,6 +724,7 @@ test('設備: 左ペイン2セクション(設備7種+自動生産5種)と右ペ
   assert.match(prodHtml, /0\/5台/);
   assert.match(prodHtml, /0\/2台/);
   assert.match(prodHtml, /ゲート60%で解放/);
+  assert.doesNotMatch(prodHtml, /定額|維持費|毎朝/);
   assert.match(leftHtml, /自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）/);
 
   // 借金返済中の2台上限表示
