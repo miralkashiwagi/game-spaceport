@@ -133,6 +133,18 @@ test('店頭ステータスバナー: 陳列棚外(#shop-status-banner)に配置
   gateState.disc.food_r1_mid = 1;
   gateState.disc.gad_r1_mid = 1;
   assert.doesNotMatch(renderShopStatusBannerHtml(gateState), /辺境ジャンク屋/);
+
+  // 3) Stage 3（gateStage = 2）: カッコ付き仕様ラベルではなく口語 hintLabel が使われる
+  const stage3State = createDefaultState();
+  stage3State.debt = 0;
+  stage3State.debtCleared = true;
+  stage3State.gateStage = 2;
+  stage3State.day = 1;
+  const stage3Banner = renderShopStatusBannerHtml(stage3State);
+  assert.match(stage3Banner, /700 CR級の機器×7/);
+  assert.match(stage3Banner, /700 CR級の薬品×7/);
+  assert.doesNotMatch(stage3Banner, /機器完成品（基準売値700 CR以上）/);
+  assert.doesNotMatch(stage3Banner, /薬品完成品（基準売値700 CR以上）/);
 });
 
 test('陳列棚: 自動陳列ドローンLv1でも自動編成ボタンを表示しない', () => {

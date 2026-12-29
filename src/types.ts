@@ -192,6 +192,7 @@ export interface AutoProducerDef {
 export interface SpecificGatePartRequirement {
   readonly kind: 'specific';
   readonly label: string;
+  readonly hintLabel?: string;
   readonly itemId: string;
   readonly qty: number;
 }
@@ -199,6 +200,7 @@ export interface SpecificGatePartRequirement {
 export interface CategoryGatePartRequirement {
   readonly kind: 'category';
   readonly label: string;
+  readonly hintLabel?: string;
   readonly minSellPrice: number;
   readonly genre?: GenreId;
   readonly excludeMutationKinds?: readonly MutationKind[];

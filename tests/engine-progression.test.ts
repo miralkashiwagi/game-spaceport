@@ -648,6 +648,45 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   assert.ok(readyLine.length > 0);
   assert.doesNotMatch(readyLine, /CR/);
 
+  // 4.5) カテゴリ指定（isCategory: true）時は全シードでリビルド／炉への言及とhintLabel表記が反映される
+  const categoryBothLines = [0, 1, 2].map((seed) =>
+    buildOwnerGateHintLine(
+      {
+        gateStage: 2,
+        remainingCr: 120000,
+        remainingParts: [
+          { name: '700 CR級の機器', remaining: 7, isCategory: true },
+          { name: '700 CR級の薬品', remaining: 7, isCategory: true },
+        ],
+      },
+      seed
+    )
+  );
+  assert.equal(new Set(categoryBothLines).size, 3);
+  for (const line of categoryBothLines) {
+    assert.match(line, /120,000 CR/);
+    assert.match(line, /700 CR級の機器×7/);
+    assert.match(line, /700 CR級の薬品×7/);
+    assert.match(line, /(?:リビルド|炉)/);
+  }
+
+  const categoryPartsOnlyLines = [0, 1].map((seed) =>
+    buildOwnerGateHintLine(
+      {
+        gateStage: 3,
+        remainingCr: 0,
+        remainingParts: [{ name: '1,800 CR級の完成品', remaining: 20, isCategory: true }],
+      },
+      seed
+    )
+  );
+  assert.equal(new Set(categoryPartsOnlyLines).size, 2);
+  for (const line of categoryPartsOnlyLines) {
+    assert.match(line, /1,800 CR級の完成品×20/);
+    assert.match(line, /(?:リビルド|炉)/);
+    assert.doesNotMatch(line, /CR[^級]/);
+  }
+
   // 5) Stage 5 完了（複数パターン + A-9 大宴会未達成時「やるべき納品はもう残ってねえ」除外）
   const stage5Lines = [0, 1, 2].map((seed) => buildOwnerGateHintLine({ gateStage: 5 }, seed));
   for (const line of stage5Lines) {

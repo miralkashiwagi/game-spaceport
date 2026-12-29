@@ -214,6 +214,7 @@ export function getDebtDroneEarlyClearLine(bonusTp: number): string {
 export interface GateRemainingPart {
   name: string;
   remaining: number;
+  isCategory?: boolean;
 }
 
 export interface GateHintContext {
@@ -329,34 +330,47 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
     ctx.undiscoveredPartSourceHints
   );
 
+  const hasCategoryParts = pendingParts.some((part) => part.isCategory);
+
   let baseLine: string;
   if (crText && partsText) {
     baseLine = pickHintLine(
-      [
-        `次は${stageTitle}だ。残りは${crText}と、${partsText}だな。`,
-        `${stageTitle}に向けて、あと${crText}に${partsText}が必要だ。コツコツ積み上げていこう。`,
-        `さて、${stageTitle}の続きだ。資金はあと${crText}、パーツは${partsText}を残すのみだな。`,
-      ],
+      hasCategoryParts
+        ? [
+            `${stageTitle}か……。あと${crText}と、炉で仕上げた${partsText}がいるな。リビルドを重ねて揃えていくか。`,
+            `${stageTitle}には並の品じゃ足りねえ。あと${crText}に、${partsText}……リビルドを重ねて仕上げていこう。`,
+            `${stageTitle}まで、あと${crText}と${partsText}だな。稼ぎながら炉を回し続けて、上等な品を揃えるか。`,
+          ]
+        : [
+            `次は${stageTitle}だな。あと${crText}と、${partsText}を炉で仕上げて揃えるか。`,
+            `${stageTitle}まで、あと${crText}に${partsText}か。商売しながらリビルドを重ねていくしかねえな。`,
+            `${stageTitle}の段取りは、あと${crText}と${partsText}だな。ぼちぼち組み上げていこう。`,
+          ],
       seed
     );
   } else if (partsText) {
     baseLine = pickHintLine(
-      [
-        `金の方は目処がついたな。${stageTitle}は、あと${partsText}を揃えればいける。`,
-        `残るパーツは${partsText}だ。これを揃えて${stageTitle}を進めよう。`,
-      ],
+      hasCategoryParts
+        ? [
+            `金の方は目処がついたな。${stageTitle}は、あと${partsText}をリビルドで仕上げればいける。`,
+            `残るは${partsText}だけだ。炉を回し込んで、${stageTitle}の分を仕上げちまおう。`,
+          ]
+        : [
+            `金の方は目処がついたな。${stageTitle}は、あと${partsText}を組み上げればいける。`,
+            `残るは${partsText}だな。炉で仕上げて、${stageTitle}を進めよう。`,
+          ],
       seed
     );
   } else if (crText) {
     baseLine = pickHintLine(
       [
-        `必要なパーツはもう揃ってるな。${stageTitle}には、あと${crText}だ。`,
-        `パーツの納品は済んだ。あとは${crText}を用意して${stageTitle}に踏み切るぞ。`,
+        `品の用意は済んだな。${stageTitle}まで、あとは${crText}を稼ぎ切るだけだ。`,
+        `パーツは揃った。あとは${crText}を貯めて、${stageTitle}に踏み切るぞ。`,
       ],
       seed
     );
   } else {
-    baseLine = `資金もパーツも揃ったな。${stageTitle}、いつでもいけるぞ。`;
+    baseLine = `金も品も揃ったな。${stageTitle}、いつでもいけるぞ。`;
   }
 
   return sourceSuffix ? `${baseLine}${sourceSuffix}` : baseLine;

@@ -76,8 +76,9 @@ export function renderShopStatusBannerHtml(state: GameState): string {
   const banquet = getBonusBanquetProgress(state);
   const remainingCr = progress.remainingCredits;
   const remainingParts = progress.parts.map((part) => ({
-    name: part.label,
+    name: part.requirement.hintLabel ?? part.label,
     remaining: part.remaining,
+    isCategory: part.requirement.kind === 'category',
   }));
   const hintLine = buildOwnerGateHintLine(
     {

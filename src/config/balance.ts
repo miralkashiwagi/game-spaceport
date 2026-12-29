@@ -497,6 +497,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({
         kind: 'category',
         label: '機器完成品（基準売値700 CR以上）',
+        hintLabel: '700 CR級の機器',
         minSellPrice: 700,
         genre: 'gad',
         excludeMutationKinds: Object.freeze(['key'] as const),
@@ -505,6 +506,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({
         kind: 'category',
         label: '薬品完成品（基準売値700 CR以上）',
+        hintLabel: '700 CR級の薬品',
         minSellPrice: 700,
         genre: 'med',
         excludeMutationKinds: Object.freeze(['key'] as const),
@@ -522,6 +524,7 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
       Object.freeze({
         kind: 'category',
         label: '完成品（基準売値1,800 CR以上）',
+        hintLabel: '1,800 CR級の完成品',
         minSellPrice: 1800,
         excludeMutationKinds: Object.freeze(['key'] as const),
         qty: 20,
