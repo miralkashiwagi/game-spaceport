@@ -78,6 +78,7 @@ import type {
   SalvagePolicy,
   SalvageZoneId,
   ShopId,
+  WarehouseFilter,
 } from '../types.ts';
 import { formatNumber } from '../ui/format.ts';
 import {
@@ -852,6 +853,15 @@ function handleShopAndInventoryAction(
     case 'sort-warehouse':
       ctx.handleActionResult(sortWarehouseInventory(ctx.state));
       return true;
+
+    case 'set-warehouse-filter': {
+      const next = btn.dataset.filter;
+      if (next === 'all' || next === 'rebuild' || next === 'usable') {
+        ctx.uiState.warehouseFilter = next satisfies WarehouseFilter;
+        renderMain(ctx.dom.appMain, ctx.state, ctx.runtime, ctx.uiState);
+      }
+      return true;
+    }
 
     case 'set-auto-shelf-override': {
       const id = btn.dataset.id;

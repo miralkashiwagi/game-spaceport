@@ -1237,3 +1237,25 @@ test('A-12: ドック未回収時は倉庫枠なしの新規随時補充をブ�
   assert.equal(tryRealtimeAutoOrderStorageItem(state, 'food_r1_base'), true);
   assert.equal(state.inv.food_r1_base, 10);
 });
+
+test('倉庫拡張仕様(8 + 3×5 = 23枠)と5段階コスト検証', () => {
+  assert.equal(WAREHOUSE_CONFIG.baseSlots, 8);
+  assert.equal(WAREHOUSE_CONFIG.slotsPerLevel, 3);
+  assert.equal(WAREHOUSE_CONFIG.maxSlots, 23);
+  assert.deepEqual(WAREHOUSE_CONFIG.upgradeCosts, [1000, 4500, 15000, 45000, 140000]);
+  assert.deepEqual(FACILITY_COSTS.store, [1000, 4500, 15000, 45000, 140000]);
+
+  const storeFac = FACILITIES.find((f) => f.id === 'store')!;
+  assert.match(storeFac.description, /\+3拡張（初期8枠→最大23枠）/);
+
+  const state = createDefaultState();
+  state.cr = 1_000_000;
+  const expectedCaps = [11, 14, 17, 20, 23];
+  for (let i = 0; i < expectedCaps.length; i += 1) {
+    assert.equal(upgradeFacility(state, 'store').ok, true);
+    assert.equal(state.lv.store, i + 1);
+    assert.equal(getStorageCapacity(state), expectedCaps[i]);
+  }
+  assert.equal(upgradeFacility(state, 'store').ok, false);
+  assert.equal(getStorageCapacity(state), 23);
+});

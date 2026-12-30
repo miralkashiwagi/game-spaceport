@@ -59,9 +59,9 @@ export const DEBT_CONFIG = Object.freeze({
 
 export const WAREHOUSE_CONFIG = Object.freeze({
   baseSlots: 8,
-  slotsPerLevel: 4,
-  maxSlots: 32,
-  upgradeCosts: Object.freeze([1000, 4000, 12000, 35000, 100000, 300000] as const),
+  slotsPerLevel: 3,
+  maxSlots: 23,
+  upgradeCosts: Object.freeze([1000, 4500, 15000, 45000, 140000] as const),
 });
 
 export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = Object.freeze({

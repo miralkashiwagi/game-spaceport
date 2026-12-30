@@ -57,6 +57,7 @@ const uiState: UiState = {
   dexFilter: 'all',
   sourceFilter: 'all',
   analysisFilter: 'all',
+  warehouseFilter: 'all',
   resetArmed: false,
   displayCredits: initialState.cr,
   lastDaySummary: null,

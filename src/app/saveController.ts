@@ -84,6 +84,7 @@ export function createSaveController(
       ctx.uiState.dexFilter = 'all';
       ctx.uiState.sourceFilter = 'all';
       ctx.uiState.analysisFilter = 'all';
+      ctx.uiState.warehouseFilter = 'all';
     }
 
     fx.clearFx();

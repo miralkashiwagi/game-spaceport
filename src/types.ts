@@ -67,6 +67,8 @@ export type ItemSourceFilter = 'all' | ItemSource;
 
 export type DexAnalysisFilter = 'all' | 'incomplete' | 'complete';
 
+export type WarehouseFilter = 'all' | 'rebuild' | 'usable';
+
 export type StorySpeakerId = 'owner' | 'debtDrone' | 'inspector' | 'trader';
 
 export type StoryBeatId =
@@ -525,6 +527,7 @@ export interface UiState {
   dexFilter: DexFilter;
   sourceFilter: ItemSourceFilter;
   analysisFilter: DexAnalysisFilter;
+  warehouseFilter?: WarehouseFilter;
   resetArmed: boolean;
   displayCredits: number;
   lastDaySummary: DaySummary | null;

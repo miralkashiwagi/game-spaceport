@@ -18,6 +18,7 @@ import {
   setDroneProtectRebuildable,
   sortWarehouseInventory,
 } from '../src/engine/actions.ts';
+import { createDroneRuleHistory } from '../src/engine/droneRuleHistory.ts';
 import { getCurrentPrice } from '../src/engine/selectors.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
@@ -2074,5 +2075,247 @@ test('棚入れ替えダイアログ(openPickDialog / openSwapShelfDialog): 販�
   assert.match(swapSlot3, /売値 \d[\d,]* CR/);
   assert.match(swapSlot3, /<span class="rebuild-remain-tag">効率化あと50個<\/span>/);
   assert.doesNotMatch(swapSlot3, /is-auto-protect|is-shelf-lock|is-shelf-allow/);
+});
+
+test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアクション・0件案内を検証', () => {
+  const emptyState = createDefaultState();
+  const emptyHtml = renderWarehouseBodyHtml(emptyState, false, createUiState());
+  assert.doesNotMatch(emptyHtml, /warehouse-filter-bar/);
+  assert.match(emptyHtml, /倉庫は空です。市場タブから調達しましょう。/);
+
+  const state = createDefaultState();
+  state.inv = {
+    food_r1_base: 2, // リビルドのみ
+    gad_d2_base: 3, // リビルド かつ 使える(charge_en)
+    med_r1_final: 1, // 使えるのみ(tune_success)
+    food_r1_mut: 1, // リビルド不可・使用不可
+  };
+
+  // デフォルト(uiState省略 / 'all'): 全4件＋件数表示（3種のみ）
+  const allHtml = renderWarehouseBodyHtml(state, false);
+  assert.match(allHtml, /class="filter-bar warehouse-filter-bar" role="group" aria-label="倉庫フィルタ"/);
+  assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="all"[^>]*aria-pressed="true"[^>]*>すべて（4）<\/button>/);
+  assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="rebuild"[^>]*aria-pressed="false"[^>]*>リビルド（2）<\/button>/);
+  assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="usable"[^>]*aria-pressed="false"[^>]*>使える（2）<\/button>/);
+  assert.doesNotMatch(allHtml, /data-filter="sell"|売る用/);
+  for (const id of ['food_r1_base', 'gad_d2_base', 'med_r1_final', 'food_r1_mut']) {
+    assert.match(allHtml, new RegExp(`data-action="stock-to-shelf" data-id="${id}"`));
+  }
+
+  // 'rebuild': food_r1_base, gad_d2_base のみカード表示
+  const rebuildHtml = renderWarehouseBodyHtml(state, false, createUiState({ warehouseFilter: 'rebuild' }));
+  assert.match(rebuildHtml, /data-action="stock-to-shelf" data-id="food_r1_base"/);
+  assert.match(rebuildHtml, /data-action="stock-to-shelf" data-id="gad_d2_base"/);
+  assert.doesNotMatch(rebuildHtml, /data-action="stock-to-shelf" data-id="med_r1_final"/);
+  assert.doesNotMatch(rebuildHtml, /data-action="stock-to-shelf" data-id="food_r1_mut"/);
+
+  // 'usable': gad_d2_base, med_r1_final のみカード表示
+  const usableHtml = renderWarehouseBodyHtml(state, false, createUiState({ warehouseFilter: 'usable' }));
+  assert.doesNotMatch(usableHtml, /data-action="stock-to-shelf" data-id="food_r1_base"/);
+  assert.match(usableHtml, /data-action="stock-to-shelf" data-id="gad_d2_base"/);
+  assert.match(usableHtml, /data-action="stock-to-shelf" data-id="med_r1_final"/);
+  assert.doesNotMatch(usableHtml, /data-action="stock-to-shelf" data-id="food_r1_mut"/);
+
+  // 条件一致0件時は案内表示（「倉庫は空です」ではない）
+  const noMatchState = createDefaultState();
+  noMatchState.inv = { food_r1_base: 2 };
+  const noMatchHtml = renderWarehouseBodyHtml(noMatchState, false, createUiState({ warehouseFilter: 'usable' }));
+  assert.match(noMatchHtml, /warehouse-filter-bar/);
+  assert.match(noMatchHtml, /使える（0）/);
+  assert.match(noMatchHtml, /この条件に一致する商品はありません。「すべて」に戻すと確認できます。/);
+  assert.doesNotMatch(noMatchHtml, /倉庫は空です/);
+
+  // クリックディスパッチャ経由で set-warehouse-filter が uiState.warehouseFilter を更新して再描画する
+  const appMain = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  const uiState = createUiState({ prepTab: 'shop', warehouseFilter: 'all' });
+  const ctx: AppContext = {
+    dom: { appMain: appMain as unknown as HTMLElement } as AppContext['dom'],
+    debugSession: { enabled: false, memoryOnly: false, activateMemoryOnly() {} },
+    state,
+    runtime,
+    uiState,
+    droneRuleHistory: createDroneRuleHistory(),
+    pendingImportState: null,
+    persistState() {},
+    activateDebugMemoryMode() {},
+    syncBodyClasses() {},
+    renderAll() {
+      renderMain(appMain as unknown as HTMLElement, ctx.state, ctx.runtime, ctx.uiState);
+    },
+    renderTickFrame() {},
+    syncHeaderOnDrawerChange() {},
+    scrollToTop() {},
+    handleActionResult() {},
+  };
+  const dispatchAction = createClickActionDispatcher({
+    ctx,
+    fx: { showToast() {} } as unknown as ActionDeps['fx'],
+    modals: {} as unknown as ActionDeps['modals'],
+    gameLoop: {} as unknown as ActionDeps['gameLoop'],
+    save: {} as unknown as ActionDeps['save'],
+  });
+
+  dispatchAction({ dataset: { action: 'set-warehouse-filter', filter: 'usable' } } as unknown as HTMLButtonElement);
+  assert.equal(ctx.uiState.warehouseFilter, 'usable');
+  assert.match(appMain.innerHTML, /data-action="stock-to-shelf" data-id="gad_d2_base"/);
+  assert.match(appMain.innerHTML, /data-action="stock-to-shelf" data-id="med_r1_final"/);
+  assert.doesNotMatch(appMain.innerHTML, /data-action="stock-to-shelf" data-id="food_r1_base"/);
+
+  // 不正な filter 値('sell' 等)は無視される
+  dispatchAction({ dataset: { action: 'set-warehouse-filter', filter: 'sell' } } as unknown as HTMLButtonElement);
+  assert.equal(ctx.uiState.warehouseFilter, 'usable');
+  dispatchAction({ dataset: { action: 'set-warehouse-filter', filter: 'invalid' } } as unknown as HTMLButtonElement);
+  assert.equal(ctx.uiState.warehouseFilter, 'usable');
+});
+
+test('ENゲージ直下のクイック使用バー: 抽出・並び順・無効状態・ワンタップ使用を検証', () => {
+  // 対象外のみ / 在庫0のみではクイック使用バー自体を出力しない
+  const excludedState = createDefaultState();
+  excludedState.sold.med_r1_final = SUPPLY_CONFIG.autoMorningUnlockSold;
+  excludedState.autoMorning.med_r1_final = true;
+  excludedState.inv = {
+    food_r1_final: 2, // boost_buzz（対象外）
+    arm_r1_final: 2, // analyze_tp（対象外）
+    med_r1_final: 0, // 在庫0（対象外）
+  };
+  const noQuickHtml = renderWarehouseBodyHtml(excludedState, false, createUiState());
+  assert.doesNotMatch(noQuickHtml, /warehouse-quick-use/);
+
+  // 抽出と並び順（tune_success昇順 -> charge_en通常enAmount昇順 -> fullEn -> fullEn+nextDayMaxEnBonus）
+  const state = createDefaultState();
+  state.en = 40;
+  state.lv.scan = 1;
+  state.inv = {
+    gad_r2_mut_b: 1, // fullEn + nextDayMaxEnBonus: 50
+    gad_r1_final: 2, // +90
+    med_e2_mut_b: 1, // +60%
+    gad_f2_mut_b: 3, // fullEn
+    med_r1_final: 4, // +25%
+    gad_d2_base: 5, // +35
+    med_d1_mut_b: 2, // +40%
+  };
+
+  const html = renderWarehouseBodyHtml(state, false, createUiState());
+  const gaugeIdx = html.indexOf('class="gauge"');
+  const quickIdx = html.indexOf('class="warehouse-quick-use"');
+  const scannerIdx = html.indexOf('warehouse-scanner-toggle');
+  assert.ok(gaugeIdx >= 0 && quickIdx > gaugeIdx && scannerIdx > quickIdx);
+
+  const quickSection = html.slice(quickIdx, scannerIdx);
+  assert.match(quickSection, /aria-label="クイック使用"/);
+  assert.match(quickSection, /class="warehouse-quick-use-label">クイック使用<\/span>/);
+
+  const expectedOrder = [
+    'med_r1_final',
+    'med_d1_mut_b',
+    'med_e2_mut_b',
+    'gad_d2_base',
+    'gad_r1_final',
+    'gad_f2_mut_b',
+    'gad_r2_mut_b',
+  ];
+  const actualIds = Array.from(quickSection.matchAll(/data-id="([^"]+)"/g), (m) => m[1]);
+  assert.deepEqual(actualIds, expectedOrder);
+
+  // 表示内容（アイテム名・効果量・在庫数・title・lock-run）
+  assert.match(
+    quickSection,
+    /class="btn-sm warehouse-quick-use-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \+25%">🧪 <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">\+25%<\/span> <span class="quick-use-qty">×4<\/span><\/button>/
+  );
+  assert.match(
+    quickSection,
+    /data-id="gad_d2_base" data-use-kind="charge_en"[^>]*>⚡ <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">\+35<\/span> <span class="quick-use-qty">×5<\/span><\/button>/
+  );
+  assert.match(
+    quickSection,
+    /data-id="gad_f2_mut_b" data-use-kind="charge_en"[^>]*>⚡ <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">全回復<\/span> <span class="quick-use-qty">×3<\/span><\/button>/
+  );
+  assert.match(
+    quickSection,
+    /data-id="gad_r2_mut_b" data-use-kind="charge_en"[^>]*>⚡ <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">全回復\+翌50<\/span> <span class="quick-use-qty">×1<\/span><\/button>/
+  );
+
+  // 営業中(isRunning=true): 全クイック使用ボタンが disabled
+  const runningHtml = renderWarehouseBodyHtml(state, true, createUiState());
+  const runningQuickSection = runningHtml.slice(
+    runningHtml.indexOf('class="warehouse-quick-use"'),
+    runningHtml.indexOf('warehouse-scanner-toggle')
+  );
+  const runningBtns = runningQuickSection.match(/<button[^>]*>/g) ?? [];
+  assert.equal(runningBtns.length, expectedOrder.length);
+  for (const btnTag of runningBtns) {
+    assert.match(btnTag, /disabled/);
+  }
+
+  // EN満タン時は charge_en のみ disabled + title="すでにエネルギーがMAXです"、tune_success は有効
+  state.en = 100;
+  const fullEnHtml = renderWarehouseBodyHtml(state, false, createUiState());
+  const fullEnQuick = fullEnHtml.slice(
+    fullEnHtml.indexOf('class="warehouse-quick-use"'),
+    fullEnHtml.indexOf('warehouse-scanner-toggle')
+  );
+  assert.match(fullEnQuick, /data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>/);
+  assert.match(fullEnQuick, /<button[^>]*data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>/);
+
+  // 薬品上限到達時は tune_success のみ disabled + title="すでにチューニング効果がMAXです"
+  state.en = 40;
+  state.dayMedBuff = { successBonus: 60 };
+  const maxBuffHtml = renderWarehouseBodyHtml(state, false, createUiState());
+  const maxBuffQuick = maxBuffHtml.slice(
+    maxBuffHtml.indexOf('class="warehouse-quick-use"'),
+    maxBuffHtml.indexOf('warehouse-scanner-toggle')
+  );
+  assert.match(maxBuffQuick, /data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>/);
+  assert.match(maxBuffQuick, /<button[^>]*data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/);
+
+  // クリックディスパッチャ経由でワンタップ使用が動作する
+  state.dayMedBuff = null;
+  const appMain = createMockClassListTarget();
+  const runtime = createRuntimeState();
+  const uiState = createUiState({ prepTab: 'shop' });
+  const ctx: AppContext = {
+    dom: {
+      appMain: appMain as unknown as HTMLElement,
+      infoDialog: createMockDialog() as unknown as HTMLDialogElement,
+    } as AppContext['dom'],
+    debugSession: { enabled: false, memoryOnly: false, activateMemoryOnly() {} },
+    state,
+    runtime,
+    uiState,
+    droneRuleHistory: createDroneRuleHistory(),
+    pendingImportState: null,
+    persistState() {},
+    activateDebugMemoryMode() {},
+    syncBodyClasses() {},
+    renderAll() {
+      renderMain(appMain as unknown as HTMLElement, ctx.state, ctx.runtime, ctx.uiState);
+    },
+    renderTickFrame() {},
+    syncHeaderOnDrawerChange() {},
+    scrollToTop() {},
+    handleActionResult(res) {
+      if (res?.ok) ctx.renderAll();
+    },
+  };
+  const dispatchAction = createClickActionDispatcher({
+    ctx,
+    fx: { showToast() {} } as unknown as ActionDeps['fx'],
+    modals: { syncOpenInfoDialog: async () => {} } as unknown as ActionDeps['modals'],
+    gameLoop: {} as unknown as ActionDeps['gameLoop'],
+    save: {} as unknown as ActionDeps['save'],
+  });
+
+  dispatchAction({
+    dataset: { action: 'use-item', id: 'med_r1_final', useKind: 'tune_success' },
+  } as unknown as HTMLButtonElement);
+  assert.deepEqual(ctx.state.dayMedBuff, { successBonus: 25 });
+  assert.equal(state.inv.med_r1_final, 3);
+
+  dispatchAction({
+    dataset: { action: 'use-item', id: 'gad_d2_base', useKind: 'charge_en' },
+  } as unknown as HTMLButtonElement);
+  assert.equal(state.en, 75);
+  assert.equal(state.inv.gad_d2_base, 4);
 });
 

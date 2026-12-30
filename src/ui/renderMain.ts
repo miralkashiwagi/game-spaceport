@@ -52,7 +52,7 @@ function renderShopView(
   const warehouseSection = renderSection(
     'inv',
     `保有倉庫（${used}/${cap}）`,
-    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, isRunning)}</div>`
+    `<div id="warehouse-body">${renderWarehouseBodyHtml(state, isRunning, uiState)}</div>`
   );
 
   container.innerHTML = `<div class="view-grid-2col">
@@ -167,7 +167,7 @@ export function renderMainTickFrame(
   }
   const warehouseBody = document.getElementById('warehouse-body');
   if (warehouseBody) {
-    setInnerHtmlIfChanged(warehouseBody, renderWarehouseBodyHtml(state, true));
+    setInnerHtmlIfChanged(warehouseBody, renderWarehouseBodyHtml(state, true, uiState));
     const invSecTitle = document.querySelector('#sec-inv .sec-title');
     if (invSecTitle) {
       const nextTitle = `保有倉庫（${getStorageUsed(state)}/${getStorageCapacity(state)}）`;
