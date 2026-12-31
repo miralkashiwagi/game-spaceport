@@ -4,7 +4,6 @@
  */
 import { BONUS_BANQUET_CONFIG, GATE_STAGES } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
-import { getStoryBeat } from '../data/stories.ts';
 import {
   buildGateCompleteStats,
   getBonusBanquetProgress,
@@ -18,7 +17,6 @@ import {
 import type { GameState } from '../types.ts';
 import {
   renderDetailSection,
-  renderDialogueCardHtml,
   renderGauge,
   renderItemLabel,
   renderStatList,
@@ -287,10 +285,6 @@ export function renderGateContentHtml(
   }
 
   if (progress.mode === 'complete') {
-    const stage5Beat = getStoryBeat('gate_stage_5');
-    const dialogueHtml = (stage5Beat.dialogueLines ?? [])
-      .map((line) => renderDialogueCardHtml(line))
-      .join('');
     const banquet = getBonusBanquetProgress(state);
 
     const completeStats: StatRow[] = buildGateCompleteStats(state);
@@ -360,7 +354,6 @@ export function renderGateContentHtml(
       { tag: 'div' }
     )}
     ${banquetSectionHtml}
-    ${renderDetailSection('祝賀の掛け合い', dialogueHtml, { tag: 'div' })}
     ${renderDetailSection(
       'エンドレス目標: 図鑑コンプリート',
       renderGauge(disc, ITEMS.length, '#f5c542', `図鑑達成 ${disc} / ${ITEMS.length} 種`),
