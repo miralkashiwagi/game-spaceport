@@ -374,11 +374,11 @@ interface WarehouseItemEntry {
 function renderWarehouseQuickUseTriggerHtml(state: GameState): string {
   const groups = getQuickUseGroups(state);
   const parts: string[] = [];
-  if (groups.tuneSuccess.length > 0) {
-    parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
-  }
   if (groups.chargeEn.length > 0) {
     parts.push(`EN回復 ${groups.chargeEn.length}種`);
+  }
+  if (groups.tuneSuccess.length > 0) {
+    parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
   }
   if (groups.boostBuzz.length > 0) {
     parts.push(`賑わいUP ${groups.boostBuzz.length}種`);

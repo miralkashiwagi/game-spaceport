@@ -2262,7 +2262,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(quickBarSection, /quick-use-trigger-title">⚡ クイック使用<\/span>/);
   assert.match(
     quickBarSection,
-    /quick-use-trigger-summary">成功率UP 3種 \/ EN回復 4種 \/ 賑わいUP 3種 \/ 工房EXP 3種<\/span>/
+    /quick-use-trigger-summary">EN回復 4種 \/ 成功率UP 3種 \/ 賑わいUP 3種 \/ 工房EXP 3種<\/span>/
   );
   assert.match(quickBarSection, /quick-use-trigger-action"[^>]*>使う /);
 
@@ -2296,7 +2296,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   );
   assert.deepEqual(quickUseIds, usableInStockIds);
 
-  // 3) open-quick-use-modal ディスパッチでモーダルが開き、4見出し・並び順・効果表示・在庫表示が正しいこと
+  // 3) open-quick-use-modal ディスパッチでモーダルが開き、4見出し・並び順・効果表示・在庫表示・全体タップボタンが正しいこと
   const appMain = createMockClassListTarget();
   const infoDialog = createMockDialog();
   const runtime = createRuntimeState();
@@ -2349,30 +2349,48 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(infoDialog.innerHTML, /工房エネルギー 40 \/ 100/);
   assert.match(infoDialog.innerHTML, /<span class="status-chip">🧪 成功率バフ なし<\/span>/);
   assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 25%<\/span>/);
+  assert.doesNotMatch(infoDialog.innerHTML, /quick-use-row|quick-use-action|>使う<\/button>/);
 
-  const tuneHeadingIdx = infoDialog.innerHTML.indexOf('🧪 リビルド成功率を上げる');
+  assert.match(
+    infoDialog.innerHTML,
+    /<section class="quick-use-section is-charge-en">\s*<h3 class="quick-use-section-title">⚡ 工房エネルギーを回復する<\/h3>/
+  );
+  assert.match(
+    infoDialog.innerHTML,
+    /<section class="quick-use-section is-tune-success">\s*<h3 class="quick-use-section-title">🧪 リビルド成功率を上げる<\/h3>/
+  );
+  assert.match(
+    infoDialog.innerHTML,
+    /<section class="quick-use-section is-boost-buzz">\s*<h3 class="quick-use-section-title">🍽 店の賑わいを上げる<\/h3>/
+  );
+  assert.match(
+    infoDialog.innerHTML,
+    /<section class="quick-use-section is-analyze-tp">\s*<h3 class="quick-use-section-title">🔬 工房EXPを獲得する<\/h3>/
+  );
+
   const chargeHeadingIdx = infoDialog.innerHTML.indexOf('⚡ 工房エネルギーを回復する');
+  const tuneHeadingIdx = infoDialog.innerHTML.indexOf('🧪 リビルド成功率を上げる');
   const buzzHeadingIdx = infoDialog.innerHTML.indexOf('🍽 店の賑わいを上げる');
   const analyzeHeadingIdx = infoDialog.innerHTML.indexOf('🔬 工房EXPを獲得する');
   assert.ok(
-    tuneHeadingIdx > 0 &&
-      chargeHeadingIdx > tuneHeadingIdx &&
-      buzzHeadingIdx > chargeHeadingIdx &&
+    chargeHeadingIdx > 0 &&
+      tuneHeadingIdx > chargeHeadingIdx &&
+      buzzHeadingIdx > tuneHeadingIdx &&
       analyzeHeadingIdx > buzzHeadingIdx
   );
 
-  const tuneSectionHtml = infoDialog.innerHTML.slice(tuneHeadingIdx, chargeHeadingIdx);
-  const chargeSectionHtml = infoDialog.innerHTML.slice(chargeHeadingIdx, buzzHeadingIdx);
+  const chargeSectionHtml = infoDialog.innerHTML.slice(chargeHeadingIdx, tuneHeadingIdx);
+  const tuneSectionHtml = infoDialog.innerHTML.slice(tuneHeadingIdx, buzzHeadingIdx);
   const buzzSectionHtml = infoDialog.innerHTML.slice(buzzHeadingIdx, analyzeHeadingIdx);
   const analyzeSectionHtml = infoDialog.innerHTML.slice(analyzeHeadingIdx);
 
   assert.deepEqual(
-    Array.from(tuneSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
-    ['med_r1_final', 'med_d1_mut_b', 'med_e2_mut_b']
-  );
-  assert.deepEqual(
     Array.from(chargeSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
     ['gad_d2_base', 'gad_r1_final', 'gad_f2_mut_b', 'gad_r2_mut_b']
+  );
+  assert.deepEqual(
+    Array.from(tuneSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
+    ['med_r1_final', 'med_d1_mut_b', 'med_e2_mut_b']
   );
   assert.deepEqual(
     Array.from(buzzSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
@@ -2383,16 +2401,17 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     ['arm_r1_final', 'arm_g_mut', 'arm_f2_mut']
   );
 
-  // 倉庫カードと同じラベル表示になっていること
+  // 倉庫カードと同じラベル表示・全体タップボタン（効果・在庫・アイテム名）になっていること
   for (const [kind, entries] of [
-    ['tune_success', groups.tuneSuccess],
     ['charge_en', groups.chargeEn],
+    ['tune_success', groups.tuneSuccess],
     ['boost_buzz', groups.boostBuzz],
     ['analyze_tp', groups.analyzeTp],
   ] as const) {
-    for (const { item } of entries) {
+    for (const { item, qty } of entries) {
       const meta = getUseActionButtonMeta(state, item, kind, 'compact');
       const escapedLabel = meta.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedName = item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       assert.match(
         html,
         new RegExp(
@@ -2402,40 +2421,42 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
       assert.match(
         infoDialog.innerHTML,
         new RegExp(
-          `<span class="status-chip is-accent">${escapedLabel}</span>[\\s\\S]*?data-action="use-item" data-id="${item.id}" data-use-kind="${kind}"`
+          `<button type="button" class="quick-use-item-btn lock-run" data-action="use-item" data-id="${item.id}" data-use-kind="${kind}"[^>]*>[\\s\\S]*?<span class="quick-use-item-effect">${escapedLabel}</span>[\\s\\S]*?<span class="quick-use-item-qty">×${qty}</span>[\\s\\S]*?<span class="quick-use-item-sub">[\\s\\S]*?${escapedName}[\\s\\S]*?</span>[\\s\\S]*?</button>`
         )
       );
     }
   }
 
   assert.match(
+    chargeSectionHtml,
+    /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+: ⚡ EN回復 \+35">[\s\S]*?<span class="quick-use-item-effect">⚡ EN回復 \+35<\/span>[\s\S]*?<span class="quick-use-item-qty">×5<\/span>[\s\S]*?<span class="quick-use-item-sub">[\s\S]*?軍用リアクターセル[\s\S]*?<\/span>/
+  );
+  assert.match(
+    chargeSectionHtml,
+    /data-action="use-item" data-id="gad_f2_mut_b" data-use-kind="charge_en"[^>]*>[\s\S]*?<span class="quick-use-item-effect">⚡ EN全回復<\/span>[\s\S]*?<span class="quick-use-item-qty">×3<\/span>/
+  );
+  assert.match(
+    chargeSectionHtml,
+    /data-action="use-item" data-id="gad_r2_mut_b" data-use-kind="charge_en"[^>]*>[\s\S]*?<span class="quick-use-item-effect">⚡ EN全回復・翌日上限\+50<\/span>[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/
+  );
+  assert.match(
     tuneSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">🧪 成功率UP \+25%<\/span>[\s\S]*?<span class="status-chip">在庫 4<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \+25%">使う<\/button>/
-  );
-  assert.match(
-    chargeSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN回復 \+35<\/span>[\s\S]*?<span class="status-chip">在庫 5<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"/
-  );
-  assert.match(
-    chargeSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN全回復<\/span>[\s\S]*?<span class="status-chip">在庫 3<\/span>[\s\S]*?data-action="use-item" data-id="gad_f2_mut_b" data-use-kind="charge_en"/
-  );
-  assert.match(
-    chargeSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN全回復・翌日上限\+50<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="gad_r2_mut_b" data-use-kind="charge_en"/
+    new RegExp(
+      `data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \\+25%">[\\s\\S]*?<span class="quick-use-item-effect">🧪 成功率UP \\+25%<\\/span>[\\s\\S]*?<span class="quick-use-item-qty">×4<\\/span>[\\s\\S]*?<span class="quick-use-item-sub">[\\s\\S]*?${getItem('med_r1_final')!.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?<\\/span>`
+    )
   );
   assert.match(
     buzzSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">🍽 賑わいUP \+40%<\/span>[\s\S]*?<span class="status-chip">在庫 3<\/span>[\s\S]*?data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"/
+    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*>[\s\S]*?<span class="quick-use-item-effect">🍽 賑わいUP \+40%<\/span>[\s\S]*?<span class="quick-use-item-qty">×3<\/span>/
   );
   assert.match(
     buzzSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">🍽 ブーム発動<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="food_e2_mut" data-use-kind="boost_buzz"/
+    /data-action="use-item" data-id="food_e2_mut" data-use-kind="boost_buzz"[^>]*>[\s\S]*?<span class="quick-use-item-effect">🍽 ブーム発動<\/span>[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/
   );
   assert.match(
     analyzeSectionHtml,
     new RegExp(
-      `class="quick-use-meta">[\\s\\S]*?<span class="status-chip is-accent">🔬 工房EXP \\+${getItemAnalyzeTp('arm_r1_final')}<\\/span>[\\s\\S]*?<span class="status-chip">在庫 2<\\/span>[\\s\\S]*?data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"`
+      `data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"[^>]*>[\\s\\S]*?<span class="quick-use-item-effect">🔬 工房EXP \\+${getItemAnalyzeTp('arm_r1_final')}</span>[\\s\\S]*?<span class="quick-use-item-qty">×2</span>`
     )
   );
 
@@ -2446,6 +2467,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   const runningBtns = checkDialog.innerHTML.match(/<button[^>]*data-action="use-item"[^>]*>/g) ?? [];
   assert.equal(runningBtns.length, 13);
   for (const btnTag of runningBtns) {
+    assert.match(btnTag, /class="quick-use-item-btn lock-run"/);
     assert.match(btnTag, /disabled/);
   }
 
@@ -2453,11 +2475,11 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
   assert.match(
     checkDialog.innerHTML,
-    /<span class="status-chip">⚡ EN満タン<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>/
+    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>[\s\S]*?<span class="quick-use-item-effect">⚡ EN満タン<\/span>/
   );
   assert.match(
     checkDialog.innerHTML,
-    /<span class="status-chip is-accent">🧪 成功率UP \+25%<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>/
+    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>[\s\S]*?<span class="quick-use-item-effect">🧪 成功率UP \+25%<\/span>/
   );
 
   state.en = 40;
@@ -2466,11 +2488,11 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(checkDialog.innerHTML, /🧪 成功率\+60% MAX/);
   assert.match(
     checkDialog.innerHTML,
-    /<span class="status-chip">🧪 成功率上限<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>/
+    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>[\s\S]*?<span class="quick-use-item-effect">🧪 成功率上限<\/span>/
   );
   assert.match(
     checkDialog.innerHTML,
-    /<span class="status-chip is-accent">⚡ EN回復 \+35<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/
+    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>[\s\S]*?<span class="quick-use-item-effect">⚡ EN回復 \+35<\/span>/
   );
 
   state.dayMedBuff = null;
@@ -2484,7 +2506,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     assert.match(
       checkDialog.innerHTML,
       new RegExp(
-        `<span class="status-chip">🍽 ブーム中<\\/span>[\\s\\S]*?data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>`
+        `class="quick-use-item-btn lock-run" data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>[\\s\\S]*?<span class="quick-use-item-effect">🍽 ブーム中</span>`
       )
     );
   }
@@ -2502,7 +2524,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.deepEqual(ctx.state.dayMedBuff, { successBonus: 25 });
   assert.equal(state.inv.med_r1_final, 3);
   assert.match(infoDialog.innerHTML, /🧪 成功率\+25%<\/span>/);
-  assert.match(infoDialog.innerHTML, /在庫 3<\/span>[\s\S]*?data-id="med_r1_final"/);
+  assert.match(infoDialog.innerHTML, /data-id="med_r1_final"[\s\S]*?<span class="quick-use-item-qty">×3<\/span>/);
 
   dispatchAction({
     dataset: { action: 'use-item', id: 'gad_d2_base', useKind: 'charge_en' },
@@ -2511,7 +2533,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.equal(state.en, 75);
   assert.equal(state.inv.gad_d2_base, 4);
   assert.match(infoDialog.innerHTML, /工房エネルギー 75 \/ 100/);
-  assert.match(infoDialog.innerHTML, /在庫 4<\/span>[\s\S]*?data-id="gad_d2_base"/);
+  assert.match(infoDialog.innerHTML, /data-id="gad_d2_base"[\s\S]*?<span class="quick-use-item-qty">×4<\/span>/);
 
   dispatchAction({
     dataset: { action: 'use-item', id: 'food_r1_final', useKind: 'boost_buzz' },
@@ -2520,7 +2542,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.equal(state.bustle, 65);
   assert.equal(state.inv.food_r1_final, 2);
   assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 65%<\/span>/);
-  assert.match(infoDialog.innerHTML, /在庫 2<\/span>[\s\S]*?data-id="food_r1_final"/);
+  assert.match(infoDialog.innerHTML, /data-id="food_r1_final"[\s\S]*?<span class="quick-use-item-qty">×2<\/span>/);
 
   const expectedArmTp = getItemAnalyzeTp('arm_r1_final');
   dispatchAction({
@@ -2529,14 +2551,14 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   await Promise.resolve();
   assert.equal(state.dayWorkshopTp, expectedArmTp);
   assert.equal(state.inv.arm_r1_final, 1);
-  assert.match(infoDialog.innerHTML, /在庫 1<\/span>[\s\S]*?data-id="arm_r1_final"/);
+  assert.match(infoDialog.innerHTML, /data-id="arm_r1_final"[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/);
 
   // 6) 対象アイテムが0種になった状態で openQuickUseDialog を呼ぶと空ヒントが表示されること
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, excludedState, false);
   assert.match(checkDialog.innerHTML, /現在、クイック使用できるアイテムはありません。/);
   assert.doesNotMatch(
     checkDialog.innerHTML,
-    /🧪 リビルド成功率を上げる|⚡ 工房エネルギーを回復する|🍽 店の賑わいを上げる|🔬 工房EXPを獲得する/
+    /⚡ 工房エネルギーを回復する|🧪 リビルド成功率を上げる|🍽 店の賑わいを上げる|🔬 工房EXPを獲得する/
   );
 });
 
