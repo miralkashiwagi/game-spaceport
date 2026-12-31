@@ -1398,38 +1398,6 @@
     gap: 4px;
   }
 
-  .quick-use-section {
-    --quick-use-accent: var(--accent);
-    margin-block-start: 12px;
-  }
-
-  .quick-use-section.is-charge-en {
-    --quick-use-accent: var(--accent);
-  }
-
-  .quick-use-section.is-tune-success {
-    --quick-use-accent: var(--positive-text);
-  }
-
-  .quick-use-section.is-boost-buzz {
-    --quick-use-accent: var(--warn-text);
-  }
-
-  .quick-use-section.is-analyze-tp {
-    --quick-use-accent: var(--info-text);
-  }
-
-  .quick-use-section-title {
-    margin-block: 0 7px;
-    padding-block: 2px;
-    padding-inline: 8px 4px;
-    border-inline-start: 3px solid var(--quick-use-accent);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    color: var(--text);
-    line-height: 1.3;
-  }
-
   .quick-use-list {
     display: flex;
     flex-direction: column;
@@ -1437,30 +1405,15 @@
   }
 
   .quick-use-item-btn {
-    inline-size: 100%;
-    min-block-size: 50px;
+    min-block-size: 48px;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
-    padding-block: 8px;
+    gap: 3px;
+    padding-block: 7px;
     padding-inline: 10px;
-    border: 1px solid var(--line-strong);
-    border-inline-start: 3px solid var(--quick-use-accent);
-    border-radius: var(--radius-sm);
-    background: var(--surface-panel-soft);
-    color: var(--text);
     text-align: start;
     min-inline-size: 0;
-  }
-
-  .quick-use-item-btn:hover:not(:disabled) {
-    border-color: var(--quick-use-accent);
-    background: rgba(16, 32, 52, 0.85);
-  }
-
-  .quick-use-item-btn:disabled {
-    border-inline-start-color: var(--line);
   }
 
   .quick-use-item-head {
@@ -1474,27 +1427,11 @@
 
   .quick-use-item-effect {
     font-size: var(--text-sm);
-    font-weight: 800;
-    color: var(--accent);
+    font-weight: 700;
+    color: var(--text);
     line-height: 1.3;
     min-inline-size: 0;
     overflow-wrap: anywhere;
-  }
-
-  .quick-use-section.is-tune-success .quick-use-item-effect {
-    color: var(--positive-text);
-  }
-
-  .quick-use-section.is-boost-buzz .quick-use-item-effect {
-    color: var(--warn-text);
-  }
-
-  .quick-use-section.is-analyze-tp .quick-use-item-effect {
-    color: var(--info-text);
-  }
-
-  .quick-use-section .quick-use-item-btn:disabled .quick-use-item-effect {
-    color: var(--text-dim);
   }
 
   .quick-use-item-qty {
@@ -1520,7 +1457,7 @@
   .quick-use-item-sub .item-name {
     min-inline-size: 0;
     overflow-wrap: anywhere;
-    color: var(--text);
+    color: var(--text-dim);
     font-weight: 500;
   }
 

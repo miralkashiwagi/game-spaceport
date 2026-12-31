@@ -15,6 +15,7 @@ import {
 } from '../../engine/selectors.ts';
 import type { GameState, ItemDef } from '../../types.ts';
 import {
+  renderDetailSection,
   renderEmptyHint,
   renderGauge,
   renderItemLabel,
@@ -111,8 +112,6 @@ export function getQuickUseGroups(state: GameState): QuickUseGroups {
   return { tuneSuccess, chargeEn, boostBuzz, analyzeTp };
 }
 
-type QuickUseSectionTone = 'charge-en' | 'tune-success' | 'boost-buzz' | 'analyze-tp';
-
 function renderQuickUseListHtml(
   state: GameState,
   entries: readonly QuickUseEntry[],
@@ -129,7 +128,7 @@ function renderQuickUseListHtml(
       const titleText = meta.disabledReason ?? `${item.name}: ${meta.label}`;
       const escapedId = escapeHtml(item.id);
 
-      return `<button type="button" class="quick-use-item-btn lock-run" data-action="use-item" data-id="${escapedId}" data-use-kind="${kind}" title="${escapeHtml(titleText)}"${disabled ? ' disabled' : ''}>
+      return `<button type="button" class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="${escapedId}" data-use-kind="${kind}" title="${escapeHtml(titleText)}"${disabled ? ' disabled' : ''}>
         <span class="quick-use-item-head">
           <span class="quick-use-item-effect">${escapeHtml(meta.label)}</span>
           <span class="quick-use-item-qty">×${qty}</span>
@@ -140,17 +139,6 @@ function renderQuickUseListHtml(
     .join('');
 
   return `<div class="quick-use-list">${rowsHtml}</div>`;
-}
-
-function renderQuickUseSectionHtml(
-  title: string,
-  tone: QuickUseSectionTone,
-  listHtml: string
-): string {
-  return `<section class="quick-use-section is-${tone}">
-    <h3 class="quick-use-section-title">${escapeHtml(title)}</h3>
-    ${listHtml}
-  </section>`;
 }
 
 export function openQuickUseDialog(
@@ -183,36 +171,32 @@ export function openQuickUseDialog(
   const sections: string[] = [];
   if (groups.chargeEn.length > 0) {
     sections.push(
-      renderQuickUseSectionHtml(
+      renderDetailSection(
         '⚡ 工房エネルギーを回復する',
-        'charge-en',
         renderQuickUseListHtml(state, groups.chargeEn, isRunning)
       )
     );
   }
   if (groups.tuneSuccess.length > 0) {
     sections.push(
-      renderQuickUseSectionHtml(
+      renderDetailSection(
         '🧪 リビルド成功率を上げる',
-        'tune-success',
         renderQuickUseListHtml(state, groups.tuneSuccess, isRunning)
       )
     );
   }
   if (groups.boostBuzz.length > 0) {
     sections.push(
-      renderQuickUseSectionHtml(
+      renderDetailSection(
         '🍽 店の賑わいを上げる',
-        'boost-buzz',
         renderQuickUseListHtml(state, groups.boostBuzz, isRunning)
       )
     );
   }
   if (groups.analyzeTp.length > 0) {
     sections.push(
-      renderQuickUseSectionHtml(
+      renderDetailSection(
         '🔬 工房EXPを獲得する',
-        'analyze-tp',
         renderQuickUseListHtml(state, groups.analyzeTp, isRunning)
       )
     );

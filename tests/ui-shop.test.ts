@@ -2350,22 +2350,26 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(infoDialog.innerHTML, /<span class="status-chip">🧪 成功率バフ なし<\/span>/);
   assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 25%<\/span>/);
   assert.doesNotMatch(infoDialog.innerHTML, /quick-use-row|quick-use-action|>使う<\/button>/);
+  assert.doesNotMatch(
+    infoDialog.innerHTML,
+    /quick-use-section|is-charge-en|is-tune-success|is-boost-buzz|is-analyze-tp/
+  );
 
   assert.match(
     infoDialog.innerHTML,
-    /<section class="quick-use-section is-charge-en">\s*<h3 class="quick-use-section-title">⚡ 工房エネルギーを回復する<\/h3>/
+    /<section class="detail-section">[\s\S]*?<div class="detail-section-title">⚡ 工房エネルギーを回復する<\/div>/
   );
   assert.match(
     infoDialog.innerHTML,
-    /<section class="quick-use-section is-tune-success">\s*<h3 class="quick-use-section-title">🧪 リビルド成功率を上げる<\/h3>/
+    /<section class="detail-section">[\s\S]*?<div class="detail-section-title">🧪 リビルド成功率を上げる<\/div>/
   );
   assert.match(
     infoDialog.innerHTML,
-    /<section class="quick-use-section is-boost-buzz">\s*<h3 class="quick-use-section-title">🍽 店の賑わいを上げる<\/h3>/
+    /<section class="detail-section">[\s\S]*?<div class="detail-section-title">🍽 店の賑わいを上げる<\/div>/
   );
   assert.match(
     infoDialog.innerHTML,
-    /<section class="quick-use-section is-analyze-tp">\s*<h3 class="quick-use-section-title">🔬 工房EXPを獲得する<\/h3>/
+    /<section class="detail-section">[\s\S]*?<div class="detail-section-title">🔬 工房EXPを獲得する<\/div>/
   );
 
   const chargeHeadingIdx = infoDialog.innerHTML.indexOf('⚡ 工房エネルギーを回復する');
@@ -2421,7 +2425,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
       assert.match(
         infoDialog.innerHTML,
         new RegExp(
-          `<button type="button" class="quick-use-item-btn lock-run" data-action="use-item" data-id="${item.id}" data-use-kind="${kind}"[^>]*>[\\s\\S]*?<span class="quick-use-item-effect">${escapedLabel}</span>[\\s\\S]*?<span class="quick-use-item-qty">×${qty}</span>[\\s\\S]*?<span class="quick-use-item-sub">[\\s\\S]*?${escapedName}[\\s\\S]*?</span>[\\s\\S]*?</button>`
+          `<button type="button" class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="${item.id}" data-use-kind="${kind}"[^>]*>[\\s\\S]*?<span class="quick-use-item-effect">${escapedLabel}</span>[\\s\\S]*?<span class="quick-use-item-qty">×${qty}</span>[\\s\\S]*?<span class="quick-use-item-sub">[\\s\\S]*?${escapedName}[\\s\\S]*?</span>[\\s\\S]*?</button>`
         )
       );
     }
@@ -2467,7 +2471,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   const runningBtns = checkDialog.innerHTML.match(/<button[^>]*data-action="use-item"[^>]*>/g) ?? [];
   assert.equal(runningBtns.length, 13);
   for (const btnTag of runningBtns) {
-    assert.match(btnTag, /class="quick-use-item-btn lock-run"/);
+    assert.match(btnTag, /class="btn-full quick-use-item-btn lock-run"/);
     assert.match(btnTag, /disabled/);
   }
 
@@ -2475,11 +2479,11 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
   assert.match(
     checkDialog.innerHTML,
-    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>[\s\S]*?<span class="quick-use-item-effect">⚡ EN満タン<\/span>/
+    /class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>[\s\S]*?<span class="quick-use-item-effect">⚡ EN満タン<\/span>/
   );
   assert.match(
     checkDialog.innerHTML,
-    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>[\s\S]*?<span class="quick-use-item-effect">🧪 成功率UP \+25%<\/span>/
+    /class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>[\s\S]*?<span class="quick-use-item-effect">🧪 成功率UP \+25%<\/span>/
   );
 
   state.en = 40;
@@ -2488,11 +2492,11 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(checkDialog.innerHTML, /🧪 成功率\+60% MAX/);
   assert.match(
     checkDialog.innerHTML,
-    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>[\s\S]*?<span class="quick-use-item-effect">🧪 成功率上限<\/span>/
+    /class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>[\s\S]*?<span class="quick-use-item-effect">🧪 成功率上限<\/span>/
   );
   assert.match(
     checkDialog.innerHTML,
-    /class="quick-use-item-btn lock-run" data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>[\s\S]*?<span class="quick-use-item-effect">⚡ EN回復 \+35<\/span>/
+    /class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>[\s\S]*?<span class="quick-use-item-effect">⚡ EN回復 \+35<\/span>/
   );
 
   state.dayMedBuff = null;
@@ -2506,7 +2510,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     assert.match(
       checkDialog.innerHTML,
       new RegExp(
-        `class="quick-use-item-btn lock-run" data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>[\\s\\S]*?<span class="quick-use-item-effect">🍽 ブーム中</span>`
+        `class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>[\\s\\S]*?<span class="quick-use-item-effect">🍽 ブーム中</span>`
       )
     );
   }
