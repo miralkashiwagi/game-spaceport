@@ -19,7 +19,7 @@ import {
   sortWarehouseInventory,
 } from '../src/engine/actions.ts';
 import { createDroneRuleHistory } from '../src/engine/droneRuleHistory.ts';
-import { getCurrentPrice } from '../src/engine/selectors.ts';
+import { getCurrentPrice, getItemAnalyzeTp } from '../src/engine/selectors.ts';
 import { createRuntimeState } from '../src/engine/simulation.ts';
 import { createDefaultState } from '../src/engine/state.ts';
 import type { ActionResult } from '../src/types.ts';
@@ -48,7 +48,11 @@ import {
   openSwapShelfDialog,
   openWarehouseMenuDialog,
 } from '../src/ui/modals/item.ts';
-import { openQuickUseDialog } from '../src/ui/modals/quickUse.ts';
+import {
+  getQuickUseGroups,
+  isUsableWarehouseItem,
+  openQuickUseDialog,
+} from '../src/ui/modals/quickUse.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderMain, renderMainTickFrame } from '../src/ui/renderMain.ts';
@@ -2176,20 +2180,22 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
   assert.equal(ctx.uiState.warehouseFilter, 'usable');
 });
 
-test('クイック使用トリガーバー＆目的別モーダル: 抽出・並び順・無効状態・使用同期・0件表示を検証', async () => {
-  // 1) 対象外のみ / 在庫0のみではトリガーバーを出力しない
+test('クイック使用トリガーバー＆目的別モーダル: 抽出・並び順・無効状態・使用同期・0件表示・使えるフィルタ一致を検証', async () => {
+  // 1) 対象外（useEffect === null の通常アイテムのみ） / 在庫0のみではトリガーバーを出力しない
   const excludedState = createDefaultState();
   excludedState.sold.med_r1_final = SUPPLY_CONFIG.autoMorningUnlockSold;
   excludedState.autoMorning.med_r1_final = true;
   excludedState.inv = {
-    food_r1_final: 2, // boost_buzz（対象外）
-    arm_r1_final: 2, // analyze_tp（対象外）
+    food_r1_base: 2, // useEffect: null
+    gad_r1_base: 2, // useEffect: null
     med_r1_final: 0, // 在庫0（対象外）
+    food_r1_final: 0, // 在庫0（対象外）
+    arm_r1_final: 0, // 在庫0（対象外）
   };
   const noQuickHtml = renderWarehouseBodyHtml(excludedState, false, createUiState());
   assert.doesNotMatch(noQuickHtml, /warehouse-quick-use-bar|open-quick-use-modal/);
 
-  // 2) ENゲージ直下〜スキャナトグル間にトリガーバーが出力され、サマリーが正しいこと
+  // 2) 単一カテゴリごとのサマリー表示 & ENゲージ直下〜スキャナトグル間の配置確認
   const tuneOnlyState = createDefaultState();
   tuneOnlyState.inv = { med_r1_final: 2 };
   const tuneOnlyHtml = renderWarehouseBodyHtml(tuneOnlyState, false, createUiState());
@@ -2201,8 +2207,31 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   const chargeOnlyHtml = renderWarehouseBodyHtml(chargeOnlyState, false, createUiState());
   assert.match(chargeOnlyHtml, /quick-use-trigger-summary">EN回復 1種<\/span>/);
 
+  const buzzOnlyState = createDefaultState();
+  buzzOnlyState.inv = { food_r1_final: 2 };
+  const buzzOnlyHtml = renderWarehouseBodyHtml(buzzOnlyState, false, createUiState());
+  assert.match(buzzOnlyHtml, /quick-use-trigger-summary">賑わいUP 1種<\/span>/);
+
+  const analyzeOnlyState = createDefaultState();
+  analyzeOnlyState.inv = { arm_r1_final: 2 };
+  const analyzeOnlyHtml = renderWarehouseBodyHtml(analyzeOnlyState, false, createUiState());
+  assert.match(analyzeOnlyHtml, /quick-use-trigger-summary">工房EXP 1種<\/span>/);
+
+  // boost_buzz がなくブーム中でもない場合、賑わいチップは出ない
+  const noBuzzDialog = createMockDialog();
+  openQuickUseDialog(noBuzzDialog as unknown as HTMLDialogElement, tuneOnlyState, false);
+  assert.doesNotMatch(noBuzzDialog.innerHTML, /🍽 賑わい/);
+
+  // boost_buzz がなくてもブーム中なら賑わいブームチップが出る
+  tuneOnlyState.boomDaysLeft = 2;
+  openQuickUseDialog(noBuzzDialog as unknown as HTMLDialogElement, tuneOnlyState, false);
+  assert.match(noBuzzDialog.innerHTML, /<span class="status-chip is-accent">🍽 賑わい 100% ブーム中<\/span>/);
+  tuneOnlyState.boomDaysLeft = 0;
+
+  // 全4カテゴリ＋対象外＋在庫0を含めた状態で検証
   const state = createDefaultState();
   state.en = 40;
+  state.bustle = 25;
   state.lv.scan = 1;
   state.inv = {
     gad_r2_mut_b: 1, // fullEn + nextDayMaxEnBonus: 50
@@ -2212,6 +2241,14 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     med_r1_final: 4, // +25%
     gad_d2_base: 5, // +35
     med_d1_mut_b: 2, // +40%
+    food_e2_mut: 1, // maxBuzz: true
+    food_e1_mut: 2, // buzzAmount: 70
+    food_r1_final: 3, // buzzAmount: 40
+    arm_f2_mut: 1, // analyze_tp (大)
+    arm_r1_final: 2, // analyze_tp (小)
+    arm_g_mut: 3, // analyze_tp (中)
+    food_r1_base: 4, // useEffect: null（対象外）
+    med_e1_mut_b: 0, // 在庫0（クイック使用対象外）
   };
 
   const html = renderWarehouseBodyHtml(state, false, createUiState());
@@ -2223,10 +2260,43 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   const quickBarSection = html.slice(quickIdx, scannerIdx);
   assert.match(quickBarSection, /data-action="open-quick-use-modal" aria-label="クイック使用を開く"/);
   assert.match(quickBarSection, /quick-use-trigger-title">⚡ クイック使用<\/span>/);
-  assert.match(quickBarSection, /quick-use-trigger-summary">成功率UP 3種 \/ EN回復 4種<\/span>/);
+  assert.match(
+    quickBarSection,
+    /quick-use-trigger-summary">成功率UP 3種 \/ EN回復 4種 \/ 賑わいUP 3種 \/ 工房EXP 3種<\/span>/
+  );
   assert.match(quickBarSection, /quick-use-trigger-action"[^>]*>使う /);
 
-  // 3) open-quick-use-modal ディスパッチでモーダルが開き、目的別見出し・並び順・効果表示・在庫表示が正しいこと
+  // 倉庫の「使える」フィルタの対象アイテム種別（在庫>0）とクイック使用の対象が一致すること
+  const usableWarehouseHtml = renderWarehouseBodyHtml(
+    state,
+    false,
+    createUiState({ warehouseFilter: 'usable' })
+  );
+  const usableCardIds = Array.from(
+    usableWarehouseHtml.matchAll(/data-action="stock-to-shelf" data-id="([^"]+)"/g),
+    (m) => m[1]
+  );
+  const expectedUsableIds = Object.keys(state.inv).filter((id) => isUsableWarehouseItem(getItem(id)!));
+  assert.deepEqual(usableCardIds, expectedUsableIds);
+  assert.match(
+    usableWarehouseHtml,
+    new RegExp(`data-filter="usable"[^>]*>使える（${expectedUsableIds.length}）</button>`)
+  );
+  assert.doesNotMatch(usableWarehouseHtml, /data-action="stock-to-shelf" data-id="food_r1_base"/);
+
+  const groups = getQuickUseGroups(state);
+  const quickUseIds = new Set([
+    ...groups.tuneSuccess.map((e) => e.item.id),
+    ...groups.chargeEn.map((e) => e.item.id),
+    ...groups.boostBuzz.map((e) => e.item.id),
+    ...groups.analyzeTp.map((e) => e.item.id),
+  ]);
+  const usableInStockIds = new Set(
+    usableCardIds.filter((id) => (state.inv[id] ?? 0) > 0)
+  );
+  assert.deepEqual(quickUseIds, usableInStockIds);
+
+  // 3) open-quick-use-modal ディスパッチでモーダルが開き、4見出し・並び順・効果表示・在庫表示が正しいこと
   const appMain = createMockClassListTarget();
   const infoDialog = createMockDialog();
   const runtime = createRuntimeState();
@@ -2277,14 +2347,24 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.equal(infoDialog.dataset.quickUseModal, '1');
   assert.match(infoDialog.innerHTML, /⚡ クイック使用/);
   assert.match(infoDialog.innerHTML, /工房エネルギー 40 \/ 100/);
-  assert.match(infoDialog.innerHTML, /🧪 成功率バフ なし/);
+  assert.match(infoDialog.innerHTML, /<span class="status-chip">🧪 成功率バフ なし<\/span>/);
+  assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 25%<\/span>/);
 
   const tuneHeadingIdx = infoDialog.innerHTML.indexOf('🧪 リビルド成功率を上げる');
   const chargeHeadingIdx = infoDialog.innerHTML.indexOf('⚡ 工房エネルギーを回復する');
-  assert.ok(tuneHeadingIdx > 0 && chargeHeadingIdx > tuneHeadingIdx);
+  const buzzHeadingIdx = infoDialog.innerHTML.indexOf('🍽 店の賑わいを上げる');
+  const analyzeHeadingIdx = infoDialog.innerHTML.indexOf('🔬 工房EXPを獲得する');
+  assert.ok(
+    tuneHeadingIdx > 0 &&
+      chargeHeadingIdx > tuneHeadingIdx &&
+      buzzHeadingIdx > chargeHeadingIdx &&
+      analyzeHeadingIdx > buzzHeadingIdx
+  );
 
   const tuneSectionHtml = infoDialog.innerHTML.slice(tuneHeadingIdx, chargeHeadingIdx);
-  const chargeSectionHtml = infoDialog.innerHTML.slice(chargeHeadingIdx);
+  const chargeSectionHtml = infoDialog.innerHTML.slice(chargeHeadingIdx, buzzHeadingIdx);
+  const buzzSectionHtml = infoDialog.innerHTML.slice(buzzHeadingIdx, analyzeHeadingIdx);
+  const analyzeSectionHtml = infoDialog.innerHTML.slice(analyzeHeadingIdx);
 
   assert.deepEqual(
     Array.from(tuneSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
@@ -2294,6 +2374,39 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     Array.from(chargeSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
     ['gad_d2_base', 'gad_r1_final', 'gad_f2_mut_b', 'gad_r2_mut_b']
   );
+  assert.deepEqual(
+    Array.from(buzzSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
+    ['food_r1_final', 'food_e1_mut', 'food_e2_mut']
+  );
+  assert.deepEqual(
+    Array.from(analyzeSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
+    ['arm_r1_final', 'arm_g_mut', 'arm_f2_mut']
+  );
+
+  // 倉庫カードと同じラベル表示になっていること
+  for (const [kind, entries] of [
+    ['tune_success', groups.tuneSuccess],
+    ['charge_en', groups.chargeEn],
+    ['boost_buzz', groups.boostBuzz],
+    ['analyze_tp', groups.analyzeTp],
+  ] as const) {
+    for (const { item } of entries) {
+      const meta = getUseActionButtonMeta(state, item, kind, 'compact');
+      const escapedLabel = meta.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      assert.match(
+        html,
+        new RegExp(
+          `data-action="use-item" data-id="${item.id}" data-use-kind="${kind}"[^>]*>${escapedLabel}</button>`
+        )
+      );
+      assert.match(
+        infoDialog.innerHTML,
+        new RegExp(
+          `<span class="status-chip is-accent">${escapedLabel}</span>[\\s\\S]*?data-action="use-item" data-id="${item.id}" data-use-kind="${kind}"`
+        )
+      );
+    }
+  }
 
   assert.match(
     tuneSectionHtml,
@@ -2311,13 +2424,27 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     chargeSectionHtml,
     /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN全回復・翌日上限\+50<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="gad_r2_mut_b" data-use-kind="charge_en"/
   );
+  assert.match(
+    buzzSectionHtml,
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">🍽 賑わいUP \+40%<\/span>[\s\S]*?<span class="status-chip">在庫 3<\/span>[\s\S]*?data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"/
+  );
+  assert.match(
+    buzzSectionHtml,
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">🍽 ブーム発動<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="food_e2_mut" data-use-kind="boost_buzz"/
+  );
+  assert.match(
+    analyzeSectionHtml,
+    new RegExp(
+      `class="quick-use-meta">[\\s\\S]*?<span class="status-chip is-accent">🔬 工房EXP \\+${getItemAnalyzeTp('arm_r1_final')}<\\/span>[\\s\\S]*?<span class="status-chip">在庫 2<\\/span>[\\s\\S]*?data-action="use-item" data-id="arm_r1_final" data-use-kind="analyze_tp"`
+    )
+  );
 
-  // 4) 営業中(isRunning=true)・EN満タン時・薬品上限到達時の disabled と title
+  // 4) 営業中(isRunning=true)・EN満タン時・薬品上限到達時・ブーム中の disabled と title
   const checkDialog = createMockDialog();
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, true);
   assert.match(checkDialog.innerHTML, /営業中はアイテムを使用できません。/);
   const runningBtns = checkDialog.innerHTML.match(/<button[^>]*data-action="use-item"[^>]*>/g) ?? [];
-  assert.equal(runningBtns.length, 7);
+  assert.equal(runningBtns.length, 13);
   for (const btnTag of runningBtns) {
     assert.match(btnTag, /disabled/);
   }
@@ -2346,8 +2473,24 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     /<span class="status-chip is-accent">⚡ EN回復 \+35<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/
   );
 
-  // 5) モーダル内で use-item を実行するとアイテム消費・適用され、syncOpenInfoDialog でモーダル内容が更新される
   state.dayMedBuff = null;
+  state.boomDaysLeft = 2;
+  openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
+  assert.match(
+    checkDialog.innerHTML,
+    /<span class="status-chip is-accent">🍽 賑わい 100% ブーム中<\/span>/
+  );
+  for (const id of ['food_r1_final', 'food_e1_mut', 'food_e2_mut']) {
+    assert.match(
+      checkDialog.innerHTML,
+      new RegExp(
+        `<span class="status-chip">🍽 ブーム中<\\/span>[\\s\\S]*?data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>`
+      )
+    );
+  }
+  state.boomDaysLeft = 0;
+
+  // 5) モーダル内で use-item を実行すると4種すべてアイテム消費・適用され、syncOpenInfoDialog でモーダル内容が更新される
   dispatchAction({
     dataset: { action: 'open-quick-use-modal' },
   } as unknown as HTMLButtonElement);
@@ -2370,9 +2513,30 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(infoDialog.innerHTML, /工房エネルギー 75 \/ 100/);
   assert.match(infoDialog.innerHTML, /在庫 4<\/span>[\s\S]*?data-id="gad_d2_base"/);
 
+  dispatchAction({
+    dataset: { action: 'use-item', id: 'food_r1_final', useKind: 'boost_buzz' },
+  } as unknown as HTMLButtonElement);
+  await Promise.resolve();
+  assert.equal(state.bustle, 65);
+  assert.equal(state.inv.food_r1_final, 2);
+  assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 65%<\/span>/);
+  assert.match(infoDialog.innerHTML, /在庫 2<\/span>[\s\S]*?data-id="food_r1_final"/);
+
+  const expectedArmTp = getItemAnalyzeTp('arm_r1_final');
+  dispatchAction({
+    dataset: { action: 'use-item', id: 'arm_r1_final', useKind: 'analyze_tp' },
+  } as unknown as HTMLButtonElement);
+  await Promise.resolve();
+  assert.equal(state.dayWorkshopTp, expectedArmTp);
+  assert.equal(state.inv.arm_r1_final, 1);
+  assert.match(infoDialog.innerHTML, /在庫 1<\/span>[\s\S]*?data-id="arm_r1_final"/);
+
   // 6) 対象アイテムが0種になった状態で openQuickUseDialog を呼ぶと空ヒントが表示されること
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, excludedState, false);
   assert.match(checkDialog.innerHTML, /現在、クイック使用できるアイテムはありません。/);
-  assert.doesNotMatch(checkDialog.innerHTML, /🧪 リビルド成功率を上げる|⚡ 工房エネルギーを回復する/);
+  assert.doesNotMatch(
+    checkDialog.innerHTML,
+    /🧪 リビルド成功率を上げる|⚡ 工房エネルギーを回復する|🍽 店の賑わいを上げる|🔬 工房EXPを獲得する/
+  );
 });
 

@@ -51,7 +51,7 @@ import {
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderIcon } from './icons.ts';
 import { getUseActionButtonMeta, renderRebuildActionBlockHtml } from './itemActions.ts';
-import { getQuickUseGroups } from './modals/quickUse.ts';
+import { getQuickUseGroups, isUsableWarehouseItem } from './modals/quickUse.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 export function renderShopStatusBannerHtml(state: GameState): string {
@@ -373,10 +373,6 @@ interface WarehouseItemEntry {
 
 function renderWarehouseQuickUseTriggerHtml(state: GameState): string {
   const groups = getQuickUseGroups(state);
-  if (groups.tuneSuccess.length === 0 && groups.chargeEn.length === 0) {
-    return '';
-  }
-
   const parts: string[] = [];
   if (groups.tuneSuccess.length > 0) {
     parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
@@ -384,6 +380,16 @@ function renderWarehouseQuickUseTriggerHtml(state: GameState): string {
   if (groups.chargeEn.length > 0) {
     parts.push(`EN回復 ${groups.chargeEn.length}種`);
   }
+  if (groups.boostBuzz.length > 0) {
+    parts.push(`賑わいUP ${groups.boostBuzz.length}種`);
+  }
+  if (groups.analyzeTp.length > 0) {
+    parts.push(`工房EXP ${groups.analyzeTp.length}種`);
+  }
+  if (parts.length === 0) {
+    return '';
+  }
+
   const summary = parts.join(' / ');
 
   return `<div class="quick-use-bar warehouse-quick-use-bar">
@@ -404,7 +410,7 @@ const WAREHOUSE_FILTER_OPTIONS: readonly {
 }[] = [
   { id: 'all', label: 'すべて', matches: () => true },
   { id: 'rebuild', label: 'リビルド', matches: (item) => Boolean(item.rebuild) },
-  { id: 'usable', label: '使える', matches: (item) => getItemUseActions(item.id).length > 0 },
+  { id: 'usable', label: '使える', matches: (item) => isUsableWarehouseItem(item) },
 ];
 
 export function renderWarehouseBodyHtml(

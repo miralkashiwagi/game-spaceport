@@ -1,12 +1,16 @@
 /**
- * 倉庫クイック使用モーダル（リビルド成功率UP / 工房EN回復）。
+ * 倉庫クイック使用モーダル（リビルド成功率UP / 工房EN回復 / 賑わいUP / 工房EXP）。
  */
 import { getItem } from '../../data/registry.ts';
 import {
+  getBustle,
   getDailyEnergyMax,
   getInventoryCount,
+  getItemAnalyzeTp,
+  getItemUseActions,
   getWarehouseItemIds,
   hasStorageSlot,
+  isBustleBoomActive,
   isDayMedBuffMaxed,
 } from '../../engine/selectors.ts';
 import type { GameState, ItemDef } from '../../types.ts';
@@ -28,6 +32,12 @@ export interface QuickUseEntry {
 export interface QuickUseGroups {
   readonly tuneSuccess: QuickUseEntry[];
   readonly chargeEn: QuickUseEntry[];
+  readonly boostBuzz: QuickUseEntry[];
+  readonly analyzeTp: QuickUseEntry[];
+}
+
+export function isUsableWarehouseItem(item: ItemDef): boolean {
+  return getItemUseActions(item.id).length > 0;
 }
 
 type ChargeEnEffect = Extract<NonNullable<ItemDef['useEffect']>, { kind: 'charge_en' }>;
@@ -42,18 +52,25 @@ function getChargeEnSortRank(effect: ChargeEnEffect): number {
 export function getQuickUseGroups(state: GameState): QuickUseGroups {
   const tuneSuccess: QuickUseEntry[] = [];
   const chargeEn: QuickUseEntry[] = [];
+  const boostBuzz: QuickUseEntry[] = [];
+  const analyzeTp: QuickUseEntry[] = [];
 
   for (const id of getWarehouseItemIds(state)) {
     if (!hasStorageSlot(state, id)) continue;
     const qty = getInventoryCount(state, id);
     if (qty <= 0) continue;
     const item = getItem(id);
-    const effect = item?.useEffect;
-    if (!item || !effect) continue;
-    if (effect.kind === 'tune_success') {
-      tuneSuccess.push({ item, qty });
-    } else if (effect.kind === 'charge_en') {
-      chargeEn.push({ item, qty });
+    if (!item || !isUsableWarehouseItem(item)) continue;
+    for (const kind of getItemUseActions(item.id)) {
+      if (kind === 'tune_success') {
+        tuneSuccess.push({ item, qty });
+      } else if (kind === 'charge_en') {
+        chargeEn.push({ item, qty });
+      } else if (kind === 'boost_buzz') {
+        boostBuzz.push({ item, qty });
+      } else if (kind === 'analyze_tp') {
+        analyzeTp.push({ item, qty });
+      }
     }
   }
 
@@ -79,7 +96,20 @@ export function getQuickUseGroups(state: GameState): QuickUseGroups {
     return 0;
   });
 
-  return { tuneSuccess, chargeEn };
+  boostBuzz.sort((a, b) => {
+    const ae = a.item.useEffect;
+    const be = b.item.useEffect;
+    if (ae?.kind === 'boost_buzz' && be?.kind === 'boost_buzz') {
+      const maxDiff = (ae.maxBuzz ? 1 : 0) - (be.maxBuzz ? 1 : 0);
+      if (maxDiff !== 0) return maxDiff;
+      return (ae.buzzAmount ?? 0) - (be.buzzAmount ?? 0);
+    }
+    return 0;
+  });
+
+  analyzeTp.sort((a, b) => getItemAnalyzeTp(a.item.id) - getItemAnalyzeTp(b.item.id));
+
+  return { tuneSuccess, chargeEn, boostBuzz, analyzeTp };
 }
 
 function renderQuickUseListHtml(
@@ -89,11 +119,10 @@ function renderQuickUseListHtml(
 ): string {
   const rowsHtml = entries
     .map(({ item, qty }) => {
-      const effect = item.useEffect;
-      if (!effect || (effect.kind !== 'tune_success' && effect.kind !== 'charge_en')) {
+      const kind = getItemUseActions(item.id)[0] ?? item.useEffect?.kind;
+      if (!kind) {
         return '';
       }
-      const kind = effect.kind;
       const meta = getUseActionButtonMeta(state, item, kind, 'compact');
       const disabled = isRunning || meta.disabledReason !== null;
       const titleText = meta.disabledReason ?? `${item.name}: ${meta.label}`;
@@ -122,21 +151,28 @@ export function openQuickUseDialog(
   state: GameState,
   isRunning: boolean
 ): void {
+  const groups = getQuickUseGroups(state);
   const energyMax = getDailyEnergyMax(state);
   const buff = state.dayMedBuff;
   const buffChipHtml = buff
     ? `<span class="status-chip is-accent">🧪 成功率+${buff.successBonus}%${isDayMedBuffMaxed(state) ? ' MAX' : ''}</span>`
     : '<span class="status-chip">🧪 成功率バフ なし</span>';
+  const bustle = Math.round(getBustle(state));
+  const bustleChipHtml =
+    groups.boostBuzz.length > 0 || isBustleBoomActive(state)
+      ? isBustleBoomActive(state)
+        ? `<span class="status-chip is-accent">🍽 賑わい ${bustle}% ブーム中</span>`
+        : `<span class="status-chip">🍽 賑わい ${bustle}%</span>`
+      : '';
   const runningHintHtml = isRunning
     ? '<small class="hint">営業中はアイテムを使用できません。</small>'
     : '';
   const statusHtml = `<div class="quick-use-status">
     ${renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`)}
-    <div class="quick-use-status-chips">${buffChipHtml}</div>
+    <div class="quick-use-status-chips">${buffChipHtml}${bustleChipHtml}</div>
     ${runningHintHtml}
   </div>`;
 
-  const groups = getQuickUseGroups(state);
   const sections: string[] = [];
   if (groups.tuneSuccess.length > 0) {
     sections.push(
@@ -151,6 +187,22 @@ export function openQuickUseDialog(
       renderDetailSection(
         '⚡ 工房エネルギーを回復する',
         renderQuickUseListHtml(state, groups.chargeEn, isRunning)
+      )
+    );
+  }
+  if (groups.boostBuzz.length > 0) {
+    sections.push(
+      renderDetailSection(
+        '🍽 店の賑わいを上げる',
+        renderQuickUseListHtml(state, groups.boostBuzz, isRunning)
+      )
+    );
+  }
+  if (groups.analyzeTp.length > 0) {
+    sections.push(
+      renderDetailSection(
+        '🔬 工房EXPを獲得する',
+        renderQuickUseListHtml(state, groups.analyzeTp, isRunning)
       )
     );
   }
