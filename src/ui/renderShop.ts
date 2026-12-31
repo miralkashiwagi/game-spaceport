@@ -33,6 +33,7 @@ import {
   isDayMedBuffMaxed,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
+  isRebuildUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, UiState, WarehouseFilter } from '../types.ts';
 import {
@@ -374,11 +375,11 @@ interface WarehouseItemEntry {
 const WAREHOUSE_FILTER_OPTIONS: readonly {
   readonly id: WarehouseFilter;
   readonly label: string;
-  readonly matches: (item: ItemDef) => boolean;
+  readonly matches: (state: GameState, item: ItemDef) => boolean;
 }[] = [
   { id: 'all', label: 'すべて', matches: () => true },
-  { id: 'rebuild', label: 'リビルド', matches: (item) => Boolean(item.rebuild) },
-  { id: 'usable', label: '使える', matches: (item) => isUsableItem(item) },
+  { id: 'rebuild', label: 'リビルド', matches: (state, item) => isRebuildUnlocked(state, item.id) },
+  { id: 'usable', label: '使える', matches: (_state, item) => isUsableItem(item) },
 ];
 
 export function renderWarehouseBodyHtml(
@@ -423,7 +424,7 @@ export function renderWarehouseBodyHtml(
           role: 'group',
           ariaLabel: '倉庫フィルタ',
           items: WAREHOUSE_FILTER_OPTIONS.map((opt) => {
-            const count = warehouseEntries.filter(({ item }) => opt.matches(item)).length;
+            const count = warehouseEntries.filter(({ item }) => opt.matches(state, item)).length;
             const active = activeFilter === opt.id;
             return {
               label: `${opt.label}（${count}）`,
@@ -447,7 +448,7 @@ export function renderWarehouseBodyHtml(
 
   const activeFilterOption =
     WAREHOUSE_FILTER_OPTIONS.find((opt) => opt.id === activeFilter) ?? WAREHOUSE_FILTER_OPTIONS[0];
-  const filteredEntries = warehouseEntries.filter(({ item }) => activeFilterOption.matches(item));
+  const filteredEntries = warehouseEntries.filter(({ item }) => activeFilterOption.matches(state, item));
   const hasEmptyShelf = state.shelf.some((slot) => !slot.id);
 
   for (const { item, qty } of filteredEntries) {

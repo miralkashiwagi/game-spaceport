@@ -2092,13 +2092,17 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
 
   const state = createDefaultState();
   state.inv = {
-    food_r1_base: 2, // リビルドのみ
-    gad_d2_base: 3, // リビルド かつ 使える(charge_en)
+    food_r1_base: 2, // リビルドのみ（解禁済み）
+    gad_d2_base: 3, // リビルド（解禁済み） かつ 使える(charge_en)
+    med_r1_base: 2, // リビルドレシピあり・未解禁
     med_r1_final: 1, // 使えるのみ(tune_success)
     food_r1_mut: 1, // リビルド不可・使用不可
   };
+  state.sold.food_r1_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.sold.gad_d2_base = SUPPLY_CONFIG.rebuildUnlockSold;
+  state.sold.med_r1_base = Math.max(0, SUPPLY_CONFIG.rebuildUnlockSold - 1);
 
-  // デフォルト(uiState省略 / 'all'): 全4件＋件数表示（3種のみ）
+  // デフォルト(uiState省略 / 'all'): 全5件＋件数表示（3種のみ）
   const allHtml = renderWarehouseBodyHtml(state, false);
   assert.doesNotMatch(allHtml, /1枠1種類|棚に出した商品は倉庫枠を使いません/);
   assert.match(
@@ -2106,18 +2110,19 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
     /<div class="warehouse-toolbar">\s*<div class="filter-bar warehouse-filter-bar"[\s\S]*?<\/div>\s*<button[^>]*data-action="sort-warehouse"[^>]*>整頓<\/button>\s*<\/div>/
   );
   assert.match(allHtml, /class="filter-bar warehouse-filter-bar" role="group" aria-label="倉庫フィルタ"/);
-  assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="all"[^>]*aria-pressed="true"[^>]*>すべて（4）<\/button>/);
+  assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="all"[^>]*aria-pressed="true"[^>]*>すべて（5）<\/button>/);
   assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="rebuild"[^>]*aria-pressed="false"[^>]*>リビルド（2）<\/button>/);
   assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="usable"[^>]*aria-pressed="false"[^>]*>使える（2）<\/button>/);
   assert.doesNotMatch(allHtml, /data-filter="sell"|売る用/);
-  for (const id of ['food_r1_base', 'gad_d2_base', 'med_r1_final', 'food_r1_mut']) {
+  for (const id of ['food_r1_base', 'gad_d2_base', 'med_r1_base', 'med_r1_final', 'food_r1_mut']) {
     assert.match(allHtml, new RegExp(`data-action="stock-to-shelf" data-id="${id}"`));
   }
 
-  // 'rebuild': food_r1_base, gad_d2_base のみカード表示
+  // 'rebuild': 解禁済みの food_r1_base, gad_d2_base のみカード表示（未解禁の med_r1_base は除外）
   const rebuildHtml = renderWarehouseBodyHtml(state, false, createUiState({ warehouseFilter: 'rebuild' }));
   assert.match(rebuildHtml, /data-action="stock-to-shelf" data-id="food_r1_base"/);
   assert.match(rebuildHtml, /data-action="stock-to-shelf" data-id="gad_d2_base"/);
+  assert.doesNotMatch(rebuildHtml, /data-action="stock-to-shelf" data-id="med_r1_base"/);
   assert.doesNotMatch(rebuildHtml, /data-action="stock-to-shelf" data-id="med_r1_final"/);
   assert.doesNotMatch(rebuildHtml, /data-action="stock-to-shelf" data-id="food_r1_mut"/);
 
@@ -2125,6 +2130,7 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
   const usableHtml = renderWarehouseBodyHtml(state, false, createUiState({ warehouseFilter: 'usable' }));
   assert.doesNotMatch(usableHtml, /data-action="stock-to-shelf" data-id="food_r1_base"/);
   assert.match(usableHtml, /data-action="stock-to-shelf" data-id="gad_d2_base"/);
+  assert.doesNotMatch(usableHtml, /data-action="stock-to-shelf" data-id="med_r1_base"/);
   assert.match(usableHtml, /data-action="stock-to-shelf" data-id="med_r1_final"/);
   assert.doesNotMatch(usableHtml, /data-action="stock-to-shelf" data-id="food_r1_mut"/);
 
@@ -2136,6 +2142,17 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
   assert.match(noMatchHtml, /使える（0）/);
   assert.match(noMatchHtml, /この条件に一致する商品はありません。「すべて」に戻すと確認できます。/);
   assert.doesNotMatch(noMatchHtml, /倉庫は空です/);
+
+  // 未解禁のリビルド対象アイテムのみ所持している状態で 'rebuild' 指定時も 0件案内
+  const noUnlockedRebuildHtml = renderWarehouseBodyHtml(
+    noMatchState,
+    false,
+    createUiState({ warehouseFilter: 'rebuild' })
+  );
+  assert.match(noUnlockedRebuildHtml, /warehouse-filter-bar/);
+  assert.match(noUnlockedRebuildHtml, /リビルド（0）/);
+  assert.match(noUnlockedRebuildHtml, /この条件に一致する商品はありません。「すべて」に戻すと確認できます。/);
+  assert.doesNotMatch(noUnlockedRebuildHtml, /倉庫は空です/);
 
   // クリックディスパッチャ経由で set-warehouse-filter が uiState.warehouseFilter を更新して再描画する
   const appMain = createMockClassListTarget();
