@@ -28,21 +28,16 @@
 
   .warehouse-toolbar {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: safe center;
     flex-wrap: wrap;
     gap: 6px 8px;
-    margin-bottom: 8px;
-  }
-
-  .warehouse-toolbar .hint {
-    flex: 1 1 180px;
-    margin: 0;
+    margin-block-end: 8px;
   }
 
   .warehouse-sort-btn {
     flex: 0 0 auto;
-    min-height: 32px;
+    margin-inline-start: auto;
+    min-block-size: 32px;
     white-space: nowrap;
   }
 
@@ -607,7 +602,8 @@
   }
 
   .warehouse-filter-bar {
-    margin-block: 0 8px;
+    flex: 0 1 auto;
+    margin-block: 0;
     min-inline-size: 0;
     max-inline-size: 100%;
   }

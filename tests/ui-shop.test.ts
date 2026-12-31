@@ -2081,6 +2081,7 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
   const emptyState = createDefaultState();
   const emptyHtml = renderWarehouseBodyHtml(emptyState, false, createUiState());
   assert.doesNotMatch(emptyHtml, /warehouse-filter-bar/);
+  assert.doesNotMatch(emptyHtml, /1枠1種類|棚に出した商品は倉庫枠を使いません/);
   assert.match(emptyHtml, /倉庫は空です。市場タブから調達しましょう。/);
 
   const state = createDefaultState();
@@ -2093,6 +2094,11 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
 
   // デフォルト(uiState省略 / 'all'): 全4件＋件数表示（3種のみ）
   const allHtml = renderWarehouseBodyHtml(state, false);
+  assert.doesNotMatch(allHtml, /1枠1種類|棚に出した商品は倉庫枠を使いません/);
+  assert.match(
+    allHtml,
+    /<div class="warehouse-toolbar">\s*<div class="filter-bar warehouse-filter-bar"[\s\S]*?<\/div>\s*<button[^>]*data-action="sort-warehouse"[^>]*>整頓<\/button>\s*<\/div>/
+  );
   assert.match(allHtml, /class="filter-bar warehouse-filter-bar" role="group" aria-label="倉庫フィルタ"/);
   assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="all"[^>]*aria-pressed="true"[^>]*>すべて（4）<\/button>/);
   assert.match(allHtml, /data-action="set-warehouse-filter" data-filter="rebuild"[^>]*aria-pressed="false"[^>]*>リビルド（2）<\/button>/);

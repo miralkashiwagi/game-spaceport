@@ -517,10 +517,9 @@ export function renderWarehouseBodyHtml(
     scannerToggleHtml +
     droneProtectToggleHtml +
     `<div class="warehouse-toolbar">
-      <small class="hint">1枠1種類・在庫0で自動消滅（自動補充ONは枠を維持）。棚に出した商品は倉庫枠を使いません。</small>
+      ${filterBarHtml}
       <button type="button" class="btn-sm warehouse-sort-btn" data-action="sort-warehouse"${warehouseIds.length < 2 ? ' disabled' : ''}>整頓</button>
-    </div>` +
-    filterBarHtml;
+    </div>`;
 
   const activeFilterOption =
     WAREHOUSE_FILTER_OPTIONS.find((opt) => opt.id === activeFilter) ?? WAREHOUSE_FILTER_OPTIONS[0];
