@@ -298,7 +298,7 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
 
   // 自動陳列ドローン説明文: 陳列ルール方針のみ示し f3 アイテムIDを出さない
   const droneDescription = FACILITIES.find((facility) => facility.id === 'drone')?.description ?? '';
-  assert.match(droneDescription, /陳列ルール設定から対象ルールとアイテム別の個別設定を指定可/);
+  assert.match(droneDescription, /陳列ルールは個別設定可/);
   assert.doesNotMatch(droneDescription, /(?:food|med|gad|arm)_f3_(?:base|mid|mut)/);
 
   // Lv0時はルール設定ダイアログを開かず、Lv1時も未所持アイテムをプレビューへ先出ししない

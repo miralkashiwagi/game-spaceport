@@ -136,13 +136,14 @@ export interface UpgradeRowOptions {
   readonly affordable?: boolean;
   readonly locked?: boolean;
   readonly extraHtml?: string;
-  readonly actionHtml: string;
+  readonly actionHtml?: string;
 }
 
 /** 設備・自動生産の共通行を描画する。 */
 export function renderUpgradeRow(options: UpgradeRowOptions): string {
   const rowCls = [
     'row',
+    'upgrade-row',
     options.affordable ? 'is-affordable' : '',
     options.locked ? 'is-locked-teaser' : '',
   ]
@@ -152,14 +153,22 @@ export function renderUpgradeRow(options: UpgradeRowOptions): string {
     options.levelAccent === false
       ? `<span>${escapeHtml(options.levelText)}</span>`
       : `<span class="qty-accent">${escapeHtml(options.levelText)}</span>`;
+  const actionHtml = options.actionHtml
+    ? `<div class="upgrade-row-action">${options.actionHtml}</div>`
+    : '';
+  const extraHtml = options.extraHtml
+    ? `<div class="upgrade-row-extra">${options.extraHtml}</div>`
+    : '';
   return `<div class="${rowCls}">
-    <div class="row-main">
-      <b>${escapeHtml(options.title)}</b>
-      ${levelHtml}
-      <small class="upgrade-row-desc">${escapeHtml(options.description)}</small>
-      ${options.extraHtml ?? ''}
+    <div class="upgrade-row-top">
+      <div class="row-main">
+        <b>${escapeHtml(options.title)}</b>
+        ${levelHtml}
+        <small class="upgrade-row-desc">${escapeHtml(options.description)}</small>
+      </div>
+      ${actionHtml}
     </div>
-    ${options.actionHtml}
+    ${extraHtml}
   </div>`;
 }
 

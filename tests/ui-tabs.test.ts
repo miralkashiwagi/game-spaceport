@@ -707,13 +707,20 @@ test('設備: 左ペイン2セクション(設備8種+自動生産5種)と右ペ
 
   richClearedState.lv.stabilizer = 1;
   const stabilizerMaxFacHtml = renderFacilityListHtml(richClearedState);
-  assert.match(stabilizerMaxFacHtml, /超精密リビルド安定器[\s\S]*?Lv1\/1[\s\S]*?<span class="qty-accent">MAX<\/span>/);
+  assert.match(stabilizerMaxFacHtml, /超精密リビルド安定器[\s\S]*?<span class="qty-accent">Lv1\/1 \[MAX\]<\/span>/);
+  const stabilizerMaxRowHtml = stabilizerMaxFacHtml.slice(stabilizerMaxFacHtml.lastIndexOf('<div class="row upgrade-row'));
+  assert.doesNotMatch(stabilizerMaxRowHtml, /upgrade-row-action/);
+  assert.doesNotMatch(stabilizerMaxRowHtml, /data-action="upgrade-facility" data-id="stabilizer"/);
   assert.doesNotMatch(stabilizerMaxFacHtml, /data-action="toggle-facility" data-id="stabilizer"/);
 
   richClearedState.lv.drone = 1;
   const droneOnFacHtml = renderFacilityListHtml(richClearedState);
   assert.match(droneOnFacHtml, /data-action="open-drone-protect-modal"/);
   assert.match(droneOnFacHtml, /納品パーツ \/ リビルド\(効率化済\)/);
+  assert.match(
+    droneOnFacHtml,
+    /自動陳列ドローン[\s\S]*?<div class="upgrade-row-extra">[\s\S]*?data-action="toggle-facility" data-id="drone"[\s\S]*?data-action="open-drone-protect-modal"/
+  );
 
   richClearedState.droneProtect = {
     gateParts: false,
@@ -755,9 +762,12 @@ test('設備: 左ペイン2セクション(設備8種+自動生産5種)と右ペ
   maxProdState.autoProducers.hydroponic = 5;
   maxProdState.autoProducers.scrap = 2;
   const maxProdHtml = renderAutoProducerListHtml(maxProdState);
-  assert.match(maxProdHtml, /5\/5台/);
-  assert.match(maxProdHtml, /2\/2台/);
-  assert.match(maxProdHtml, /MAX/);
+  assert.match(maxProdHtml, /5\/5台 \[MAX\]/);
+  assert.match(maxProdHtml, /2\/2台 \[MAX\]/);
+  assert.match(
+    maxProdHtml,
+    /水耕バイオ培養槽[\s\S]*?<div class="upgrade-row-extra">[\s\S]*?data-action="toggle-auto-producer" data-id="hydroponic"/
+  );
   assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="hydroponic"/);
   assert.doesNotMatch(maxProdHtml, /data-action="buy-auto-producer" data-id="scrap"/);
 

@@ -48,7 +48,7 @@ export function renderFacilityListHtml(state: GameState): string {
     const lockLabel = '借金完済で解放';
 
     const actionHtml = isMax
-      ? '<span class="qty-accent">MAX</span>'
+      ? ''
       : !nextUnlocked
         ? `<span class="lock-run">
             <button type="button" disabled>${lockLabel}</button>
@@ -62,7 +62,7 @@ export function renderFacilityListHtml(state: GameState): string {
     return [
       renderUpgradeRow({
         title: facility.name,
-        levelText: `Lv${lv}/${maxLv}`,
+        levelText: isMax ? `Lv${lv}/${maxLv} [MAX]` : `Lv${lv}/${maxLv}`,
         description: facility.description,
         affordable,
         locked: !nextUnlocked,
@@ -96,7 +96,7 @@ export function renderAutoProducerListHtml(state: GameState): string {
         : '';
 
     const actionHtml = isHardMax
-      ? '<span class="qty-accent">MAX</span>'
+      ? ''
       : isDebtCapped
         ? `<span class="lock-run">
             <button type="button" disabled>完済で最大${producer.maxCount}台</button>
@@ -113,7 +113,7 @@ export function renderAutoProducerListHtml(state: GameState): string {
 
     return renderUpgradeRow({
       title: producer.name,
-      levelText: `${count}/${maxCount}台`,
+      levelText: isHardMax ? `${count}/${maxCount}台 [MAX]` : `${count}/${maxCount}台`,
       levelAccent: count > 0,
       description: producer.description,
       affordable,

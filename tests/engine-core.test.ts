@@ -1246,7 +1246,7 @@ test('倉庫拡張仕様(8 + 3×5 = 23枠)と5段階コスト検証', () => {
   assert.deepEqual(FACILITY_COSTS.store, [1000, 4500, 15000, 45000, 140000]);
 
   const storeFac = FACILITIES.find((f) => f.id === 'store')!;
-  assert.match(storeFac.description, /\+3拡張（初期8枠→最大23枠）/);
+  assert.match(storeFac.description, /倉庫枠\+3/);
 
   const state = createDefaultState();
   state.cr = 1_000_000;

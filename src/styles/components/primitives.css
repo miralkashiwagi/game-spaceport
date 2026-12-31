@@ -940,6 +940,46 @@
     border-top: 1px dashed var(--line);
   }
 
+  .upgrade-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .upgrade-row-top {
+    display: flex;
+    align-items: safe center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .upgrade-row-action {
+    margin-inline-start: auto;
+    flex-shrink: 0;
+    max-inline-size: 100%;
+  }
+
+  .upgrade-row-action .lock-run {
+    display: block;
+  }
+
+  .upgrade-row-action button {
+    inline-size: 100%;
+    min-inline-size: 148px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .upgrade-row-extra {
+    margin-block-start: 8px;
+    padding-block-start: 8px;
+    border-block-start: 1px dashed var(--line-subtle);
+  }
+
+  .upgrade-row-extra > .facility-toggle:first-child {
+    margin-block-start: 0;
+  }
+
   .upgrade-row-desc {
     display: block;
   }
