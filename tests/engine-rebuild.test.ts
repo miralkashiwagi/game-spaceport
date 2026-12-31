@@ -117,7 +117,7 @@ test('販売マイルストーン（25/50/100/300）: 朝補充・リビルド�
   assert.equal(getRebuildCost(state, item.id), 2);
   assert.ok(notices100[0]?.lines.some((l) => l.includes('3個 → 2個')));
 
-  // 300個で随時自動仕入れ＋卸割引（売値の55%）
+  // 300個で随時自動仕入れ＋卸発注（売値の55%）
   state.shelf[0] = { id: item.id, q: 1 };
   state.sold[item.id] = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold - 1;
   const notices300: ItemUnlockNotice[] = [];
@@ -127,9 +127,8 @@ test('販売マイルストーン（25/50/100/300）: 朝補充・リビルド�
   assert.equal(getRebuildCost(state, item.id), 1);
   assert.equal(notices300[0]?.isMastered, true);
   assert.equal(item.wholesalePrice, Math.round(item.sellPrice * 0.55));
-  assert.equal(getEffectiveBuyPrice(state, item.id), item.wholesalePrice);
-  assert.equal(getEffectiveBuyPrice(state, item.id), item.wholesalePrice);
-  assert.equal(getEffectiveAutoBuyPrice(state, item.id), item.wholesalePrice);
+  assert.equal(getEffectiveBuyPrice(state, item.id), item.buyPrice);
+  assert.equal(getEffectiveAutoBuyPrice(state, item.id), item.buyPrice);
 
   assert.equal(toggleRealtimeAuto(state, item.id).ok, true);
   assert.equal(setRealtimeAutoTargetQty(state, item.id, 20).ok, true);
@@ -137,7 +136,7 @@ test('販売マイルストーン（25/50/100/300）: 朝補充・リビルド�
   const crBeforeRt = state.cr;
   assert.equal(tryRealtimeAutoOrderSlot(state, state.shelf[0]), true);
   assert.equal(state.shelf[0].q, 20);
-  assert.equal(state.cr, crBeforeRt - 11 * item.wholesalePrice);
+  assert.equal(state.cr, crBeforeRt - 11 * item.buyPrice);
 
   const crBeforeWh = state.cr;
   assert.equal(buyWholesaleItem(state, item.id, 5).ok, true);

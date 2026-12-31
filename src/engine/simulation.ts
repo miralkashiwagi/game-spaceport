@@ -262,9 +262,9 @@ export function processCustomer(
     isMastered = true;
     const costReduced = Boolean(item.rebuild) && prevCost > nextCost;
     const costNote = costReduced ? `・必要素材 ${prevCost}個→${nextCost}個` : '';
-    appendLog(state, `完全解析完了: ${item.name}（随時自動仕入れ・卸割引解放${costNote}）`, 'unl');
+    appendLog(state, `完全解析完了: ${item.name}（随時自動仕入れ・卸発注解放${costNote}）`, 'unl');
     unlockLines.push(
-      `完全解析完了！随時自動仕入れと卸割引（55%仕入れ）${costNote}が解放されました。`
+      `完全解析完了！随時自動仕入れと卸発注（55%仕入れ）${costNote}が解放されました。`
     );
   }
 

@@ -20,7 +20,6 @@ import {
   isMarketPurchaseBlockedByDock,
   isShopUnlocked,
   isTraderInPort,
-  isWholesaleUnlocked,
 } from '../engine/selectors.ts';
 import type { GameState, ItemDef, MarketVenue, ShopId, UiState } from '../types.ts';
 import {
@@ -180,7 +179,6 @@ interface MarketItemRowOptions {
   readonly action: 'buy' | 'buy-trader';
   readonly bulkQty: number;
   readonly isBargain?: boolean;
-  readonly isWholesale?: boolean;
   readonly dockLocked: boolean;
 }
 
@@ -193,7 +191,6 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
     action,
     bulkQty,
     isBargain = false,
-    isWholesale = false,
     dockLocked,
   } = options;
   const soldOut = stock <= 0;
@@ -210,9 +207,6 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
   const bargainBadgeHtml = isBargain
     ? '<span class="market-bargain-badge">掘り出し物</span>'
     : '';
-  const wholesaleBadgeHtml = isWholesale
-    ? '<span class="status-chip is-wholesale">卸価格</span>'
-    : '';
   const rowClasses = ['row', 'market-row', soldOut ? 'is-soldout' : '', isBargain ? 'is-bargain' : '']
     .filter(Boolean)
     .join(' ');
@@ -226,7 +220,6 @@ function renderMarketItemRow(state: GameState, options: MarketItemRowOptions): s
       ${renderItemLabel(item.id)}
       <span class="market-title-badges">
         ${bargainBadgeHtml}
-        ${wholesaleBadgeHtml}
         ${renderGenreBadge(item.genre)}
       </span>
     </div>
@@ -322,10 +315,9 @@ function renderVenueDetailBody(state: GameState, venueId: ActiveMarketVenue): st
         item,
         stock: getMarketStock(state, item),
         price: getEffectiveBuyPrice(state, item.id),
-        basePrice: isWholesaleUnlocked(state, item.id) ? item.wholesalePrice : item.buyPrice,
+        basePrice: item.buyPrice,
         action: 'buy',
         bulkQty: 10,
-        isWholesale: isWholesaleUnlocked(state, item.id),
         dockLocked: isMarketPurchaseBlockedByDock(state, item.id),
       })
     )

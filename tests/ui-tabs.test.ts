@@ -35,7 +35,7 @@ import { createDefaultState } from '../src/engine/state.ts';
 import { formatPercentValue as sharedFormatPercentValue } from '../src/shared/format.ts';
 import type { ActionResult } from '../src/types.ts';
 import { renderSoldProgress, resolveNewsDisplayInfo } from '../src/ui/components.ts';
-import { formatPercentValue as uiFormatPercentValue } from '../src/ui/format.ts';
+import { formatNumber, formatPercentValue as uiFormatPercentValue } from '../src/ui/format.ts';
 import { getGatePanelTitle } from '../src/ui/gatePanel.ts';
 import {
   MODAL_IDENTITY_DATASET_KEYS,
@@ -1468,7 +1468,7 @@ test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・format
   assert.ok(drawerEl.innerHTML.includes(newsInfo.labeledText));
   assert.match(drawerEl.innerHTML, new RegExp(`drawer-news-box ${newsInfo.phaseClass}`));
 
-  // C-14: 卸割引の誤読防止表記（55%直書きなし・市場比OFF%と売値比%を正確に算出）
+  // C-14: 卸割引の誤読防止表記（55%直書きなし・市場比OFF%と売値比%を正確に算出、自動補充は通常単価）
   const wholesaleState = createDefaultState();
   wholesaleState.disc.food_r1_base = 1;
   wholesaleState.sold.food_r1_base = SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold;
@@ -1480,13 +1480,30 @@ test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・format
   openDexDetailDialog(modalDialog as unknown as HTMLDialogElement, wholesaleState, 'food_r1_base', false);
   assert.doesNotMatch(modalDialog.innerHTML, /卸単価（55%）|卸割引 55%/);
   assert.match(modalDialog.innerHTML, new RegExp(`卸割引: 通常比 ${expectedOffPct}%OFF`));
-  assert.match(modalDialog.innerHTML, new RegExp(`\\(${expectedOffPct}%OFF\\)`));
+  assert.doesNotMatch(modalDialog.innerHTML, new RegExp(`\\(${expectedOffPct}%OFF\\)|\\(卸価格\\)`));
+  assert.match(
+    modalDialog.innerHTML,
+    new RegExp(`自動補充[\\s\\S]*?${formatNumber(shopItem.buyPrice)} CR/個`)
+  );
+  assert.match(
+    modalDialog.innerHTML,
+    new RegExp(`卸発注[\\s\\S]*?卸単価[\\s\\S]*?${formatNumber(shopItem.wholesalePrice)} CR/個`)
+  );
 
   const midItem = getItem('food_r1_mid')!;
   const expectedMidOffPct = Math.round((1 - midItem.wholesalePrice / midItem.buyPrice) * 100);
   openDexDetailDialog(modalDialog as unknown as HTMLDialogElement, wholesaleState, 'food_r1_mid', false);
   assert.doesNotMatch(modalDialog.innerHTML, /卸単価（55%）|卸割引 55%/);
   assert.match(modalDialog.innerHTML, new RegExp(`通常比 ${expectedMidOffPct}%OFF`));
+  assert.doesNotMatch(modalDialog.innerHTML, new RegExp(`\\(${expectedMidOffPct}%OFF\\)|\\(卸価格\\)`));
+  assert.match(
+    modalDialog.innerHTML,
+    new RegExp(`自動補充[\\s\\S]*?${formatNumber(midItem.buyPrice)} CR/個`)
+  );
+  assert.match(
+    modalDialog.innerHTML,
+    new RegExp(`卸発注[\\s\\S]*?卸単価[\\s\\S]*?${formatNumber(midItem.wholesalePrice)} CR/個`)
+  );
 
   // C-7 & C-8: #facility-gate-body 二重描画防止・data-all === '1' 統一・set-salvage-policy 単一スイッチ切替
   const actionState = createDefaultState();

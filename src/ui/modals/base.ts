@@ -192,15 +192,7 @@ export function renderAutoSupplySectionHtml(
     return '';
   }
   const effectivePrice = getEffectiveAutoBuyPrice(state, item.id);
-  let discountMetaHtml = '';
-  if (effectivePrice < item.buyPrice && item.buyPrice > 0) {
-    const offPct = Math.round((1 - effectivePrice / item.buyPrice) * 100);
-    discountMetaHtml =
-      offPct > 0
-        ? ` <span class="detail-section-meta-sub">(${offPct}%OFF)</span>`
-        : ' <span class="detail-section-meta-sub">(卸価格)</span>';
-  }
-  const headerMetaHtml = `<span class="detail-section-meta-val">${formatNumber(effectivePrice)} CR/個</span>${discountMetaHtml}`;
+  const headerMetaHtml = `<span class="detail-section-meta-val">${formatNumber(effectivePrice)} CR/個</span>`;
   return renderDetailSection(
     title,
     renderAutoSupplyControlsHtml(state, item.id, idPrefix),

@@ -578,9 +578,9 @@ function runPrepStep(state: GameState, rng: RngFn): void {
       const baseCap = state.gateStage >= 3 ? 50 : state.gateStage >= 2 ? 25 : 10;
       const gateCap = state.gateStage >= 2 ? 40 : 20;
       if (owned >= (isGateNeeded ? gateCap : baseCap)) continue;
-      const price = getEffectiveBuyPrice(state, item.id);
-      const maxBudget = Math.max(0, state.cr - (state.debtCleared ? 300 : 200));
       const isWholesale = isWholesaleUnlocked(state, item.id);
+      const price = isWholesale ? item.wholesalePrice : getEffectiveBuyPrice(state, item.id);
+      const maxBudget = Math.max(0, state.cr - (state.debtCleared ? 300 : 200));
       const marketLimit = isWholesale ? Infinity : getMarketStock(state, item);
       const targetStock = isGateNeeded ? gateCap : baseCap;
       const want = Math.min(

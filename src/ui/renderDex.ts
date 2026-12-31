@@ -178,7 +178,7 @@ export function renderDexViewHtml(state: GameState, uiState: UiState): string {
       ${realtimeAnyOn ? '<button type="button" class="btn-sm" data-action="bulk-auto-realtime">随時補充を全OFF</button>' : ''}
       ${
         !autoMorningItems.length && !autoRealtimeItems.length
-          ? `<small class="hint">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸割引が解放されます</small>`
+          ? `<small class="hint">累計${SUPPLY_CONFIG.autoMorningUnlockSold}個販売で「朝補充」、${SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold}個販売で「随時補充」と卸発注が解放されます</small>`
           : !morningAnyOn && !realtimeAnyOn
             ? '<small class="hint">現在ONの自動補充はありません（各商品の詳細・棚/倉庫メニューからONにできます）</small>'
             : ''

@@ -118,17 +118,16 @@ export function isItemAnalysisComplete(state: GameState, itemId: string): boolea
 export function getEffectiveBuyPrice(state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
-  const basePrice = isWholesaleUnlocked(state, itemId) ? item.wholesalePrice : item.buyPrice;
   const mult = isNewsEffectActive(state)
     ? (getCurrentNews(state).buyPriceMultipliers?.[item.genre] ?? 1)
     : 1;
-  return Math.max(1, Math.round(basePrice * mult));
+  return Math.max(1, Math.round(item.buyPrice * mult));
 }
 
-export function getEffectiveAutoBuyPrice(state: GameState, itemId: string): number {
+export function getEffectiveAutoBuyPrice(_state: GameState, itemId: string): number {
   const item = getItem(itemId);
   if (!item) return 0;
-  return isWholesaleUnlocked(state, itemId) ? item.wholesalePrice : item.buyPrice;
+  return item.buyPrice;
 }
 
 export function isAnyAutoEnabled(state: GameState, itemId: string): boolean {
@@ -197,7 +196,7 @@ export function getItemAnalysisProgress(state: GameState, itemId: string): ItemA
     return {
       current: sold,
       target: SUPPLY_CONFIG.autoRealtimeAndWholesaleUnlockSold,
-      nextGoal: '随時自動仕入れ・卸割引解放',
+      nextGoal: '随時自動仕入れ・卸発注解放',
       completed: false,
     };
   }
