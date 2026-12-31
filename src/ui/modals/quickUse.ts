@@ -39,19 +39,6 @@ function getChargeEnSortRank(effect: ChargeEnEffect): number {
   return 0;
 }
 
-export function formatChargeEnShortEffect(effect: ChargeEnEffect): string {
-  if (effect.fullEn && effect.nextDayMaxEnBonus) {
-    return `全回復+翌${effect.nextDayMaxEnBonus}`;
-  }
-  if (effect.fullEn) {
-    return '全回復';
-  }
-  if (effect.nextDayMaxEnBonus) {
-    return `+${effect.enAmount ?? 0}+翌${effect.nextDayMaxEnBonus}`;
-  }
-  return `+${effect.enAmount ?? 0}`;
-}
-
 export function getQuickUseGroups(state: GameState): QuickUseGroups {
   const tuneSuccess: QuickUseEntry[] = [];
   const chargeEn: QuickUseEntry[] = [];
@@ -111,16 +98,14 @@ function renderQuickUseListHtml(
       const disabled = isRunning || meta.disabledReason !== null;
       const titleText = meta.disabledReason ?? `${item.name}: ${meta.label}`;
       const escapedId = escapeHtml(item.id);
-      const effectText =
-        effect.kind === 'tune_success'
-          ? `+${effect.successBonus}%`
-          : formatChargeEnShortEffect(effect);
+      const effectChipClass =
+        meta.disabledReason === null ? 'status-chip is-accent' : 'status-chip';
 
       return `<div class="quick-use-row">
         <div class="quick-use-main">
           ${renderItemLabel(item.id, { small: true })}
           <div class="quick-use-meta">
-            <span class="status-chip is-accent">${escapeHtml(effectText)}</span>
+            <span class="${effectChipClass}">${escapeHtml(meta.label)}</span>
             <span class="status-chip">在庫 ${qty}</span>
           </div>
         </div>

@@ -2297,19 +2297,19 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
 
   assert.match(
     tuneSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">\+25%<\/span>[\s\S]*?<span class="status-chip">在庫 4<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \+25%">使う<\/button>/
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">🧪 成功率UP \+25%<\/span>[\s\S]*?<span class="status-chip">在庫 4<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \+25%">使う<\/button>/
   );
   assert.match(
     chargeSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">\+35<\/span>[\s\S]*?<span class="status-chip">在庫 5<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"/
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN回復 \+35<\/span>[\s\S]*?<span class="status-chip">在庫 5<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"/
   );
   assert.match(
     chargeSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">全回復<\/span>[\s\S]*?<span class="status-chip">在庫 3<\/span>[\s\S]*?data-action="use-item" data-id="gad_f2_mut_b" data-use-kind="charge_en"/
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN全回復<\/span>[\s\S]*?<span class="status-chip">在庫 3<\/span>[\s\S]*?data-action="use-item" data-id="gad_f2_mut_b" data-use-kind="charge_en"/
   );
   assert.match(
     chargeSectionHtml,
-    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">全回復\+翌50<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="gad_r2_mut_b" data-use-kind="charge_en"/
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">⚡ EN全回復・翌日上限\+50<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="gad_r2_mut_b" data-use-kind="charge_en"/
   );
 
   // 4) 営業中(isRunning=true)・EN満タン時・薬品上限到達時の disabled と title
@@ -2326,11 +2326,11 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
   assert.match(
     checkDialog.innerHTML,
-    /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>/
+    /<span class="status-chip">⚡ EN満タン<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>/
   );
   assert.match(
     checkDialog.innerHTML,
-    /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>/
+    /<span class="status-chip is-accent">🧪 成功率UP \+25%<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>/
   );
 
   state.en = 40;
@@ -2339,11 +2339,11 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.match(checkDialog.innerHTML, /🧪 成功率\+60% MAX/);
   assert.match(
     checkDialog.innerHTML,
-    /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>/
+    /<span class="status-chip">🧪 成功率上限<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>/
   );
   assert.match(
     checkDialog.innerHTML,
-    /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/
+    /<span class="status-chip is-accent">⚡ EN回復 \+35<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/
   );
 
   // 5) モーダル内で use-item を実行するとアイテム消費・適用され、syncOpenInfoDialog でモーダル内容が更新される
