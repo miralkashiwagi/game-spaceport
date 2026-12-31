@@ -51,6 +51,7 @@ import {
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderIcon } from './icons.ts';
 import { getUseActionButtonMeta, renderRebuildActionBlockHtml } from './itemActions.ts';
+import { getQuickUseGroups } from './modals/quickUse.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 export function renderShopStatusBannerHtml(state: GameState): string {
@@ -370,79 +371,30 @@ interface WarehouseItemEntry {
   readonly qty: number;
 }
 
-function getChargeEnSortRank(effect: Extract<NonNullable<ItemDef['useEffect']>, { kind: 'charge_en' }>): number {
-  if (effect.fullEn && effect.nextDayMaxEnBonus) return 3;
-  if (effect.fullEn) return 2;
-  if (effect.nextDayMaxEnBonus) return 1;
-  return 0;
-}
-
-function formatChargeEnShortEffect(
-  effect: Extract<NonNullable<ItemDef['useEffect']>, { kind: 'charge_en' }>
-): string {
-  if (effect.fullEn && effect.nextDayMaxEnBonus) {
-    return `全回復+翌${effect.nextDayMaxEnBonus}`;
+function renderWarehouseQuickUseTriggerHtml(state: GameState): string {
+  const groups = getQuickUseGroups(state);
+  if (groups.tuneSuccess.length === 0 && groups.chargeEn.length === 0) {
+    return '';
   }
-  if (effect.fullEn) {
-    return '全回復';
+
+  const parts: string[] = [];
+  if (groups.tuneSuccess.length > 0) {
+    parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
   }
-  if (effect.nextDayMaxEnBonus) {
-    return `+${effect.enAmount ?? 0}+翌${effect.nextDayMaxEnBonus}`;
+  if (groups.chargeEn.length > 0) {
+    parts.push(`EN回復 ${groups.chargeEn.length}種`);
   }
-  return `+${effect.enAmount ?? 0}`;
-}
+  const summary = parts.join(' / ');
 
-function renderWarehouseQuickUseHtml(
-  state: GameState,
-  entries: readonly WarehouseItemEntry[],
-  isRunning: boolean
-): string {
-  const quickEntries = entries.filter(
-    ({ item, qty }) =>
-      qty > 0 &&
-      (item.useEffect?.kind === 'tune_success' || item.useEffect?.kind === 'charge_en')
-  );
-  if (quickEntries.length === 0) return '';
-
-  const sorted = [...quickEntries].sort((a, b) => {
-    const ae = a.item.useEffect!;
-    const be = b.item.useEffect!;
-    if (ae.kind !== be.kind) {
-      return ae.kind === 'tune_success' ? -1 : 1;
-    }
-    if (ae.kind === 'tune_success' && be.kind === 'tune_success') {
-      return ae.successBonus - be.successBonus;
-    }
-    if (ae.kind === 'charge_en' && be.kind === 'charge_en') {
-      const rankDiff = getChargeEnSortRank(ae) - getChargeEnSortRank(be);
-      if (rankDiff !== 0) return rankDiff;
-      const amountDiff = (ae.enAmount ?? 0) - (be.enAmount ?? 0);
-      if (amountDiff !== 0) return amountDiff;
-      return (ae.nextDayMaxEnBonus ?? 0) - (be.nextDayMaxEnBonus ?? 0);
-    }
-    return 0;
-  });
-
-  const buttonsHtml = sorted
-    .map(({ item, qty }) => {
-      const effect = item.useEffect;
-      if (!effect || (effect.kind !== 'tune_success' && effect.kind !== 'charge_en')) {
-        return '';
-      }
-      const kind = effect.kind;
-      const meta = getUseActionButtonMeta(state, item, kind, 'compact');
-      const disabled = isRunning || meta.disabledReason !== null;
-      const titleText = meta.disabledReason ?? `${item.name}: ${meta.label}`;
-      const escapedId = escapeHtml(item.id);
-      const innerHtml =
-        effect.kind === 'tune_success'
-          ? `🧪 <span class="quick-use-name">${escapeHtml(item.name)}</span> <span class="quick-use-effect">+${effect.successBonus}%</span> <span class="quick-use-qty">×${qty}</span>`
-          : `⚡ <span class="quick-use-name">${escapeHtml(item.name)}</span> <span class="quick-use-effect">${escapeHtml(formatChargeEnShortEffect(effect))}</span> <span class="quick-use-qty">×${qty}</span>`;
-      return `<button type="button" class="btn-sm warehouse-quick-use-btn lock-run" data-action="use-item" data-id="${escapedId}" data-use-kind="${kind}" title="${escapeHtml(titleText)}"${disabled ? ' disabled' : ''}>${innerHtml}</button>`;
-    })
-    .join('');
-
-  return `<div class="warehouse-quick-use" aria-label="クイック使用"><span class="warehouse-quick-use-label">クイック使用</span>${buttonsHtml}</div>`;
+  return `<div class="quick-use-bar warehouse-quick-use-bar">
+    <button type="button" class="quick-use-trigger" data-action="open-quick-use-modal" aria-label="クイック使用を開く">
+      <span class="quick-use-trigger-main">
+        <span class="quick-use-trigger-title">⚡ クイック使用</span>
+        <span class="quick-use-trigger-summary">${escapeHtml(summary)}</span>
+      </span>
+      <span class="quick-use-trigger-action" aria-hidden="true">使う ${renderIcon('caret-right')}</span>
+    </button>
+  </div>`;
 }
 
 const WAREHOUSE_FILTER_OPTIONS: readonly {
@@ -475,7 +427,7 @@ export function renderWarehouseBodyHtml(
     });
   }
 
-  const quickUseHtml = renderWarehouseQuickUseHtml(state, warehouseEntries, isRunning);
+  const quickUseHtml = renderWarehouseQuickUseTriggerHtml(state);
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
   const droneProtectToggleHtml = renderDroneProtectButton(
     state,

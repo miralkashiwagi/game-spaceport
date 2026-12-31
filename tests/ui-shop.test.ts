@@ -48,6 +48,7 @@ import {
   openSwapShelfDialog,
   openWarehouseMenuDialog,
 } from '../src/ui/modals/item.ts';
+import { openQuickUseDialog } from '../src/ui/modals/quickUse.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
 import { renderDrawer } from '../src/ui/renderDrawer.ts';
 import { renderMain, renderMainTickFrame } from '../src/ui/renderMain.ts';
@@ -2175,8 +2176,8 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
   assert.equal(ctx.uiState.warehouseFilter, 'usable');
 });
 
-test('ENゲージ直下のクイック使用バー: 抽出・並び順・無効状態・ワンタップ使用を検証', () => {
-  // 対象外のみ / 在庫0のみではクイック使用バー自体を出力しない
+test('クイック使用トリガーバー＆目的別モーダル: 抽出・並び順・無効状態・使用同期・0件表示を検証', async () => {
+  // 1) 対象外のみ / 在庫0のみではトリガーバーを出力しない
   const excludedState = createDefaultState();
   excludedState.sold.med_r1_final = SUPPLY_CONFIG.autoMorningUnlockSold;
   excludedState.autoMorning.med_r1_final = true;
@@ -2186,9 +2187,20 @@ test('ENゲージ直下のクイック使用バー: 抽出・並び順・無効�
     med_r1_final: 0, // 在庫0（対象外）
   };
   const noQuickHtml = renderWarehouseBodyHtml(excludedState, false, createUiState());
-  assert.doesNotMatch(noQuickHtml, /warehouse-quick-use/);
+  assert.doesNotMatch(noQuickHtml, /warehouse-quick-use-bar|open-quick-use-modal/);
 
-  // 抽出と並び順（tune_success昇順 -> charge_en通常enAmount昇順 -> fullEn -> fullEn+nextDayMaxEnBonus）
+  // 2) ENゲージ直下〜スキャナトグル間にトリガーバーが出力され、サマリーが正しいこと
+  const tuneOnlyState = createDefaultState();
+  tuneOnlyState.inv = { med_r1_final: 2 };
+  const tuneOnlyHtml = renderWarehouseBodyHtml(tuneOnlyState, false, createUiState());
+  assert.match(tuneOnlyHtml, /data-action="open-quick-use-modal"/);
+  assert.match(tuneOnlyHtml, /quick-use-trigger-summary">成功率UP 1種<\/span>/);
+
+  const chargeOnlyState = createDefaultState();
+  chargeOnlyState.inv = { gad_d2_base: 2 };
+  const chargeOnlyHtml = renderWarehouseBodyHtml(chargeOnlyState, false, createUiState());
+  assert.match(chargeOnlyHtml, /quick-use-trigger-summary">EN回復 1種<\/span>/);
+
   const state = createDefaultState();
   state.en = 40;
   state.lv.scan = 1;
@@ -2204,86 +2216,29 @@ test('ENゲージ直下のクイック使用バー: 抽出・並び順・無効�
 
   const html = renderWarehouseBodyHtml(state, false, createUiState());
   const gaugeIdx = html.indexOf('class="gauge"');
-  const quickIdx = html.indexOf('class="warehouse-quick-use"');
+  const quickIdx = html.indexOf('warehouse-quick-use-bar');
   const scannerIdx = html.indexOf('warehouse-scanner-toggle');
   assert.ok(gaugeIdx >= 0 && quickIdx > gaugeIdx && scannerIdx > quickIdx);
 
-  const quickSection = html.slice(quickIdx, scannerIdx);
-  assert.match(quickSection, /aria-label="クイック使用"/);
-  assert.match(quickSection, /class="warehouse-quick-use-label">クイック使用<\/span>/);
+  const quickBarSection = html.slice(quickIdx, scannerIdx);
+  assert.match(quickBarSection, /data-action="open-quick-use-modal" aria-label="クイック使用を開く"/);
+  assert.match(quickBarSection, /quick-use-trigger-title">⚡ クイック使用<\/span>/);
+  assert.match(quickBarSection, /quick-use-trigger-summary">成功率UP 3種 \/ EN回復 4種<\/span>/);
+  assert.match(quickBarSection, /quick-use-trigger-action"[^>]*>使う /);
 
-  const expectedOrder = [
-    'med_r1_final',
-    'med_d1_mut_b',
-    'med_e2_mut_b',
-    'gad_d2_base',
-    'gad_r1_final',
-    'gad_f2_mut_b',
-    'gad_r2_mut_b',
-  ];
-  const actualIds = Array.from(quickSection.matchAll(/data-id="([^"]+)"/g), (m) => m[1]);
-  assert.deepEqual(actualIds, expectedOrder);
-
-  // 表示内容（アイテム名・効果量・在庫数・title・lock-run）
-  assert.match(
-    quickSection,
-    /class="btn-sm warehouse-quick-use-btn lock-run" data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \+25%">🧪 <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">\+25%<\/span> <span class="quick-use-qty">×4<\/span><\/button>/
-  );
-  assert.match(
-    quickSection,
-    /data-id="gad_d2_base" data-use-kind="charge_en"[^>]*>⚡ <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">\+35<\/span> <span class="quick-use-qty">×5<\/span><\/button>/
-  );
-  assert.match(
-    quickSection,
-    /data-id="gad_f2_mut_b" data-use-kind="charge_en"[^>]*>⚡ <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">全回復<\/span> <span class="quick-use-qty">×3<\/span><\/button>/
-  );
-  assert.match(
-    quickSection,
-    /data-id="gad_r2_mut_b" data-use-kind="charge_en"[^>]*>⚡ <span class="quick-use-name">[^<]+<\/span> <span class="quick-use-effect">全回復\+翌50<\/span> <span class="quick-use-qty">×1<\/span><\/button>/
-  );
-
-  // 営業中(isRunning=true): 全クイック使用ボタンが disabled
-  const runningHtml = renderWarehouseBodyHtml(state, true, createUiState());
-  const runningQuickSection = runningHtml.slice(
-    runningHtml.indexOf('class="warehouse-quick-use"'),
-    runningHtml.indexOf('warehouse-scanner-toggle')
-  );
-  const runningBtns = runningQuickSection.match(/<button[^>]*>/g) ?? [];
-  assert.equal(runningBtns.length, expectedOrder.length);
-  for (const btnTag of runningBtns) {
-    assert.match(btnTag, /disabled/);
-  }
-
-  // EN満タン時は charge_en のみ disabled + title="すでにエネルギーがMAXです"、tune_success は有効
-  state.en = 100;
-  const fullEnHtml = renderWarehouseBodyHtml(state, false, createUiState());
-  const fullEnQuick = fullEnHtml.slice(
-    fullEnHtml.indexOf('class="warehouse-quick-use"'),
-    fullEnHtml.indexOf('warehouse-scanner-toggle')
-  );
-  assert.match(fullEnQuick, /data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>/);
-  assert.match(fullEnQuick, /<button[^>]*data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>/);
-
-  // 薬品上限到達時は tune_success のみ disabled + title="すでにチューニング効果がMAXです"
-  state.en = 40;
-  state.dayMedBuff = { successBonus: 60 };
-  const maxBuffHtml = renderWarehouseBodyHtml(state, false, createUiState());
-  const maxBuffQuick = maxBuffHtml.slice(
-    maxBuffHtml.indexOf('class="warehouse-quick-use"'),
-    maxBuffHtml.indexOf('warehouse-scanner-toggle')
-  );
-  assert.match(maxBuffQuick, /data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>/);
-  assert.match(maxBuffQuick, /<button[^>]*data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/);
-
-  // クリックディスパッチャ経由でワンタップ使用が動作する
-  state.dayMedBuff = null;
+  // 3) open-quick-use-modal ディスパッチでモーダルが開き、目的別見出し・並び順・効果表示・在庫表示が正しいこと
   const appMain = createMockClassListTarget();
+  const infoDialog = createMockDialog();
   const runtime = createRuntimeState();
   const uiState = createUiState({ prepTab: 'shop' });
-  const ctx: AppContext = {
+  const fxMock = { showToast() {} } as unknown as ActionDeps['fx'];
+
+  const ctx = {
     dom: {
       appMain: appMain as unknown as HTMLElement,
-      infoDialog: createMockDialog() as unknown as HTMLDialogElement,
+      infoDialog: infoDialog as unknown as HTMLDialogElement,
+      navDrawer: createMockDialog() as unknown as HTMLDialogElement,
+      pickDialog: createMockDialog() as unknown as HTMLDialogElement,
     } as AppContext['dom'],
     debugSession: { enabled: false, memoryOnly: false, activateMemoryOnly() {} },
     state,
@@ -2300,28 +2255,124 @@ test('ENゲージ直下のクイック使用バー: 抽出・並び順・無効�
     renderTickFrame() {},
     syncHeaderOnDrawerChange() {},
     scrollToTop() {},
-    handleActionResult(res) {
+    handleActionResult(res: ActionResult) {
       if (res?.ok) ctx.renderAll();
     },
-  };
+  } as unknown as AppContext;
+
+  const modals = createModalController(ctx, fxMock);
   const dispatchAction = createClickActionDispatcher({
     ctx,
-    fx: { showToast() {} } as unknown as ActionDeps['fx'],
-    modals: { syncOpenInfoDialog: async () => {} } as unknown as ActionDeps['modals'],
+    fx: fxMock,
+    modals,
     gameLoop: {} as unknown as ActionDeps['gameLoop'],
     save: {} as unknown as ActionDeps['save'],
   });
 
   dispatchAction({
+    dataset: { action: 'open-quick-use-modal' },
+  } as unknown as HTMLButtonElement);
+
+  assert.equal(infoDialog.open, true);
+  assert.equal(infoDialog.dataset.quickUseModal, '1');
+  assert.match(infoDialog.innerHTML, /⚡ クイック使用/);
+  assert.match(infoDialog.innerHTML, /工房エネルギー 40 \/ 100/);
+  assert.match(infoDialog.innerHTML, /🧪 成功率バフ なし/);
+
+  const tuneHeadingIdx = infoDialog.innerHTML.indexOf('🧪 リビルド成功率を上げる');
+  const chargeHeadingIdx = infoDialog.innerHTML.indexOf('⚡ 工房エネルギーを回復する');
+  assert.ok(tuneHeadingIdx > 0 && chargeHeadingIdx > tuneHeadingIdx);
+
+  const tuneSectionHtml = infoDialog.innerHTML.slice(tuneHeadingIdx, chargeHeadingIdx);
+  const chargeSectionHtml = infoDialog.innerHTML.slice(chargeHeadingIdx);
+
+  assert.deepEqual(
+    Array.from(tuneSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
+    ['med_r1_final', 'med_d1_mut_b', 'med_e2_mut_b']
+  );
+  assert.deepEqual(
+    Array.from(chargeSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
+    ['gad_d2_base', 'gad_r1_final', 'gad_f2_mut_b', 'gad_r2_mut_b']
+  );
+
+  assert.match(
+    tuneSectionHtml,
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">\+25%<\/span>[\s\S]*?<span class="status-chip">在庫 4<\/span>[\s\S]*?data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+: 🧪 成功率UP \+25%">使う<\/button>/
+  );
+  assert.match(
+    chargeSectionHtml,
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">\+35<\/span>[\s\S]*?<span class="status-chip">在庫 5<\/span>[\s\S]*?data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"/
+  );
+  assert.match(
+    chargeSectionHtml,
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">全回復<\/span>[\s\S]*?<span class="status-chip">在庫 3<\/span>[\s\S]*?data-action="use-item" data-id="gad_f2_mut_b" data-use-kind="charge_en"/
+  );
+  assert.match(
+    chargeSectionHtml,
+    /class="quick-use-meta">[\s\S]*?<span class="status-chip is-accent">全回復\+翌50<\/span>[\s\S]*?<span class="status-chip">在庫 1<\/span>[\s\S]*?data-action="use-item" data-id="gad_r2_mut_b" data-use-kind="charge_en"/
+  );
+
+  // 4) 営業中(isRunning=true)・EN満タン時・薬品上限到達時の disabled と title
+  const checkDialog = createMockDialog();
+  openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, true);
+  assert.match(checkDialog.innerHTML, /営業中はアイテムを使用できません。/);
+  const runningBtns = checkDialog.innerHTML.match(/<button[^>]*data-action="use-item"[^>]*>/g) ?? [];
+  assert.equal(runningBtns.length, 7);
+  for (const btnTag of runningBtns) {
+    assert.match(btnTag, /disabled/);
+  }
+
+  state.en = 100;
+  openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
+  assert.match(
+    checkDialog.innerHTML,
+    /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="すでにエネルギーがMAXです" disabled>/
+  );
+  assert.match(
+    checkDialog.innerHTML,
+    /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="[^"]+"(?![^>]*disabled)>/
+  );
+
+  state.en = 40;
+  state.dayMedBuff = { successBonus: 60 };
+  openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
+  assert.match(checkDialog.innerHTML, /🧪 成功率\+60% MAX/);
+  assert.match(
+    checkDialog.innerHTML,
+    /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success" title="すでにチューニング効果がMAXです" disabled>/
+  );
+  assert.match(
+    checkDialog.innerHTML,
+    /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en" title="[^"]+"(?![^>]*disabled)>/
+  );
+
+  // 5) モーダル内で use-item を実行するとアイテム消費・適用され、syncOpenInfoDialog でモーダル内容が更新される
+  state.dayMedBuff = null;
+  dispatchAction({
+    dataset: { action: 'open-quick-use-modal' },
+  } as unknown as HTMLButtonElement);
+
+  dispatchAction({
     dataset: { action: 'use-item', id: 'med_r1_final', useKind: 'tune_success' },
   } as unknown as HTMLButtonElement);
+  await Promise.resolve();
   assert.deepEqual(ctx.state.dayMedBuff, { successBonus: 25 });
   assert.equal(state.inv.med_r1_final, 3);
+  assert.match(infoDialog.innerHTML, /🧪 成功率\+25%<\/span>/);
+  assert.match(infoDialog.innerHTML, /在庫 3<\/span>[\s\S]*?data-id="med_r1_final"/);
 
   dispatchAction({
     dataset: { action: 'use-item', id: 'gad_d2_base', useKind: 'charge_en' },
   } as unknown as HTMLButtonElement);
+  await Promise.resolve();
   assert.equal(state.en, 75);
   assert.equal(state.inv.gad_d2_base, 4);
+  assert.match(infoDialog.innerHTML, /工房エネルギー 75 \/ 100/);
+  assert.match(infoDialog.innerHTML, /在庫 4<\/span>[\s\S]*?data-id="gad_d2_base"/);
+
+  // 6) 対象アイテムが0種になった状態で openQuickUseDialog を呼ぶと空ヒントが表示されること
+  openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, excludedState, false);
+  assert.match(checkDialog.innerHTML, /現在、クイック使用できるアイテムはありません。/);
+  assert.doesNotMatch(checkDialog.innerHTML, /🧪 リビルド成功率を上げる|⚡ 工房エネルギーを回復する/);
 });
 

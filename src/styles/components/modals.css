@@ -1384,6 +1384,66 @@
     margin-inline-start: auto;
   }
 
+  .quick-use-status {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-block-end: 10px;
+  }
+
+  .quick-use-status-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .quick-use-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .quick-use-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding-block: 7px;
+    padding-inline: 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel-soft);
+  }
+
+  .quick-use-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-inline-size: 0;
+    flex: 1 1 150px;
+  }
+
+  .quick-use-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .quick-use-action {
+    flex-shrink: 0;
+    min-block-size: 34px;
+    white-space: nowrap;
+    margin-inline-start: auto;
+  }
+
+  @media (pointer: coarse) {
+    .quick-use-action {
+      min-block-size: 44px;
+    }
+  }
+
   .banquet-item-title {
     min-width: 0;
   }

@@ -20,6 +20,7 @@ export const MODAL_IDENTITY_DATASET_KEYS = [
   'gateModal',
   'workshopModal',
   'droneProtectModal',
+  'quickUseModal',
   'debugModal',
   'rebuildItemId',
   'dexItemId',

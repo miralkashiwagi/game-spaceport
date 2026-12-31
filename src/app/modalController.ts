@@ -19,6 +19,7 @@ import {
   openShelfMenuDialog,
   openWarehouseMenuDialog,
 } from '../ui/modals/item.ts';
+import { openQuickUseDialog } from '../ui/modals/quickUse.ts';
 import { openInfoDialog } from '../ui/modals/story.ts';
 import { renderMain, renderMainTickFrame } from '../ui/renderMain.ts';
 import type { AppContext } from './context.ts';
@@ -28,6 +29,7 @@ export type ActiveInfoModal =
   | { readonly kind: 'gate' }
   | { readonly kind: 'workshop' }
   | { readonly kind: 'droneProtect' }
+  | { readonly kind: 'quickUse' }
   | { readonly kind: 'debug' }
   | { readonly kind: 'rebuild'; readonly itemId: string; readonly returnMenu?: string }
   | { readonly kind: 'dex'; readonly itemId: string; readonly returnMenu?: string }
@@ -49,6 +51,9 @@ export function getActiveInfoModal(dialogEl: HTMLDialogElement): ActiveInfoModal
         break;
       case 'droneProtectModal':
         if (val === '1') return { kind: 'droneProtect' };
+        break;
+      case 'quickUseModal':
+        if (val === '1') return { kind: 'quickUse' };
         break;
       case 'debugModal':
         if (val === '1') return { kind: 'debug' };
@@ -157,6 +162,9 @@ export function createModalController(
         } else {
           ctx.dom.infoDialog.close();
         }
+        break;
+      case 'quickUse':
+        openQuickUseDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running);
         break;
       case 'debug':
         await openLazyDebugDialog({ syncOnly: true });

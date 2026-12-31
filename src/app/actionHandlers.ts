@@ -105,6 +105,7 @@ import {
   openSwapShelfDialog,
   openWarehouseMenuDialog,
 } from '../ui/modals/item.ts';
+import { openQuickUseDialog } from '../ui/modals/quickUse.ts';
 import { openLogDialog, openStoryLogDialog } from '../ui/modals/story.ts';
 import { renderDrawer } from '../ui/renderDrawer.ts';
 import { enterMarketTab } from '../ui/renderMarket.ts';
@@ -450,6 +451,10 @@ function handleNavigationAction(
           getDroneRuleHistoryCounts(ctx.droneRuleHistory)
         );
       }
+      return true;
+
+    case 'open-quick-use-modal':
+      openQuickUseDialog(ctx.dom.infoDialog, ctx.state, ctx.runtime.running);
       return true;
 
     case 'open-log-modal':
