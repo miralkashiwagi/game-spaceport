@@ -261,13 +261,11 @@
     box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
   }
 
-  .drone-protect-bar,
-  .quick-use-bar {
+  .drone-protect-bar {
     min-inline-size: 0;
   }
 
-  .drone-protect-trigger,
-  .quick-use-trigger {
+  .drone-protect-trigger {
     inline-size: 100%;
     min-block-size: 40px;
     display: flex;
@@ -283,14 +281,12 @@
     text-align: start;
   }
 
-  .drone-protect-trigger:hover:not(:disabled),
-  .quick-use-trigger:hover:not(:disabled) {
+  .drone-protect-trigger:hover:not(:disabled) {
     border-color: var(--accent);
     background: rgba(16, 32, 52, 0.85);
   }
 
-  .drone-protect-trigger-main,
-  .quick-use-trigger-main {
+  .drone-protect-trigger-main {
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -298,8 +294,7 @@
     flex: 1;
   }
 
-  .drone-protect-trigger-title,
-  .quick-use-trigger-title {
+  .drone-protect-trigger-title {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -309,16 +304,14 @@
     line-height: 1.3;
   }
 
-  .drone-protect-trigger-summary,
-  .quick-use-trigger-summary {
+  .drone-protect-trigger-summary {
     font-size: var(--text-xs);
     color: var(--info-text);
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
 
-  .drone-protect-trigger-action,
-  .quick-use-trigger-action {
+  .drone-protect-trigger-action {
     display: inline-flex;
     align-items: center;
     gap: 4px;

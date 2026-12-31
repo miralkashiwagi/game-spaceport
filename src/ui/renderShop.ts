@@ -51,7 +51,7 @@ import {
 import { escapeHtml, formatNumber } from './format.ts';
 import { renderIcon } from './icons.ts';
 import { getUseActionButtonMeta, renderRebuildActionBlockHtml } from './itemActions.ts';
-import { getQuickUseGroups, isUsableWarehouseItem } from './modals/quickUse.ts';
+import { isUsableItem } from './modals/quickUse.ts';
 import { renderSpeakerPortraitSvg } from './portraits.ts';
 
 export function renderShopStatusBannerHtml(state: GameState): string {
@@ -371,38 +371,6 @@ interface WarehouseItemEntry {
   readonly qty: number;
 }
 
-function renderWarehouseQuickUseTriggerHtml(state: GameState): string {
-  const groups = getQuickUseGroups(state);
-  const parts: string[] = [];
-  if (groups.chargeEn.length > 0) {
-    parts.push(`EN回復 ${groups.chargeEn.length}種`);
-  }
-  if (groups.tuneSuccess.length > 0) {
-    parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
-  }
-  if (groups.boostBuzz.length > 0) {
-    parts.push(`賑わいUP ${groups.boostBuzz.length}種`);
-  }
-  if (groups.analyzeTp.length > 0) {
-    parts.push(`工房EXP ${groups.analyzeTp.length}種`);
-  }
-  if (parts.length === 0) {
-    return '';
-  }
-
-  const summary = parts.join(' / ');
-
-  return `<div class="quick-use-bar warehouse-quick-use-bar">
-    <button type="button" class="quick-use-trigger" data-action="open-quick-use-modal" aria-label="クイック使用を開く">
-      <span class="quick-use-trigger-main">
-        <span class="quick-use-trigger-title">⚡ クイック使用</span>
-        <span class="quick-use-trigger-summary">${escapeHtml(summary)}</span>
-      </span>
-      <span class="quick-use-trigger-action" aria-hidden="true">使う ${renderIcon('caret-right')}</span>
-    </button>
-  </div>`;
-}
-
 const WAREHOUSE_FILTER_OPTIONS: readonly {
   readonly id: WarehouseFilter;
   readonly label: string;
@@ -410,7 +378,7 @@ const WAREHOUSE_FILTER_OPTIONS: readonly {
 }[] = [
   { id: 'all', label: 'すべて', matches: () => true },
   { id: 'rebuild', label: 'リビルド', matches: (item) => Boolean(item.rebuild) },
-  { id: 'usable', label: '使える', matches: (item) => isUsableWarehouseItem(item) },
+  { id: 'usable', label: '使える', matches: (item) => isUsableItem(item) },
 ];
 
 export function renderWarehouseBodyHtml(
@@ -433,7 +401,6 @@ export function renderWarehouseBodyHtml(
     });
   }
 
-  const quickUseHtml = renderWarehouseQuickUseTriggerHtml(state);
   const scannerToggleHtml = renderScannerSegmentToggle(state, 'warehouse-scanner-toggle');
   const droneProtectToggleHtml = renderDroneProtectButton(
     state,
@@ -471,7 +438,6 @@ export function renderWarehouseBodyHtml(
   let invBody =
     statusBarHtml +
     renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`) +
-    quickUseHtml +
     scannerToggleHtml +
     droneProtectToggleHtml +
     `<div class="warehouse-toolbar">

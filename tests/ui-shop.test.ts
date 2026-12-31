@@ -49,8 +49,9 @@ import {
   openWarehouseMenuDialog,
 } from '../src/ui/modals/item.ts';
 import {
+  formatQuickUseSummary,
   getQuickUseGroups,
-  isUsableWarehouseItem,
+  isUsableItem,
   openQuickUseDialog,
 } from '../src/ui/modals/quickUse.ts';
 import { renderDexViewHtml } from '../src/ui/renderDex.ts';
@@ -2180,8 +2181,12 @@ test('倉庫絞り込みフィルタ(すべて/リビルド/使える)とアク�
   assert.equal(ctx.uiState.warehouseFilter, 'usable');
 });
 
-test('クイック使用トリガーバー＆目的別モーダル: 抽出・並び順・無効状態・使用同期・0件表示・使えるフィルタ一致を検証', async () => {
-  // 1) 対象外（useEffect === null の通常アイテムのみ） / 在庫0のみではトリガーバーを出力しない
+test('操作ドック・クイック使用ボタン＆目的別モーダル: 全保有在庫集計・並び順・無効状態・使用同期・0件表示・使えるフィルタ一致を検証', async () => {
+  const opsEl = createMockClassListTarget();
+  const prepRuntime = createRuntimeState();
+  const shopUiState = createUiState({ prepTab: 'shop' });
+
+  // 1) 対象外（useEffect === null の通常アイテムのみ） / 在庫0のみでは倉庫にも操作ドックにも出力しない
   const excludedState = createDefaultState();
   excludedState.sold.med_r1_final = SUPPLY_CONFIG.autoMorningUnlockSold;
   excludedState.autoMorning.med_r1_final = true;
@@ -2192,30 +2197,54 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     food_r1_final: 0, // 在庫0（対象外）
     arm_r1_final: 0, // 在庫0（対象外）
   };
-  const noQuickHtml = renderWarehouseBodyHtml(excludedState, false, createUiState());
-  assert.doesNotMatch(noQuickHtml, /warehouse-quick-use-bar|open-quick-use-modal/);
+  excludedState.shelf[0] = { id: 'food_r1_base', q: 2 };
+  excludedState.shelf[1] = { id: 'med_r1_final', q: 0 };
+  const noQuickWarehouseHtml = renderWarehouseBodyHtml(excludedState, false, createUiState());
+  assert.doesNotMatch(noQuickWarehouseHtml, /warehouse-quick-use-bar|open-quick-use-modal/);
+  renderOpsBox(opsEl as unknown as HTMLElement, excludedState, prepRuntime, shopUiState);
+  assert.doesNotMatch(opsEl.innerHTML, /open-quick-use-modal|ops-quick-use-btn/);
 
-  // 2) 単一カテゴリごとのサマリー表示 & ENゲージ直下〜スキャナトグル間の配置確認
+  // 2) 単一カテゴリごとのサマリー・操作ドック配置・営業中非表示・陳列棚のみ対応の確認
   const tuneOnlyState = createDefaultState();
   tuneOnlyState.inv = { med_r1_final: 2 };
-  const tuneOnlyHtml = renderWarehouseBodyHtml(tuneOnlyState, false, createUiState());
-  assert.match(tuneOnlyHtml, /data-action="open-quick-use-modal"/);
-  assert.match(tuneOnlyHtml, /quick-use-trigger-summary">成功率UP 1種<\/span>/);
+  assert.doesNotMatch(
+    renderWarehouseBodyHtml(tuneOnlyState, false, createUiState()),
+    /open-quick-use-modal/
+  );
+  renderOpsBox(opsEl as unknown as HTMLElement, tuneOnlyState, prepRuntime, shopUiState);
+  assert.match(opsEl.innerHTML, /data-action="open-quick-use-modal"/);
+  assert.match(opsEl.innerHTML, /title="クイック使用（成功率UP 1種）"/);
+  assert.match(opsEl.innerHTML, /aria-label="クイック使用を開く（成功率UP 1種）"/);
+  assert.match(opsEl.innerHTML, />⚡ クイック使用<\/button>/);
 
   const chargeOnlyState = createDefaultState();
   chargeOnlyState.inv = { gad_d2_base: 2 };
-  const chargeOnlyHtml = renderWarehouseBodyHtml(chargeOnlyState, false, createUiState());
-  assert.match(chargeOnlyHtml, /quick-use-trigger-summary">EN回復 1種<\/span>/);
+  renderOpsBox(opsEl as unknown as HTMLElement, chargeOnlyState, prepRuntime, shopUiState);
+  assert.match(opsEl.innerHTML, /title="クイック使用（EN回復 1種）"/);
 
   const buzzOnlyState = createDefaultState();
   buzzOnlyState.inv = { food_r1_final: 2 };
-  const buzzOnlyHtml = renderWarehouseBodyHtml(buzzOnlyState, false, createUiState());
-  assert.match(buzzOnlyHtml, /quick-use-trigger-summary">賑わいUP 1種<\/span>/);
+  renderOpsBox(opsEl as unknown as HTMLElement, buzzOnlyState, prepRuntime, shopUiState);
+  assert.match(opsEl.innerHTML, /title="クイック使用（賑わいUP 1種）"/);
 
   const analyzeOnlyState = createDefaultState();
   analyzeOnlyState.inv = { arm_r1_final: 2 };
-  const analyzeOnlyHtml = renderWarehouseBodyHtml(analyzeOnlyState, false, createUiState());
-  assert.match(analyzeOnlyHtml, /quick-use-trigger-summary">工房EXP 1種<\/span>/);
+  renderOpsBox(opsEl as unknown as HTMLElement, analyzeOnlyState, prepRuntime, shopUiState);
+  assert.match(opsEl.innerHTML, /title="クイック使用（工房EXP 1種）"/);
+
+  // 陳列棚のみに対象アイテムがある場合も操作ドックに表示される
+  const shelfOnlyOpsState = createDefaultState();
+  shelfOnlyOpsState.shelf[0] = { id: 'gad_d2_base', q: 2 };
+  renderOpsBox(opsEl as unknown as HTMLElement, shelfOnlyOpsState, prepRuntime, shopUiState);
+  assert.match(opsEl.innerHTML, /data-action="open-quick-use-modal"/);
+  assert.match(opsEl.innerHTML, /title="クイック使用（EN回復 1種）"/);
+  assert.match(opsEl.innerHTML, />⚡ クイック使用<\/button>/);
+
+  // 営業中（running = true）ではクイック使用ボタンを出力しない
+  const runningOpsState = createRuntimeState();
+  runningOpsState.running = true;
+  renderOpsBox(opsEl as unknown as HTMLElement, tuneOnlyState, runningOpsState, shopUiState);
+  assert.doesNotMatch(opsEl.innerHTML, /open-quick-use-modal|ops-quick-use-btn/);
 
   // boost_buzz がなくブーム中でもない場合、賑わいチップは出ない
   const noBuzzDialog = createMockDialog();
@@ -2252,19 +2281,14 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   };
 
   const html = renderWarehouseBodyHtml(state, false, createUiState());
-  const gaugeIdx = html.indexOf('class="gauge"');
-  const quickIdx = html.indexOf('warehouse-quick-use-bar');
-  const scannerIdx = html.indexOf('warehouse-scanner-toggle');
-  assert.ok(gaugeIdx >= 0 && quickIdx > gaugeIdx && scannerIdx > quickIdx);
+  assert.doesNotMatch(html, /warehouse-quick-use-bar|open-quick-use-modal/);
 
-  const quickBarSection = html.slice(quickIdx, scannerIdx);
-  assert.match(quickBarSection, /data-action="open-quick-use-modal" aria-label="クイック使用を開く"/);
-  assert.match(quickBarSection, /quick-use-trigger-title">⚡ クイック使用<\/span>/);
+  renderOpsBox(opsEl as unknown as HTMLElement, state, prepRuntime, shopUiState);
   assert.match(
-    quickBarSection,
-    /quick-use-trigger-summary">EN回復 4種 \/ 成功率UP 3種 \/ 賑わいUP 3種 \/ 工房EXP 3種<\/span>/
+    opsEl.innerHTML,
+    /<div class="ops-prep-actions">[\s\S]*?data-action="start-day"[\s\S]*?class="ops-quick-use-btn" data-action="open-quick-use-modal" title="クイック使用（EN回復 4種 \/ 成功率UP 3種 \/ 賑わいUP 3種 \/ 工房EXP 3種）" aria-label="クイック使用を開く（EN回復 4種 \/ 成功率UP 3種 \/ 賑わいUP 3種 \/ 工房EXP 3種）">⚡ クイック使用<\/button>[\s\S]*?<\/div>/
   );
-  assert.match(quickBarSection, /quick-use-trigger-action"[^>]*>使う /);
+  assert.equal(formatQuickUseSummary(getQuickUseGroups(excludedState)), '');
 
   // 倉庫の「使える」フィルタの対象アイテム種別（在庫>0）とクイック使用の対象が一致すること
   const usableWarehouseHtml = renderWarehouseBodyHtml(
@@ -2276,7 +2300,7 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
     usableWarehouseHtml.matchAll(/data-action="stock-to-shelf" data-id="([^"]+)"/g),
     (m) => m[1]
   );
-  const expectedUsableIds = Object.keys(state.inv).filter((id) => isUsableWarehouseItem(getItem(id)!));
+  const expectedUsableIds = Object.keys(state.inv).filter((id) => isUsableItem(getItem(id)!));
   assert.deepEqual(usableCardIds, expectedUsableIds);
   assert.match(
     usableWarehouseHtml,
@@ -2563,6 +2587,62 @@ test('クイック使用トリガーバー＆目的別モーダル: 抽出・並
   assert.doesNotMatch(
     checkDialog.innerHTML,
     /⚡ 工房エネルギーを回復する|🧪 リビルド成功率を上げる|🍽 店の賑わいを上げる|🔬 工房EXPを獲得する/
+  );
+
+  // 7) 陳列棚のみ・棚＋倉庫の両方にあるアイテムの合計在庫表示と棚消費＆モーダル同期更新
+  const shelfMixedState = createDefaultState();
+  shelfMixedState.en = 30;
+  shelfMixedState.bustle = 20;
+  shelfMixedState.inv = {
+    gad_d2_base: 3, // 倉庫3 + 棚2 = 合計5
+  };
+  shelfMixedState.shelf[0] = { id: 'gad_d2_base', q: 2 };
+  shelfMixedState.shelf[1] = { id: 'food_r1_final', q: 2 }; // 陳列棚のみ2
+  ctx.state = shelfMixedState;
+
+  renderOpsBox(opsEl as unknown as HTMLElement, shelfMixedState, prepRuntime, shopUiState);
+  assert.match(
+    opsEl.innerHTML,
+    /title="クイック使用（EN回復 1種 \/ 賑わいUP 1種）"/
+  );
+
+  dispatchAction({
+    dataset: { action: 'open-quick-use-modal' },
+  } as unknown as HTMLButtonElement);
+  assert.match(
+    infoDialog.innerHTML,
+    /data-id="gad_d2_base"[\s\S]*?<span class="quick-use-item-qty">×5<\/span>/
+  );
+  assert.match(
+    infoDialog.innerHTML,
+    /data-id="food_r1_final"[\s\S]*?<span class="quick-use-item-qty">×2<\/span>/
+  );
+
+  // 陳列棚のみのアイテムを使用すると棚在庫から消費され、モーダル表示が ×2 -> ×1 に更新される
+  dispatchAction({
+    dataset: { action: 'use-item', id: 'food_r1_final', useKind: 'boost_buzz' },
+  } as unknown as HTMLButtonElement);
+  await Promise.resolve();
+  assert.equal(shelfMixedState.shelf[1].q, 1);
+  assert.equal(shelfMixedState.bustle, 60);
+  assert.match(
+    infoDialog.innerHTML,
+    /data-id="food_r1_final"[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/
+  );
+
+  // 棚＋倉庫の両方にあるアイテムを使用すると合計在庫が 5 -> 4 に更新される
+  dispatchAction({
+    dataset: { action: 'use-item', id: 'gad_d2_base', useKind: 'charge_en' },
+  } as unknown as HTMLButtonElement);
+  await Promise.resolve();
+  assert.equal(shelfMixedState.en, 65);
+  assert.equal(
+    (shelfMixedState.inv.gad_d2_base ?? 0) + shelfMixedState.shelf[0].q,
+    4
+  );
+  assert.match(
+    infoDialog.innerHTML,
+    /data-id="gad_d2_base"[\s\S]*?<span class="quick-use-item-qty">×4<\/span>/
   );
 });
 

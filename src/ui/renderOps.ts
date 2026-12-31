@@ -7,6 +7,7 @@ import type { GameState, RuntimeState, UiState } from '../types.ts';
 import { renderEmptyHint, renderGauge } from './components.ts';
 import { escapeHtml, formatClock, formatNumber } from './format.ts';
 import { renderIcon } from './icons.ts';
+import { formatQuickUseSummary, getQuickUseGroups } from './modals/quickUse.ts';
 
 function getLiveBustleDisplay(state: GameState): {
   readonly isBoom: boolean;
@@ -85,9 +86,16 @@ export function renderOpsBox(
     const inlineBustleHtml = isBoom
       ? `<span class="ops-bustle-inline is-boom">🔥 ブーム中 100%（残${boomDaysLeft}日）</span>`
       : `<span class="ops-bustle-inline">${bustle}%</span>`;
+    const quickUseSummary = formatQuickUseSummary(getQuickUseGroups(state));
+    const quickUseBtnHtml = quickUseSummary
+      ? `<button type="button" class="ops-quick-use-btn" data-action="open-quick-use-modal" title="${escapeHtml(`クイック使用（${quickUseSummary}）`)}" aria-label="${escapeHtml(`クイック使用を開く（${quickUseSummary}）`)}">⚡ クイック使用</button>`
+      : '';
     container.innerHTML = `
       <div class="ops-prep-row">
-        <button type="button" class="btn-go" data-action="start-day">${renderIcon('play')} 営業開始（Day ${state.day}）</button>
+        <div class="ops-prep-actions">
+          <button type="button" class="btn-go" data-action="start-day">${renderIcon('play')} 営業開始（Day ${state.day}）</button>
+          ${quickUseBtnHtml}
+        </div>
         <div class="ops-prep-meta">
           ${summaryHtml}
           <small class="ops-meta-line">本日支出: ${formatNumber(state.dayExp)} CR <span class="ops-meta-sep" aria-hidden="true">・</span> 店の賑わい: ${inlineBustleHtml}</small>

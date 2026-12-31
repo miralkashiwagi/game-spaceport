@@ -7,8 +7,7 @@
     background: var(--surface-panel-soft);
   }
 
-  .warehouse-drone-protect-bar,
-  .warehouse-quick-use-bar {
+  .warehouse-drone-protect-bar {
     margin-block: 6px;
   }
 

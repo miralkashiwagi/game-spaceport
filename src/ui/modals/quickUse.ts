@@ -1,13 +1,13 @@
 /**
- * 倉庫クイック使用モーダル（工房EN回復 / リビルド成功率UP / 賑わいUP / 工房EXP）。
+ * クイック使用モーダル（工房EN回復 / リビルド成功率UP / 賑わいUP / 工房EXP）。
  */
 import { getItem } from '../../data/registry.ts';
 import {
   getBustle,
   getDailyEnergyMax,
-  getInventoryCount,
   getItemAnalyzeTp,
   getItemUseActions,
+  getTotalOwnedCount,
   getWarehouseItemIds,
   hasStorageSlot,
   isBustleBoomActive,
@@ -36,8 +36,25 @@ export interface QuickUseGroups {
   readonly analyzeTp: QuickUseEntry[];
 }
 
-export function isUsableWarehouseItem(item: ItemDef): boolean {
+export function isUsableItem(item: ItemDef): boolean {
   return getItemUseActions(item.id).length > 0;
+}
+
+export function formatQuickUseSummary(groups: QuickUseGroups): string {
+  const parts: string[] = [];
+  if (groups.chargeEn.length > 0) {
+    parts.push(`EN回復 ${groups.chargeEn.length}種`);
+  }
+  if (groups.tuneSuccess.length > 0) {
+    parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
+  }
+  if (groups.boostBuzz.length > 0) {
+    parts.push(`賑わいUP ${groups.boostBuzz.length}種`);
+  }
+  if (groups.analyzeTp.length > 0) {
+    parts.push(`工房EXP ${groups.analyzeTp.length}種`);
+  }
+  return parts.join(' / ');
 }
 
 type ChargeEnEffect = Extract<NonNullable<ItemDef['useEffect']>, { kind: 'charge_en' }>;
@@ -55,12 +72,23 @@ export function getQuickUseGroups(state: GameState): QuickUseGroups {
   const boostBuzz: QuickUseEntry[] = [];
   const analyzeTp: QuickUseEntry[] = [];
 
+  const ownedIds = new Set<string>();
   for (const id of getWarehouseItemIds(state)) {
-    if (!hasStorageSlot(state, id)) continue;
-    const qty = getInventoryCount(state, id);
+    if (hasStorageSlot(state, id)) {
+      ownedIds.add(id);
+    }
+  }
+  for (const slot of state.shelf) {
+    if (slot.id !== null) {
+      ownedIds.add(slot.id);
+    }
+  }
+
+  for (const id of ownedIds) {
+    const qty = getTotalOwnedCount(state, id);
     if (qty <= 0) continue;
     const item = getItem(id);
-    if (!item || !isUsableWarehouseItem(item)) continue;
+    if (!item || !isUsableItem(item)) continue;
     for (const kind of getItemUseActions(item.id)) {
       if (kind === 'tune_success') {
         tuneSuccess.push({ item, qty });

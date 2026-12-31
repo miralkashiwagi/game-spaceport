@@ -11,9 +11,39 @@
     gap: 8px 12px;
   }
 
-  .ops-prep-row .btn-go {
-    width: auto;
-    flex: 1 0 220px;
+  .ops-prep-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    flex: 1 0 min(320px, 100%);
+    min-inline-size: 0;
+  }
+
+  .ops-prep-actions .btn-go {
+    inline-size: auto;
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .ops-quick-use-btn {
+    min-block-size: 44px;
+    padding-block: 8px;
+    padding-inline: 12px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    font-weight: 700;
+  }
+
+  @container dock (width <= 340px) {
+    .ops-prep-actions {
+      gap: 6px;
+    }
+
+    .ops-quick-use-btn {
+      padding-inline: 8px;
+      font-size: var(--text-xs);
+    }
   }
 
   .ops-prep-meta {
