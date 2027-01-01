@@ -324,7 +324,6 @@ const gate1 = extendPreset(debtCleared, {
     gad_p1_base: 14,
     food_g_base: 8,
     gad_g_base: 8,
-    arm_g_base: 6,
   },
   sold: {
     food_r1_base: 260,
@@ -383,7 +382,6 @@ const gate2 = extendPreset(gate1, {
     med_p1_base: 12,
     food_g_base: 12,
     gad_g_base: 12,
-    arm_g_base: 10,
     gad_g_mut: 3,
   },
   sold: {
@@ -448,8 +446,6 @@ const gate3 = extendPreset(gate2, {
     gad_f3_base: 12,
     arm_f3_base: 10,
     med_e2_base: 10,
-    gad_f2_mut_a: 4,
-    arm_g_final: 8,
     arm_p2_base: 6,
   },
   sold: {
@@ -518,9 +514,6 @@ const gate4 = extendPreset(gate3, {
     med_r2_base: 35,
     gad_r2_base: 35,
     arm_r2_base: 30,
-    gad_d2_base: 40,
-    med_e2_base: 14,
-    arm_p2_final: 12,
     gad_r2_mut_b: 12,
   },
   sold: {
@@ -603,7 +596,6 @@ const gate5Clear = extendPreset(gate4, {
     gad_r2_final: 60,
     med_r2_mut: 40,
     arm_e2_mut: 16,
-    arm_p2_mut_a: 12,
     food_r2_base: 50,
     med_r2_base: 45,
     gad_r2_base: 45,
