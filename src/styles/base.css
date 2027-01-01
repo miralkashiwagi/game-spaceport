@@ -40,7 +40,7 @@
     transition: background-color 0.5s ease;
   }
 
-  /* ゲート修復率連動の雰囲気変化（0% 寂れた辺境港 → 100% 星間航路の玄関口） */
+  /* ゲート修復段階連動の雰囲気変化（0/6 寂れた辺境港 → 6/6 星間航路の玄関口） */
   body[data-gate-stage="0"] {
     --gate-glow-top: rgba(77, 226, 197, 0.045);
     --gate-glow-bottom: rgba(16, 28, 48, 0);
@@ -84,7 +84,22 @@
     --gate-pane-corner: #f5c542;
   }
 
-  body[data-gate-stage="5"],
+  body[data-gate-stage="5"] {
+    --gate-glow-top: rgba(77, 226, 197, 0.18);
+    --gate-glow-bottom: rgba(245, 197, 66, 0.13);
+    --gate-grid-line: rgba(96, 168, 162, 0.28);
+    --gate-header-bg: linear-gradient(
+      90deg,
+      #0d1a2a,
+      #132234,
+      #0e1b29
+    );
+    --gate-header-border: rgba(110, 231, 208, 0.68);
+    --gate-header-glow: 0 4px 24px rgba(77, 226, 197, 0.2), 0 2px 14px rgba(245, 197, 66, 0.14);
+    --gate-pane-corner: #6ee7d0;
+  }
+
+  body[data-gate-stage="6"],
   body.is-gate-cleared {
     --bg: #080d17;
     --gate-glow-top: rgba(244, 114, 255, 0.18);

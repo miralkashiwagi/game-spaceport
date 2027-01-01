@@ -6,6 +6,7 @@ import {
   DEBT_CONFIG,
   FACILITY_COSTS,
   GATE_CONFIG,
+  GATE_MAX_STAGE,
   GATE_STAGES,
   SALVAGE_CONFIG,
   SCAVENGE_CONFIG,
@@ -37,6 +38,7 @@ import {
   getGatePartialPayStep,
   getGatePartRequirementStatus,
   getGateRepairProgress,
+  getMarketDailyStock,
   getMatchingItemIdsForGatePart,
   getMaxPurchaseQty,
   getMutationProbability,
@@ -44,6 +46,7 @@ import {
   getRebuildEnergyCost,
   getRebuildSuccessBreakdown,
   getRootBaseItemForGatePart,
+  getSalvageMaxSlots,
   getTraderCycleDays,
   getUndiscoveredGatePartSourceHintEntries,
   hasBonusBanquetPriceBuff,
@@ -277,9 +280,9 @@ test('借金延滞ペナルティ: Day 30は発生せず、Day 31以降は5%切�
 });
 
 // ===========================================================================
-// 2. ゲート5段階修復＆分割納品/先払い/差分修復/コールアウト/正規化
+// 2. ゲート6段階修復＆分割納品/先払い/差分修復/コールアウト/正規化
 // ===========================================================================
-test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・Stage5クリア記録', () => {
+test('星間ゲート6段階修復: Stage1..6パーツ判定消費・特典・Stage5新報酬・Stage6クリア記録', () => {
   const state = createDefaultState();
   state.cr = 100000000;
   repayDebt(state, true);
@@ -343,20 +346,39 @@ test('星間ゲート5段階修復: Stage1..5パーツ判定消費・特典・St
   assert.equal(s4Res.modal?.celebration, 'gate');
   assert.equal(state.gateStage, 4);
   assert.equal(getTraderCycleDays(state), 5);
+  const stage4Customers = getBaseCustomerCount(state);
+  assert.equal(getSalvageMaxSlots(state), 1);
 
-  // Stage 5
-  state.day = 42;
-  for (const g of ['food', 'med', 'gad', 'arm'] as const) {
-    state.inv[`${g}_f3_mut`] = 1;
-  }
+  // Stage 5（5/6: 探査機同時派遣枠+1・来客数アップ・市場在庫70・まだend===false）
+  state.inv.food_f3_mut = 1;
+  state.inv.med_f3_mut = 1;
   const s5Res = repairGateStage(state);
   assert.equal(s5Res.ok, true);
-  assert.equal(s5Res.modal?.celebration, 'ending');
+  assert.equal(s5Res.modal?.celebration, 'gate');
   assert.equal(state.gateStage, 5);
+  assert.equal(state.end, false);
+  assert.equal(hasSeenStory(state, 'gate_stage_5'), true);
+  assert.equal(getMarketDailyStock(state), 70);
+  assert.ok(getBaseCustomerCount(state) > stage4Customers);
+  assert.equal(getSalvageMaxSlots(state), 2);
+  state.lv.probe = 2;
+  assert.equal(getSalvageMaxSlots(state), 4);
+  state.lv.probe = 0;
+
+  // Stage 6（6/6: 星間ゲート再起動・市場在庫75・end===true）
+  state.day = 42;
+  state.inv.gad_f3_mut = 1;
+  state.inv.arm_f3_mut = 1;
+  const s6Res = repairGateStage(state);
+  assert.equal(s6Res.ok, true);
+  assert.equal(s6Res.modal?.celebration, 'ending');
+  assert.equal(state.gateStage, GATE_MAX_STAGE);
   assert.equal(state.end, true);
   assert.equal(state.clearDay, 42);
+  assert.equal(hasSeenStory(state, 'gate_stage_6'), true);
+  assert.equal(getMarketDailyStock(state), 75);
   assert.equal(getGateRepairProgress(state).mode, 'complete');
-  assert.ok(s5Res.modal?.title.includes('星間ゲート再起動'));
+  assert.ok(s6Res.modal?.title.includes('星間ゲート再起動'));
 });
 
 test('ゲート修復分割納品＆分割先払い＆差分修復＆コールアウト判定', () => {
@@ -466,12 +488,22 @@ test('ゲート修復分割納品: normalizeStateのgateRepair正規化・クラ
   });
   assert.deepEqual(debtState.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 
-  const clearedGateState = normalizeState({
+  const stage5InProgress = normalizeState({
     debt: 0,
     debtCleared: true,
     gateStage: 5,
+    end: false,
+    gateRepair: { creditsPaid: 100000, partsDelivered: [1, 0] },
+  });
+  assert.equal(stage5InProgress.gateStage, 5);
+  assert.deepEqual(stage5InProgress.gateRepair, { creditsPaid: 100000, partsDelivered: [1, 0] });
+
+  const clearedGateState = normalizeState({
+    debt: 0,
+    debtCleared: true,
+    gateStage: 6,
     end: true,
-    gateRepair: { creditsPaid: 100000, partsDelivered: [1, 1, 1, 1] },
+    gateRepair: { creditsPaid: 100000, partsDelivered: [1, 1] },
   });
   assert.deepEqual(clearedGateState.gateRepair, { creditsPaid: 0, partsDelivered: [] });
 
@@ -691,38 +723,57 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
     assert.doesNotMatch(line, /CR[^級]/);
   }
 
-  // 5) Stage 5 完了（複数パターン + A-9 大宴会未達成時「やるべき納品はもう残ってねえ」除外）
-  const stage5Lines = [0, 1, 2].map((seed) => buildOwnerGateHintLine({ gateStage: 5 }, seed));
-  for (const line of stage5Lines) {
+  // 5) Stage 5（跳躍支援システムの確立）& Stage 6 完了（複数パターン + A-9 大宴会未達成時除外）
+  const stage5TargetLine = buildOwnerGateHintLine(
+    {
+      gateStage: 4,
+      remainingCr: 400000,
+      remainingParts: [{ name: '開拓一番船の黄金保存果', remaining: 1 }],
+    },
+    0
+  );
+  assert.match(stage5TargetLine, /跳躍支援システムの確立/);
+  const stage6TargetLine = buildOwnerGateHintLine(
+    {
+      gateStage: 5,
+      remainingCr: 600000,
+      remainingParts: [{ name: '古代星間ゲート主動力コア', remaining: 1 }],
+    },
+    0
+  );
+  assert.match(stage6TargetLine, /星間ゲートの再起動/);
+
+  const stage6Lines = [0, 1, 2].map((seed) => buildOwnerGateHintLine({ gateStage: 6 }, seed));
+  for (const line of stage6Lines) {
     assert.ok(line.length > 0);
     assert.doesNotMatch(line, /CR/);
   }
-  assert.equal(new Set(stage5Lines).size, 3);
-  assert.ok(stage5Lines.some((line) => line.includes('やるべき納品はもう残ってねえ')));
+  assert.equal(new Set(stage6Lines).size, 3);
+  assert.ok(stage6Lines.some((line) => line.includes('やるべき納品はもう残ってねえ')));
 
-  const stage5PendingBanquetLines = Array.from({ length: 10 }, (_, seed) =>
-    buildOwnerGateHintLine({ gateStage: 5, bonusBanquetPending: true }, seed)
+  const stage6PendingBanquetLines = Array.from({ length: 10 }, (_, seed) =>
+    buildOwnerGateHintLine({ gateStage: 6, bonusBanquetPending: true }, seed)
   );
-  for (const line of stage5PendingBanquetLines) {
+  for (const line of stage6PendingBanquetLines) {
     assert.ok(line.length > 0);
     assert.doesNotMatch(line, /やるべき納品はもう残ってねえ/);
     assert.doesNotMatch(line, /大宴会|星間大宴会|打ち上げ/);
   }
-  assert.equal(new Set(stage5PendingBanquetLines).size, 2);
+  assert.equal(new Set(stage6PendingBanquetLines).size, 2);
 
-  const stage5UnlockedBanquetLines = Array.from({ length: 10 }, (_, seed) =>
+  const stage6UnlockedBanquetLines = Array.from({ length: 10 }, (_, seed) =>
     buildOwnerGateHintLine(
-      { gateStage: 5, bonusBanquetPending: true, bonusBanquetUnlocked: true },
+      { gateStage: 6, bonusBanquetPending: true, bonusBanquetUnlocked: true },
       seed
     )
   );
-  for (const line of stage5UnlockedBanquetLines) {
+  for (const line of stage6UnlockedBanquetLines) {
     assert.ok(line.length > 0);
     assert.doesNotMatch(line, /やるべき納品はもう残ってねえ/);
     assert.match(line, /打ち上げ|大宴会/);
     assert.doesNotMatch(line, /CR/);
   }
-  assert.equal(new Set(stage5UnlockedBanquetLines).size, 3);
+  assert.equal(new Set(stage6UnlockedBanquetLines).size, 3);
 
   // 未登録基礎素材の入手ルート辿り・重複排除・未登録アイテム名非露出
   assert.equal(getRootBaseItemForGatePart('food_r1_mid')?.id, 'food_r1_base');
@@ -823,7 +874,7 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   assert.doesNotMatch(singleHintLine, /軌道軍需払い下げデポ/);
   assert.doesNotMatch(singleHintLine, /試作ナノ培養液|簡易/);
 
-  // Stage 5: 4変異品すべて発見済みでも深宙域（f3）未解放ならヒントが残る
+  // Stage 5/6: 変異品発見済みでも深宙域（f3）未解放ならヒントが残る
   state.gateStage = 4;
   state.gateRepair = { creditsPaid: 0, partsDelivered: [] };
   for (const g of ['food', 'med', 'gad', 'arm'] as const) {
@@ -831,9 +882,14 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   }
   assert.deepEqual(getSourceHints(), ['サルベージ（深宙域）']);
 
+  state.gateStage = 5;
+  assert.deepEqual(getSourceHints(), ['サルベージ（深宙域）']);
+
   // 深宙域（f3）も解放済みなら空になる
   state.salvageExp = SALVAGE_CONFIG.levelThresholds[9];
   state.salvageReturnedCounts.f2 = 1;
+  assert.deepEqual(getSourceHints(), []);
+  state.gateStage = 4;
   assert.deepEqual(getSourceHints(), []);
 
   // formatSourceHintsSuffix: 一部対象で複数入手先、および未納品パーツ0件時はヒント非表示
@@ -996,17 +1052,17 @@ test('構造化返却値: repayDebt / payGateRepairCredits / deliverGateRepairPa
 // 7. クリア後おまけ目標『辺境の星間大宴会』
 // ===========================================================================
 test('おまけ目標『辺境の星間大宴会』: 解禁ストーリー発火・旧セーブ正規化・支払い/納品/達成順・売値バフを検証', () => {
-  // 1) クリア前は bonus_banquet_unlock が発火しない
+  // 1) クリア前は bonus_banquet_unlock が発火しない（Stage 5 でも end=false なら未解禁）
   const preClear = createDefaultState();
   preClear.debt = 0;
   preClear.debtCleared = true;
-  preClear.gateStage = 4;
+  preClear.gateStage = 5;
   assert.deepEqual(collectPendingPostDayStories(preClear), []);
   assert.equal(hasSeenStory(preClear, BONUS_BANQUET_CONFIG.unlockStoryId), false);
   assert.equal(getBonusBanquetProgress(preClear).unlocked, false);
 
   // クリア後 (state.end === true) の営業終了時に1度だけ発火する
-  preClear.gateStage = 5;
+  preClear.gateStage = 6;
   preClear.end = true;
   const firstPostClear = collectPendingPostDayStories(preClear);
   assert.deepEqual(
@@ -1024,9 +1080,9 @@ test('おまけ目標『辺境の星間大宴会』: 解禁ストーリー発火
     cr: 200000,
     debt: 0,
     debtCleared: true,
-    gateStage: 5,
+    gateStage: 6,
     end: true,
-    seenStories: ['gate_stage_5'],
+    seenStories: ['gate_stage_5', 'gate_stage_6'],
   });
   assert.equal(legacySave.bonusProgress, undefined);
   assert.equal(isBonusBanquetCleared(legacySave), false);
@@ -1059,7 +1115,7 @@ test('おまけ目標『辺境の星間大宴会』: 解禁ストーリー発火
   assert.equal(payBonusBanquet(orderA, true).ok, false); // クリア前不可
   orderA.debt = 0;
   orderA.debtCleared = true;
-  orderA.gateStage = 5;
+  orderA.gateStage = 6;
   orderA.end = true;
   orderA.cr = 150000;
   orderA.inv.food_e1_mut = 1;
@@ -1133,7 +1189,7 @@ test('おまけ目標『辺境の星間大宴会』: 解禁ストーリー発火
   const orderB = createDefaultState();
   orderB.debt = 0;
   orderB.debtCleared = true;
-  orderB.gateStage = 5;
+  orderB.gateStage = 6;
   orderB.end = true;
   orderB.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
   orderB.cr = 100000;

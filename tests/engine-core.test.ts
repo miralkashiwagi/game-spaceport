@@ -7,6 +7,7 @@ import {
   BONUS_BANQUET_CONFIG,
   DEBT_CONFIG,
   FACILITY_COSTS,
+  GATE_MAX_STAGE,
   GATE_STAGES,
   INITIAL_STATE_CONFIG,
   REBUILD_CONFIG,
@@ -113,7 +114,7 @@ test('マスターデータ整合性: 174アイテム・エラー0・全10ルー
   assert.equal(AUTO_PRODUCERS.length, 5);
   assert.equal(AUTO_PRODUCER_MAX_COUNT, 5);
   assert.equal(WORKSHOP_LEVEL_CONFIG.growthBagKeys.length, 4);
-  assert.equal(GATE_STAGES.length, 5);
+  assert.equal(GATE_STAGES.length, GATE_MAX_STAGE);
 
   const routes: readonly ItemRoute[] = ['g', 'r1', 'f1', 'd1', 'e1', 'd2', 'f2', 'r2', 'e2', 'f3'];
   const shortenedLines = new Set(['gad_f1', 'gad_e1']);
@@ -1035,7 +1036,7 @@ test('自動陳列ドローン（Lv1統合・借金完済後解放・正規化�
   const banquetState = createDefaultState();
   banquetState.debt = 0;
   banquetState.debtCleared = true;
-  banquetState.gateStage = 5;
+  banquetState.gateStage = GATE_MAX_STAGE;
   banquetState.end = true;
   banquetState.lv.drone = 1;
   banquetState.inv.food_e1_mut = 1;

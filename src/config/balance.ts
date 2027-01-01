@@ -123,6 +123,7 @@ export const TRADER_CONFIG = Object.freeze({
     3: 6,
     4: 5,
     5: 5,
+    6: 5,
   }),
   e2UnlockGateStage: 2 as GateStage,
   bothRoutesUnlockGateStage: 4 as GateStage,
@@ -144,7 +145,8 @@ export const MARKET_STOCK_CONFIG = Object.freeze({
     2: 48,
     3: 56,
     4: 66,
-    5: 75,
+    5: 70,
+    6: 75,
   }),
 });
 
@@ -169,7 +171,8 @@ export interface SalvageZoneConfig {
 export const SALVAGE_CONFIG = Object.freeze({
   baseMissionSlots: 1,
   slotsPerProbeLevel: 1,
-  maxMissionSlots: 3,
+  gateStage5MissionSlotBonus: 1,
+  maxMissionSlots: 4,
   levelThresholds: Object.freeze([
     0, 9, 20, 35, 53, 75, 100, 128, 159, 193, 230, 270, 312, 356, 402, 450, 499, 549, 599, 650,
   ] as const),
@@ -261,8 +264,9 @@ export const MARKET_CONFIG = Object.freeze({
   baseMaxPurchaseQty: INITIAL_STATE_CONFIG.baseMaxPurchaseQty,
   marketingCustomerBonusPerLv: 0.2, // +20%/Lv
   marketingMaxQtyBonusPerLv: 1, // +1/Lv
-  gateStage1CustomerBonus: 0.3, // ゲート修復20%で来客数+30%
-  gateStage2MaxQtyBonus: 1, // ゲート修復40%でまとめ買い上限+1
+  gateStage1CustomerBonus: 0.3, // ゲート修復1/6で来客数+30%
+  gateStage2MaxQtyBonus: 1, // ゲート修復2/6でまとめ買い上限+1
+  gateStage5CustomerBonus: 0.3, // ゲート修復5/6で来客数さらに+30%
   minBuyProbability: 0.05,
   maxBuyProbability: 0.95,
 });
@@ -405,6 +409,7 @@ export const ANALYZE_TP_CONFIG = Object.freeze({
   minTp: 1,
 });
 
+export const GATE_MAX_STAGE = 6;
 export const AUTO_PRODUCER_MAX_COUNT = 5;
 export const AUTO_PRODUCER_DEBT_MAX_COUNT = 2;
 export const SCRAP_PRODUCER_MAX_COUNT = 2;
@@ -455,7 +460,7 @@ export const AUTO_PRODUCERS: readonly AutoProducerDef[] = Object.freeze([
   Object.freeze({
     id: 'debris' as AutoProducerId,
     name: '星間ダスト凝縮炉',
-    description: `「星間ダスト結晶塊」×2〜4を凝縮（ゲート修復60%で解禁・最大${AUTO_PRODUCER_MAX_COUNT}台）`,
+    description: `「星間ダスト結晶塊」×2〜4を凝縮（ゲート修復3/${GATE_MAX_STAGE}で解禁・最大${AUTO_PRODUCER_MAX_COUNT}台）`,
     baseCost: 36000,
     maxCount: AUTO_PRODUCER_MAX_COUNT,
     requiredGateStage: 3,
@@ -471,7 +476,6 @@ export const GATE_CONFIG = Object.freeze({
 export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   Object.freeze({
     stage: 1,
-    repairPercent: 20,
     name: '外縁ビーコン＆補給処復旧',
     cost: 20000,
     parts: Object.freeze([
@@ -482,7 +486,6 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   }),
   Object.freeze({
     stage: 2,
-    repairPercent: 40,
     name: '大型旅客ドック再生',
     cost: 35000,
     parts: Object.freeze([
@@ -493,7 +496,6 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   }),
   Object.freeze({
     stage: 3,
-    repairPercent: 60,
     name: '主動力コンデンサ置換',
     cost: 120000,
     parts: Object.freeze([
@@ -520,7 +522,6 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   }),
   Object.freeze({
     stage: 4,
-    repairPercent: 80,
     name: '位相制御リング再構築',
     cost: 200000,
     parts: Object.freeze([
@@ -537,12 +538,19 @@ export const GATE_STAGES: readonly GateStageDef[] = Object.freeze([
   }),
   Object.freeze({
     stage: 5,
-    repairPercent: 100,
-    name: '星間ゲート再起動',
-    cost: 1000000,
+    name: '跳躍支援システム確立',
+    cost: 400000,
     parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '開拓一番船の黄金保存果', itemId: 'food_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '星間跳躍・位相保護アンプル', itemId: 'med_f3_mut', qty: 1 }),
+    ]),
+    rewardSummary: '探査機の同時派遣枠+1機 ／ 来客数アップ ／ 市場の仕入れ枠拡大',
+  }),
+  Object.freeze({
+    stage: 6,
+    name: '星間ゲート再起動',
+    cost: 600000,
+    parts: Object.freeze([
       Object.freeze({ kind: 'specific', label: '古代星間ゲート主動力コア', itemId: 'gad_f3_mut', qty: 1 }),
       Object.freeze({ kind: 'specific', label: '航路防衛イージス迎撃砲', itemId: 'arm_f3_mut', qty: 1 }),
     ]),

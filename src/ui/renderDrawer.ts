@@ -2,7 +2,7 @@
  * ナビゲーションドロワー（<dialog id="nav-drawer">）描画（v2）。
  * 店の看板名称・ゲート修復状況・経営ステータス・銀河ニュース全文・効果音設定・セーブ管理を提供する。
  */
-import { BONUS_BANQUET_CONFIG } from '../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, GATE_MAX_STAGE } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import {
   getDailyEnergyMax,
@@ -56,8 +56,8 @@ export function renderDrawer(
         ? `借金残 ${formatNumber(state.debt)} CR（期日超過中）`
         : `借金残 ${formatNumber(state.debt)} CR（期日Day ${debtDeadline.dueDay}・残り${debtDeadline.daysRemaining}日）`
       : gateProgress.mode === 'complete'
-        ? '100% 再起動完了'
-        : `${gateProgress.pct}%（${gateProgress.nextStage?.name ?? '修復中'}）`;
+        ? `${GATE_MAX_STAGE}/${GATE_MAX_STAGE} 再起動完了`
+        : `${gateProgress.gateStage}/${GATE_MAX_STAGE}（${gateProgress.nextStage?.name ?? '修復中'}）`;
 
   const newsBoxClasses = `drawer-news-box ${newsInfo.phaseClass}`;
 

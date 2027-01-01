@@ -1,6 +1,7 @@
 /**
  * 節目ストーリー・キャラクターセリフのマスターデータ（v2）。
  */
+import { GATE_MAX_STAGE } from '../config/balance.ts';
 import type { StoryBeatDef, StoryBeatId, StorySpeakerDef, StorySpeakerId } from '../types.ts';
 
 export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, StorySpeakerDef>> = Object.freeze({
@@ -85,14 +86,14 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gate_stage_1',
-    title: '外縁ビーコン＆補給処復旧（20%）',
+    title: `外縁ビーコン＆補給処復旧（1/${GATE_MAX_STAGE}）`,
     speaker: 'trader',
     text: '外縁のビーコン、点いたな。……港が元気になってくれて嬉しいぜ。ま、俺の商売も少しは変わりそうだがな。',
     hint: '定期行商の来航周期が短縮され、来客数も増加した。次の「大型旅客ドック再生」を目指す',
   }),
   Object.freeze({
     id: 'gate_stage_2',
-    title: '大型旅客ドック再生（40%）',
+    title: `大型旅客ドック再生（2/${GATE_MAX_STAGE}）`,
     speaker: 'inspector',
     text: '大型ドックが動いたことで、寄港数が目に見えて増えています。廃港に関しては再検討に入るようですよ。',
     hint: '定期行商の深域便が解禁。さらなる資本と技術を集めて「主動力コンデンサ置換」へ',
@@ -106,7 +107,7 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gate_stage_3',
-    title: '主動力コンデンサ置換（60%）',
+    title: `主動力コンデンサ置換（3/${GATE_MAX_STAGE}）`,
     speaker: 'owner',
     text: '出力は安定したな。規格外のパーツでも、動くもんは動くってことだ。',
     hint: '自動生産「星間ダスト凝縮炉」が解禁。次はいよいよ「位相制御リング再構築」',
@@ -123,14 +124,31 @@ export const STORY_BEATS: readonly StoryBeatDef[] = Object.freeze([
   }),
   Object.freeze({
     id: 'gate_stage_4',
-    title: '位相制御リング再構築（80%）',
+    title: `位相制御リング再構築（4/${GATE_MAX_STAGE}）`,
     speaker: 'inspector',
     text: '安全検査の報告、本省も黙殺できなかったようです。位相リングも安定しています。……あとは再起動の最後の要だけですね。',
-    hint: '定期行商が5日周期・両便同時陳列に進化。深宙域サルベージで4つの最終物資を揃える',
+    hint: '定期行商が5日周期・両便同時陳列に進化。深宙域の食品・薬品で跳躍支援システムの要を揃える',
   }),
   Object.freeze({
     id: 'gate_stage_5',
-    title: '星間ゲート再起動（100%）',
+    title: `跳躍支援システム確立（5/${GATE_MAX_STAGE}）`,
+    speaker: 'inspector',
+    text: '跳躍時の生体保護と補給基準、すべてクリアしました。これで有人航行の安全審査も通せます。探査機の管制枠も1機分拡張しておきましたよ。',
+    hint: '探査機の同時派遣枠が+1機され、来客数もさらに増加した。深宙域の機器・武具で星間ゲート再起動の最後の要を揃える',
+    dialogueLines: Object.freeze([
+      Object.freeze({
+        speaker: 'inspector',
+        text: '跳躍時の生体保護と補給基準、すべてクリアしました。これで有人航行の安全審査も通せます。探査機の管制枠も1機分拡張しておきましたよ。',
+      }),
+      Object.freeze({
+        speaker: 'trader',
+        text: 'おっ、往来がまた一段と増えそうだな。あとは本体の動力コアと防衛網だけか……いよいよ大詰めだぜ、大将。',
+      }),
+    ]),
+  }),
+  Object.freeze({
+    id: 'gate_stage_6',
+    title: `星間ゲート再起動（6/${GATE_MAX_STAGE}）`,
     speaker: 'owner',
     text: '……本当に回ったな、このオンボロ。航路が開いたなら、明日からもっと忙しくなる。さあ、店を開けるか。',
     hint: '星間ゲート再起動を達成！ エンドレス営業で図鑑コンプリートや記録更新を楽しもう',
@@ -231,7 +249,8 @@ const OWNER_GATE_STAGE_TITLES: Readonly<Record<number, string>> = Object.freeze(
   1: '大型旅客ドックの再生',
   2: '主動力コンデンサの置換',
   3: '位相制御リングの再構築',
-  4: '星間ゲートの再起動',
+  4: '跳躍支援システムの確立',
+  5: '星間ゲートの再起動',
 });
 
 const OWNER_GATE_STAGE5_NO_DELIVERY_LINE =
@@ -317,8 +336,8 @@ function formatSourceHintsSuffix(
 }
 
 export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): string {
-  const stage = Math.max(0, Math.min(5, Math.floor(ctx.gateStage)));
-  if (stage >= 5) {
+  const stage = Math.max(0, Math.min(GATE_MAX_STAGE, Math.floor(ctx.gateStage)));
+  if (stage >= GATE_MAX_STAGE) {
     const candidates = ctx.bonusBanquetPending
       ? ctx.bonusBanquetUnlocked
         ? OWNER_GATE_STAGE5_UNLOCKED_BANQUET_LINES

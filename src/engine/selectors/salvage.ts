@@ -101,7 +101,8 @@ export function getSalvageMaxSlots(state: GameState): number {
   return Math.min(
     SALVAGE_CONFIG.maxMissionSlots,
     SALVAGE_CONFIG.baseMissionSlots +
-      Math.max(0, state.lv.probe || 0) * SALVAGE_CONFIG.slotsPerProbeLevel
+      Math.max(0, state.lv.probe || 0) * SALVAGE_CONFIG.slotsPerProbeLevel +
+      (state.gateStage >= 5 ? SALVAGE_CONFIG.gateStage5MissionSlotBonus : 0)
   );
 }
 

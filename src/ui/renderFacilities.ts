@@ -1,7 +1,7 @@
 /**
  * 設備タブ左ペイン（店舗・工房設備8種 ＋ 自動生産ユニット5種）描画（v2）。
  */
-import { AUTO_PRODUCERS, FACILITIES } from '../data/registry.ts';
+import { AUTO_PRODUCERS, FACILITIES, GATE_MAX_STAGE } from '../data/registry.ts';
 import {
   getAutoProducerMaxCount,
   getAutoProducerPrice,
@@ -103,7 +103,7 @@ export function renderAutoProducerListHtml(state: GameState): string {
           </span>`
         : !unlocked
           ? `<span class="lock-run">
-              <button type="button" disabled>ゲート${producer.requiredGateStage * 20}%で解放</button>
+              <button type="button" disabled>ゲート${producer.requiredGateStage}/${GATE_MAX_STAGE}で解放</button>
             </span>`
           : `<span class="lock-run">
               <button type="button" class="btn-pri" data-action="buy-auto-producer" data-id="${escapeHtml(producer.id)}"${affordable ? '' : ' disabled'}>

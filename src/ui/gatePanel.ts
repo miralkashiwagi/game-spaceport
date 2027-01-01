@@ -2,7 +2,7 @@
  * 借金返済・星間ゲート修復・おまけ目標（大宴会）パネルの共通描画ロジック。
  * 設備タブ右ペインとゲート修復モーダルの両方から参照される。
  */
-import { BONUS_BANQUET_CONFIG, GATE_STAGES } from '../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, GATE_MAX_STAGE, GATE_STAGES } from '../config/balance.ts';
 import { ITEMS, getItem } from '../data/registry.ts';
 import {
   buildGateCompleteStats,
@@ -55,9 +55,9 @@ export function getGatePanelTitle(state: GameState): string {
     return '借金返済 ― 正規ショップ認可';
   }
   if (progress.mode === 'complete') {
-    return '星間ゲート再起動（100%）';
+    return `星間ゲート再起動（${GATE_MAX_STAGE}/${GATE_MAX_STAGE}）`;
   }
-  return `星間ゲート修復（${progress.pct}%）`;
+  return `星間ゲート修復（${progress.gateStage}/${GATE_MAX_STAGE}）`;
 }
 
 interface CreditsRequirementRowParams {
@@ -348,8 +348,8 @@ export function renderGateContentHtml(
     }
 
     return `${renderDetailSection(
-      '星間ゲート再起動（100%）― 達成記念カード',
-      `${renderGauge(100, 100, '#f472ff', 'GATE 100% — 星間航路開通！')}
+      `星間ゲート再起動（${GATE_MAX_STAGE}/${GATE_MAX_STAGE}）― 達成記念カード`,
+      `${renderGauge(GATE_MAX_STAGE, GATE_MAX_STAGE, '#f472ff', `GATE ${GATE_MAX_STAGE}/${GATE_MAX_STAGE} — 星間航路開通！`)}
       ${renderStatList(completeStats)}`,
       { tag: 'div' }
     )}
@@ -372,7 +372,7 @@ export function renderGateContentHtml(
         ? 'status-chip is-warn'
         : 'status-chip';
     return `<div class="gate-stage-row${done || isCurrent ? '' : ' is-pending'}">
-      <span><b>${stage.repairPercent}%</b> ${escapeHtml(stage.name)}</span>
+      <span><b>${stage.stage}/${GATE_MAX_STAGE}</b> ${escapeHtml(stage.name)}</span>
       <span class="${cls}">${badge}</span>
     </div>`;
   }).join('');
@@ -414,21 +414,21 @@ export function renderGateContentHtml(
   const canRepair = !isRunning && progress.ready;
   const costSuffix = progress.creditsPaid ? '' : `（−${formatNumber(progress.remainingCredits)} CR）`;
   const actionLabel =
-    nextStage.stage === 5
+    nextStage.stage === GATE_MAX_STAGE
       ? `🚀 星間ゲート再起動${costSuffix}`
       : `🔧 ${nextStage.name} を修復${costSuffix}`;
-  const repairBtnClass = `${nextStage.stage === 5 ? 'btn-warn' : 'btn-pri'} btn-full${feedback?.stageReadyNow ? ' is-ready-pulse' : ''}`;
+  const repairBtnClass = `${nextStage.stage === GATE_MAX_STAGE ? 'btn-warn' : 'btn-pri'} btn-full${feedback?.stageReadyNow ? ' is-ready-pulse' : ''}`;
 
   return `${renderDetailSection(
-    `ゲート修復進捗: ${progress.pct}% → ${nextStage.repairPercent}%`,
-    `${renderGauge(progress.pct, 100, '#4de2c5', `GATE ${progress.pct}%`)}
+    `ゲート修復進捗: ${progress.gateStage}/${GATE_MAX_STAGE} → ${nextStage.stage}/${GATE_MAX_STAGE}`,
+    `${renderGauge(progress.gateStage, GATE_MAX_STAGE, '#4de2c5', `GATE ${progress.gateStage}/${GATE_MAX_STAGE}`)}
     <div class="gate-stages-box">
       ${stagesTimelineHtml}
     </div>`,
     { tag: 'div' }
   )}
   ${renderDetailSection(
-    `次の修復: ${nextStage.name}（${nextStage.repairPercent}%）`,
+    `次の修復: ${nextStage.name}（${nextStage.stage}/${GATE_MAX_STAGE}）`,
     `<div class="gate-req-list">
       ${creditsRowHtml}
       ${partRowsHtml}

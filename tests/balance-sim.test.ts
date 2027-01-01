@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   AUTO_PRODUCERS,
+  GATE_MAX_STAGE,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
 } from '../src/config/balance.ts';
@@ -289,7 +290,7 @@ test('固定構成で序盤・中盤・終盤の日商レンジが破綻なく�
 });
 
 // ===========================================================================
-// 3. Day 1 -> 借金完済 -> 店舗開拓・サルベージ・自動生産 -> Stage 1..5 修復スモークシミュレーション
+// 3. Day 1 -> 借金完済 -> 店舗開拓・サルベージ・自動生産 -> Stage 1..6 修復スモークシミュレーション
 // ===========================================================================
 function isSoftlocked(state: GameState): boolean {
   if (state.cr >= 25) return false;
@@ -710,7 +711,7 @@ interface BalanceCampaignResult {
 function runBalanceCampaign(seed: number, maxDays = 600): BalanceCampaignResult {
   const state = createDefaultState();
   const rng = createMulberry32(seed);
-  const stageDays: (number | null)[] = Array(6).fill(null);
+  const stageDays: (number | null)[] = Array(GATE_MAX_STAGE + 1).fill(null);
   const softlockDays = new Set<number>();
   let debtClearDay: number | null = null;
   let recordedStage = 0;
@@ -756,7 +757,7 @@ function median(values: readonly number[]): number {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総クリア450日以内・ソフトロックなし', () => {
+test('5シード全キャンペーン: Gate 1〜6の現実的区間上限・総クリア450日以内・ソフトロックなし', () => {
   const seeds = [777, 2026, 31415, 8675309, 0xc0ffee] as const;
   const campaigns = seeds.map((seed) => runBalanceCampaign(seed));
 
@@ -772,9 +773,9 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     assert.equal(
       campaign.state.end,
       true,
-      `campaign must clear Gate 5: ${progress}; fiveSeedMilestones=${JSON.stringify(seedMilestones)}`
+      `campaign must clear Gate 6: ${progress}; fiveSeedMilestones=${JSON.stringify(seedMilestones)}`
     );
-    assert.equal(campaign.state.gateStage, 5, `campaign must reach Gate 5: ${progress}`);
+    assert.equal(campaign.state.gateStage, GATE_MAX_STAGE, `campaign must reach Gate 6: ${progress}`);
     assert.equal(campaign.softlockDays.length, 0, `campaign must not softlock: ${progress}`);
     assert.ok(campaign.debtClearDay !== null, `campaign must repay debt: ${progress}`);
     assert.equal(campaign.reachedBeacon, true, `campaign must install trader beacon: ${progress}`);
@@ -782,7 +783,7 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     assert.equal(campaign.reachedProducer, true, `campaign must buy an auto producer: ${progress}`);
   }
 
-  const intervalsByGate = Array.from({ length: 5 }, (_, gateIndex) =>
+  const intervalsByGate = Array.from({ length: GATE_MAX_STAGE }, (_, gateIndex) =>
     campaigns.map((campaign) => {
       const endDay = campaign.stageDays[gateIndex + 1]!;
       const startDay = gateIndex === 0 ? campaign.debtClearDay! : campaign.stageDays[gateIndex]!;
@@ -790,8 +791,8 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     })
   );
 
-  const maxIntervalsByGate = [110, 140, 90, 105, 120] as const;
-  const maxMediansByGate = [85, 120, 75, 80, 110] as const;
+  const maxIntervalsByGate = [110, 140, 90, 105, 120, 120] as const;
+  const maxMediansByGate = [85, 120, 75, 80, 110, 110] as const;
   const maxTotalClearDays = 450;
 
   const intervalFailures: string[] = [];
@@ -803,7 +804,7 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
         `Total clear day ${campaign.state.day} exceeds ${maxTotalClearDays} days (${progress})`
       );
     }
-    for (let gateIndex = 0; gateIndex < 5; gateIndex += 1) {
+    for (let gateIndex = 0; gateIndex < GATE_MAX_STAGE; gateIndex += 1) {
       const maxInterval = maxIntervalsByGate[gateIndex];
       const interval = intervalsByGate[gateIndex][seedIndex];
       if (interval > maxInterval) {
@@ -814,7 +815,7 @@ test('5シード全キャンペーン: Gate 1〜5の現実的区間上限・総�
     }
   }
 
-  for (let gateIndex = 0; gateIndex < 5; gateIndex += 1) {
+  for (let gateIndex = 0; gateIndex < GATE_MAX_STAGE; gateIndex += 1) {
     const gateIntervals = intervalsByGate[gateIndex];
     const maxMedian = maxMediansByGate[gateIndex];
     if (median(gateIntervals) > maxMedian) {

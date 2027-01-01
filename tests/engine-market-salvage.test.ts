@@ -309,7 +309,7 @@ test('常設市場の日次在庫: 定数・単調増加・正値、消費/売�
   assert.equal(debtStock, MARKET_STOCK_CONFIG.debtRepayingDailyStock);
 
   progState.debtCleared = true;
-  const stages: readonly GateStage[] = [0, 1, 2, 3, 4, 5];
+  const stages: readonly GateStage[] = [0, 1, 2, 3, 4, 5, 6];
   const stageStocks = stages.map((stage) => {
     progState.gateStage = stage;
     const stock = getMarketDailyStock(progState);
@@ -581,6 +581,9 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   assert.equal(upgradeFacility(state, 'probe').ok, true);
   assert.equal(getSalvageMaxSlots(state), 3);
   assert.equal(upgradeFacility(state, 'probe').ok, false);
+  state.gateStage = 5;
+  assert.equal(getSalvageMaxSlots(state), 4);
+  state.gateStage = 0;
   assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, true);
   assert.equal(dispatchSalvage(state, 'f3', 'deep').ok, true);
   assert.equal(dispatchSalvage(state, 'f3', 'normal').ok, true);

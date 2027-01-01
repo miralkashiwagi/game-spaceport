@@ -1,7 +1,7 @@
 /**
  * デバッグ用8フェーズプリセットの静的定義と差分継承ヘルパー（DOM非依存・v2）。
  */
-import { AUTO_PRODUCER_MAX_COUNT, BONUS_BANQUET_CONFIG, SCRAP_PRODUCER_MAX_COUNT } from '../config/balance.ts';
+import { AUTO_PRODUCER_MAX_COUNT, BONUS_BANQUET_CONFIG, GATE_MAX_STAGE, SCRAP_PRODUCER_MAX_COUNT } from '../config/balance.ts';
 import { ITEMS } from '../data/registry.ts';
 import { STORY_BEATS } from '../data/stories.ts';
 import type {
@@ -126,32 +126,32 @@ export const DEBUG_PRESETS: readonly DebugPresetMeta[] = Object.freeze([
   }),
   Object.freeze({
     id: 'debt_cleared',
-    label: '借金完済直後（0%）',
+    label: `借金完済直後（0/${GATE_MAX_STAGE}）`,
     summary: 'Day 24 / 借金完済・ビーコン設置 / 水耕2・ソーラー1',
   }),
   Object.freeze({
     id: 'gate_1',
-    label: 'ゲート20%（Stage 1）',
+    label: `ゲート1/${GATE_MAX_STAGE}（Stage 1）`,
     summary: 'Day 79 / bio契約・水耕5＆ソーラー5・スクラップ1',
   }),
   Object.freeze({
     id: 'gate_2',
-    label: 'ゲート40%（Stage 2）',
+    label: `ゲート2/${GATE_MAX_STAGE}（Stage 2）`,
     summary: 'Day 126 / defense契約・スクラップ2・探索Exp161',
   }),
   Object.freeze({
     id: 'gate_3',
-    label: 'ゲート60%（Stage 3）',
+    label: `ゲート3/${GATE_MAX_STAGE}（Stage 3）`,
     summary: 'Day 157 / 全常設店契約・工房Lv12・探索Exp219',
   }),
   Object.freeze({
     id: 'gate_4',
-    label: 'ゲート80%（Stage 4）',
+    label: `ゲート4/${GATE_MAX_STAGE}（Stage 4）`,
     summary: 'Day 202 / 棚Lv3・マーケLv2・工房Lv14・r2/d2主力',
   }),
   Object.freeze({
     id: 'gate_5_clear',
-    label: 'クリア後（100%）',
+    label: `クリア後（${GATE_MAX_STAGE}/${GATE_MAX_STAGE}）`,
     summary: 'Day 305 / 全設備・自動生産・工房Lv28 / [鍵]変異4種',
   }),
 ]);
@@ -566,7 +566,7 @@ const gate4 = extendPreset(gate3, {
 const gate5Clear = extendPreset(gate4, {
   day: 305,
   cr: 5000000,
-  gateStage: 5,
+  gateStage: GATE_MAX_STAGE,
   end: true,
   clearDay: 304,
   total: 6955000,

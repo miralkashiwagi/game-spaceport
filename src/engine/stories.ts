@@ -25,6 +25,7 @@ const GATE_STAGE_STORY_IDS: Readonly<Record<Exclude<GateStage, 0>, StoryBeatId>>
   3: 'gate_stage_3',
   4: 'gate_stage_4',
   5: 'gate_stage_5',
+  6: 'gate_stage_6',
 });
 
 export function getGateStageStoryId(stage: Exclude<GateStage, 0>): StoryBeatId {

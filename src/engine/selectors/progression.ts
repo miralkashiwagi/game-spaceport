@@ -1,10 +1,11 @@
 /**
- * 借金返済・星間ゲート5段階修復・設備/自動生産解禁に関する派生値計算（DOM非依存）。
+ * 借金返済・星間ゲート6段階修復・設備/自動生産解禁に関する派生値計算（DOM非依存）。
  */
 import {
   BONUS_BANQUET_CONFIG,
   DEBT_CONFIG,
   GATE_CONFIG,
+  GATE_MAX_STAGE,
   GATE_STAGES,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
@@ -151,7 +152,7 @@ export function getGatePartRequirementStatus(
   const stageDef = GATE_STAGES.find((entry) => entry.stage === stage);
   if (!stageDef) return [];
 
-  const isCurrentTargetStage = state.debtCleared && state.gateStage < 5 && stage === state.gateStage + 1;
+  const isCurrentTargetStage = state.debtCleared && state.gateStage < GATE_MAX_STAGE && stage === state.gateStage + 1;
 
   return stageDef.parts.map((part, index) => {
     const rawDelivered = isCurrentTargetStage ? (state.gateRepair?.partsDelivered?.[index] ?? 0) : 0;
@@ -350,7 +351,7 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
     };
   }
 
-  if (state.gateStage >= 5) {
+  if (state.gateStage >= GATE_MAX_STAGE) {
     const disc = getDiscoveredCount(state);
     const banquet = getBonusBanquetProgress(state);
     const hasBanquetDeliverable =
@@ -359,11 +360,11 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
       mode: 'complete',
       pct: 100,
       ready: false,
-      badge: 'GATE 100%',
+      badge: `GATE ${GATE_MAX_STAGE}/${GATE_MAX_STAGE}`,
       summary: `図鑑 ${disc}/${ITEMS.length}`,
       callout: hasBanquetDeliverable ? '納品可能' : null,
       calloutTone: hasBanquetDeliverable ? 'subtle' : null,
-      gateStage: 5,
+      gateStage: GATE_MAX_STAGE,
       nextStage: null,
       requiredCredits: 0,
       creditsPaidAmount: 0,
@@ -375,7 +376,7 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
     };
   }
 
-  const currentPct = state.gateStage * 20;
+  const currentPct = Math.round((state.gateStage / GATE_MAX_STAGE) * 100);
   const nextStageNum = (state.gateStage + 1) as Exclude<GateStage, 0>;
   const nextStage = GATE_STAGES.find((entry) => entry.stage === nextStageNum) ?? null;
   const parts = getGatePartRequirementStatus(state, nextStageNum);
@@ -397,11 +398,11 @@ export function getGateRepairProgress(state: GameState): GateRepairProgressInfo 
     mode: 'gate',
     pct: currentPct,
     ready,
-    badge: `GATE ${currentPct}%`,
+    badge: `GATE ${state.gateStage}/${GATE_MAX_STAGE}`,
     summary: nextStage
       ? ready
         ? `${nextStage.name} 修復可能!`
-        : `次: ${nextStage.name} (${nextStage.repairPercent}%)`
+        : `次: ${nextStage.name} (${nextStage.stage}/${GATE_MAX_STAGE})`
       : 'ゲート修復',
     callout,
     calloutTone,

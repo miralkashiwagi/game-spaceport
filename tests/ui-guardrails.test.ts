@@ -344,22 +344,37 @@ test('ネタバレ防止: 図鑑・リビルド詳細の未発見マスクと自
   const stage2DiscoveredBannerHtml = renderShopStatusBannerHtml(hintState);
   assert.doesNotMatch(stage2DiscoveredBannerHtml, /サルベージ（近宙域）/);
 
-  // Stage 5（特定パーツ複数入手先）でも、一部未発見時は該当パーツ名と入手ルートのみ示す
+  // Stage 5/6（特定パーツ複数入手先）でも、一部未発見時は該当パーツ名と入手ルートのみ示す
   hintState.gateStage = 4;
-  hintState.disc.gad_f3_mut = 1;
-  hintState.disc.arm_f3_mut = 1;
+  hintState.disc.food_f3_mut = 1;
   hintState.salvageExp = 193;
   hintState.salvageReturnedCounts.f2 = 1;
   const stage5PartialBannerHtml = renderShopStatusBannerHtml(hintState);
   assert.match(stage5PartialBannerHtml, /サルベージ（深宙域）/);
-  assert.doesNotMatch(stage5PartialBannerHtml, /古代星間ゲート主動力コアの素材は/);
+  assert.doesNotMatch(stage5PartialBannerHtml, /開拓一番船の黄金保存果の素材は/);
   assert.doesNotMatch(stage5PartialBannerHtml, /休眠果実種|星屑結晶|破損コア|イージス合金片/);
+
+  hintState.gateStage = 5;
+  hintState.disc.gad_f3_mut = 1;
+  const stage6PartialBannerHtml = renderShopStatusBannerHtml(hintState);
+  assert.match(stage6PartialBannerHtml, /サルベージ（深宙域）/);
+  assert.doesNotMatch(stage6PartialBannerHtml, /古代星間ゲート主動力コアの素材は/);
+  assert.doesNotMatch(stage6PartialBannerHtml, /破損コア|イージス合金片/);
+
+  // 設備画面（Stage 5未満）で探査ドローン増設に「最大4機」などのネタバレ文言が出ないこと
+  const preStage5FacState = createDefaultState();
+  preStage5FacState.debt = 0;
+  preStage5FacState.debtCleared = true;
+  preStage5FacState.gateStage = 4;
+  const preStage5FacHtml = renderFacilitiesLeftPaneHtml(preStage5FacState);
+  assert.match(preStage5FacHtml, /設備強化で最大3機/);
+  assert.doesNotMatch(preStage5FacHtml, /最大4機/);
 
   // おまけ目標『辺境の星間大宴会』: 解禁前は名称・必要アイテムがUIに出ないこと
   const preBanquetState = createDefaultState();
   preBanquetState.debt = 0;
   preBanquetState.debtCleared = true;
-  preBanquetState.gateStage = 5;
+  preBanquetState.gateStage = 6;
   preBanquetState.end = true;
   const preBanquetGateHtml = renderGateContentHtml(preBanquetState, false);
   assert.doesNotMatch(preBanquetGateHtml, /辺境の星間大宴会/);

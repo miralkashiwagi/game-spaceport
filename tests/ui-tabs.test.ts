@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   BONUS_BANQUET_CONFIG,
+  GATE_MAX_STAGE,
   GATE_STAGES,
   SALVAGE_CONFIG,
   SHOP_CONFIG,
@@ -65,7 +66,7 @@ import { createMockClassListTarget, createMockDialog, createUiState } from './he
 // ===========================================================================
 // 1. ヘッダー・ニュース・5タブ
 // ===========================================================================
-test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超過、4ステートニュース、5タブを検証', () => {
+test('ヘッダー: ゲート修復ピル(借金→GATE 0/6〜6/6)、期日/超過、4ステートニュース、5タブを検証', () => {
   const headerEl = createMockClassListTarget();
   const uiState = createUiState();
   const state = createDefaultState();
@@ -119,11 +120,11 @@ test('ヘッダー: ゲート修復ピル(借金→GATE 0%〜100%)、期日/超�
   delete state.inv.food_r1_mid;
   delete state.inv.gad_r1_mid;
 
-  // ゲート修復 0%〜100%
-  for (const stage of [0, 1, 2, 3, 4, 5] as const) {
+  // ゲート修復 0/6〜6/6
+  for (const stage of [0, 1, 2, 3, 4, 5, 6] as const) {
     state.gateStage = stage;
     renderHeaderTop(headerEl as unknown as HTMLElement, state, uiState);
-    assert.match(headerEl.innerHTML, new RegExp(`GATE ${stage * 20}%`));
+    assert.match(headerEl.innerHTML, new RegExp(`GATE ${stage}/${GATE_MAX_STAGE}`));
   }
 
   // 4ステートニュースティッカー
@@ -743,7 +744,7 @@ test('設備: 左ペイン2セクション(設備8種+自動生産5種)と右ペ
   }
   assert.match(prodHtml, /0\/5台/);
   assert.match(prodHtml, /0\/2台/);
-  assert.match(prodHtml, /ゲート60%で解放/);
+  assert.match(prodHtml, /ゲート3\/6で解放/);
   assert.doesNotMatch(prodHtml, /定額|維持費|毎朝/);
   assert.match(leftHtml, /自動生産ユニット（定額・維持費 0 CR・毎朝自動納品）/);
 
@@ -781,7 +782,7 @@ test('設備: 左ペイン2セクション(設備8種+自動生産5種)と右ペ
   state.debt = 0;
   state.debtCleared = true;
   renderMain(container as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'facility' }));
-  assert.match(container.innerHTML, /星間ゲート修復（0%）/);
+  assert.match(container.innerHTML, /星間ゲート修復（0\/6）/);
   assert.match(container.innerHTML, /data-action="repair-gate"/);
 });
 
@@ -842,16 +843,22 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
   assert.match(paidAndDeliveredHtml, /data-action="repair-gate"[^>]*>🔧 外縁ビーコン＆補給処復旧 を修復<\/button>/);
   assert.doesNotMatch(paidAndDeliveredHtml, /−20,000 CR/);
 
-  // Stage 5 で支払済みのときは費用表記なしになること
+  // Stage 5（5/6）表記と Stage 6（6/6）で支払済みのときは費用表記なしになること
   state.gateStage = 4;
-  state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1, 1, 1] };
-  assert.match(renderGateContentHtml(state, false), /1,000,000 CR/);
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1] };
+  const stage5Html = renderGateContentHtml(state, false);
+  assert.match(stage5Html, /400,000 CR/);
+  assert.match(stage5Html, /data-action="repair-gate"[^>]*>🔧 跳躍支援システム確立 を修復/);
 
-  const stage5Cost = GATE_STAGES[4].cost;
-  state.gateRepair = { creditsPaid: stage5Cost, partsDelivered: [1, 1, 1, 1] };
-  const stage5PaidHtml = renderGateContentHtml(state, false);
-  assert.match(stage5PaidHtml, /data-action="repair-gate"[^>]*>🚀 星間ゲート再起動<\/button>/);
-  assert.doesNotMatch(stage5PaidHtml, /−1,000,000 CR/);
+  state.gateStage = 5;
+  state.gateRepair = { creditsPaid: 0, partsDelivered: [1, 1] };
+  assert.match(renderGateContentHtml(state, false), /600,000 CR/);
+
+  const stage6Cost = GATE_STAGES[5].cost;
+  state.gateRepair = { creditsPaid: stage6Cost, partsDelivered: [1, 1] };
+  const stage6PaidHtml = renderGateContentHtml(state, false);
+  assert.match(stage6PaidHtml, /data-action="repair-gate"[^>]*>🚀 星間ゲート再起動<\/button>/);
+  assert.doesNotMatch(stage6PaidHtml, /−600,000 CR/);
 
   // Stage 3/4 カテゴリ指定UI: 未所持時案内・候補一覧・+1/納品+Nボタン・完了時非表示・営業中disabled
   const catState = createDefaultState();
@@ -902,7 +909,7 @@ test('ゲート修復UI: 支払い・パーツ納品・部分納品・支払済/
 // ===========================================================================
 // 5. 図鑑・モーダル・営業終了リザルト
 // ===========================================================================
-test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステータス・ゲート修復＆Stage5記念カードを検証', () => {
+test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステータス・ゲート修復＆Stage6記念カードを検証', () => {
   const state = createDefaultState();
 
   assert.match(renderSoldProgress(0), /販売[\s\S]*?0\/300/);
@@ -979,15 +986,15 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   assert.match(dialog.innerHTML, /営業終了時に集計され、レベルアップごとに4項目が偏りなく自動成長/);
   assert.doesNotMatch(dialog.innerHTML, /基準来客数|基礎来客数|\+\d+人/);
 
-  // ゲート修復モーダル & Stage 5 記念カード
+  // ゲート修復モーダル & Stage 6 記念カード
   state.debt = 0;
   state.debtCleared = true;
   state.gateStage = 0;
   openGateDialog(dialog as unknown as HTMLDialogElement, state, false);
   assert.match(dialog.innerHTML, /外縁ビーコン＆補給処復旧/);
-  assert.match(dialog.innerHTML, /GATE 0%/);
+  assert.match(dialog.innerHTML, /GATE 0\/6/);
 
-  state.gateStage = 5;
+  state.gateStage = 6;
   state.end = true;
   state.clearDay = 38;
   state.total = 55000000;
@@ -998,29 +1005,29 @@ test('図鑑・モーダル: 販売進捗・入手元ラベル・工房ステー
   assert.match(completeHtml, /38 日/);
   assert.match(completeHtml, /420 回/);
   assert.match(completeHtml, /55,000,000 CR/);
-  assert.match(completeHtml, /GATE 100%/);
+  assert.match(completeHtml, /GATE 6\/6/);
 
   // 祝賀モーダル（gate / ending バナー・dataset.celebration・通常モーダル遷移でのクリア）
   openInfoDialog(dialog as unknown as HTMLDialogElement, {
-    title: '星間ゲート修復 20% ― 外縁ビーコン＆補給処復旧',
+    title: '星間ゲート修復 1/6 ― 外縁ビーコン＆補給処復旧',
     celebration: 'gate',
     lines: ['テスト特典'],
   });
   assert.equal(dialog.dataset.celebration, 'gate');
   assert.match(
     dialog.innerHTML,
-    /<h2[^>]*>星間ゲート修復 20% ― 外縁ビーコン＆補給処復旧<\/h2>[\s\S]*?<div class="dialog-body">\s*<div class="dialog-celebrate-banner is-gate">✦ GATE RESTORATION COMPLETE ✦<\/div>/
+    /<h2[^>]*>星間ゲート修復 1\/6 ― 外縁ビーコン＆補給処復旧<\/h2>[\s\S]*?<div class="dialog-body">\s*<div class="dialog-celebrate-banner is-gate">✦ GATE RESTORATION COMPLETE ✦<\/div>/
   );
 
   openInfoDialog(dialog as unknown as HTMLDialogElement, {
-    title: '星間ゲート再起動（100%）― 星間航路コア起動',
+    title: '星間ゲート再起動（6/6）― 星間航路コア起動',
     celebration: 'ending',
     lines: ['祝賀エンディング'],
   });
   assert.equal(dialog.dataset.celebration, 'ending');
   assert.match(
     dialog.innerHTML,
-    /<h2[^>]*>星間ゲート再起動（100%）― 星間航路コア起動<\/h2>[\s\S]*?<div class="dialog-body">\s*<div class="dialog-celebrate-banner is-ending">★ INTERSTELLAR GATE ONLINE ★<\/div>/
+    /<h2[^>]*>星間ゲート再起動（6\/6）― 星間航路コア起動<\/h2>[\s\S]*?<div class="dialog-body">\s*<div class="dialog-celebrate-banner is-ending">★ INTERSTELLAR GATE ONLINE ★<\/div>/
   );
 
   openInfoDialog(dialog as unknown as HTMLDialogElement, {
@@ -1336,7 +1343,7 @@ test('おまけ目標『辺境の星間大宴会』UI: 解禁前非表示・解�
   const beforeUnlock = createDefaultState();
   beforeUnlock.debt = 0;
   beforeUnlock.debtCleared = true;
-  beforeUnlock.gateStage = 5;
+  beforeUnlock.gateStage = 6;
   beforeUnlock.end = true;
   const lockedHtml = renderGateContentHtml(beforeUnlock, false);
   assert.doesNotMatch(lockedHtml, /辺境の星間大宴会/);
@@ -1348,7 +1355,7 @@ test('おまけ目標『辺境の星間大宴会』UI: 解禁前非表示・解�
   const unlocked = createDefaultState();
   unlocked.debt = 0;
   unlocked.debtCleared = true;
-  unlocked.gateStage = 5;
+  unlocked.gateStage = 6;
   unlocked.end = true;
   unlocked.cr = 100000;
   unlocked.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
@@ -1453,10 +1460,10 @@ test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・format
   sharedState.debt = 0;
   sharedState.debtCleared = true;
   sharedState.gateStage = 2;
-  assert.equal(getGatePanelTitle(sharedState), '星間ゲート修復（40%）');
-  sharedState.gateStage = 5;
+  assert.equal(getGatePanelTitle(sharedState), '星間ゲート修復（2/6）');
+  sharedState.gateStage = 6;
   sharedState.end = true;
-  assert.equal(getGatePanelTitle(sharedState), '星間ゲート再起動（100%）');
+  assert.equal(getGatePanelTitle(sharedState), '星間ゲート再起動（6/6）');
 
   sharedState.newsPhase = 'surprise';
   const newsInfo = resolveNewsDisplayInfo(sharedState);
@@ -1650,30 +1657,30 @@ test('C-7〜C-14: ゲートUI共通化・探索方針単一スイッチ・format
   }
 });
 
-test('C-6 & C-15: Stage5統計と工房成長サマリの共通化およびwrap・ラベル統一', () => {
-  // 1) Stage5完了統計が repairGateStage モーダルと gatePanel で一致し、wrap: true が付与される
+test('C-6 & C-15: Stage6統計と工房成長サマリの共通化およびwrap・ラベル統一', () => {
+  // 1) Stage6完了統計が repairGateStage モーダルと gatePanel で一致し、wrap: true が付与される
   const state = createDefaultState();
   state.debt = 0;
   state.debtCleared = true;
-  state.gateStage = 4;
+  state.gateStage = 5;
   state.day = 45;
-  state.cr = GATE_STAGES[4].cost;
+  state.cr = GATE_STAGES[5].cost;
   state.total = 12345678;
   state.totalRebuilds = 321;
   state.sold.food_r2_final = 88;
   state.disc.food_r2_final = 1;
-  for (const part of GATE_STAGES[4].parts) {
+  for (const part of GATE_STAGES[5].parts) {
     if (part.kind === 'specific') {
       state.inv[part.itemId] = part.qty;
     }
   }
 
-  const stage5Res = repairGateStage(state);
-  assert.equal(stage5Res.ok, true);
-  assert.equal(stage5Res.modal?.celebration, 'ending');
+  const stage6Res = repairGateStage(state);
+  assert.equal(stage6Res.ok, true);
+  assert.equal(stage6Res.modal?.celebration, 'ending');
 
   const expectedStats = buildGateCompleteStats(state);
-  assert.deepEqual(stage5Res.modal?.stats, expectedStats);
+  assert.deepEqual(stage6Res.modal?.stats, expectedStats);
 
   const topItemRow = expectedStats.find((row) => row.label === '一番売った看板商品');
   assert.equal(topItemRow?.wrap, true);
@@ -1681,7 +1688,7 @@ test('C-6 & C-15: Stage5統計と工房成長サマリの共通化およびwrap�
   assert.ok(dexRow?.value.endsWith('種'));
 
   const dialog = createMockDialog();
-  openInfoDialog(dialog as unknown as HTMLDialogElement, stage5Res.modal!);
+  openInfoDialog(dialog as unknown as HTMLDialogElement, stage6Res.modal!);
   assert.match(dialog.innerHTML, /dialog-stat-value-wrap[^>]*>[^<]*（88個）/);
   assert.match(dialog.innerHTML, /図鑑コンプリート/);
 

@@ -1,7 +1,7 @@
 /**
  * 設備投資および自動生産ユニット購入・切替アクション（DOM非依存）。
  */
-import { REBUILD_ENERGY_CONFIG } from '../../config/balance.ts';
+import { GATE_MAX_STAGE, REBUILD_ENERGY_CONFIG } from '../../config/balance.ts';
 import { getAutoProducer, getFacility } from '../../data/registry.ts';
 import { formatNumber } from '../../shared/format.ts';
 import type { ActionResult, AutoProducerId, FacilityId, GameState } from '../../types.ts';
@@ -78,7 +78,7 @@ export function buyAutoProducer(
   if (!isAutoProducerUnlocked(state, id)) {
     return {
       ok: false,
-      toast: `ゲート修復 ${producer.requiredGateStage * 20}% で解禁されます`,
+      toast: `ゲート修復 ${producer.requiredGateStage}/${GATE_MAX_STAGE} で解禁されます`,
     };
   }
 

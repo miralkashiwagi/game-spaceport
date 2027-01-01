@@ -5,6 +5,7 @@ import {
   BONUS_BANQUET_CONFIG,
   BUSTLE_CONFIG,
   DEBT_CONFIG,
+  GATE_MAX_STAGE,
   GATE_STAGES,
   INITIAL_STATE_CONFIG,
   NEWS_CONFIG,
@@ -270,7 +271,7 @@ function normalizeIdList(rawList: unknown): string[] {
 }
 
 function normalizeGateStage(raw: unknown): GateStage {
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 5) {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= GATE_MAX_STAGE) {
     return raw as GateStage;
   }
   return 0;
@@ -324,13 +325,13 @@ function normalizeDebtAndGate(
   const debtEarlyBonusClaimed = Boolean(r.debtEarlyBonusClaimed);
   const end = Boolean(r.end);
   const gateStage: GateStage = end
-    ? 5
+    ? GATE_MAX_STAGE
     : debtCleared
       ? normalizeGateStage(r.gateStage)
       : 0;
 
   let gateRepair: GameState['gateRepair'] = { creditsPaid: 0, partsDelivered: [] };
-  if (debtCleared && gateStage < 5) {
+  if (debtCleared && gateStage < GATE_MAX_STAGE) {
     const nextStage = GATE_STAGES.find((entry) => entry.stage === gateStage + 1);
     const rawGateRepair = asRecord(r.gateRepair);
     const creditsPaid = nextStage

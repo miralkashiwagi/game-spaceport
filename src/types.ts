@@ -17,7 +17,7 @@ export type ShopId = 'junk' | 'bio' | 'defense' | 'deepSpace';
 
 export type TraderRoute = 'e1' | 'e2';
 
-export type GateStage = 0 | 1 | 2 | 3 | 4 | 5;
+export type GateStage = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type FacilityId = 'shelf' | 'store' | 'reactor' | 'scan' | 'drone' | 'mkt' | 'probe' | 'stabilizer';
 
@@ -84,6 +84,7 @@ export type StoryBeatId =
   | 'gate_stage_3'
   | 'gate_stage_4'
   | 'gate_stage_5'
+  | 'gate_stage_6'
   | 'bonus_banquet_unlock'
   | 'bonus_banquet_clear';
 
@@ -214,7 +215,6 @@ export type GatePartRequirement = SpecificGatePartRequirement | CategoryGatePart
 
 export interface GateStageDef {
   readonly stage: Exclude<GateStage, 0>;
-  readonly repairPercent: number;
   readonly name: string;
   readonly cost: number;
   readonly parts: readonly GatePartRequirement[];

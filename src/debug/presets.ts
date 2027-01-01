@@ -1,7 +1,7 @@
 /**
  * デバッグ用フェーズプリセット・進行ショートカット・リソース操作（DOM非依存・v2）。
  */
-import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, GATE_STAGES, WORKSHOP_LEVEL_CONFIG } from '../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, GATE_MAX_STAGE, GATE_STAGES, WORKSHOP_LEVEL_CONFIG } from '../config/balance.ts';
 import { getItem } from '../data/registry.ts';
 import { addWorkshopTp } from '../engine/actions.ts';
 import { grantItemOrDock } from '../engine/inventory.ts';
@@ -175,7 +175,7 @@ export function prepareNextMilestone(state: GameState): ActionResult {
     return { ok: true, toast: '[DEBUG] 借金完済に必要な資金はすでに揃っています' };
   }
 
-  if (state.gateStage >= 5) {
+  if (state.gateStage >= GATE_MAX_STAGE) {
     const banquet = getBonusBanquetProgress(state);
     if (banquet.unlocked && !banquet.cleared) {
       const neededCr = Math.max(0, banquet.remainingCredits - state.cr);
@@ -204,7 +204,7 @@ export function prepareNextMilestone(state: GameState): ActionResult {
       ok: false,
       toast: banquet.cleared
         ? `[DEBUG] ${BONUS_BANQUET_CONFIG.title}まで含めすでにすべて達成済みです`
-        : '[DEBUG] 星間ゲート修復はすでに100%完了しています',
+        : `[DEBUG] 星間ゲート修復はすでに ${GATE_MAX_STAGE}/${GATE_MAX_STAGE} 完了しています`,
     };
   }
 
@@ -246,7 +246,7 @@ export function prepareNextMilestone(state: GameState): ActionResult {
   );
   return {
     ok: true,
-    toast: `[DEBUG] Stage ${nextStageNum}（${stageDef.repairPercent}%）修復用の資金とパーツを付与しました`,
+    toast: `[DEBUG] Stage ${nextStageNum}（${nextStageNum}/${GATE_MAX_STAGE}）修復用の資金とパーツを付与しました`,
   };
 }
 

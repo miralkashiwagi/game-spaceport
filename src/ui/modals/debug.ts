@@ -1,6 +1,7 @@
 /**
  * デバッグツールモーダル。
  */
+import { GATE_MAX_STAGE } from '../../config/balance.ts';
 import { DEBUG_PRESETS } from '../../debug/presets.ts';
 import {
   getBustle,
@@ -23,9 +24,9 @@ export function openDebugDialog(
   const phaseLabel =
     !state.debtCleared && state.debt > 0
       ? `借金返済中（残 ${formatNumber(state.debt)} CR）`
-      : state.gateStage >= 5
-        ? 'クリア後（GATE 100%）'
-        : `ゲート修復 ${state.gateStage * 20}%（Stage ${state.gateStage}/5）`;
+      : state.gateStage >= GATE_MAX_STAGE
+        ? `クリア後（GATE ${GATE_MAX_STAGE}/${GATE_MAX_STAGE}）`
+        : `ゲート修復 ${state.gateStage}/${GATE_MAX_STAGE}`;
 
   const statusBannerHtml = `<div class="debug-save-status ${memoryOnly ? 'is-memory-only' : 'is-persistent'}">
     ${
@@ -59,11 +60,11 @@ export function openDebugDialog(
   let milestoneDisabled = false;
   if (!state.debtCleared && state.debt > 0) {
     milestoneLabel = `借金完済用の資金を付与（残 ${formatNumber(state.debt)} CR）`;
-  } else if (state.gateStage < 5) {
+  } else if (state.gateStage < GATE_MAX_STAGE) {
     const nextStage = state.gateStage + 1;
-    milestoneLabel = `次段階（Stage ${nextStage} / ${nextStage * 20}%）のゲート修復パーツ＆資金を付与`;
+    milestoneLabel = `次段階（Stage ${nextStage}/${GATE_MAX_STAGE}）のゲート修復パーツ＆資金を付与`;
   } else {
-    milestoneLabel = 'ゲート修復 100% 完了済み';
+    milestoneLabel = `ゲート修復 ${GATE_MAX_STAGE}/${GATE_MAX_STAGE} 完了済み`;
     milestoneDisabled = true;
   }
 

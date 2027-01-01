@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, DEBT_CONFIG, SCRAP_PRODUCER_MAX_COUNT } from '../src/config/balance.ts';
+import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, DEBT_CONFIG, GATE_MAX_STAGE, SCRAP_PRODUCER_MAX_COUNT } from '../src/config/balance.ts';
 import { AUTO_PRODUCERS, ITEMS, getItem } from '../src/data/registry.ts';
 import { STORY_BEATS } from '../src/data/stories.ts';
 import { createDebugSession, isDebugQueryEnabled } from '../src/debug/debugMode.ts';
@@ -231,7 +231,7 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
 
   const gate5 = createDebugPresetState('gate_5_clear');
   assert.equal(gate5.debtCleared, true);
-  assert.equal(gate5.gateStage, 5);
+  assert.equal(gate5.gateStage, GATE_MAX_STAGE);
   assert.equal(gate5.end, true);
   assert.ok(gate5.clearDay !== null);
   for (const producer of AUTO_PRODUCERS) {
@@ -240,8 +240,10 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
   for (const keyId of ['food_f3_mut', 'med_f3_mut', 'gad_f3_mut', 'arm_f3_mut']) {
     assert.equal(gate5.disc[keyId], 1);
   }
-  assert.equal(STORY_BEATS.length, 14);
+  assert.equal(STORY_BEATS.length, 15);
   assert.equal(gate5.lv.drone, 1);
+  assert.equal(gate5.seenStories.includes('gate_stage_5'), true);
+  assert.equal(gate5.seenStories.includes('gate_stage_6'), true);
   assert.equal(gate5.seenStories.includes(BONUS_BANQUET_CONFIG.clearStoryId), false);
   assert.equal(gate5.seenStories.length, STORY_BEATS.length - 1);
 
@@ -275,9 +277,9 @@ test('各プリセットの進行帯固有要件（借金・延滞・ゲート�
 });
 
 // ===========================================================================
-// 3. prepareNextMilestone（借金完済・Stage 1〜5 修復準備）
+// 3. prepareNextMilestone（借金完済・Stage 1〜6 修復準備）
 // ===========================================================================
-test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から修復可能状態になり実行成功する', () => {
+test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜5 から修復可能状態になり実行成功する', () => {
   // 借金返済中・延滞中
   for (const debtPresetId of ['debt_mid', 'debt_overdue'] as const) {
     const debtState = createDebugPresetState(debtPresetId);
@@ -289,8 +291,9 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
     assert.equal(debtState.debtCleared, true);
   }
 
-  // ゲート Stage 0 -> 1 -> 2 -> 3 -> 4 -> 5
+  // ゲート Stage 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6
   const presetIds = ['debt_cleared', 'gate_1', 'gate_2', 'gate_3', 'gate_4'] as const;
+  let stage5State = null;
   for (const presetId of presetIds) {
     const state = createDebugPresetState(presetId);
     const prevStage = state.gateStage;
@@ -316,7 +319,17 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
     const repairRes = repairGateStage(state);
     assert.equal(repairRes.ok, true, `${presetId} repairGateStage should succeed`);
     assert.equal(state.gateStage, prevStage + 1);
+    if (state.gateStage === 5) {
+      assert.equal(state.end, false);
+      stage5State = state;
+    }
   }
+  assert.ok(stage5State);
+  assert.equal(prepareNextMilestone(stage5State).ok, true);
+  assert.equal(getGateRepairProgress(stage5State).ready, true);
+  assert.equal(repairGateStage(stage5State).ok, true);
+  assert.equal(stage5State.gateStage, GATE_MAX_STAGE);
+  assert.equal(stage5State.end, true);
 
   // 倉庫・棚が満杯のときは grantItemOrDock により容量超過せず overflowDock へ入り、回収・納品後に修復できること
   const fullState = createDebugPresetState('gate_3');
@@ -351,7 +364,7 @@ test('prepareNextMilestone: 借金返済中およびゲート Stage 0〜4 から
   assert.equal(repairGateStage(fullState).ok, true);
   assert.equal(fullState.gateStage, 4);
 
-  // Stage 5 クリア後: 大宴会未達成時は準備資金・3品付与し、達成後は不可になること
+  // Stage 6 クリア後: 大宴会未達成時は準備資金・3品付与し、達成後は不可になること
   const banquetState = createDebugPresetState('gate_5_clear');
   banquetState.cr = 1000;
   const banquetPrep = prepareNextMilestone(banquetState);

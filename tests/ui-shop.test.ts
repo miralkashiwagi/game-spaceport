@@ -1640,7 +1640,7 @@ test('A-9: 店頭店主バナーは大宴会未達成(未解禁/解禁済)では
   const preBanquetState = createDefaultState();
   preBanquetState.debt = 0;
   preBanquetState.debtCleared = true;
-  preBanquetState.gateStage = 5;
+  preBanquetState.gateStage = 6;
   preBanquetState.end = true;
 
   for (let day = 1; day <= 15; day += 1) {
@@ -1661,7 +1661,7 @@ test('A-9: 店頭店主バナーは大宴会未達成(未解禁/解禁済)では
   const clearedState = createDefaultState();
   clearedState.debt = 0;
   clearedState.debtCleared = true;
-  clearedState.gateStage = 5;
+  clearedState.gateStage = 6;
   clearedState.end = true;
   clearedState.bonusProgress = {
     banquet: {

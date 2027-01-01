@@ -1,7 +1,7 @@
 /**
- * 借金返済および星間ゲート5段階修復アクション（DOM非依存）。
+ * 借金返済および星間ゲート6段階修復アクション（DOM非依存）。
  */
-import { BONUS_BANQUET_CONFIG, DEBT_CONFIG } from '../../config/balance.ts';
+import { BONUS_BANQUET_CONFIG, DEBT_CONFIG, GATE_MAX_STAGE } from '../../config/balance.ts';
 import { ITEMS, getItem } from '../../data/registry.ts';
 import { getDebtDroneEarlyClearLine, getStoryBeat } from '../../data/stories.ts';
 import { formatNumber } from '../../shared/format.ts';
@@ -95,7 +95,7 @@ export function repayDebt(
         : []),
       '「星間ゲート修復プロジェクト」が解禁されました。',
       '市場の仕入れ枠が拡大しました。',
-      '資金と代替リビルド品を集めて、全5段階のゲート修復に挑みましょう！',
+      `資金と代替リビルド品を集めて、全${GATE_MAX_STAGE}段階のゲート修復に挑みましょう！`,
     ];
     return {
       ok: true,
@@ -141,7 +141,7 @@ export function payGateRepairCredits(
   amountOrPayAll: number | boolean = true,
   isRunning = false
 ): GatePaymentActionResult {
-  if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
+  if (isRunning || !state.debtCleared || state.gateStage >= GATE_MAX_STAGE) return { ok: false };
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
 
@@ -194,7 +194,7 @@ export function deliverGateRepairPart(
   isRunning = false,
   options?: { itemId?: string; qty?: number }
 ): GateDeliverActionResult {
-  if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
+  if (isRunning || !state.debtCleared || state.gateStage >= GATE_MAX_STAGE) return { ok: false };
   if (!Number.isInteger(partIndex) || partIndex < 0) return { ok: false };
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
@@ -264,7 +264,7 @@ export function deliverGateRepairPart(
 }
 
 export function repairGateStage(state: GameState, isRunning = false): ActionResult {
-  if (isRunning || !state.debtCleared || state.gateStage >= 5) return { ok: false };
+  if (isRunning || !state.debtCleared || state.gateStage >= GATE_MAX_STAGE) return { ok: false };
   const progress = getGateRepairProgress(state);
   if (progress.mode !== 'gate' || !progress.nextStage) return { ok: false };
 
@@ -302,15 +302,19 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
   const storyId = getGateStageStoryId(nextStage.stage);
   markStorySeen(state, storyId);
 
-  if (nextStage.stage === 5) {
+  if (nextStage.stage === GATE_MAX_STAGE) {
     state.end = true;
     state.clearDay = state.day;
-    appendLog(state, '星間ゲート再起動（100%）を達成！星間航路が開通しました！', 'unl');
+    appendLog(
+      state,
+      `星間ゲート再起動（${GATE_MAX_STAGE}/${GATE_MAX_STAGE}）を達成！星間航路が開通しました！`,
+      'unl'
+    );
 
     return {
       ok: true,
       modal: {
-        title: `星間ゲート再起動（100%）― ${nextStage.name}`,
+        title: `星間ゲート再起動（${GATE_MAX_STAGE}/${GATE_MAX_STAGE}）― ${nextStage.name}`,
         celebration: 'ending',
         story: getStoryBeat(storyId),
         stats: buildGateCompleteStats(state),
@@ -324,13 +328,13 @@ export function repairGateStage(state: GameState, isRunning = false): ActionResu
 
   appendLog(
     state,
-    `星間ゲート修復 ${nextStage.repairPercent}%: ${nextStage.name} 完了！`,
+    `星間ゲート修復 ${nextStage.stage}/${GATE_MAX_STAGE}: ${nextStage.name} 完了！`,
     'unl'
   );
   return {
     ok: true,
     modal: {
-      title: `星間ゲート修復 ${nextStage.repairPercent}% ― ${nextStage.name}`,
+      title: `星間ゲート修復 ${nextStage.stage}/${GATE_MAX_STAGE} ― ${nextStage.name}`,
       celebration: 'gate',
       story: getStoryBeat(storyId),
       lines: [nextStage.rewardSummary],

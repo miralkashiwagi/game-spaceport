@@ -1,7 +1,12 @@
 /**
  * 銀河ニュース・店の賑わい・営業シミュレーション・看板名称の派生値計算（DOM非依存）。
  */
-import { BONUS_BANQUET_CONFIG, BUSTLE_CONFIG, MARKET_CONFIG } from '../../config/balance.ts';
+import {
+  BONUS_BANQUET_CONFIG,
+  BUSTLE_CONFIG,
+  GATE_MAX_STAGE,
+  MARKET_CONFIG,
+} from '../../config/balance.ts';
 import { GENRES, NEWS_EVENTS, getItem, getNews } from '../../data/registry.ts';
 import type { GameState, GenreId, ItemDef, NewsEventDef } from '../../types.ts';
 import { getWorkshopReputationBonus } from './rebuild.ts';
@@ -117,7 +122,10 @@ export function getBaseCustomerCount(state: GameState): number {
   const repBonus = getWorkshopReputationBonus(state);
   const base = MARKET_CONFIG.baseCustomers + repBonus;
   const mktMult = 1 + (state.lv.mkt || 0) * MARKET_CONFIG.marketingCustomerBonusPerLv;
-  const gateMult = state.gateStage >= 1 ? 1 + MARKET_CONFIG.gateStage1CustomerBonus : 1;
+  const gateMult =
+    1 +
+    (state.gateStage >= 1 ? MARKET_CONFIG.gateStage1CustomerBonus : 0) +
+    (state.gateStage >= 5 ? MARKET_CONFIG.gateStage5CustomerBonus : 0);
   return (
     base *
     mktMult *
@@ -180,6 +188,6 @@ export function getShopSignName(state: GameState): string {
     }
   }
 
-  const prefix = state.end || state.gateStage >= 5 ? '星間玄関口・' : '';
+  const prefix = state.end || state.gateStage >= GATE_MAX_STAGE ? '星間玄関口・' : '';
   return `${prefix}${baseName}`;
 }
