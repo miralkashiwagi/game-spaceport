@@ -89,6 +89,7 @@ export function renderShopStatusBannerHtml(state: GameState): string {
       remainingParts,
       undiscoveredPartSourceHints: getUndiscoveredGatePartSourceHintEntries(state),
       bonusBanquetPending: !banquet.cleared,
+      bonusBanquetUnlocked: banquet.unlocked,
     },
     state.day
   );

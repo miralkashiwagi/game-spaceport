@@ -1647,7 +1647,7 @@ test('A-9: 店頭店主バナーは大宴会未達成(未解禁/解禁済)では
     preBanquetState.day = day;
     const html = renderShopStatusBannerHtml(preBanquetState);
     assert.doesNotMatch(html, /やるべき納品はもう残ってねえ/);
-    assert.doesNotMatch(html, /大宴会|星間大宴会/);
+    assert.doesNotMatch(html, /大宴会|星間大宴会|打ち上げ/);
   }
 
   preBanquetState.seenStories.push(BONUS_BANQUET_CONFIG.unlockStoryId);
@@ -1655,6 +1655,7 @@ test('A-9: 店頭店主バナーは大宴会未達成(未解禁/解禁済)では
     preBanquetState.day = day;
     const html = renderShopStatusBannerHtml(preBanquetState);
     assert.doesNotMatch(html, /やるべき納品はもう残ってねえ/);
+    assert.match(html, /打ち上げ|大宴会/);
   }
 
   const clearedState = createDefaultState();

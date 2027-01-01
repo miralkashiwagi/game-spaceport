@@ -706,9 +706,23 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
   for (const line of stage5PendingBanquetLines) {
     assert.ok(line.length > 0);
     assert.doesNotMatch(line, /やるべき納品はもう残ってねえ/);
-    assert.doesNotMatch(line, /大宴会|星間大宴会/);
+    assert.doesNotMatch(line, /大宴会|星間大宴会|打ち上げ/);
   }
   assert.equal(new Set(stage5PendingBanquetLines).size, 2);
+
+  const stage5UnlockedBanquetLines = Array.from({ length: 10 }, (_, seed) =>
+    buildOwnerGateHintLine(
+      { gateStage: 5, bonusBanquetPending: true, bonusBanquetUnlocked: true },
+      seed
+    )
+  );
+  for (const line of stage5UnlockedBanquetLines) {
+    assert.ok(line.length > 0);
+    assert.doesNotMatch(line, /やるべき納品はもう残ってねえ/);
+    assert.match(line, /打ち上げ|大宴会/);
+    assert.doesNotMatch(line, /CR/);
+  }
+  assert.equal(new Set(stage5UnlockedBanquetLines).size, 3);
 
   // 未登録基礎素材の入手ルート辿り・重複排除・未登録アイテム名非露出
   assert.equal(getRootBaseItemForGatePart('food_r1_mid')?.id, 'food_r1_base');

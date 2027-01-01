@@ -223,6 +223,7 @@ export interface GateHintContext {
   remainingParts?: readonly GateRemainingPart[];
   undiscoveredPartSourceHints?: readonly { readonly partName: string; readonly source: string }[];
   bonusBanquetPending?: boolean;
+  bonusBanquetUnlocked?: boolean;
 }
 
 const OWNER_GATE_STAGE_TITLES: Readonly<Record<number, string>> = Object.freeze({
@@ -245,6 +246,12 @@ const OWNER_GATE_STAGE5_LINES: readonly string[] = Object.freeze([
 const OWNER_GATE_STAGE5_PENDING_BANQUET_LINES: readonly string[] = Object.freeze(
   OWNER_GATE_STAGE5_LINES.filter((line) => line !== OWNER_GATE_STAGE5_NO_DELIVERY_LINE)
 );
+
+const OWNER_GATE_STAGE5_UNLOCKED_BANQUET_LINES: readonly string[] = Object.freeze([
+  'ゲートの仕事はやり切ったな。気が向いたら、打ち上げの支度でも進めてみるか。',
+  '星間ゲートの修復はもう済んでるな。マイペースに店を回しつつ、大宴会の用意でもぼちぼち整えるか。',
+  '急ぐ仕事もねえしな。好きなように営業しながら、打ち上げ用の飯と酒でも気長に集めてみるか。',
+]);
 
 function pickHintLine(lines: readonly string[], seed?: number): string {
   if (lines.length === 0) return '';
@@ -313,7 +320,9 @@ export function buildOwnerGateHintLine(ctx: GateHintContext, seed?: number): str
   const stage = Math.max(0, Math.min(5, Math.floor(ctx.gateStage)));
   if (stage >= 5) {
     const candidates = ctx.bonusBanquetPending
-      ? OWNER_GATE_STAGE5_PENDING_BANQUET_LINES
+      ? ctx.bonusBanquetUnlocked
+        ? OWNER_GATE_STAGE5_UNLOCKED_BANQUET_LINES
+        : OWNER_GATE_STAGE5_PENDING_BANQUET_LINES
       : OWNER_GATE_STAGE5_LINES;
     return pickHintLine(candidates, seed);
   }
