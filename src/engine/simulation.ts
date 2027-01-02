@@ -52,11 +52,13 @@ import {
   getBustleBuyProbBonus,
   getCurrentPrice,
   getDailyEnergyMax,
+  getDayFoodBuyProbBonus,
   getEffectiveDemand,
   getEligibleNewsEvents,
-  getMaxPurchaseQty,
+  getMaxPurchaseQtyForItem,
   getNeedWorkshopTp,
   getNewsDemandMultiplier,
+  getNonBoomBaseCustomerCount,
   getRebuildCost,
   getSoldCount,
   isBustleBoomActive,
@@ -95,6 +97,7 @@ export function createRuntimeState(): RuntimeState {
     dayItemRevenue: {},
     dayItemQty: {},
     dayDisplayedItemIds: {},
+    boomStartedToday: false,
   };
 }
 
@@ -113,6 +116,7 @@ export function startBusinessDay(
   runtime.dayItemRevenue = {};
   runtime.dayItemQty = {};
   runtime.dayDisplayedItemIds = {};
+  runtime.boomStartedToday = false;
   for (const slot of state.shelf) {
     if (slot.id !== null && slot.q > 0) {
       runtime.dayDisplayedItemIds[slot.id] = true;
@@ -162,7 +166,7 @@ export function processCustomer(
   const effectiveDemand = getEffectiveDemand(state, item.id, item.demand);
   const rawProb =
     (effectiveDemand / 100) *
-    (1 + getBustleBuyProbBonus(state)) *
+    (1 + getBustleBuyProbBonus(state) + getDayFoodBuyProbBonus(state)) *
     getNewsDemandMultiplier(state, item.genre);
   const buyProb = Math.max(
     MARKET_CONFIG.minBuyProbability,
@@ -170,7 +174,7 @@ export function processCustomer(
   );
   if (rng() > buyProb) return false;
 
-  const maxPurchaseQty = Math.max(1, getMaxPurchaseQty(state));
+  const maxPurchaseQty = Math.max(1, getMaxPurchaseQtyForItem(state, item));
   const desiredQty = rollInt(1, maxPurchaseQty, rng);
   const qty = Math.min(chosenSlot.q, desiredQty);
   if (qty <= 0) return false;
@@ -196,21 +200,18 @@ export function processCustomer(
   const isHighValue = revenue >= BUSINESS_DAY_CONFIG.bigSaleHighlightAmount;
   onSale?.({ slotIndex, itemId: item.id, qty, revenue, isBulk, isHighValue });
 
-  if (!state.daySoldGenres.includes(item.genre)) {
-    state.daySoldGenres.push(item.genre);
-  }
   if (!isBustleBoomActive(state)) {
-    const genreCount = Math.max(
-      1,
-      Math.min(BUSTLE_CONFIG.bustleGenreMultipliers.length, state.daySoldGenres.length)
+    const expectedBuyers = Math.max(
+      BUSTLE_CONFIG.bustleMinExpectedBuyers,
+      getNonBoomBaseCustomerCount(state) * BUSTLE_CONFIG.bustleExpectedBuyRate
     );
-    const genreMult = BUSTLE_CONFIG.bustleGenreMultipliers[genreCount - 1] ?? 1;
-    state.bustle = Math.min(
-      BUSTLE_CONFIG.bustleMax,
-      getBustle(state) + BUSTLE_CONFIG.bustleGainPerSold * qty * genreMult
-    );
+    const gain = BUSTLE_CONFIG.bustleGainPerFullDay / expectedBuyers;
+    state.bustle = Math.min(BUSTLE_CONFIG.bustleMax, getBustle(state) + gain);
     if (tryTriggerBustleBoom(state, rng)) {
       onBoomStart?.();
+      if (runtime) {
+        runtime.boomStartedToday = true;
+      }
     }
   }
 
@@ -501,7 +502,8 @@ export function finishBusinessDay(
   } else {
     state.bustle = Math.round(getBustle(state) * BUSTLE_CONFIG.bustleDailyCarryoverRate);
   }
-  state.daySoldGenres = [];
+  const boomStarted = Boolean(runtime.boomStartedToday);
+  runtime.boomStartedToday = false;
 
   const displayedIds = new Set<string>(Object.keys(runtime.dayDisplayedItemIds ?? {}));
   for (const [itemId, qty] of Object.entries(runtime.dayItemQty ?? {})) {
@@ -633,6 +635,7 @@ export function finishBusinessDay(
 
   // 当日バフリセット & EN全回復（nextDayMaxEnBonus適用後に翌々日用をリセット）
   state.dayMedBuff = null;
+  state.dayFoodBuff = null;
   state.en = getDailyEnergyMax(state);
   state.nextDayMaxEnBonus = 0;
 
@@ -686,6 +689,7 @@ export function finishBusinessDay(
       ? { traderArrivedRoutes: [...state.trader.activeRoutes] }
       : {}),
     ...(salvageArrivedCount > 0 ? { salvageArrivedCount } : {}),
+    ...(boomStarted ? { boomStarted: true } : {}),
     ...(boomEnded ? { boomEnded: true } : {}),
     ...(boomDaysRemaining > 0 ? { boomDaysRemaining } : {}),
     ...(workshopGrowth ? { workshopGrowth } : {}),

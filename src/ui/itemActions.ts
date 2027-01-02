@@ -1,7 +1,7 @@
 /**
  * 「使う」アクション・リビルド操作ブロックの共通描画・文言ヘルパー（v2）。
  */
-import { REBUILD_CONFIG } from '../config/balance.ts';
+import { BUSTLE_CONFIG, REBUILD_CONFIG } from '../config/balance.ts';
 import {
   getDailyEnergyMax,
   getItemAnalyzeTp,
@@ -9,7 +9,7 @@ import {
   getRebuildCost,
   getRebuildEnergyCost,
   getRebuildSuccessBreakdown,
-  isBustleBoomActive,
+  isDayFoodBuffMaxed,
   isDayMedBuffMaxed,
   isRebuildEnergyReduced,
   isRebuildUnlocked,
@@ -85,23 +85,29 @@ export function getUseActionButtonMeta(
       };
     }
     case 'boost_buzz': {
-      if (isBustleBoomActive(state)) {
+      if (isDayFoodBuffMaxed(state)) {
         return {
-          label: variant === 'menu' ? '🍽 すでにブーム中' : '🍽 ブーム中',
-          disabledReason: 'すでにブーム中です',
+          label: variant === 'menu' ? '🍽 店頭集客（本日上限）' : '🍽 集客上限',
+          disabledReason: 'すでに本日の集客効果がMAXです',
         };
       }
       if (effect?.kind !== 'boost_buzz') {
-        return { label: '🍽 賑わいUP', disabledReason: null };
+        return { label: '🍽 集客UP', disabledReason: null };
       }
-      if (effect.maxBuzz) {
+      if (effect.customerBonus >= BUSTLE_CONFIG.maxDayFoodCustomerBonus) {
         return {
-          label: variant === 'menu' ? '🍽 ブーム発動（賑わい100%）' : '🍽 ブーム発動',
+          label:
+            variant === 'menu'
+              ? `🍽 当日集客UP +${effect.customerBonus}%（MAX）`
+              : '🍽 集客MAX',
           disabledReason: null,
         };
       }
       return {
-        label: `🍽 賑わいUP +${effect.buzzAmount ?? 0}%`,
+        label:
+          variant === 'menu'
+            ? `🍽 当日集客UP +${effect.customerBonus}%`
+            : `🍽 集客UP +${effect.customerBonus}%`,
         disabledReason: null,
       };
     }
@@ -152,10 +158,9 @@ export function getItemUseEffectDescriptions(item: ItemDef): string[] {
         break;
       }
       case 'boost_buzz': {
-        const desc = effect.maxBuzz
-          ? '当日の店の賑わいを100%（MAX）にする'
-          : `当日の店の賑わいを +${effect.buzzAmount ?? 0}% 加算`;
-        lines.push(`🍽 店頭振る舞い: ${desc}`);
+        lines.push(
+          `🍽 店頭振る舞い: 当日の集客 +${effect.customerBonus}%・購入意欲アップ（当日加算、上限 +${BUSTLE_CONFIG.maxDayFoodCustomerBonus}%）`
+        );
         break;
       }
       case 'tune_success': {

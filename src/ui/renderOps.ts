@@ -13,17 +13,15 @@ function getLiveBustleDisplay(state: GameState): {
   readonly isBoom: boolean;
   readonly boomDaysLeft: number;
   readonly bustle: number;
-  readonly hasSynergy: boolean;
   readonly liveText: string;
 } {
   const isBoom = isBustleBoomActive(state);
   const boomDaysLeft = getBoomDaysLeft(state);
   const bustle = Math.round(getBustle(state));
-  const hasSynergy = !isBoom && state.daySoldGenres.length >= 2;
   const liveText = isBoom
     ? `🔥 ブーム中 残${boomDaysLeft}日`
-    : `賑わい ${bustle}%${hasSynergy ? ' ✨' : ''}`;
-  return { isBoom, boomDaysLeft, bustle, hasSynergy, liveText };
+    : `賑わい ${bustle}%`;
+  return { isBoom, boomDaysLeft, bustle, liveText };
 }
 
 export function renderOpsBox(
@@ -43,14 +41,14 @@ export function renderOpsBox(
     return;
   }
 
-  const { isBoom, boomDaysLeft, bustle, hasSynergy, liveText } = getLiveBustleDisplay(state);
+  const { isBoom, boomDaysLeft, bustle, liveText } = getLiveBustleDisplay(state);
 
   if (runtime.running) {
     container.classList.toggle('is-soldout-paused', runtime.soldOutPaused);
     const alertHtml = runtime.soldOutPaused
       ? `<div class="ops-alert">${renderIcon('warning')} 全棚完売で一時停止中：倉庫から棚を入れ替えて「再開」するか、「本日終了」してください</div>`
       : '';
-    const liveClass = `live-bustle${isBoom ? ' is-boom' : hasSynergy ? ' is-synergy' : ''}`;
+    const liveClass = `live-bustle${isBoom ? ' is-boom' : ''}`;
     container.innerHTML = `
       <div class="ops-run-row">
         <div class="ops-btns">
@@ -120,10 +118,9 @@ export function updateClockDisplay(state: GameState, runtime: RuntimeState): voi
     liveRevEl.textContent = `+${formatNumber(state.dayRev)} CR`;
   }
   if (liveBustleEl) {
-    const { isBoom, hasSynergy, liveText } = getLiveBustleDisplay(state);
+    const { isBoom, liveText } = getLiveBustleDisplay(state);
     liveBustleEl.textContent = liveText;
     liveBustleEl.classList.toggle('is-boom', isBoom);
-    liveBustleEl.classList.toggle('is-synergy', hasSynergy);
   }
 }
 

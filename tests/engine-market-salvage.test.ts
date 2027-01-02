@@ -54,17 +54,23 @@ import {
   getBaseCustomerCount,
   getBoomDaysLeft,
   getBustle,
+  getBustleBuyProbBonus,
+  getBustleCustomerMultiplier,
   getCurrentPrice,
   getCurrentSalvageDispatchCost,
   getCurrentTraderPrice,
+  getDayFoodBuyProbBonus,
+  getDayFoodCustomerBonus,
   getEffectiveAutoBuyPrice,
   getEffectiveDemand,
   getEligibleNewsEvents,
   getEmptyShelfSlotCount,
   getMarketDailyStock,
   getMarketStock,
+  getMaxPurchaseQtyForItem,
   getNewsCustomerMultiplier,
   getNewsDemandMultiplier,
+  getNonBoomBaseCustomerCount,
   getRebuildEnergyCost,
   getSalvageBaseItemCount,
   getSalvageCancelRefund,
@@ -77,6 +83,7 @@ import {
   getTraderCycleDays,
   isAutoProducerUnlocked,
   isBustleBoomActive,
+  isDayFoodBuffMaxed,
   isNewsEffectActive,
   isNewsEligibleForState,
   isRebuildEnergyReduced,
@@ -90,6 +97,7 @@ import {
   createRuntimeState,
   finishBusinessDay,
   processCustomer,
+  skipBusinessDay,
   startBusinessDay,
   stepBusinessTick,
 } from '../src/engine/simulation.ts';
@@ -683,13 +691,13 @@ test('サルベージ: 探索Lv・ドローン増設・深宙域の中宙域1回
   assert.equal(targetState.salvageExp, SALVAGE_CONFIG.zones.f1.expReward);
 });
 
-test('ゲート報酬(来客+30%・f1/f3段階ボーナス・f3所要日数)＆サルベージ収支', () => {
+test('ゲート報酬(来客+20%・f1/f3段階ボーナス・f3所要日数)＆サルベージ収支', () => {
   const state = createDefaultState();
   state.debt = 0;
   state.debtCleared = true;
   const baseCustomers = getBaseCustomerCount(state);
   state.gateStage = 1;
-  assert.equal(getBaseCustomerCount(state), baseCustomers * 1.3);
+  assert.equal(getBaseCustomerCount(state), baseCustomers * 1.2);
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'normal'), [6, 8]);
   assert.deepEqual(getSalvageQtyRange(state, 'f1', 'deep'), [2, 3]);
 
@@ -1390,28 +1398,66 @@ test('行商組合の感謝セール(merchant_caravan): 入港日限定突発(25
 // ===========================================================================
 // 5. 店の賑わい＆ブーム
 // ===========================================================================
-test('店の賑わい: 通常加算と90%持ち越し、100%ブーム発動・維持・終了リセット、boost_buzz制限', () => {
+test('店の賑わい: 進行度スケール加算・90%持ち越し・チャージ＆解放ブーム・ティア別上限・店頭集客バフ', () => {
+  assert.equal('bustleGenreMultipliers' in BUSTLE_CONFIG, false);
   const state = createDefaultState();
+  assert.equal('daySoldGenres' in state, false);
   state.shelf[0] = { id: 'food_r1_base', q: 10 };
   state.shelf[1] = { id: 'med_r1_base', q: 10 };
 
+  // 序盤 (nonBoomBase = 12): expectedBuyers = max(6, 12 * 0.55 = 6.6) -> gain = 18 / 6.6
+  const earlyBase = getNonBoomBaseCustomerCount(state);
+  const earlyExpected = Math.max(
+    BUSTLE_CONFIG.bustleMinExpectedBuyers,
+    earlyBase * BUSTLE_CONFIG.bustleExpectedBuyRate
+  );
+  const earlyGain = BUSTLE_CONFIG.bustleGainPerFullDay / earlyExpected;
   assert.equal(processCustomer(state, createSequenceRng([0.0, 0.0, 0.0])), true);
-  assert.ok(Math.abs(state.bustle - 0.68) < 1e-9);
-  assert.deepEqual(state.daySoldGenres, ['food']);
+  assert.ok(Math.abs(state.bustle - earlyGain) < 1e-9);
 
+  // 複数ジャンルでも倍率は掛からず一定加算
   assert.equal(processCustomer(state, createSequenceRng([0.99, 0.0, 0.0])), true);
-  assert.ok(Math.abs(state.bustle - 1.52) < 1e-9);
-  assert.deepEqual(state.daySoldGenres, ['food', 'med']);
+  assert.ok(Math.abs(state.bustle - earlyGain * 2) < 1e-9);
+
+  // 終盤（来客数増加時）は1販売あたりの賑わい増加量がスケールダウンし100%へ急騰しない
+  const lateScaleState = createDefaultState();
+  lateScaleState.lv.mkt = 3;
+  lateScaleState.workshopGrowthCounts.reputation = 10;
+  lateScaleState.gateStage = 5;
+  lateScaleState.shelf[0] = { id: 'food_r1_base', q: 10 };
+  const lateBase = getNonBoomBaseCustomerCount(lateScaleState);
+  assert.ok(lateBase > earlyBase * 2);
+  const lateExpected = Math.max(
+    BUSTLE_CONFIG.bustleMinExpectedBuyers,
+    lateBase * BUSTLE_CONFIG.bustleExpectedBuyRate
+  );
+  const lateGain = BUSTLE_CONFIG.bustleGainPerFullDay / lateExpected;
+  assert.ok(lateGain < earlyGain);
+  assert.equal(processCustomer(lateScaleState, createSequenceRng([0.0, 0.0, 0.0])), true);
+  assert.ok(Math.abs(lateScaleState.bustle - lateGain) < 1e-9);
+
+  // チャージ中 (0〜99%) の来客・購入確率ボーナス
+  state.bustle = 50;
+  assert.ok(Math.abs(getBustleCustomerMultiplier(state) - 1.1) < 1e-9); // +20% の半分 = +10%
+  assert.ok(Math.abs(getBustleBuyProbBonus(state) - 0.05) < 1e-9); // +10% の半分 = +5%
+
+  // ティア別まとめ買い上限（非ブーム時）
+  const tierState = createDefaultState();
+  tierState.lv.mkt = 3; // baseMax = 2 + 3 = 5
+  assert.equal(getMaxPurchaseQtyForItem(tierState, getItem('food_r1_base')!), 5);
+  assert.equal(getMaxPurchaseQtyForItem(tierState, getItem('food_r1_mid')!), 4); // round(5 * 0.75) = 4
+  assert.equal(getMaxPurchaseQtyForItem(tierState, getItem('food_r1_final')!), 3); // round(5 * 0.5) = 3
+  assert.equal(getMaxPurchaseQtyForItem(tierState, getItem('food_e1_mut')!), 3);
 
   state.bustle = 55;
   const carrySummary = finishBusinessDay(state, createRuntimeState(), () => 0.5);
   assert.equal(state.bustle, Math.round(55 * 0.9));
   assert.equal(state.boomDaysLeft, 0);
-  assert.deepEqual(state.daySoldGenres, []);
   assert.equal(carrySummary.boomEnded, undefined);
 
-  // ブーム発動(2..4日)・維持・終了
+  // ブーム発動 (2..3日)・純粋大繁盛倍率・維持・終了
   const boomState = createDefaultState();
+  boomState.lv.mkt = 3;
   boomState.shelf[0] = { id: 'food_r1_base', q: 10 };
   boomState.bustle = 99.5;
   let boomStartedNotified = false;
@@ -1426,12 +1472,20 @@ test('店の賑わい: 通常加算と90%持ち越し、100%ブーム発動・�
   assert.equal(boomState.boomDaysLeft, 3);
   assert.equal(getBoomDaysLeft(boomState), 3);
   assert.equal(getBustle(boomState), 100);
+  assert.ok(Math.abs(getBustleCustomerMultiplier(boomState) - 1.9) < 1e-9);
+  assert.ok(Math.abs(getBustleBuyProbBonus(boomState) - 0.35) < 1e-9);
+  assert.equal(getMaxPurchaseQtyForItem(boomState, getItem('food_r1_base')!), 6);
+  assert.equal(getMaxPurchaseQtyForItem(boomState, getItem('food_r1_mid')!), 5);
+  assert.equal(getMaxPurchaseQtyForItem(boomState, getItem('food_r1_final')!), 4);
 
   const runtime = createRuntimeState();
+  runtime.boomStartedToday = true;
   const day1Summary = finishBusinessDay(boomState, runtime, () => 0.5);
   assert.equal(boomState.boomDaysLeft, 2);
   assert.equal(getBustle(boomState), 100);
   assert.equal(day1Summary.boomDaysRemaining, 2);
+  assert.equal(day1Summary.boomStarted, true);
+  assert.equal(runtime.boomStartedToday, false);
 
   boomState.shelf[0] = { id: 'food_r1_base', q: 5 };
   let reTriggered = false;
@@ -1452,8 +1506,9 @@ test('店の賑わい: 通常加算と90%持ち越し、100%ブーム発動・�
   assert.equal(isBustleBoomActive(boomState), false);
   assert.equal(boomState.bustle, BUSTLE_CONFIG.bustlePostBoomValue);
   assert.equal(day3Summary.boomEnded, true);
+  assert.equal(day3Summary.boomStarted, undefined);
 
-  // stepBusinessTick でのブーム発動通知＆正規化
+  // stepBusinessTick と skipBusinessDay でのブーム発動通知
   const tickState = createDefaultState();
   tickState.shelf[0] = { id: 'food_r1_base', q: 10 };
   tickState.bustle = 99.5;
@@ -1462,61 +1517,109 @@ test('店の賑わい: 通常加算と90%持ち越し、100%ブーム発動・�
   tickRuntime.dayFactor = 10;
   const stepRes = stepBusinessTick(tickState, tickRuntime, createSequenceRng([0.0, 0.0, 0.0, 0.0, 0.99]));
   assert.equal(stepRes.boomStarted, true);
-  assert.equal(tickState.boomDaysLeft, 4);
+  assert.equal(tickRuntime.boomStartedToday, true);
+  assert.equal(tickState.boomDaysLeft, 3);
 
-  const normalizedBoom = normalizeState({ bustle: 35, boomDaysLeft: 2.9 });
+  const skipState = createDefaultState();
+  skipState.shelf[0] = { id: 'food_r1_base', q: 10 };
+  skipState.bustle = 99.5;
+  const skipRuntime = createRuntimeState();
+  skipRuntime.running = true;
+  skipRuntime.dayFactor = 1;
+  const skipSummary = skipBusinessDay(skipState, skipRuntime, () => 0.0);
+  assert.equal(skipSummary?.boomStarted, true);
+  assert.equal(skipRuntime.boomStartedToday, false);
+
+  const normalizedBoom = normalizeState({
+    bustle: 35,
+    boomDaysLeft: 2.9,
+    dayFoodBuff: { customerBonus: 120, buyProbBonus: -5 },
+  });
   assert.equal(normalizedBoom.boomDaysLeft, 2);
   assert.equal(normalizedBoom.bustle, 100);
+  assert.deepEqual(normalizedBoom.dayFoodBuff, {
+    customerBonus: BUSTLE_CONFIG.maxDayFoodCustomerBonus,
+    buyProbBonus: 0,
+  });
 
-  // boost_buzz 100%即発動とブーム中拒否
-  const buzzState = createDefaultState();
-  buzzState.inv.food_r1_final = 3;
-  buzzState.bustle = 60;
-  const triggerRes = useItem(buzzState, 'food_r1_final', 'boost_buzz', false, () => 0.0);
-  assert.equal(triggerRes.ok, true);
-  assert.equal(buzzState.inv.food_r1_final, 2);
-  assert.equal(buzzState.bustle, 100);
-  assert.equal(buzzState.boomDaysLeft, 2);
+  // boost_buzz: 当日限定の店頭集客バフ（ブーム中も使用可・翌日リセット）
+  const foodState = createDefaultState();
+  foodState.inv.food_r1_mid = 1;
+  foodState.inv.food_r1_final = 2;
+  foodState.inv.food_e2_mut = 1;
+  foodState.boomDaysLeft = 2;
+  foodState.bustle = 100;
 
-  const blockedRes = useItem(buzzState, 'food_r1_final', 'boost_buzz', false, () => 0.5);
-  assert.deepEqual(blockedRes, { ok: false, toast: 'すでにブーム中です' });
-  assert.equal(buzzState.inv.food_r1_final, 2);
+  const baseBeforeFood = getBaseCustomerCount(foodState);
+  const resMid = useItem(foodState, 'food_r1_mid', 'boost_buzz');
+  assert.equal(resMid.ok, true);
+  assert.deepEqual(foodState.dayFoodBuff, { customerBonus: 20, buyProbBonus: 8 });
+  assert.equal(getDayFoodCustomerBonus(foodState), 0.2);
+  assert.equal(getDayFoodBuyProbBonus(foodState), 0.08);
+  assert.equal(isDayFoodBuffMaxed(foodState), false);
+  assert.ok(
+    Math.abs(
+      getBaseCustomerCount(foodState) -
+        getNonBoomBaseCustomerCount(foodState) * (1.9 + 0.2) * getNewsCustomerMultiplier(foodState)
+    ) < 1e-9
+  );
+  assert.ok(getBaseCustomerCount(foodState) > baseBeforeFood);
+
+  // 購入確率への反映確認 (food_r1_final demand=55 -> (0.55) * (1 + 0.35 + 0.08) = 0.7865)
+  foodState.shelf[0] = { id: 'food_r1_final', q: 5 };
+  assert.equal(processCustomer(foodState, createSequenceRng([0.0, 0.75, 0.0])), true);
+
+  assert.equal(useItem(foodState, 'food_e2_mut', 'boost_buzz').ok, true);
+  assert.equal(isDayFoodBuffMaxed(foodState), true);
+  assert.deepEqual(foodState.dayFoodBuff, {
+    customerBonus: BUSTLE_CONFIG.maxDayFoodCustomerBonus,
+    buyProbBonus: BUSTLE_CONFIG.maxDayFoodBuyProbBonus,
+  });
+
+  const blockedRes = useItem(foodState, 'food_r1_final', 'boost_buzz');
+  assert.deepEqual(blockedRes, { ok: false, toast: 'すでに本日の集客効果がMAXです' });
+
+  finishBusinessDay(foodState, createRuntimeState(), () => 0.5);
+  assert.equal(foodState.dayFoodBuff, null);
 });
 
 // ===========================================================================
 // 6. 棚の連続陳列日数による需要上昇 (shelfStreak)
 // ===========================================================================
-test('shelfStreak: 連続陳列で需要上昇(上限75/元75以上不変)・1日内の外し/売り切れ耐性・欠勤-3日減衰・正規化', () => {
-  assert.equal(SHELF_STREAK_CONFIG.demandBonusPerDay, 3);
-  assert.equal(SHELF_STREAK_CONFIG.maxEffectiveDemand, 75);
-  assert.equal(SHELF_STREAK_CONFIG.maxStreakDays, 25);
-  assert.equal(SHELF_STREAK_CONFIG.decayDaysPerMissedDay, 3);
+test('shelfStreak: 連続陳列で需要上昇(加算上限+30/上限60/元60以上不変)・1日内の外し/売り切れ耐性・欠勤-2日減衰・正規化', () => {
+  assert.equal(SHELF_STREAK_CONFIG.demandBonusPerDay, 2);
+  assert.equal(SHELF_STREAK_CONFIG.maxDemandBonus, 30);
+  assert.equal(SHELF_STREAK_CONFIG.maxEffectiveDemand, 60);
+  assert.equal(SHELF_STREAK_CONFIG.maxStreakDays, 15);
+  assert.equal(SHELF_STREAK_CONFIG.decayDaysPerMissedDay, 2);
 
-  // 1) getEffectiveDemand: 0日不変、元75以上不変、75未満は+3/日で75上限
+  // 1) getEffectiveDemand: 0日不変、元60以上不変、60未満は+2/日・最大加算+30・上限60
   const demandState = createDefaultState();
   assert.equal(getEffectiveDemand(demandState, 'arm_r1_final', 25), 25);
   assert.equal(getEffectiveDemand(demandState, 'food_g_base', 90), 90);
-  assert.equal(getEffectiveDemand(demandState, 'med_g_base', 75), 75);
+  assert.equal(getEffectiveDemand(demandState, 'med_g_base', 60), 60);
 
   demandState.shelfStreak = {
     arm_r1_final: 5,
-    arm_f3_mut: 25,
+    arm_f3_mut: 15,
+    gad_r1_mid: 15,
     food_g_base: 10,
     med_g_base: 10,
   };
-  assert.equal(getEffectiveDemand(demandState, 'arm_r1_final', 25), 40); // 25 + 5*3
-  assert.equal(getEffectiveDemand(demandState, 'arm_f3_mut', 8), 75); // min(75, 8 + 75)
+  assert.equal(getEffectiveDemand(demandState, 'arm_r1_final', 25), 35); // 25 + 5*2
+  assert.equal(getEffectiveDemand(demandState, 'arm_f3_mut', 8), 38); // min(60, 8 + 30)
+  assert.equal(getEffectiveDemand(demandState, 'gad_r1_mid', 45), 60); // min(60, 45 + 30)
   assert.equal(getEffectiveDemand(demandState, 'food_g_base', 90), 90);
-  assert.equal(getEffectiveDemand(demandState, 'med_g_base', 75), 75);
+  assert.equal(getEffectiveDemand(demandState, 'med_g_base', 60), 60);
 
   // processCustomer の購入確率計算にも getEffectiveDemand が反映される
   const probState = createDefaultState();
   probState.shelf[0] = { id: 'arm_f3_mut', q: 10 }; // base demand = 8
-  // streak=0 -> buyProb=0.08 -> rng=0.5 では購入されない
-  assert.equal(processCustomer(probState, createSequenceRng([0.0, 0.5])), false);
-  // streak=25 -> effectiveDemand=75 -> buyProb=0.75 -> rng=0.5 で購入される
-  probState.shelfStreak.arm_f3_mut = 25;
-  assert.equal(processCustomer(probState, createSequenceRng([0.0, 0.5, 0.0])), true);
+  // streak=0 -> buyProb=0.08 -> rng=0.25 では購入されない
+  assert.equal(processCustomer(probState, createSequenceRng([0.0, 0.25])), false);
+  // streak=15 -> effectiveDemand=38 -> buyProb=0.38 -> rng=0.25 で購入される
+  probState.shelfStreak.arm_f3_mut = 15;
+  assert.equal(processCustomer(probState, createSequenceRng([0.0, 0.25, 0.0])), true);
 
   // 2) 連続陳列の加算 + 準備フェーズの一時外し・並び替え耐性 + 営業中の売り切れ耐性
   const state = createDefaultState();
@@ -1546,29 +1649,30 @@ test('shelfStreak: 連続陳列で需要上昇(上限75/元75以上不変)・1�
   finishBusinessDay(state, runtimeFallback, () => 0.5);
   assert.equal(state.shelfStreak.arm_r1_final, 3);
 
-  // 3) 1営業日まるごと陳列しなかった場合は -3日減衰、0以下でキー削除
+  // 3) 1営業日まるごと陳列しなかった場合は -2日減衰、0以下でキー削除
   state.shelfStreak.arm_f3_mut = 7;
   assert.equal(removeShelfSlot(state, 1, true).ok, true);
   // 棚がすべて空・q=0 で1日経過
   const runtimeMissed1 = createRuntimeState();
   assert.equal(startBusinessDay(state, runtimeMissed1, () => 0.5), true);
   finishBusinessDay(state, runtimeMissed1, () => 0.5);
-  assert.equal('arm_r1_final' in state.shelfStreak, false); // 3 - 3 = 0 -> 削除
-  assert.equal(state.shelfStreak.arm_f3_mut, 4); // 7 - 3 = 4
+  assert.equal(state.shelfStreak.arm_r1_final, 1); // 3 - 2 = 1
+  assert.equal(state.shelfStreak.arm_f3_mut, 5); // 7 - 2 = 5
 
-  // もう一度欠勤 -> 4 - 3 = 1
+  // もう一度欠勤 -> arm_r1_final は 1 - 2 <= 0 で削除, arm_f3_mut は 5 - 2 = 3
   const runtimeMissed2 = createRuntimeState();
   assert.equal(startBusinessDay(state, runtimeMissed2, () => 0.5), true);
   finishBusinessDay(state, runtimeMissed2, () => 0.5);
-  assert.equal(state.shelfStreak.arm_f3_mut, 1);
+  assert.equal('arm_r1_final' in state.shelfStreak, false);
+  assert.equal(state.shelfStreak.arm_f3_mut, 3);
 
-  // 上限25日クランプ
-  state.shelfStreak.gad_r1_base = 25;
+  // 上限15日クランプ
+  state.shelfStreak.gad_r1_base = 15;
   assert.equal(setShelfSlot(state, 0, 'gad_r1_base', true).ok, true);
   const runtimeCap = createRuntimeState();
   assert.equal(startBusinessDay(state, runtimeCap, () => 0.5), true);
   finishBusinessDay(state, runtimeCap, () => 0.5);
-  assert.equal(state.shelfStreak.gad_r1_base, 25);
+  assert.equal(state.shelfStreak.gad_r1_base, 15);
 
   // 4) normalizeState の正規化
   const normalized = normalizeState({
@@ -1582,7 +1686,7 @@ test('shelfStreak: 連続陳列で需要上昇(上限75/元75以上不変)・1�
   });
   assert.deepEqual(normalized.shelfStreak, {
     arm_r1_final: 5,
-    arm_f3_mut: 25,
+    arm_f3_mut: 15,
   });
 });
 

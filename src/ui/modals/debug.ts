@@ -45,7 +45,7 @@ export function openDebugDialog(
     },
     {
       label: 'EN / 賑わい',
-      value: `${state.en}/${maxEn} EN / ${bustle}%${isBustleBoomActive(state) ? ` (ブーム残${state.boomDaysLeft}日)` : ''}`,
+      value: `${state.en}/${maxEn} EN / ${bustle}%${isBustleBoomActive(state) ? ` (ブーム残${state.boomDaysLeft}日)` : ''}${state.dayFoodBuff ? ` / 集客+${state.dayFoodBuff.customerBonus}%` : ''}`,
     },
   ]);
 

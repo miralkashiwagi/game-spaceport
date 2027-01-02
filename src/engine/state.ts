@@ -22,9 +22,7 @@ import {
 import {
   AUTO_PRODUCERS,
   FACILITIES,
-  GENRES,
   ITEMS,
-  getGenre,
   getItem,
   getNews,
   newsMap,
@@ -34,13 +32,13 @@ import type {
   AutoProducerId,
   AutoShelfOverride,
   BonusProgressState,
+  DayFoodBuff,
   DayMedBuff,
   DroneProtectConfig,
   DroneRebuildProtectMode,
   FacilityId,
   GameState,
   GateStage,
-  GenreId,
   LogTone,
   NewsPhase,
   SalvagePolicy,
@@ -135,9 +133,9 @@ export function createDefaultState(): GameState {
     en: REBUILD_ENERGY_CONFIG.baseMaxEn,
     nextDayMaxEnBonus: 0,
     dayMedBuff: null,
+    dayFoodBuff: null,
     bustle: 0,
     boomDaysLeft: 0,
-    daySoldGenres: [],
     news: INITIAL_STATE_CONFIG.initialNewsId,
     newsPhase: INITIAL_STATE_CONFIG.initialNewsPhase,
     newsDaysLeft: INITIAL_STATE_CONFIG.initialNewsDaysLeft,
@@ -286,6 +284,21 @@ function normalizeDayMedBuff(raw: unknown): DayMedBuff | null {
       : 0;
   if (successBonus <= 0) return null;
   return { successBonus };
+}
+
+function normalizeDayFoodBuff(raw: unknown): DayFoodBuff | null {
+  const r = asRecord(raw);
+  if (!r) return null;
+  const customerBonus =
+    typeof r.customerBonus === 'number' && Number.isFinite(r.customerBonus)
+      ? Math.min(BUSTLE_CONFIG.maxDayFoodCustomerBonus, Math.max(0, r.customerBonus))
+      : 0;
+  const buyProbBonus =
+    typeof r.buyProbBonus === 'number' && Number.isFinite(r.buyProbBonus)
+      ? Math.min(BUSTLE_CONFIG.maxDayFoodBuyProbBonus, Math.max(0, r.buyProbBonus))
+      : 0;
+  if (customerBonus <= 0 && buyProbBonus <= 0) return null;
+  return { customerBonus, buyProbBonus };
 }
 
 function deleteNonPositiveEntries(record: Record<string, number>): void {
@@ -496,15 +509,6 @@ function normalizeBustleAndNews(r: Record<string, unknown>, state: GameState): v
   state.boomDaysLeft = toNonNegInt(r.boomDaysLeft, 0);
   if (state.boomDaysLeft > 0) {
     state.bustle = BUSTLE_CONFIG.bustleMax;
-  }
-  if (Array.isArray(r.daySoldGenres)) {
-    const soldGenreSet = new Set<GenreId>();
-    for (const g of r.daySoldGenres) {
-      if (typeof g === 'string' && getGenre(g as GenreId)) {
-        soldGenreSet.add(g as GenreId);
-      }
-    }
-    state.daySoldGenres = GENRES.map((g) => g.id).filter((id) => soldGenreSet.has(id));
   }
 
   // 銀河ニュース（4ステート）
@@ -921,6 +925,7 @@ export function normalizeState(raw: unknown): GameState {
     ),
     nextDayMaxEnBonus: toNonNegInt(r.nextDayMaxEnBonus, 0),
     dayMedBuff: normalizeDayMedBuff(r.dayMedBuff),
+    dayFoodBuff: normalizeDayFoodBuff(r.dayFoodBuff),
     mutOff: Boolean(r.mutOff),
     droneOff: Boolean(r.droneOff),
     droneProtect: normalizeDroneProtectConfig(r.droneProtect),

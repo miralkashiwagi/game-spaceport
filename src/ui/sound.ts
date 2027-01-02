@@ -310,6 +310,18 @@ export function playDayEndSound(): void {
   ]);
 }
 
+export function playBoomStartSound(): void {
+  playSequence([
+    { freq: 523.25, delay: 0, duration: 0.065, type: 'triangle', gain: 0.09 },
+    { freq: 659.25, delay: 0.055, duration: 0.065, type: 'triangle', gain: 0.09 },
+    { freq: 783.99, delay: 0.11, duration: 0.075, type: 'triangle', gain: 0.095 },
+    { freq: 1046.5, delay: 0.17, duration: 0.085, type: 'sine', gain: 0.095 },
+    { freq: 1318.51, delay: 0.235, duration: 0.26, type: 'sine', gain: 0.1 },
+    { freq: 783.99, delay: 0.235, duration: 0.24, type: 'triangle', gain: 0.055 },
+    { freq: 1046.5, delay: 0.235, duration: 0.24, type: 'triangle', gain: 0.05 },
+  ]);
+}
+
 export function playPaymentSound(completed = false): void {
   if (completed) {
     playSequence([

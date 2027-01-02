@@ -8,7 +8,6 @@ import {
   canReturnShelfSlotToStorage,
   getAutoShelfOverride,
   getAutoShelfProtectReasons,
-  getBustle,
   getCurrentPrice,
   getDailyEnergyMax,
   getInventoryCount,
@@ -26,7 +25,7 @@ import {
   getWarehouseItemIds,
   hasBonusBanquetPriceBuff,
   hasStorageSlot,
-  isBustleBoomActive,
+  isDayFoodBuffMaxed,
   isDayMedBuffMaxed,
   isMarketPurchaseBlockedByDock,
   isOnShelf,
@@ -546,10 +545,10 @@ function renderUseMenuButtonsHtml(
   if (actions.includes('charge_en')) {
     headerMetaHtml = `EN <span class="detail-section-meta-val">${state.en} / ${getDailyEnergyMax(state)}</span>`;
   } else if (actions.includes('boost_buzz')) {
-    const bustleText = isBustleBoomActive(state)
-      ? '100%（ブーム中）'
-      : `${Math.round(getBustle(state))}%`;
-    headerMetaHtml = `賑わい <span class="detail-section-meta-val">${bustleText}</span>`;
+    const foodBuffText = state.dayFoodBuff
+      ? `+${state.dayFoodBuff.customerBonus}%${isDayFoodBuffMaxed(state) ? '（MAX）' : ''}`
+      : 'なし';
+    headerMetaHtml = `集客バフ <span class="detail-section-meta-val">${foodBuffText}</span>`;
   }
 
   return renderDetailSection(

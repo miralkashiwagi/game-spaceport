@@ -64,9 +64,11 @@ function resolveDefaultUseEffect(
   }
   const band = USE_EFFECT_DEFAULTS.routeBand[route];
   if (genre === 'food') {
+    const buzzConfig = USE_EFFECT_DEFAULTS.boostBuzzByBand[band].final;
     return Object.freeze({
       kind: 'boost_buzz',
-      buzzAmount: USE_EFFECT_DEFAULTS.boostBuzzByBand[band].final,
+      customerBonus: buzzConfig.customerBonus,
+      buyProbBonus: buzzConfig.buyProbBonus,
     });
   }
   if (genre === 'med') {
@@ -310,6 +312,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 100,
     demand: 80,
     isHighlight: true,
+    useEffect: { kind: 'boost_buzz', customerBonus: 20, buyProbBonus: 8 },
     rebuild: { to: 'food_r1_final', difficulty: 3, mutationIds: ['food_r1_mut'] },
   }),
   createItem({
@@ -817,6 +820,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     name: '銀河屋台のスパイス串',
     sellPrice: 250,
     demand: 70,
+    useEffect: { kind: 'boost_buzz', customerBonus: 25, buyProbBonus: 10 },
     rebuild: { to: 'food_e1_final', difficulty: 4, mutationIds: ['food_e1_mut'] },
   }),
   createItem({
@@ -838,7 +842,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 950,
     demand: 60,
     mutationKind: 'use',
-    useEffect: { kind: 'boost_buzz', buzzAmount: 70 },
+    useEffect: { kind: 'boost_buzz', customerBonus: 55, buyProbBonus: 20 },
     rebuild: null,
   }),
   // 薬品 ★
@@ -1592,7 +1596,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     sellPrice: 3200,
     demand: 55,
     mutationKind: 'use',
-    useEffect: { kind: 'boost_buzz', maxBuzz: true },
+    useEffect: { kind: 'boost_buzz', customerBonus: 80, buyProbBonus: 25 },
     rebuild: null,
   }),
   // 薬品 ★
@@ -1957,7 +1961,7 @@ export const ITEMS: readonly ItemDef[] = Object.freeze([
     name: '港名物スピルリナシェイク',
     sellPrice: 320,
     demand: 80,
-    useEffect: { kind: 'boost_buzz', buzzAmount: 40 },
+    useEffect: { kind: 'boost_buzz', ...USE_EFFECT_DEFAULTS.boostBuzzByBand.early.final },
     rebuild: null,
   }),
   createItem({

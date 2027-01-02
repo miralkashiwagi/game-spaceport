@@ -187,9 +187,17 @@ export function createDayResultModalPayload(
     );
   }
   if (summary.boomEnded) {
-    lines.push(`ブームが去りました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}% から再スタート）`);
+    lines.push(
+      summary.boomStarted
+        ? `🔥 本日ブームが到来し、終了しました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}% から再スタート）`
+        : `ブームが去りました（店の賑わい ${BUSTLE_CONFIG.bustlePostBoomValue}% から再スタート）`
+    );
   } else if (summary.boomDaysRemaining && summary.boomDaysRemaining > 0) {
-    lines.push(`🔥 ブーム継続中！（あと${summary.boomDaysRemaining}日・賑わい100%維持）`);
+    lines.push(
+      summary.boomStarted
+        ? `🔥 ブーム到来！（あと${summary.boomDaysRemaining}日・賑わい100%維持）`
+        : `🔥 ブーム継続中！（あと${summary.boomDaysRemaining}日・賑わい100%維持）`
+    );
   }
   if (summary.workshopGrowth && summary.workshopGrowth.tpGained > 0) {
     const wg = summary.workshopGrowth;

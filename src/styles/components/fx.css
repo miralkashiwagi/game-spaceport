@@ -115,10 +115,6 @@
     white-space: nowrap;
   }
 
-  .live-bustle.is-synergy {
-    color: var(--warn-text);
-  }
-
   .live-bustle.is-boom {
     color: var(--warn-text);
     font-weight: 700;

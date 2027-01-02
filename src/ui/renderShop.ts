@@ -30,6 +30,7 @@ import {
   hasOverflowDockItems,
   hasStorageSlot,
   isBustleBoomActive,
+  isDayFoodBuffMaxed,
   isDayMedBuffMaxed,
   isMorningAutoUnlocked,
   isRealtimeAutoUnlocked,
@@ -261,7 +262,6 @@ function getTurnoverStatus(pct: number): { label: string; toneClass: string } {
 export function renderBustleHtml(state: GameState): string {
   const bustle = Math.round(getBustle(state));
   const isBoom = isBustleBoomActive(state);
-  const hasSynergy = !isBoom && state.daySoldGenres.length >= 2;
   const bustleToneClass = isBoom
     ? 'is-boom'
     : bustle >= 70
@@ -270,20 +270,25 @@ export function renderBustleHtml(state: GameState): string {
         ? 'is-warm'
         : 'is-normal';
 
-  const badgeHtml = isBoom
-    ? `<span class="bustle-boom-badge">🔥 ブーム中</span>`
-    : hasSynergy
-      ? '<span class="bustle-synergy-badge">✨ 複数ジャンル相乗中</span>'
+  const boomBadgeHtml = isBoom
+    ? '<span class="bustle-boom-badge">🔥 ブーム中</span>'
+    : '';
+  const foodBuffHtml = state.dayFoodBuff
+    ? `<span class="status-chip is-accent">🍽 集客+${state.dayFoodBuff.customerBonus}%${isDayFoodBuffMaxed(state) ? ' MAX' : ''}</span>`
+    : '';
+  const badgesHtml =
+    boomBadgeHtml || foodBuffHtml
+      ? `<div class="bustle-badges">${boomBadgeHtml}${foodBuffHtml}</div>`
       : '';
 
   const hintText = isBoom
-    ? `ブーム到来中！期間中は賑わい100%が持続し、来客や購入意欲が最大になります。終了後は${BUSTLE_CONFIG.bustlePostBoomValue}%まで落ち着きます。`
-    : '商品を売るほど賑わいが積み上がり、100%に達するとブームが到来します。複数ジャンルが売れるとさらに伸びやすくなります。';
+    ? `ブーム到来中！期間中は賑わい100%が持続し、来客・購入意欲・まとめ買いが大きく上がります。終了後は${BUSTLE_CONFIG.bustlePostBoomValue}%まで落ち着きます。`
+    : '日々の販売で賑わいが積み上がり、100%に達するとブームが到来します。';
 
   const bustlePanelHtml = `<div class="bustle-panel">
     <div class="bustle-head">
       <span class="demand-subhead">店の賑わい</span>
-      ${badgeHtml}
+      ${badgesHtml}
     </div>
     <div class="bustle-gauge ${bustleToneClass}">
       <progress class="bustle-progress" max="${BUSTLE_CONFIG.bustleMax}" value="${bustle}" aria-label="${escapeHtml(isBoom ? `ブーム中 100%` : `${bustle}%`)}"></progress>

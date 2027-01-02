@@ -216,7 +216,7 @@ test('店頭: 港の市場動向で売値UPバッジがニュース状態に応�
   assert.equal((renderBustleHtml(surpriseState).match(/売値UP/g) ?? []).length, 4);
 });
 
-test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzz無効・操作ドックを検証', () => {
+test('店の賑わいブームUI: renderBustleHtml・集客バフチップ・倉庫boost_buzz・操作ドックを検証', () => {
   const state = createDefaultState();
   state.inv.food_r1_final = 2;
   state.bustle = 100;
@@ -228,28 +228,42 @@ test('店の賑わいブームUI: renderBustleHtml・倉庫boost_buzz無効・�
   assert.match(bustleHtml, /🔥 ブーム中/);
   assert.match(bustleHtml, /bustle-gauge[\s\S]*?is-boom/);
   assert.match(bustleHtml, /aria-label="ブーム中 100%"/);
+  assert.doesNotMatch(bustleHtml, /bustle-synergy-badge|複数ジャンル相乗|✨/);
 
-  // 倉庫・メニューモーダルともにブーム中は boost_buzz が disabled
+  // ブーム中でも dayFoodBuff が上限未満なら boost_buzz は使用可能
   const warehouseHtml = renderWarehouseBodyHtml(state, false);
-  assert.match(warehouseHtml, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[\s\S]*?disabled/);
-  assert.match(warehouseHtml, /🍽 ブーム中/);
+  assert.match(warehouseHtml, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"(?![^>]*disabled)[^>]*>🍽 集客UP \+30%/);
 
   const dialog = createMockDialog();
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
-  assert.match(dialog.innerHTML, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[\s\S]*?disabled/);
-  assert.match(dialog.innerHTML, /🍽 すでにブーム中/);
+  assert.match(dialog.innerHTML, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"(?![^>]*disabled)[^>]*>🍽 当日集客UP \+30%/);
 
-  // 操作ドック（準備中・営業中）のブーム表示
+  // dayFoodBuff 付与時はブームバッジと並んで表示され、MAX到達時は disabled になる
+  state.dayFoodBuff = { customerBonus: 30, buyProbBonus: 12 };
+  const boomWithBuffHtml = renderBustleHtml(state);
+  assert.match(boomWithBuffHtml, /bustle-badges[\s\S]*?bustle-boom-badge[\s\S]*?🍽 集客\+30%/);
+
+  state.dayFoodBuff = { customerBonus: 80, buyProbBonus: 25 };
+  const maxedBustleHtml = renderBustleHtml(state);
+  assert.match(maxedBustleHtml, /🍽 集客\+80% MAX/);
+  const maxedWarehouseHtml = renderWarehouseBodyHtml(state, false);
+  assert.match(maxedWarehouseHtml, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[^>]*disabled[^>]*>🍽 集客上限/);
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false);
+  assert.match(dialog.innerHTML, /data-id="food_r1_final"[\s\S]*?data-use-kind="boost_buzz"[^>]*disabled[^>]*>🍽 店頭集客（本日上限）/);
+
+  // 操作ドック（準備中・営業中）のブーム表示（複数ジャンル相乗なし）
   const opsEl = createMockClassListTarget();
   const runtime = createRuntimeState();
   renderOpsBox(opsEl as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'shop' }));
   assert.match(opsEl.innerHTML, /ops-bustle-inline[\s\S]*?is-boom/);
   assert.match(opsEl.innerHTML, /🔥 ブーム中 100%（残3日）/);
+  assert.doesNotMatch(opsEl.innerHTML, /is-synergy|✨/);
 
   runtime.running = true;
   renderOpsBox(opsEl as unknown as HTMLElement, state, runtime, createUiState({ prepTab: 'shop' }));
   assert.match(opsEl.innerHTML, /live-bustle[\s\S]*?is-boom/);
   assert.match(opsEl.innerHTML, /🔥 ブーム中 残3日/);
+  assert.doesNotMatch(opsEl.innerHTML, /is-synergy|✨/);
 });
 
 // ===========================================================================
@@ -293,10 +307,10 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
 
   // 「使う」ボタンは対象品にのみ出力される
   assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_base"/);
-  assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="food_r1_mid"/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_mid" data-use-kind="boost_buzz"[^>]*>🍽 集客UP \+20%<\/button>/);
   assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="gad_r1_base"/);
   assert.doesNotMatch(warehouseHtml, /data-action="use-item" data-id="arm_r1_base"/);
-  assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*>🍽 賑わいUP \+40%<\/button>/);
+  assert.match(warehouseHtml, /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*>🍽 集客UP \+30%<\/button>/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="med_r1_final" data-use-kind="tune_success"[^>]*>🧪 成功率UP \+25%<\/button>/);
   assert.match(warehouseHtml, /data-action="use-item" data-id="gad_d2_base" data-use-kind="charge_en"[^>]*>⚡ EN回復 \+35<\/button>/);
   assert.doesNotMatch(warehouseHtml, /残\d|本日上限/);
@@ -315,7 +329,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.equal(isFinalMutationItem('food_r1_mut'), true);
   assert.equal(isFinalMutationItem('med_r1_fast_final'), false);
 
-  // 倉庫メニューでの「使う」効果量＆現在EN/賑わい表示
+  // 倉庫メニューでの「使う」効果量＆現在EN/集客バフ表示
   const dialog = createMockDialog();
   state.en = 45;
   state.bustle = 37;
@@ -329,8 +343,8 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.doesNotMatch(dialog.innerHTML, /data-action="use-item"/);
 
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 賑わいUP \+40%<\/button>/);
-  assert.match(dialog.innerHTML, /detail-section-meta">賑わい <span class="detail-section-meta-val">37%<\/span>/);
+  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 当日集客UP \+30%<\/button>/);
+  assert.match(dialog.innerHTML, /detail-section-meta">集客バフ <span class="detail-section-meta-val">なし<\/span>/);
   assert.doesNotMatch(dialog.innerHTML, /use-menu-status/);
   assert.doesNotMatch(dialog.innerHTML, /本日済/);
 
@@ -341,7 +355,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'arm_r1_final', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="analyze_tp"[^>]*>🔬 工房EXP獲得 \+\d+<\/button>/);
 
-  // 特殊効果バリアント（全回復＋翌日上限UP、全回復のみ、maxBuzz、薬品成功率UP）
+  // 特殊効果バリアント（全回復＋翌日上限UP、全回復のみ、集客MAX、薬品成功率UP）
   state.inv.gad_r2_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'gad_r2_mut_b', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="charge_en"[^>]*>⚡ EN全回復・翌日EN上限 \+50<\/button>/);
@@ -350,7 +364,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dialog.innerHTML, /data-use-kind="charge_en"[^>]*>⚡ EN全回復<\/button>/);
   state.inv.food_e2_mut = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_e2_mut', false, false);
-  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 ブーム発動（賑わい100%）<\/button>/);
+  assert.match(dialog.innerHTML, /data-use-kind="boost_buzz"[^>]*>🍽 当日集客UP \+80%（MAX）<\/button>/);
   state.inv.med_e1_mut_b = 1;
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'med_e1_mut_b', false, false);
   assert.match(dialog.innerHTML, /data-use-kind="tune_success"[^>]*>🧪 リビルド成功率UP \+45%<\/button>/);
@@ -371,7 +385,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(combinedWarehouseHtml, /title="当日薬品バフ（成功率 \+45%）">🧪 成功率\+45%<\/span>/);
   assert.match(combinedWarehouseHtml, /data-id="gad_r2_mut_b"[^>]*data-use-kind="charge_en"[^>]*>⚡ EN全回復・翌日上限\+50<\/button>/);
   assert.match(combinedWarehouseHtml, /data-id="gad_f2_mut_b"[^>]*data-use-kind="charge_en"[^>]*>⚡ EN全回復<\/button>/);
-  assert.match(combinedWarehouseHtml, /data-id="food_e2_mut"[^>]*data-use-kind="boost_buzz"[^>]*>🍽 ブーム発動<\/button>/);
+  assert.match(combinedWarehouseHtml, /data-id="food_e2_mut"[^>]*data-use-kind="boost_buzz"[^>]*>🍽 集客MAX<\/button>/);
   assert.match(combinedWarehouseHtml, /🧪 成功率UP \+45%/);
   assert.match(combinedWarehouseHtml, /🧪 成功率UP \+60%/);
   // food_r1_base (85%) + 45% = 130% -> 大成功 22%
@@ -409,10 +423,13 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dialog.innerHTML, /成功率 \+60%（MAX）/);
   assert.doesNotMatch(dialog.innerHTML, /試験薬MAX/);
 
-  state.boomDaysLeft = 2;
+  state.dayFoodBuff = { customerBonus: 30, buyProbBonus: 12 };
   openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
-  assert.match(dialog.innerHTML, /100%（ブーム中）/);
-  state.boomDaysLeft = 0;
+  assert.match(dialog.innerHTML, /集客バフ <span class="detail-section-meta-val">\+30%<\/span>/);
+  state.dayFoodBuff = { customerBonus: 80, buyProbBonus: 25 };
+  openWarehouseMenuDialog(dialog as unknown as HTMLDialogElement, state, 'food_r1_final', false, false);
+  assert.match(dialog.innerHTML, /集客バフ <span class="detail-section-meta-val">\+80%（MAX）<\/span>/);
+  state.dayFoodBuff = null;
 
   // EN MAX時は給電ボタンがdisabledになる
   state.en = 100;
@@ -422,7 +439,7 @@ test('店頭: 一時保管ドック、倉庫ヘッダー、使う4種効果表�
   assert.match(dialog.innerHTML, /data-id="gad_d2_base"[\s\S]*?data-use-kind="charge_en"[\s\S]*?disabled[^>]*>⚡ すでにEN満タン/);
 
   const foodDescs = getItemUseEffectDescriptions(getItem('food_r1_final')!);
-  assert.ok(foodDescs.some((d) => d.includes('店頭振る舞い') && !d.includes('1日1回')));
+  assert.ok(foodDescs.some((d) => d.includes('店頭振る舞い') && d.includes('当日の集客 +30%') && d.includes('上限 +80%')));
   assert.deepEqual(getItemUseEffectDescriptions(getItem('gad_r1_base')!), []);
   assert.deepEqual(getItemUseEffectDescriptions(getItem('arm_r1_base')!), []);
   assert.deepEqual(getItemUseEffectDescriptions(getItem('food_r1_mut')!), []);
@@ -497,11 +514,11 @@ test('getUseActionButtonMeta: 全パターン(compact/menu・上限・翌日上�
     disabledReason: null,
   });
   assert.deepEqual(getUseActionButtonMeta(state, fallbackItem, 'boost_buzz', 'compact'), {
-    label: '🍽 賑わいUP',
+    label: '🍽 集客UP',
     disabledReason: null,
   });
   assert.deepEqual(getUseActionButtonMeta(state, fallbackItem, 'boost_buzz', 'menu'), {
-    label: '🍽 賑わいUP',
+    label: '🍽 集客UP',
     disabledReason: null,
   });
 
@@ -519,13 +536,24 @@ test('getUseActionButtonMeta: 全パターン(compact/menu・上限・翌日上�
   state.boomDaysLeft = 1;
   const foodFinal = getItem('food_r1_final')!;
   assert.deepEqual(getUseActionButtonMeta(state, foodFinal, 'boost_buzz', 'compact'), {
-    label: '🍽 ブーム中',
-    disabledReason: 'すでにブーム中です',
+    label: '🍽 集客UP +30%',
+    disabledReason: null,
   });
   assert.deepEqual(getUseActionButtonMeta(state, foodFinal, 'boost_buzz', 'menu'), {
-    label: '🍽 すでにブーム中',
-    disabledReason: 'すでにブーム中です',
+    label: '🍽 当日集客UP +30%',
+    disabledReason: null,
   });
+  state.dayFoodBuff = { customerBonus: 80, buyProbBonus: 25 };
+  assert.deepEqual(getUseActionButtonMeta(state, foodFinal, 'boost_buzz', 'compact'), {
+    label: '🍽 集客上限',
+    disabledReason: 'すでに本日の集客効果がMAXです',
+  });
+  assert.deepEqual(getUseActionButtonMeta(state, foodFinal, 'boost_buzz', 'menu'), {
+    label: '🍽 店頭集客（本日上限）',
+    disabledReason: 'すでに本日の集客効果がMAXです',
+  });
+  state.boomDaysLeft = 0;
+  state.dayFoodBuff = null;
 
   state.dayMedBuff = { successBonus: 60 };
   const medFinal = getItem('med_r1_final')!;
@@ -2243,7 +2271,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   const buzzOnlyState = createDefaultState();
   buzzOnlyState.inv = { food_r1_final: 2 };
   renderOpsBox(opsEl as unknown as HTMLElement, buzzOnlyState, prepRuntime, shopUiState);
-  assert.match(opsEl.innerHTML, /title="クイック使用（賑わいUP 1種）"/);
+  assert.match(opsEl.innerHTML, /title="クイック使用（集客UP 1種）"/);
 
   const analyzeOnlyState = createDefaultState();
   analyzeOnlyState.inv = { arm_r1_final: 2 };
@@ -2264,18 +2292,23 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   renderOpsBox(opsEl as unknown as HTMLElement, tuneOnlyState, runningOpsState, shopUiState);
   assert.doesNotMatch(opsEl.innerHTML, /open-quick-use-modal|ops-quick-use-btn/);
 
-  // boost_buzz がなくブーム中でもない場合、賑わいチップは出ない
+  // boost_buzz も dayFoodBuff もブーム中もない場合、集客・ブームチップは出ない
   const noBuzzDialog = createMockDialog();
   openQuickUseDialog(noBuzzDialog as unknown as HTMLDialogElement, tuneOnlyState, false);
-  assert.doesNotMatch(noBuzzDialog.innerHTML, /🍽 賑わい/);
+  assert.doesNotMatch(noBuzzDialog.innerHTML, /🍽 集客|🔥 ブーム中/);
 
-  // boost_buzz がなくてもブーム中なら賑わいブームチップが出る
+  // boost_buzz がなくてもブーム中ならブームチップが出、dayFoodBuff があれば集客チップも出る
   tuneOnlyState.boomDaysLeft = 2;
   openQuickUseDialog(noBuzzDialog as unknown as HTMLDialogElement, tuneOnlyState, false);
-  assert.match(noBuzzDialog.innerHTML, /<span class="status-chip is-accent">🍽 賑わい 100% ブーム中<\/span>/);
+  assert.match(noBuzzDialog.innerHTML, /<span class="status-chip is-accent">🔥 ブーム中 100%<\/span>/);
+  tuneOnlyState.dayFoodBuff = { customerBonus: 30, buyProbBonus: 12 };
+  openQuickUseDialog(noBuzzDialog as unknown as HTMLDialogElement, tuneOnlyState, false);
+  assert.match(noBuzzDialog.innerHTML, /<span class="status-chip is-accent">🍽 集客\+30%<\/span>/);
+  assert.match(noBuzzDialog.innerHTML, /<span class="status-chip is-accent">🔥 ブーム中 100%<\/span>/);
   tuneOnlyState.boomDaysLeft = 0;
+  tuneOnlyState.dayFoodBuff = null;
 
-  // 全4カテゴリ＋対象外＋在庫0を含めた状態で検証
+  // 全4カテゴリ＋対象外＋在庫0を含めた状態で検証（特例midのfood_r1_midも含む）
   const state = createDefaultState();
   state.en = 40;
   state.bustle = 25;
@@ -2288,9 +2321,10 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
     med_r1_final: 4, // +25%
     gad_d2_base: 5, // +35
     med_d1_mut_b: 2, // +40%
-    food_e2_mut: 1, // maxBuzz: true
-    food_e1_mut: 2, // buzzAmount: 70
-    food_r1_final: 3, // buzzAmount: 40
+    food_e2_mut: 1, // customerBonus: 80
+    food_e1_mut: 2, // customerBonus: 55
+    food_r1_final: 3, // customerBonus: 30
+    food_r1_mid: 2, // customerBonus: 20 (特例mid)
     arm_f2_mut: 1, // analyze_tp (大)
     arm_r1_final: 2, // analyze_tp (小)
     arm_g_mut: 3, // analyze_tp (中)
@@ -2304,7 +2338,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   renderOpsBox(opsEl as unknown as HTMLElement, state, prepRuntime, shopUiState);
   assert.match(
     opsEl.innerHTML,
-    /<div class="ops-prep-actions">[\s\S]*?data-action="start-day"[\s\S]*?class="ops-quick-use-btn" data-action="open-quick-use-modal" title="クイック使用（EN回復 4種 \/ 成功率UP 3種 \/ 賑わいUP 3種 \/ 工房EXP 3種）" aria-label="クイック使用を開く（EN回復 4種 \/ 成功率UP 3種 \/ 賑わいUP 3種 \/ 工房EXP 3種）">⚡ クイック使用<\/button>[\s\S]*?<\/div>/
+    /<div class="ops-prep-actions">[\s\S]*?data-action="start-day"[\s\S]*?class="ops-quick-use-btn" data-action="open-quick-use-modal" title="クイック使用（EN回復 4種 \/ 成功率UP 3種 \/ 集客UP 4種 \/ 工房EXP 3種）" aria-label="クイック使用を開く（EN回復 4種 \/ 成功率UP 3種 \/ 集客UP 4種 \/ 工房EXP 3種）">⚡ クイック使用<\/button>[\s\S]*?<\/div>/
   );
   assert.equal(formatQuickUseSummary(getQuickUseGroups(excludedState)), '');
 
@@ -2390,7 +2424,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   assert.match(infoDialog.innerHTML, /⚡ クイック使用/);
   assert.match(infoDialog.innerHTML, /工房エネルギー 40 \/ 100/);
   assert.match(infoDialog.innerHTML, /<span class="status-chip">🧪 成功率バフ なし<\/span>/);
-  assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 25%<\/span>/);
+  assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 集客バフ なし<\/span>/);
   assert.doesNotMatch(infoDialog.innerHTML, /quick-use-row|quick-use-action|>使う<\/button>/);
   assert.doesNotMatch(
     infoDialog.innerHTML,
@@ -2407,7 +2441,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   );
   assert.match(
     infoDialog.innerHTML,
-    /<section class="detail-section">[\s\S]*?<div class="detail-section-title">🍽 店の賑わいを上げる<\/div>/
+    /<section class="detail-section">[\s\S]*?<div class="detail-section-title">🍽 本日の集客を上げる<\/div>/
   );
   assert.match(
     infoDialog.innerHTML,
@@ -2416,7 +2450,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
 
   const chargeHeadingIdx = infoDialog.innerHTML.indexOf('⚡ 工房エネルギーを回復する');
   const tuneHeadingIdx = infoDialog.innerHTML.indexOf('🧪 リビルド成功率を上げる');
-  const buzzHeadingIdx = infoDialog.innerHTML.indexOf('🍽 店の賑わいを上げる');
+  const buzzHeadingIdx = infoDialog.innerHTML.indexOf('🍽 本日の集客を上げる');
   const analyzeHeadingIdx = infoDialog.innerHTML.indexOf('🔬 工房EXPを獲得する');
   assert.ok(
     chargeHeadingIdx > 0 &&
@@ -2440,7 +2474,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   );
   assert.deepEqual(
     Array.from(buzzSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
-    ['food_r1_final', 'food_e1_mut', 'food_e2_mut']
+    ['food_r1_mid', 'food_r1_final', 'food_e1_mut', 'food_e2_mut']
   );
   assert.deepEqual(
     Array.from(analyzeSectionHtml.matchAll(/data-id="([^"]+)"/g), (m) => m[1]),
@@ -2493,11 +2527,11 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   );
   assert.match(
     buzzSectionHtml,
-    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*>[\s\S]*?<span class="quick-use-item-effect">🍽 賑わいUP \+40%<\/span>[\s\S]*?<span class="quick-use-item-qty">×3<\/span>/
+    /data-action="use-item" data-id="food_r1_final" data-use-kind="boost_buzz"[^>]*>[\s\S]*?<span class="quick-use-item-effect">🍽 集客UP \+30%<\/span>[\s\S]*?<span class="quick-use-item-qty">×3<\/span>/
   );
   assert.match(
     buzzSectionHtml,
-    /data-action="use-item" data-id="food_e2_mut" data-use-kind="boost_buzz"[^>]*>[\s\S]*?<span class="quick-use-item-effect">🍽 ブーム発動<\/span>[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/
+    /data-action="use-item" data-id="food_e2_mut" data-use-kind="boost_buzz"[^>]*>[\s\S]*?<span class="quick-use-item-effect">🍽 集客MAX<\/span>[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/
   );
   assert.match(
     analyzeSectionHtml,
@@ -2506,12 +2540,12 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
     )
   );
 
-  // 4) 営業中(isRunning=true)・EN満タン時・薬品上限到達時・ブーム中の disabled と title
+  // 4) 営業中(isRunning=true)・EN満タン時・薬品上限到達時・集客上限到達時/ブーム中の disabled と title
   const checkDialog = createMockDialog();
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, true);
   assert.match(checkDialog.innerHTML, /営業中はアイテムを使用できません。/);
   const runningBtns = checkDialog.innerHTML.match(/<button[^>]*data-action="use-item"[^>]*>/g) ?? [];
-  assert.equal(runningBtns.length, 13);
+  assert.equal(runningBtns.length, 14);
   for (const btnTag of runningBtns) {
     assert.match(btnTag, /class="btn-full quick-use-item-btn lock-run"/);
     assert.match(btnTag, /disabled/);
@@ -2546,17 +2580,36 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
   assert.match(
     checkDialog.innerHTML,
-    /<span class="status-chip is-accent">🍽 賑わい 100% ブーム中<\/span>/
+    /<span class="status-chip is-accent">🔥 ブーム中 100%<\/span>/
   );
-  for (const id of ['food_r1_final', 'food_e1_mut', 'food_e2_mut']) {
+  assert.match(
+    checkDialog.innerHTML,
+    /<span class="status-chip">🍽 集客バフ なし<\/span>/
+  );
+  for (const id of ['food_r1_mid', 'food_r1_final', 'food_e1_mut', 'food_e2_mut']) {
     assert.match(
       checkDialog.innerHTML,
       new RegExp(
-        `class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでにブーム中です" disabled>[\\s\\S]*?<span class="quick-use-item-effect">🍽 ブーム中</span>`
+        `class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="[^"]+"(?![^>]*disabled)>`
+      )
+    );
+  }
+  state.dayFoodBuff = { customerBonus: 80, buyProbBonus: 25 };
+  openQuickUseDialog(checkDialog as unknown as HTMLDialogElement, state, false);
+  assert.match(
+    checkDialog.innerHTML,
+    /<span class="status-chip is-accent">🍽 集客\+80% MAX<\/span>/
+  );
+  for (const id of ['food_r1_mid', 'food_r1_final', 'food_e1_mut', 'food_e2_mut']) {
+    assert.match(
+      checkDialog.innerHTML,
+      new RegExp(
+        `class="btn-full quick-use-item-btn lock-run" data-action="use-item" data-id="${id}" data-use-kind="boost_buzz" title="すでに本日の集客効果がMAXです" disabled>[\\s\\S]*?<span class="quick-use-item-effect">🍽 集客上限</span>`
       )
     );
   }
   state.boomDaysLeft = 0;
+  state.dayFoodBuff = null;
 
   // 5) モーダル内で use-item を実行すると4種すべてアイテム消費・適用され、syncOpenInfoDialog でモーダル内容が更新される
   dispatchAction({
@@ -2585,9 +2638,10 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
     dataset: { action: 'use-item', id: 'food_r1_final', useKind: 'boost_buzz' },
   } as unknown as HTMLButtonElement);
   await Promise.resolve();
-  assert.equal(state.bustle, 65);
+  assert.deepEqual(state.dayFoodBuff, { customerBonus: 30, buyProbBonus: 12 });
+  assert.equal(state.bustle, 25);
   assert.equal(state.inv.food_r1_final, 2);
-  assert.match(infoDialog.innerHTML, /<span class="status-chip">🍽 賑わい 65%<\/span>/);
+  assert.match(infoDialog.innerHTML, /<span class="status-chip is-accent">🍽 集客\+30%<\/span>/);
   assert.match(infoDialog.innerHTML, /data-id="food_r1_final"[\s\S]*?<span class="quick-use-item-qty">×2<\/span>/);
 
   const expectedArmTp = getItemAnalyzeTp('arm_r1_final');
@@ -2604,7 +2658,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   assert.match(checkDialog.innerHTML, /現在、クイック使用できるアイテムはありません。/);
   assert.doesNotMatch(
     checkDialog.innerHTML,
-    /⚡ 工房エネルギーを回復する|🧪 リビルド成功率を上げる|🍽 店の賑わいを上げる|🔬 工房EXPを獲得する/
+    /⚡ 工房エネルギーを回復する|🧪 リビルド成功率を上げる|🍽 本日の集客を上げる|🔬 工房EXPを獲得する/
   );
 
   // 7) 陳列棚のみ・棚＋倉庫の両方にあるアイテムの合計在庫表示と棚消費＆モーダル同期更新
@@ -2621,7 +2675,7 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   renderOpsBox(opsEl as unknown as HTMLElement, shelfMixedState, prepRuntime, shopUiState);
   assert.match(
     opsEl.innerHTML,
-    /title="クイック使用（EN回復 1種 \/ 賑わいUP 1種）"/
+    /title="クイック使用（EN回復 1種 \/ 集客UP 1種）"/
   );
 
   dispatchAction({
@@ -2642,7 +2696,8 @@ test('操作ドック・クイック使用ボタン＆目的別モーダル: 全
   } as unknown as HTMLButtonElement);
   await Promise.resolve();
   assert.equal(shelfMixedState.shelf[1].q, 1);
-  assert.equal(shelfMixedState.bustle, 60);
+  assert.deepEqual(shelfMixedState.dayFoodBuff, { customerBonus: 30, buyProbBonus: 12 });
+  assert.equal(shelfMixedState.bustle, 20);
   assert.match(
     infoDialog.innerHTML,
     /data-id="food_r1_final"[\s\S]*?<span class="quick-use-item-qty">×1<\/span>/

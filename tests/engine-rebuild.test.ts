@@ -711,8 +711,8 @@ test('「使う」効果のマスター整合性: 全アイテム最大1役割�
         break;
       case 'boost_buzz':
         assert.ok(
-          effect.maxBuzz === true || (effect.buzzAmount ?? 0) > 0,
-          `${item.id} boost_buzz must add positive bustle or maxBuzz`
+          effect.customerBonus > 0 && effect.buyProbBonus > 0,
+          `${item.id} boost_buzz must have positive customerBonus and buyProbBonus`
         );
         break;
       case 'tune_success':
@@ -762,25 +762,40 @@ test('「使う」4アクション代表挙動（給電・振る舞い・調合�
   assert.equal(state.nextDayMaxEnBonus, 0);
   assert.equal(getDailyEnergyMax(state), 100);
 
-  // 2) boost_buzz: 代表品で複数回加算・maxBuzz・非対象拒否
+  // 2) boost_buzz: 当日店頭集客バフ加算・特例mid品・上限MAX・ブーム中でも使用可・非対象拒否
   assert.equal(getItem('food_f3_mut')?.useEffect, null);
   assert.equal(getItem('food_f2_vintage_final')?.useEffect, null);
   state.inv.food_r1_base = 2;
   state.inv.food_r1_mid = 2;
+  state.inv.food_e1_mid = 1;
   state.inv.food_r1_final = 3;
   state.bustle = 20;
   assert.equal(useItem(state, 'food_r1_base', 'boost_buzz').ok, false);
-  assert.equal(useItem(state, 'food_r1_mid', 'boost_buzz').ok, false);
-  assert.equal(useItem(state, 'food_r1_final', 'boost_buzz').ok, true);
-  assert.ok(state.bustle > 20);
-  assert.equal(useItem(state, 'food_r1_final', 'boost_buzz').ok, true);
-  assert.equal(state.bustle, BUSTLE_CONFIG.bustleMax);
+  assert.equal(useItem(state, 'food_r1_mid', 'boost_buzz').ok, true);
+  assert.deepEqual(state.dayFoodBuff, { customerBonus: 20, buyProbBonus: 8 });
+  assert.equal(state.bustle, 20);
 
-  state.bustle = 0;
-  state.boomDaysLeft = 0;
+  assert.equal(useItem(state, 'food_e1_mid', 'boost_buzz').ok, true);
+  assert.deepEqual(state.dayFoodBuff, { customerBonus: 45, buyProbBonus: 18 });
+
+  assert.equal(useItem(state, 'food_r1_final', 'boost_buzz').ok, true);
+  assert.deepEqual(state.dayFoodBuff, {
+    customerBonus: 75,
+    buyProbBonus: BUSTLE_CONFIG.maxDayFoodBuyProbBonus,
+  });
+
+  state.boomDaysLeft = 2;
+  state.bustle = BUSTLE_CONFIG.bustleMax;
   state.inv.food_e2_mut = 1;
   assert.equal(useItem(state, 'food_e2_mut', 'boost_buzz').ok, true);
-  assert.equal(state.bustle, BUSTLE_CONFIG.bustleMax);
+  assert.deepEqual(state.dayFoodBuff, {
+    customerBonus: BUSTLE_CONFIG.maxDayFoodCustomerBonus,
+    buyProbBonus: BUSTLE_CONFIG.maxDayFoodBuyProbBonus,
+  });
+  assert.equal(useItem(state, 'food_r1_final', 'boost_buzz').ok, false);
+  state.dayFoodBuff = null;
+  state.boomDaysLeft = 0;
+  state.bustle = 0;
 
   // 3) tune_success: 当日加算・上限+60%クランプ・MAX時使用不可（EN消費変化なし）・100%超過時は大成功へ変換
   state.inv.med_r1_base = 1;
@@ -861,18 +876,22 @@ test('「使う」効果の帯域別スケーリングと薬品一本化（band 
   assert.deepEqual(getItem('gad_e2_final')?.useEffect, { kind: 'charge_en', enAmount: 300 });
   assert.deepEqual(getItem('gad_f3_final')?.useEffect, { kind: 'charge_en', enAmount: 300 });
 
-  // 2) 振る舞い (boost_buzz): early(40) < mid(65) < food_e1_mut(70) < late(100: 即ブーム)
-  assert.deepEqual(getItem('food_r1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
-  assert.deepEqual(getItem('food_f1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
-  assert.deepEqual(getItem('food_p1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 40 });
-  assert.deepEqual(getItem('food_g_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
-  assert.deepEqual(getItem('food_d1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
-  assert.deepEqual(getItem('food_e1_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
-  assert.deepEqual(getItem('food_d2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
-  assert.deepEqual(getItem('food_f2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 65 });
-  assert.deepEqual(getItem('food_r2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 100 });
-  assert.deepEqual(getItem('food_e2_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 100 });
-  assert.deepEqual(getItem('food_f3_final')?.useEffect, { kind: 'boost_buzz', buzzAmount: 100 });
+  // 2) 振る舞い (boost_buzz): 特例mid(20/25) < early(30) < mid(45) < food_e1_mut(55) < late(65) < food_e2_mut(80)
+  assert.deepEqual(getItem('food_r1_mid')?.useEffect, { kind: 'boost_buzz', customerBonus: 20, buyProbBonus: 8 });
+  assert.deepEqual(getItem('food_e1_mid')?.useEffect, { kind: 'boost_buzz', customerBonus: 25, buyProbBonus: 10 });
+  assert.deepEqual(getItem('food_r1_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 30, buyProbBonus: 12 });
+  assert.deepEqual(getItem('food_f1_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 30, buyProbBonus: 12 });
+  assert.deepEqual(getItem('food_p1_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 30, buyProbBonus: 12 });
+  assert.deepEqual(getItem('food_g_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 45, buyProbBonus: 15 });
+  assert.deepEqual(getItem('food_d1_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 45, buyProbBonus: 15 });
+  assert.deepEqual(getItem('food_e1_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 45, buyProbBonus: 15 });
+  assert.deepEqual(getItem('food_d2_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 45, buyProbBonus: 15 });
+  assert.deepEqual(getItem('food_f2_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 45, buyProbBonus: 15 });
+  assert.deepEqual(getItem('food_e1_mut')?.useEffect, { kind: 'boost_buzz', customerBonus: 55, buyProbBonus: 20 });
+  assert.deepEqual(getItem('food_r2_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 65, buyProbBonus: 20 });
+  assert.deepEqual(getItem('food_e2_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 65, buyProbBonus: 20 });
+  assert.deepEqual(getItem('food_f3_final')?.useEffect, { kind: 'boost_buzz', customerBonus: 65, buyProbBonus: 20 });
+  assert.deepEqual(getItem('food_e2_mut')?.useEffect, { kind: 'boost_buzz', customerBonus: 80, buyProbBonus: 25 });
 
   // 3) 調合 (tune_success): 帯域別デフォルト(+25 / +35 / +45)・個別変異・生産品(p1_final: 35 / p1_sp_final: 25)
   assert.deepEqual(getItem('med_r1_final')?.useEffect, { kind: 'tune_success', successBonus: 25 });
@@ -896,7 +915,7 @@ test('「使う」効果の帯域別スケーリングと薬品一本化（band 
   assert.deepEqual(getItem('med_r2_mut')?.useEffect, { kind: 'tune_success', successBonus: 55 });
   assert.deepEqual(getItem('med_e2_mut_b')?.useEffect, { kind: 'tune_success', successBonus: 60 });
 
-  // useItem 実挙動: late food 即ブーム, late med +45% (消費ENは不変), gad_g_mut +220EN
+  // useItem 実挙動: late food 当日集客+65%/購入意欲+20%, late med +45% (消費ENは不変), gad_g_mut +220EN
   const state = createDefaultState();
   state.lv.reactor = 4; // maxEn 400
   state.en = 0;
@@ -907,9 +926,13 @@ test('「使う」効果の帯域別スケーリングと薬品一本化（band 
   state.bustle = 0;
   state.boomDaysLeft = 0;
   state.inv.food_r2_final = 1;
-  assert.equal(useItem(state, 'food_r2_final', 'boost_buzz', false, () => 0.0).ok, true);
-  assert.equal(state.bustle, BUSTLE_CONFIG.bustleMax);
-  assert.ok(state.boomDaysLeft >= BUSTLE_CONFIG.bustleBoomDurationDays[0]);
+  const lateFoodRes = useItem(state, 'food_r2_final', 'boost_buzz');
+  assert.equal(lateFoodRes.ok, true);
+  assert.deepEqual(state.dayFoodBuff, { customerBonus: 65, buyProbBonus: 20 });
+  assert.equal(state.bustle, 0);
+  assert.equal(state.boomDaysLeft, 0);
+  finishBusinessDay(state, createRuntimeState(), () => 0.5);
+  assert.equal(state.dayFoodBuff, null);
 
   state.inv.med_r2_final = 1;
   const lateMedRes = useItem(state, 'med_r2_final', 'tune_success');

@@ -133,8 +133,8 @@ export type ItemUseEffect =
     }
   | {
       readonly kind: 'boost_buzz';
-      readonly buzzAmount?: number;
-      readonly maxBuzz?: boolean;
+      readonly customerBonus: number;
+      readonly buyProbBonus: number;
     }
   | {
       readonly kind: 'tune_success';
@@ -276,6 +276,11 @@ export interface DayMedBuff {
   readonly successBonus: number;
 }
 
+export interface DayFoodBuff {
+  readonly customerBonus: number;
+  readonly buyProbBonus: number;
+}
+
 export interface GateRepairDeposit {
   creditsPaid: number;
   partsDelivered: number[];
@@ -332,9 +337,9 @@ export interface GameState {
   en: number;
   nextDayMaxEnBonus: number;
   dayMedBuff: DayMedBuff | null;
+  dayFoodBuff: DayFoodBuff | null;
   bustle: number;
   boomDaysLeft: number;
-  daySoldGenres: GenreId[];
   news: string;
   newsPhase: NewsPhase;
   newsDaysLeft: number;
@@ -374,6 +379,7 @@ export interface RuntimeState {
   dayItemRevenue: Record<string, number>;
   dayItemQty: Record<string, number>;
   dayDisplayedItemIds: Record<string, true>;
+  boomStartedToday?: boolean;
 }
 
 export interface ModalStatRow {
@@ -490,6 +496,7 @@ export interface DaySummary {
   readonly overdueDebtInterest?: number;
   readonly overdueDebtRemaining?: number;
   readonly overdueDebtCleared?: boolean;
+  readonly boomStarted?: boolean;
   readonly boomEnded?: boolean;
   readonly boomDaysRemaining?: number;
   readonly workshopGrowth?: WorkshopGrowthResult;

@@ -259,7 +259,7 @@ test('固定構成で序盤・中盤・終盤の日商レンジが破綻なく�
     `中盤平均日商 ${midAvg.toFixed(1)} CR が想定レンジ (10,000..150,000) 外`
   );
 
-  // 終盤: r2/e2/f3 final/mut、棚6枠、フル強化、ゲート80% (まとめ買い最大8個)
+  // 終盤: r2/e2/f3 final/mut、棚6枠、フル強化、ゲートLv4 (final/mut 1回購入最大4個)
   // 固定構成での上限寄り検証であり、自然進行の最高日商目標とは別。
   const lateAvg = simulateFixedLoadoutAvgRevenue(
     (state) => {
@@ -283,8 +283,8 @@ test('固定構成で序盤・中盤・終盤の日商レンジが破綻なく�
     303
   );
   assert.ok(
-    lateAvg >= 1500000 && lateAvg <= 1950000,
-    `終盤固定loadout平均日商 ${lateAvg.toFixed(1)} CR が想定レンジ (1,500,000..1,950,000) 外`
+    lateAvg >= 400000 && lateAvg <= 800000,
+    `終盤固定loadout平均日商 ${lateAvg.toFixed(1)} CR が想定レンジ (400,000..800,000) 外`
   );
   assert.ok(earlyAvg < midAvg && midAvg < lateAvg);
 });

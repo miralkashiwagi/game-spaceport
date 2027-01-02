@@ -110,15 +110,7 @@ export function getBustle(state: GameState): number {
   );
 }
 
-export function getBustleCustomerMultiplier(state: GameState): number {
-  return 1 + (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxCustomerBonus;
-}
-
-export function getBustleBuyProbBonus(state: GameState): number {
-  return (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleMaxBuyProbBonus;
-}
-
-export function getBaseCustomerCount(state: GameState): number {
+export function getNonBoomBaseCustomerCount(state: GameState): number {
   const repBonus = getWorkshopReputationBonus(state);
   const base = MARKET_CONFIG.baseCustomers + repBonus;
   const mktMult = 1 + (state.lv.mkt || 0) * MARKET_CONFIG.marketingCustomerBonusPerLv;
@@ -126,11 +118,47 @@ export function getBaseCustomerCount(state: GameState): number {
     1 +
     (state.gateStage >= 1 ? MARKET_CONFIG.gateStage1CustomerBonus : 0) +
     (state.gateStage >= 5 ? MARKET_CONFIG.gateStage5CustomerBonus : 0);
+  return base * mktMult * gateMult;
+}
+
+export function getBustleCustomerMultiplier(state: GameState): number {
+  if (isBustleBoomActive(state)) {
+    return 1 + BUSTLE_CONFIG.bustleBoomCustomerBonus;
+  }
   return (
-    base *
-    mktMult *
-    gateMult *
-    getBustleCustomerMultiplier(state) *
+    1 +
+    (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleChargeMaxCustomerBonus
+  );
+}
+
+export function getBustleBuyProbBonus(state: GameState): number {
+  if (isBustleBoomActive(state)) {
+    return BUSTLE_CONFIG.bustleBoomBuyProbBonus;
+  }
+  return (
+    (getBustle(state) / BUSTLE_CONFIG.bustleMax) * BUSTLE_CONFIG.bustleChargeMaxBuyProbBonus
+  );
+}
+
+export function getDayFoodCustomerBonus(state: GameState): number {
+  return (state.dayFoodBuff?.customerBonus ?? 0) / 100;
+}
+
+export function getDayFoodBuyProbBonus(state: GameState): number {
+  return (state.dayFoodBuff?.buyProbBonus ?? 0) / 100;
+}
+
+export function isDayFoodBuffMaxed(state: GameState): boolean {
+  return (
+    (state.dayFoodBuff?.customerBonus ?? 0) >= BUSTLE_CONFIG.maxDayFoodCustomerBonus &&
+    (state.dayFoodBuff?.buyProbBonus ?? 0) >= BUSTLE_CONFIG.maxDayFoodBuyProbBonus
+  );
+}
+
+export function getBaseCustomerCount(state: GameState): number {
+  return (
+    getNonBoomBaseCustomerCount(state) *
+    (getBustleCustomerMultiplier(state) + getDayFoodCustomerBonus(state)) *
     getNewsCustomerMultiplier(state)
   );
 }
@@ -141,6 +169,18 @@ export function getMaxPurchaseQty(state: GameState): number {
     (state.lv.mkt || 0) * MARKET_CONFIG.marketingMaxQtyBonusPerLv +
     (state.gateStage >= 2 ? MARKET_CONFIG.gateStage2MaxQtyBonus : 0)
   );
+}
+
+export function getMaxPurchaseQtyForItem(state: GameState, item: ItemDef): number {
+  const baseMax = Math.max(1, getMaxPurchaseQty(state));
+  const boomExtra = isBustleBoomActive(state) ? BUSTLE_CONFIG.bustleBoomExtraPurchaseQty : 0;
+  if (item.tier === 'base') {
+    return baseMax + boomExtra;
+  }
+  if (item.tier === 'mid') {
+    return Math.max(2, Math.round(baseMax * MARKET_CONFIG.midTierMaxPurchaseRatio)) + boomExtra;
+  }
+  return Math.max(1, Math.round(baseMax * MARKET_CONFIG.finalTierMaxPurchaseRatio)) + boomExtra;
 }
 
 const GENRE_SIGN_NAMES: Readonly<Record<GenreId, string>> = Object.freeze({

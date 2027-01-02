@@ -204,6 +204,8 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(state.traderBeacon, false);
   assert.equal(state.newsPhase, 'calm');
   assert.deepEqual(state.shelfStreak, {});
+  assert.equal(state.dayFoodBuff, null);
+  assert.equal('daySoldGenres' in state, false);
   assert.equal(INITIAL_STATE_CONFIG.baseCustomers, 12);
   assert.equal(state.workshopLevel, 0);
   assert.equal(state.workshopExp, 0);
@@ -226,7 +228,7 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(loaded.cr, 3000);
   assert.equal(loaded.day, 1);
 
-  // normalizeState: 工房レベル成長・dayMedBuff・disc補完・bulkSetAutoSupply(OFF)の正規化
+  // normalizeState: 工房レベル成長・dayMedBuff・dayFoodBuff・disc補完・bulkSetAutoSupply(OFF)の正規化
   const wsNormalized = normalizeState({
     workshopLevel: 5,
     workshopExp: 9999,
@@ -235,6 +237,7 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
     workshopGrowthCounts: { enEfficiency: 2, successRate: 1, mutationRate: 1, reputation: 1 },
     workshopGrowthBag: ['reputation', 'invalid', 'reputation', 'mutationRate', 'enEfficiency'],
     dayMedBuff: { successBonus: 999 },
+    dayFoodBuff: { customerBonus: 999, buyProbBonus: 999 },
   });
   assert.equal(wsNormalized.workshopLevel, 5);
   assert.equal(wsNormalized.workshopExp, 30 + 5 * 20 - 1);
@@ -252,8 +255,12 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.deepEqual(wsNormalized.dayMedBuff, {
     successBonus: REBUILD_CONFIG.maxDayMedBuffBonus,
   });
+  assert.deepEqual(wsNormalized.dayFoodBuff, {
+    customerBonus: 80,
+    buyProbBonus: 25,
+  });
 
-  // dayMedBuff の successBonus <= 0 は null 扱い
+  // dayMedBuff / dayFoodBuff の 0以下 は null 扱い
   assert.equal(
     normalizeState({ dayMedBuff: { successBonus: 0 } }).dayMedBuff,
     null
@@ -261,6 +268,18 @@ test('初期状態＆クリーンスタート: v2初期値・旧v1セーブ拒�
   assert.equal(
     normalizeState({ dayMedBuff: { successBonus: -5 } }).dayMedBuff,
     null
+  );
+  assert.equal(
+    normalizeState({ dayFoodBuff: { customerBonus: 0, buyProbBonus: 0 } }).dayFoodBuff,
+    null
+  );
+  assert.equal(
+    normalizeState({ dayFoodBuff: { customerBonus: -10, buyProbBonus: -5 } }).dayFoodBuff,
+    null
+  );
+  assert.deepEqual(
+    normalizeState({ dayFoodBuff: { customerBonus: 30, buyProbBonus: 12 } }).dayFoodBuff,
+    { customerBonus: 30, buyProbBonus: 12 }
   );
 
   // workshopLevel === 0 時は counts 全0・bag []、cycle境界(Lv4)も bag []、過剰countsはクランプ整合

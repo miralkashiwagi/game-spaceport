@@ -18,7 +18,6 @@ import type {
 import { cleanupZeroInventory, consumeItemStockWithLocation, grantItemOrDock } from '../inventory.ts';
 import { generateFailureByproduct } from '../recycling.ts';
 import {
-  getBustle,
   getDailyEnergyMax,
   getItemAnalyzeTp,
   getItemUseActions,
@@ -30,6 +29,7 @@ import {
   getShelfSlotByItemId,
   getTotalOwnedCount,
   isBustleBoomActive,
+  isDayFoodBuffMaxed,
   isDayMedBuffMaxed,
   isRebuildUnlocked,
 } from '../selectors.ts';
@@ -331,7 +331,7 @@ export function useItem(
   itemId: string,
   kind: ItemUseKind,
   isRunning = false,
-  rng: RngFn = Math.random
+  _rng: RngFn = Math.random
 ): ActionResult {
   if (isRunning) return { ok: false };
   const item = getItem(itemId);
@@ -382,30 +382,34 @@ export function useItem(
     case 'boost_buzz': {
       const effect = item.useEffect;
       if (!effect || effect.kind !== 'boost_buzz') return { ok: false };
-      if (isBustleBoomActive(state)) {
-        return { ok: false, toast: 'すでにブーム中です' };
+      if (isDayFoodBuffMaxed(state)) {
+        return { ok: false, toast: 'すでに本日の集客効果がMAXです' };
       }
       if (!consumeItemForUse(state, itemId)) {
         return { ok: false, toast: '在庫がありません' };
       }
-      if (effect.maxBuzz) {
-        state.bustle = BUSTLE_CONFIG.bustleMax;
-      } else {
-        state.bustle = Math.min(
-          BUSTLE_CONFIG.bustleMax,
-          getBustle(state) + (effect.buzzAmount ?? 0)
-        );
-      }
-      const boomStarted = tryTriggerBustleBoom(state, rng);
-      const bustleVal = Math.round(state.bustle);
-      appendLog(state, `店頭振る舞い: ${item.name}（賑わい ${bustleVal}%）`, 'sys');
-      if (boomStarted) {
-        return {
-          ok: true,
-          toast: `店頭振る舞い完了！🔥 ブーム到来（${state.boomDaysLeft}日間・賑わい100%持続）`,
-        };
-      }
-      return { ok: true, toast: `店頭振る舞い完了！賑わいが ${bustleVal}% になりました` };
+      const prevCust = state.dayFoodBuff?.customerBonus ?? 0;
+      const prevProb = state.dayFoodBuff?.buyProbBonus ?? 0;
+      const maxCust = BUSTLE_CONFIG.maxDayFoodCustomerBonus;
+      const maxProb = BUSTLE_CONFIG.maxDayFoodBuyProbBonus;
+      const nextCust = Math.min(maxCust, prevCust + effect.customerBonus);
+      const nextProb = Math.min(maxProb, prevProb + effect.buyProbBonus);
+      const gainedCust = Math.max(0, nextCust - prevCust);
+      state.dayFoodBuff = {
+        customerBonus: nextCust,
+        buyProbBonus: nextProb,
+      };
+      const isMax = nextCust >= maxCust && nextProb >= maxProb;
+      const maxSuffix = isMax ? '・MAX' : '';
+      const logDetail =
+        prevCust > 0 || prevProb > 0
+          ? `集客 +${gainedCust}% → 合計 +${nextCust}%${maxSuffix}`
+          : `集客 +${nextCust}%${maxSuffix}`;
+      appendLog(state, `店頭振る舞い: ${item.name}（${logDetail}）`, 'sys');
+      return {
+        ok: true,
+        toast: `店頭振る舞い適用: 当日集客 +${nextCust}%${isMax ? '（MAX）' : ''}`,
+      };
     }
 
     case 'tune_success': {

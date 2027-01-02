@@ -250,32 +250,41 @@ export const BUSINESS_DAY_CONFIG = Object.freeze({
 export const BUSTLE_CONFIG = Object.freeze({
   bustleMin: 0,
   bustleMax: 100,
-  bustleGainPerSold: 0.8,
-  bustleGenreMultipliers: Object.freeze([0.85, 1.05, 1.35, 1.75] as const),
-  bustleMaxCustomerBonus: 0.5, // 最大1.5倍
-  bustleMaxBuyProbBonus: 0.2,
+  bustleGainPerFullDay: 18,
+  bustleMinExpectedBuyers: 6,
+  bustleExpectedBuyRate: 0.55,
+  bustleChargeMaxCustomerBonus: 0.2,
+  bustleChargeMaxBuyProbBonus: 0.1,
+  bustleBoomCustomerBonus: 0.9,
+  bustleBoomBuyProbBonus: 0.35,
+  bustleBoomExtraPurchaseQty: 1,
   bustleDailyCarryoverRate: 0.9,
-  bustleBoomDurationDays: Object.freeze([2, 4] as const), // 到達日含む2〜4日持続
-  bustlePostBoomValue: 10, // ブーム終了後に10%へリセット
+  bustleBoomDurationDays: Object.freeze([2, 3] as const),
+  bustlePostBoomValue: 10,
+  maxDayFoodCustomerBonus: 80,
+  maxDayFoodBuyProbBonus: 25,
 });
 
 export const MARKET_CONFIG = Object.freeze({
   baseCustomers: INITIAL_STATE_CONFIG.baseCustomers,
   baseMaxPurchaseQty: INITIAL_STATE_CONFIG.baseMaxPurchaseQty,
-  marketingCustomerBonusPerLv: 0.2, // +20%/Lv
+  marketingCustomerBonusPerLv: 0.14,
   marketingMaxQtyBonusPerLv: 1, // +1/Lv
-  gateStage1CustomerBonus: 0.3, // ゲート修復1/6で来客数+30%
+  gateStage1CustomerBonus: 0.2,
   gateStage2MaxQtyBonus: 1, // ゲート修復2/6でまとめ買い上限+1
-  gateStage5CustomerBonus: 0.3, // ゲート修復5/6で来客数さらに+30%
+  gateStage5CustomerBonus: 0.2,
+  midTierMaxPurchaseRatio: 0.75,
+  finalTierMaxPurchaseRatio: 0.5,
   minBuyProbability: 0.05,
   maxBuyProbability: 0.95,
 });
 
 export const SHELF_STREAK_CONFIG = Object.freeze({
-  demandBonusPerDay: 3, // 連続陳列1営業日あたり需要 +3
-  maxEffectiveDemand: 75, // ボーナス込みの上限（元需要75以上は維持）
-  maxStreakDays: 25, // 連続陳列日数上限
-  decayDaysPerMissedDay: 3, // 陳列しなかった営業日ごとの減衰日数
+  demandBonusPerDay: 2,
+  maxDemandBonus: 30,
+  maxEffectiveDemand: 60,
+  maxStreakDays: 15,
+  decayDaysPerMissedDay: 2,
 });
 
 export const NEWS_CONFIG = Object.freeze({
@@ -337,7 +346,7 @@ export const WORKSHOP_LEVEL_CONFIG = Object.freeze({
     enEfficiency: Object.freeze({ linearCount: 6, step: 5, cap: 50, decay: 0.8 }),
     successRate: Object.freeze({ linearCount: 6, step: 2, cap: 20, decay: 0.8 }),
     mutationRate: Object.freeze({ linearCount: 6, step: 1.5, cap: 15, decay: 0.8 }),
-    reputation: Object.freeze({ step: 2 }),
+    reputation: Object.freeze({ step: 1.5 }),
   }),
 });
 
@@ -391,9 +400,9 @@ export const USE_EFFECT_DEFAULTS = Object.freeze({
     late: Object.freeze({ mid: 120, final: 300 }),
   }),
   boostBuzzByBand: Object.freeze({
-    early: Object.freeze({ final: 40 }),
-    mid: Object.freeze({ final: 65 }),
-    late: Object.freeze({ final: 100 }),
+    early: Object.freeze({ final: Object.freeze({ customerBonus: 30, buyProbBonus: 12 }) }),
+    mid: Object.freeze({ final: Object.freeze({ customerBonus: 45, buyProbBonus: 15 }) }),
+    late: Object.freeze({ final: Object.freeze({ customerBonus: 65, buyProbBonus: 20 }) }),
   }),
   tuneSuccessByBand: Object.freeze<
     Record<'early' | 'mid' | 'late', Readonly<{ final: number }>>

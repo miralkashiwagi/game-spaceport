@@ -16,7 +16,7 @@ import { createDayResultModalPayload, openStartDayConfirmDialog } from '../ui/mo
 import { renderDrawer } from '../ui/renderDrawer.ts';
 import { renderMain } from '../ui/renderMain.ts';
 import { renderOpsBox } from '../ui/renderOps.ts';
-import { playDayEndSound, playSoldOutPauseSound } from '../ui/sound.ts';
+import { playBoomStartSound, playDayEndSound, playSoldOutPauseSound } from '../ui/sound.ts';
 import type { AppContext } from './context.ts';
 import type { FxController } from './fx.ts';
 import type { ModalController } from './modalController.ts';
@@ -35,7 +35,7 @@ export interface GameLoopController {
   skipCurrentBusinessDay(): void;
   showDaySummary(
     summary: DaySummary | null | undefined,
-    options?: { isAutoEnd?: boolean; hasStepUnlocks?: boolean }
+    options?: { isAutoEnd?: boolean; hasStepUnlocks?: boolean; suppressDayEndSound?: boolean }
   ): void;
 }
 
@@ -55,7 +55,7 @@ export function createGameLoopController(
 
   function showDaySummary(
     summary: DaySummary | null | undefined,
-    options?: { isAutoEnd?: boolean; hasStepUnlocks?: boolean }
+    options?: { isAutoEnd?: boolean; hasStepUnlocks?: boolean; suppressDayEndSound?: boolean }
   ): void {
     if (!summary) return;
     ctx.uiState.lastDaySummary = summary;
@@ -65,7 +65,11 @@ export function createGameLoopController(
     }
     const hasUnlocks = Boolean(options?.hasStepUnlocks) || summaryUnlocks.length > 0;
     if (!hasUnlocks) {
-      playDayEndSound();
+      if (!options?.isAutoEnd && summary.boomStarted) {
+        playBoomStartSound();
+      } else if (!options?.suppressDayEndSound) {
+        playDayEndSound();
+      }
       if (options?.isAutoEnd === true && summary.endReason === 'soldOut') {
         const message =
           summary.revenue > 0
@@ -99,6 +103,7 @@ export function createGameLoopController(
         fx.showUnlockNotice(notice);
       }
       if (stepResult.boomStarted) {
+        playBoomStartSound();
         fx.showToast(
           `🔥 ブーム到来！${ctx.state.boomDaysLeft}日間、店の賑わいが100%持続します`,
           'unlock'
@@ -125,6 +130,7 @@ export function createGameLoopController(
         showDaySummary(stepResult.summary, {
           isAutoEnd: true,
           hasStepUnlocks: (stepResult.unlocks?.length ?? 0) > 0,
+          suppressDayEndSound: Boolean(stepResult.boomStarted),
         });
       } else {
         ctx.renderTickFrame();

@@ -19,10 +19,11 @@ export function getEffectiveDemand(state: GameState, itemId: string, baseDemand:
   if (streak <= 0 || baseDemand >= SHELF_STREAK_CONFIG.maxEffectiveDemand) {
     return baseDemand;
   }
-  return Math.min(
+  const maxAllowed = Math.min(
     SHELF_STREAK_CONFIG.maxEffectiveDemand,
-    baseDemand + streak * SHELF_STREAK_CONFIG.demandBonusPerDay
+    baseDemand + SHELF_STREAK_CONFIG.maxDemandBonus
   );
+  return Math.min(maxAllowed, baseDemand + streak * SHELF_STREAK_CONFIG.demandBonusPerDay);
 }
 
 export function isShopUnlocked(state: GameState, shopId: ShopId): boolean {

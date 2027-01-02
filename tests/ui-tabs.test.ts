@@ -59,7 +59,8 @@ import {
 } from '../src/ui/renderMarket.ts';
 import { createClickActionDispatcher, type ActionDeps } from '../src/app/actionHandlers.ts';
 import type { AppContext } from '../src/app/context.ts';
-import { getActiveInfoModal } from '../src/app/modalController.ts';
+import { createGameLoopController } from '../src/app/gameLoop.ts';
+import { getActiveInfoModal, type ModalController } from '../src/app/modalController.ts';
 import { renderSalvageViewHtml } from '../src/ui/renderSalvage.ts';
 import { createMockClassListTarget, createMockDialog, createUiState } from './helpers.ts';
 
@@ -1209,7 +1210,39 @@ test('借金返済期日UI(モーダル/ドロワー/早期完済)と営業終�
   );
   assert.ok(expOnlyPayload.lines?.includes('工房EXP集計: +15 EXP（工房Lv1 / 20/50 EXP）'));
 
-  // ブーム継続・ブーム終了・自動生産リザルト
+  // ブーム到来・ブーム継続・ブーム終了・自動生産リザルト
+  const boomStartedPayload = createDayResultModalPayload(
+    {
+      finishedDay: 3,
+      revenue: 5000,
+      profit: 2000,
+      endReason: 'time',
+      endTick: 120,
+      boomStarted: true,
+      boomDaysRemaining: 2,
+    },
+    clearState
+  );
+  assert.ok(boomStartedPayload.lines?.includes('🔥 ブーム到来！（あと2日・賑わい100%維持）'));
+
+  const boomStartedAndEndedPayload = createDayResultModalPayload(
+    {
+      finishedDay: 3,
+      revenue: 5000,
+      profit: 2000,
+      endReason: 'time',
+      endTick: 120,
+      boomStarted: true,
+      boomEnded: true,
+    },
+    clearState
+  );
+  assert.ok(
+    boomStartedAndEndedPayload.lines?.includes(
+      '🔥 本日ブームが到来し、終了しました（店の賑わい 10% から再スタート）'
+    )
+  );
+
   const boomContinuePayload = createDayResultModalPayload(
     {
       finishedDay: 4,
@@ -1820,3 +1853,132 @@ test('A-4: buyPrice=0フォールバックを含む掘り出し物基準価格�
   assert.doesNotMatch(html, /is-news-up/);
   assert.doesNotMatch(html, /▲/);
 });
+
+test('gameLoop: スキップ時のブーム到来でplayBoomStartSoundとリザルト通知が動作しフラッシュ演出は出ない', () => {
+  const oscFreqs: number[] = [];
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  class MockAudioContext {
+    currentTime = 0;
+    state = 'running';
+    destination = {};
+    resume() {
+      return Promise.resolve();
+    }
+    suspend() {
+      return Promise.resolve();
+    }
+    createOscillator() {
+      return {
+        type: 'sine',
+        frequency: {
+          setValueAtTime(freq: number) {
+            oscFreqs.push(freq);
+          },
+          exponentialRampToValueAtTime() {},
+        },
+        connect() {},
+        start() {},
+        stop() {},
+      };
+    }
+    createGain() {
+      return {
+        gain: {
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        connect() {},
+      };
+    }
+  }
+
+  (globalThis as Record<string, unknown>).window = {
+    AudioContext: MockAudioContext,
+  };
+
+  try {
+    const shownModals: Array<{ title?: string; lines?: readonly string[] }> = [];
+    const shownToasts: string[] = [];
+    const state = createDefaultState();
+    state.debt = 0;
+    state.debtCleared = true;
+    state.shelf[0] = { id: 'food_r1_base', q: 10 };
+    state.bustle = 99.9;
+    const runtime = createRuntimeState();
+    runtime.running = true;
+    runtime.dayFactor = 1;
+
+    const ctx = {
+      dom: {
+        navDrawer: createMockDialog() as unknown as HTMLDialogElement,
+      } as AppContext['dom'],
+      state,
+      runtime,
+      uiState: createUiState(),
+      persistState() {},
+      renderAll() {},
+    } as unknown as AppContext;
+
+    const fx = {
+      showUnlockNotice() {},
+      showToast(msg: string) {
+        shownToasts.push(msg);
+      },
+    } as unknown as ActionDeps['fx'];
+
+    const modals = {
+      showInfoDialog(payload: { title?: string; lines?: readonly string[] }) {
+        shownModals.push(payload);
+      },
+    } as unknown as ModalController;
+
+    const gameLoop = createGameLoopController(ctx, fx, modals);
+
+    // スキップ時にブーム到来（アンロック無し）-> playBoomStartSound が鳴り、結果モーダルに「🔥 ブーム到来！」が出る
+    gameLoop.skipCurrentBusinessDay();
+    assert.ok(oscFreqs.includes(1318.51), `expected boom fanfare freqs, got ${JSON.stringify(oscFreqs)}`);
+    assert.ok(!oscFreqs.includes(392), 'playDayEndSound should not play when boomStarted fanfare plays');
+    assert.ok(
+      shownModals.some((m) => m.lines?.some((line) => line.includes('🔥 ブーム到来！'))),
+      `expected boom start line in modal, got ${JSON.stringify(shownModals)}`
+    );
+
+    // ステップ時またはアンロック有りの showDaySummary では重複ファンファーレが鳴らない
+    oscFreqs.length = 0;
+    gameLoop.showDaySummary(
+      {
+        finishedDay: 2,
+        revenue: 1000,
+        profit: 500,
+        endReason: 'time',
+        endTick: 120,
+        boomStarted: true,
+        boomDaysRemaining: 2,
+      },
+      { isAutoEnd: true, suppressDayEndSound: true }
+    );
+    assert.equal(oscFreqs.length, 0);
+
+    // 通常日のスキップ（boomStarted なし）は playDayEndSound (392Hz 含む) が鳴る
+    gameLoop.showDaySummary(
+      {
+        finishedDay: 3,
+        revenue: 1000,
+        profit: 500,
+        endReason: 'time',
+        endTick: 120,
+      },
+      { isAutoEnd: false }
+    );
+    assert.ok(oscFreqs.includes(392), `expected dayEnd sound freqs, got ${JSON.stringify(oscFreqs)}`);
+    assert.equal(shownToasts.length, 0);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = prevWindow;
+    }
+  }
+});
+

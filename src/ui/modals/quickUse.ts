@@ -1,9 +1,8 @@
 /**
- * クイック使用モーダル（工房EN回復 / リビルド成功率UP / 賑わいUP / 工房EXP）。
+ * クイック使用モーダル（工房EN回復 / リビルド成功率UP / 集客UP / 工房EXP）。
  */
 import { getItem } from '../../data/registry.ts';
 import {
-  getBustle,
   getDailyEnergyMax,
   getItemAnalyzeTp,
   getItemUseActions,
@@ -11,6 +10,7 @@ import {
   getWarehouseItemIds,
   hasStorageSlot,
   isBustleBoomActive,
+  isDayFoodBuffMaxed,
   isDayMedBuffMaxed,
 } from '../../engine/selectors.ts';
 import type { GameState, ItemDef } from '../../types.ts';
@@ -49,7 +49,7 @@ export function formatQuickUseSummary(groups: QuickUseGroups): string {
     parts.push(`成功率UP ${groups.tuneSuccess.length}種`);
   }
   if (groups.boostBuzz.length > 0) {
-    parts.push(`賑わいUP ${groups.boostBuzz.length}種`);
+    parts.push(`集客UP ${groups.boostBuzz.length}種`);
   }
   if (groups.analyzeTp.length > 0) {
     parts.push(`工房EXP ${groups.analyzeTp.length}種`);
@@ -128,9 +128,9 @@ export function getQuickUseGroups(state: GameState): QuickUseGroups {
     const ae = a.item.useEffect;
     const be = b.item.useEffect;
     if (ae?.kind === 'boost_buzz' && be?.kind === 'boost_buzz') {
-      const maxDiff = (ae.maxBuzz ? 1 : 0) - (be.maxBuzz ? 1 : 0);
-      if (maxDiff !== 0) return maxDiff;
-      return (ae.buzzAmount ?? 0) - (be.buzzAmount ?? 0);
+      const custDiff = ae.customerBonus - be.customerBonus;
+      if (custDiff !== 0) return custDiff;
+      return ae.buyProbBonus - be.buyProbBonus;
     }
     return 0;
   });
@@ -180,19 +180,22 @@ export function openQuickUseDialog(
   const buffChipHtml = buff
     ? `<span class="status-chip is-accent">🧪 成功率+${buff.successBonus}%${isDayMedBuffMaxed(state) ? ' MAX' : ''}</span>`
     : '<span class="status-chip">🧪 成功率バフ なし</span>';
-  const bustle = Math.round(getBustle(state));
-  const bustleChipHtml =
-    groups.boostBuzz.length > 0 || isBustleBoomActive(state)
-      ? isBustleBoomActive(state)
-        ? `<span class="status-chip is-accent">🍽 賑わい ${bustle}% ブーム中</span>`
-        : `<span class="status-chip">🍽 賑わい ${bustle}%</span>`
+  const foodBuff = state.dayFoodBuff;
+  const foodBuffChipHtml =
+    groups.boostBuzz.length > 0 || foodBuff
+      ? foodBuff
+        ? `<span class="status-chip is-accent">🍽 集客+${foodBuff.customerBonus}%${isDayFoodBuffMaxed(state) ? ' MAX' : ''}</span>`
+        : '<span class="status-chip">🍽 集客バフ なし</span>'
       : '';
+  const boomChipHtml = isBustleBoomActive(state)
+    ? '<span class="status-chip is-accent">🔥 ブーム中 100%</span>'
+    : '';
   const runningHintHtml = isRunning
     ? '<small class="hint">営業中はアイテムを使用できません。</small>'
     : '';
   const statusHtml = `<div class="quick-use-status">
     ${renderGauge(state.en, energyMax, '#4de2c5', `工房エネルギー ${state.en} / ${energyMax}`)}
-    <div class="quick-use-status-chips">${buffChipHtml}${bustleChipHtml}</div>
+    <div class="quick-use-status-chips">${buffChipHtml}${foodBuffChipHtml}${boomChipHtml}</div>
     ${runningHintHtml}
   </div>`;
 
@@ -216,7 +219,7 @@ export function openQuickUseDialog(
   if (groups.boostBuzz.length > 0) {
     sections.push(
       renderDetailSection(
-        '🍽 店の賑わいを上げる',
+        '🍽 本日の集客を上げる',
         renderQuickUseListHtml(state, groups.boostBuzz, isRunning)
       )
     );

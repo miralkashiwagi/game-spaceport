@@ -163,18 +163,12 @@
     margin-bottom: 4px;
   }
 
-  .bustle-synergy-badge {
+  .bustle-badges {
     display: inline-flex;
     align-items: center;
-    padding: 1px 7px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--warn-border-strong);
-    background: var(--warn-soft);
-    color: var(--warn-text);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-    line-height: 1.4;
-    white-space: nowrap;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-inline-size: 100%;
   }
 
   .bustle-boom-badge {
