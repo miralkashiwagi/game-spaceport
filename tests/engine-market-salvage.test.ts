@@ -1405,12 +1405,13 @@ test('店の賑わい: 進行度スケール加算・90%持ち越し・チャー
   state.shelf[0] = { id: 'food_r1_base', q: 10 };
   state.shelf[1] = { id: 'med_r1_base', q: 10 };
 
-  // 序盤 (nonBoomBase = 12): expectedBuyers = max(6, 12 * 0.55 = 6.6) -> gain = 18 / 6.6
+  // 序盤 (nonBoomBase = 12): expectedBuyers = max(11, 12 * 0.55 = 6.6) -> gain = 18 / 11
   const earlyBase = getNonBoomBaseCustomerCount(state);
   const earlyExpected = Math.max(
     BUSTLE_CONFIG.bustleMinExpectedBuyers,
     earlyBase * BUSTLE_CONFIG.bustleExpectedBuyRate
   );
+  assert.equal(earlyExpected, 11);
   const earlyGain = BUSTLE_CONFIG.bustleGainPerFullDay / earlyExpected;
   assert.equal(processCustomer(state, createSequenceRng([0.0, 0.0, 0.0])), true);
   assert.ok(Math.abs(state.bustle - earlyGain) < 1e-9);

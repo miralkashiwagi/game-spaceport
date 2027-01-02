@@ -251,7 +251,7 @@ export const BUSTLE_CONFIG = Object.freeze({
   bustleMin: 0,
   bustleMax: 100,
   bustleGainPerFullDay: 18,
-  bustleMinExpectedBuyers: 6,
+  bustleMinExpectedBuyers: 11,
   bustleExpectedBuyRate: 0.55,
   bustleChargeMaxCustomerBonus: 0.2,
   bustleChargeMaxBuyProbBonus: 0.1,
