@@ -30,6 +30,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '陳列棚拡張',
     costs: FACILITY_COSTS.shelf,
     description: `陳列棚+1枠`,
+    maxDescription: '',
     toggle: null,
   }),
   Object.freeze({
@@ -37,6 +38,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '倉庫拡張',
     costs: FACILITY_COSTS.store,
     description: `倉庫枠+${WAREHOUSE_CONFIG.slotsPerLevel}`,
+    maxDescription: '',
     toggle: null,
   }),
   Object.freeze({
@@ -44,6 +46,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '工房リアクター',
     costs: FACILITY_COSTS.reactor,
     description: `最大EN+${reactorBonusMin}〜${reactorBonusMax}/Lv（初期${REBUILD_ENERGY_CONFIG.baseMaxEn}→最大${reactorMaxEn}）`,
+    maxDescription: '',
     toggle: null,
   }),
   Object.freeze({
@@ -51,6 +54,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '高精度スキャナ',
     costs: FACILITY_COSTS.scan,
     description: `変異発生率+${scannerStepPct}%/Lv。OFFで基本値に戻せる。`,
+    maxDescription: 'OFFで基本値に戻せる。',
     toggle: Object.freeze({
       stateKey: 'mutOff',
       label: 'スキャナ',
@@ -73,6 +77,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '亜空間マーケティング',
     costs: FACILITY_COSTS.mkt,
     description: '来客数アップ・まとめ買い増／Lv',
+    maxDescription: '',
     toggle: null,
   }),
   Object.freeze({
@@ -80,6 +85,7 @@ export const FACILITIES: readonly FacilityDef[] = Object.freeze([
     name: '探査ドローン増設',
     costs: FACILITY_COSTS.probe,
     description: `探査機の同時派遣枠を+${SALVAGE_CONFIG.slotsPerProbeLevel}（設備強化で最大${SALVAGE_CONFIG.baseMissionSlots + FACILITY_COSTS.probe.length * SALVAGE_CONFIG.slotsPerProbeLevel}機）`,
+    maxDescription: '',
     toggle: null,
   }),
   Object.freeze({

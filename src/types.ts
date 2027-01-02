@@ -176,6 +176,7 @@ export interface FacilityDef {
   readonly name: string;
   readonly costs: readonly number[];
   readonly description: string;
+  readonly maxDescription?: string;
   readonly requiresDebtCleared?: boolean;
   readonly hideWhenLocked?: boolean;
   readonly toggle: FacilityToggleDef | null;

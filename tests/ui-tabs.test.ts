@@ -732,6 +732,55 @@ test('設備: 左ペイン2セクション(設備8種+自動生産5種)と右ペ
   assert.match(droneOffFacHtml, /data-action="open-drone-protect-modal"/);
   assert.match(droneOffFacHtml, /ルールなし ・ 個別1件/);
 
+  // 工房リアクターは強化段階ごとの増加ENを表示（Lv0時+60、Lv5時+110）
+  const reactorLv0Html = renderFacilityListHtml(createDefaultState());
+  assert.match(reactorLv0Html, /工房リアクター[\s\S]*?<small class="upgrade-row-desc">最大EN\+60<\/small>/);
+  const reactorLv5State = createDefaultState();
+  reactorLv5State.lv.reactor = 5;
+  const reactorLv5Html = renderFacilityListHtml(reactorLv5State);
+  assert.match(reactorLv5Html, /工房リアクター[\s\S]*?<small class="upgrade-row-desc">最大EN\+110<\/small>/);
+
+  // MAX時の設備説明文制御（shelf/store/reactor/mkt/probeは非表示、scanはOFF案内、drone/stabilizerは元の説明文維持）
+  const allMaxState = createDefaultState();
+  allMaxState.debt = 0;
+  allMaxState.debtCleared = true;
+  allMaxState.lv = {
+    shelf: 4,
+    store: 5,
+    reactor: 6,
+    scan: 5,
+    drone: 1,
+    mkt: 5,
+    probe: 2,
+    stabilizer: 1,
+  };
+  const allMaxHtml = renderFacilityListHtml(allMaxState);
+  const maxRows = allMaxHtml.split('<div class="row upgrade-row').slice(1);
+  const findMaxRow = (title: string): string => maxRows.find((row) => row.includes(title)) ?? '';
+  for (const hiddenTitle of [
+    '陳列棚拡張',
+    '倉庫拡張',
+    '工房リアクター',
+    '亜空間マーケティング',
+    '探査ドローン増設',
+  ]) {
+    const row = findMaxRow(hiddenTitle);
+    assert.ok(row.length > 0, `missing row for ${hiddenTitle}`);
+    assert.doesNotMatch(row, /upgrade-row-desc/);
+  }
+  assert.match(
+    findMaxRow('高精度スキャナ'),
+    /<small class="upgrade-row-desc">OFFで基本値に戻せる。<\/small>/
+  );
+  assert.match(
+    findMaxRow('自動陳列ドローン'),
+    /<small class="upgrade-row-desc">在庫切れ棚の自動補充。陳列ルールは個別設定可。<\/small>/
+  );
+  assert.match(
+    findMaxRow('超精密リビルド安定器'),
+    /<small class="upgrade-row-desc">リビルド消費EN効率1000%・最小1EN）・基礎成功率2倍<\/small>/
+  );
+
   const prodHtml = renderAutoProducerListHtml(state);
   for (const name of [
     '水耕バイオ培養槽',

@@ -495,7 +495,7 @@ function runPrepStep(state: GameState, rng: RngFn): void {
     ? [
         { id: 'shelf', maxLv: 4 },
         { id: 'store', maxLv: 5 },
-        { id: 'reactor', maxLv: 5 },
+        { id: 'reactor', maxLv: 6 },
         { id: 'scan', maxLv: 5 },
         { id: 'mkt', maxLv: 5 },
         { id: 'probe', maxLv: 2 },

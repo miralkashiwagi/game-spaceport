@@ -1,6 +1,7 @@
 /**
  * 設備タブ左ペイン（店舗・工房設備8種 ＋ 自動生産ユニット5種）描画（v2）。
  */
+import { REBUILD_ENERGY_CONFIG } from '../config/balance.ts';
 import { AUTO_PRODUCERS, FACILITIES, GATE_MAX_STAGE } from '../data/registry.ts';
 import {
   getAutoProducerMaxCount,
@@ -59,11 +60,17 @@ export function renderFacilityListHtml(state: GameState): string {
             </button>
           </span>`;
 
+    const description = isMax
+      ? (facility.maxDescription ?? facility.description)
+      : facility.id === 'reactor'
+        ? `最大EN+${REBUILD_ENERGY_CONFIG.reactorBonusByLevel[lv] ?? 0}`
+        : facility.description;
+
     return [
       renderUpgradeRow({
         title: facility.name,
         levelText: isMax ? `Lv${lv}/${maxLv} [MAX]` : `Lv${lv}/${maxLv}`,
-        description: facility.description,
+        description,
         affordable,
         locked: !nextUnlocked,
         extraHtml: toggleHtml,

@@ -574,7 +574,7 @@ const gate5Clear = extendPreset(gate4, {
   bestDayRev: 128150,
   bustle: 100,
   boomDaysLeft: 2,
-  lv: { shelf: 4, store: 5, reactor: 5, scan: 5, drone: 1, mkt: 5 },
+  lv: { shelf: 4, store: 5, reactor: 6, scan: 5, drone: 1, mkt: 5 },
   workshopLevel: 28,
   salvageExp: 686,
   salvageCounts: { f1: 200, f2: 110, f3: 80 },

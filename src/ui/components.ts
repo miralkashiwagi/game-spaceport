@@ -159,12 +159,14 @@ export function renderUpgradeRow(options: UpgradeRowOptions): string {
   const extraHtml = options.extraHtml
     ? `<div class="upgrade-row-extra">${options.extraHtml}</div>`
     : '';
+  const descHtml = options.description
+    ? `\n        <small class="upgrade-row-desc">${escapeHtml(options.description)}</small>`
+    : '';
   return `<div class="${rowCls}">
     <div class="upgrade-row-top">
       <div class="row-main">
         <b>${escapeHtml(options.title)}</b>
-        ${levelHtml}
-        <small class="upgrade-row-desc">${escapeHtml(options.description)}</small>
+        ${levelHtml}${descHtml}
       </div>
       ${actionHtml}
     </div>

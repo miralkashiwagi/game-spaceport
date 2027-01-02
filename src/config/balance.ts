@@ -67,7 +67,7 @@ export const WAREHOUSE_CONFIG = Object.freeze({
 export const FACILITY_COSTS: Readonly<Record<FacilityId, readonly number[]>> = Object.freeze({
   shelf: Object.freeze([3000, 15000, 80000, 400000] as const),
   store: WAREHOUSE_CONFIG.upgradeCosts,
-  reactor: Object.freeze([2500, 12000, 48000, 160000, 500000] as const),
+  reactor: Object.freeze([2500, 12000, 48000, 160000, 500000, 1500000] as const),
   scan: Object.freeze([8000, 28000, 95000, 280000, 750000] as const),
   drone: Object.freeze([20000] as const),
   mkt: Object.freeze([5000, 25000, 110000, 400000, 1200000] as const),
@@ -293,7 +293,7 @@ export const NEWS_CONFIG = Object.freeze({
 
 export const REBUILD_ENERGY_CONFIG = Object.freeze({
   baseMaxEn: INITIAL_STATE_CONFIG.baseMaxEn,
-  reactorBonusByLevel: Object.freeze([60, 70, 80, 90, 100] as const),
+  reactorBonusByLevel: Object.freeze([60, 70, 80, 90, 100, 110] as const),
   enCostPerDifficulty: 6, // 難度1=6EN 〜 難度5=30EN
   stabilizerEnDivisor: 10,
 });

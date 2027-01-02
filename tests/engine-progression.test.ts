@@ -932,16 +932,16 @@ test('店主ヒント: buildOwnerGateHintLineの必須パラメータ含有＆�
 // ===========================================================================
 // 5. 工房リアクター段階EN
 // ===========================================================================
-test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100, 最大500）', () => {
+test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100/+110, 最大610）', () => {
   assert.deepEqual(
-    [0, 1, 2, 3, 4, 5].map((lv) => getReactorEnergyBonus(lv)),
-    [0, 60, 130, 210, 300, 400]
+    [0, 1, 2, 3, 4, 5, 6].map((lv) => getReactorEnergyBonus(lv)),
+    [0, 60, 130, 210, 300, 400, 510]
   );
 
   const state = createDefaultState();
   state.cr = 5000000;
-  const expectedMaxByLv = [160, 230, 310, 400, 500];
-  const expectedGains = [60, 70, 80, 90, 100];
+  const expectedMaxByLv = [160, 230, 310, 400, 500, 610];
+  const expectedGains = [60, 70, 80, 90, 100, 110];
 
   for (let i = 0; i < expectedGains.length; i += 1) {
     const prevEn = state.en;
@@ -955,9 +955,9 @@ test('工房リアクターの段階的EN獲得（+60/+70/+80/+90/+100, 最大50
   const reactorDesc = FACILITIES.find((f) => f.id === 'reactor')?.description ?? '';
   assert.match(reactorDesc, /EN/);
   assert.match(reactorDesc, /100/);
-  assert.match(reactorDesc, /500/);
+  assert.match(reactorDesc, /610/);
 
-  assert.deepEqual(FACILITY_COSTS.reactor, [2500, 12000, 48000, 160000, 500000]);
+  assert.deepEqual(FACILITY_COSTS.reactor, [2500, 12000, 48000, 160000, 500000, 1500000]);
   assert.deepEqual(FACILITY_COSTS.scan, [8000, 28000, 95000, 280000, 750000]);
   assert.deepEqual(FACILITY_COSTS.mkt, [5000, 25000, 110000, 400000, 1200000]);
 });
